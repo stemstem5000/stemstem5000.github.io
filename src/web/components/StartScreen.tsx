@@ -35,7 +35,7 @@ const OpenFileCard = ({ onStart }: Pick<StartScreenProps, 'onStart'>) => {
   return (
     <section className="card start-card">
       <h2>Datei öffnen</h2>
-      <p className="muted">Öffne die JSON-Datei eines Mandanten, z. B. aus iCloud Drive. Die Datei verlässt dein Gerät nicht.</p>
+      <p className="muted">Öffne die JSON-Datei eines Mandanten von deinem Gerät. Die Datei verlässt dein Gerät nicht.</p>
       {canOverwriteFiles() ? (
         <button type="button" className="button button--primary" onClick={() => handle(pickFileToOpen)}>Datei wählen …</button>
       ) : (

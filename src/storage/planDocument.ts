@@ -129,7 +129,7 @@ export const fileNameFor = (doc: PlanDocument): string => `${doc.name.replace(/[
 
 /**
  * True if the file on disk is no longer the state that was last read or
- * written, i.e. it was changed elsewhere (e.g. on another device via iCloud).
+ * written, i.e. it was changed elsewhere (e.g. on another device via a synced folder).
  */
 export const isChangedElsewhere = (lastKnown: PlanDocument, onDisk: PlanDocument): boolean => {
   const known = latestRevision(lastKnown);

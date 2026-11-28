@@ -3,8 +3,8 @@
  * files are read locally and written back to the user's device.
  *
  * - Chromium (Chrome, Edge): the opened file is overwritten in place.
- * - Safari / iPhone: saving hands out a new file, via the share sheet on touch
- *   devices ("In Dateien sichern") and as a download elsewhere.
+ * - Other browsers: saving hands out a new file, via the share sheet on touch
+ *   devices (phones, tablets) and as a download elsewhere.
  */
 
 const JSON_TYPES: FilePickerAcceptType[] = [{ description: 'Finanzplan', accept: { 'application/json': ['.json'] } }];

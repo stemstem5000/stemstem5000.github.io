@@ -4,8 +4,9 @@ Website für Vermögensplanung und Pensionsprojektion in der Schweiz. Sie rechne
 wie sich dein Vermögen bis zur Pensionierung entwickelt und ob die Rente am Ende reicht.
 
 **Deine Daten bleiben bei dir.** Die Website hat keinen Server und keine Datenbank.
-Jeder Plan ist eine JSON-Datei auf deinem Gerät, z. B. in iCloud Drive. Du öffnest sie,
-bearbeitest sie und speicherst sie wieder. Nichts davon wird hochgeladen.
+Jeder Plan ist eine JSON-Datei, die lokal auf deinem Gerät gespeichert wird – wo genau,
+bestimmst du selbst. Du öffnest sie, bearbeitest sie und speicherst sie wieder.
+Nichts davon wird hochgeladen.
 
 **Website:** https://stemstem5000.github.io/finanzapp/
 
@@ -40,8 +41,8 @@ bearbeitest sie und speicherst sie wieder. Nichts davon wird hochgeladen.
 - Kontrollen prüfen nach jeder Berechnung, ob die Zahlen in sich stimmig sind.
 - Jede Speicherung ist eine neue Version in der Datei; frühere Stände lassen sich
   wiederherstellen, und eine Kopie der Datei lässt sich jederzeit herunterladen.
-- Wurde die Datei inzwischen anderswo geändert (z. B. auf dem iPhone), wird sie nicht
-  stillschweigend überschrieben (in Chrome und Edge, die die Datei direkt speichern).
+- Wurde die Datei inzwischen anderswo geändert (z. B. auf einem anderen Gerät), wird sie
+  nicht stillschweigend überschrieben (in Browsern, die die Datei direkt speichern).
 - Ein Zwischenstand bleibt im Browser erhalten, falls du das Speichern vergisst oder
   der Tab geschlossen wird.
 
@@ -61,17 +62,21 @@ bearbeitest sie und speicherst sie wieder. Nichts davon wird hochgeladen.
 
 ## Speichern je nach Browser
 
-| Browser | Speichern |
+Wie gespeichert wird, hängt davon ab, was der Browser erlaubt:
+
+| Gerät / Browser | Speichern |
 |---|---|
-| Chrome, Edge (Mac/PC) | überschreibt die geöffnete Datei direkt |
-| Safari (Mac) | lädt die neue Version als Datei herunter |
-| iPhone / iPad | öffnet das Teilen-Menü: «In Dateien sichern» wählen und die alte Datei ersetzen |
+| Computer mit Chrome oder Edge | überschreibt die geöffnete Datei direkt |
+| Computer mit anderen Browsern (z. B. Safari, Firefox) | lädt die neue Version als Datei herunter |
+| Smartphone / Tablet | öffnet das Teilen-Menü; dort einen Speicherort wählen und die alte Datei ersetzen |
 
-Tipp fürs iPhone: In Safari «Teilen» → «Zum Home-Bildschirm». Dann startet die App
-im Vollbild wie eine normale App.
+Die Website lässt sich auf Smartphones zum Startbildschirm hinzufügen und startet dann
+im Vollbild wie eine App (im Browser-Menü «Zum Home-Bildschirm» bzw. «Zum Startbildschirm
+hinzufügen»).
 
-Am Mac ist Chrome oder Edge am bequemsten: Die Datei in iCloud Drive wird direkt
-aktualisiert und ist danach auch auf dem iPhone auf dem neuesten Stand.
+Wer dieselbe Datei auf mehreren Geräten nutzen will, legt sie in einen synchronisierten
+Ordner (z. B. einen Cloud-Speicher). Am Computer ist dann ein Browser bequem, der die
+Datei direkt überschreibt.
 
 ## Dateiformat
 
