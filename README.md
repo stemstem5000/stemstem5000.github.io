@@ -13,25 +13,32 @@ npm run dev        # API (Port 3001) + Web-UI (http://localhost:5173)
 
 Produktion: `npm run build && npm start` → http://localhost:3001
 
+## Mandanten
+
+Beim Start wählst du einen **Mandanten** – z. B. dich selbst oder einen Freund, für den du
+eine Projektion machst. Jeder Mandant hat einen eigenen Plan mit eigenem Versionsverlauf.
+Ein neuer Mandant startet aus einer Vorlage oder aus einer importierten JSON-Datei.
+Die Adresse (`#/mandant/<id>`) lässt sich als Lesezeichen speichern.
+
 ## Eigene Daten – bleiben lokal
 
 Alles Persönliche liegt im Ordner `data/`, der nicht ins Git kommt:
 
-| Datei | Inhalt |
+| Pfad | Inhalt |
 |---|---|
-| `data/finanzapp.db` | deine Daten inkl. aller Versionen (SQLite) |
-| `data/seed.json` | optional: Startplan für eine leere Datenbank |
+| `data/finanzapp.db` | alle Mandanten inkl. aller Versionen (SQLite) |
+| `data/seeds/*.json` | eigene Vorlagen für neue Mandanten |
 
-Beim ersten Start mit leerer Datenbank wird `data/seed.json` geladen, falls vorhanden,
-sonst ein fiktiver Beispielplan (`src/server/examplePlan.ts`). Danach arbeitest du nur
-noch in der App; jede Speicherung landet in der Datenbank.
+Vorlagen: Der fiktive Beispielplan (`src/server/examplePlan.ts`) ist immer verfügbar,
+dazu jede JSON-Datei in `data/seeds/`. Eine solche Datei erhältst du über
+«Versionen» → «Als JSON exportieren».
 
-**Backup:** Im Tab «Versionen» → «Als JSON exportieren» und die Datei als
-`data/seed.json` (oder irgendwo sicher) ablegen. Zum Neuaufsetzen: `data/finanzapp.db*`
-löschen und die App neu starten – sie importiert dann `data/seed.json`.
+**Backup:** `data/finanzapp.db` kopieren (bei gestoppter App) oder pro Mandant als JSON
+exportieren. Pfade lassen sich über `DATABASE_PATH` und `SEED_DIR` ändern, z. B. um die
+Daten in einem verschlüsselten oder synchronisierten Ordner abzulegen.
 
-Pfade lassen sich über `DATABASE_PATH` und `SEED_PATH` ändern, z. B. um die Daten in
-einem verschlüsselten oder synchronisierten Ordner abzulegen.
+Ältere Datenbanken (vor den Mandanten) werden beim Start automatisch migriert: der
+bisherige Plan wird zum Mandanten «Mein Plan».
 
 Eigene Tests gegen die eigenen Zahlen gehören nach `test/local/` (ebenfalls ignoriert,
 läuft aber bei `npm test` mit).
@@ -51,7 +58,12 @@ src/
     checks.ts       Konsistenzprüfungen (Excel «Kontrolle» B3:D3, erweitert)
     validation.ts   Schema + fachliche Invarianten (zod)
     planEdits.ts    Unveränderliche Bearbeitungsoperationen, z. B. «Jahr abschliessen»
-  server/   HTTP-API (Hono), Persistenz (node:sqlite), Startplan-Laden
+  server/   HTTP-API (Hono) und Persistenz (node:sqlite)
+    database.ts       Schema-Migrationen, Transaktionen
+    clientService.ts  Mandanten anlegen, umbenennen, löschen
+    revisionStore.ts  Versionen eines Mandanten (append-only)
+    planService.ts    Validierung + Optimistic Locking pro Mandant
+    templates.ts      Vorlagen: Beispielplan + data/seeds/*.json
   web/      React-UI
 test/       Vitest (mit fiktivem Testplan in test/fixtures.ts)
 ```
@@ -76,11 +88,16 @@ test/       Vitest (mit fiktivem Testplan in test/fixtures.ts)
 
 | Methode | Pfad | Zweck |
 |---|---|---|
-| GET  | `/api/plan` | aktueller Plan mit Version |
-| PUT  | `/api/plan` | speichern: `{ expectedVersion, plan, note? }` |
-| GET  | `/api/evaluation` | berechnete Projektion, Kennzahlen, Kontrollen |
-| GET  | `/api/revisions` | Versionsliste |
-| POST | `/api/revisions/:version/restore` | Version wiederherstellen: `{ expectedVersion }` |
+| GET    | `/api/templates` | verfügbare Vorlagen |
+| GET    | `/api/clients` | Mandanten |
+| POST   | `/api/clients` | anlegen: `{ name, templateId }` oder `{ name, plan }` |
+| PATCH  | `/api/clients/:id` | umbenennen: `{ name }` |
+| DELETE | `/api/clients/:id` | löschen inkl. aller Versionen |
+| GET    | `/api/clients/:id/plan` | aktueller Plan mit Version |
+| PUT    | `/api/clients/:id/plan` | speichern: `{ expectedVersion, plan, note? }` |
+| GET    | `/api/clients/:id/evaluation` | Projektion, Kennzahlen, Kontrollen |
+| GET    | `/api/clients/:id/revisions` | Versionsliste |
+| POST   | `/api/clients/:id/revisions/:version/restore` | wiederherstellen: `{ expectedVersion }` |
 
 ## Abweichungen und Erweiterungen gegenüber dem Excel
 

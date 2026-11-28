@@ -27,7 +27,7 @@ export class RevisionNotFoundError extends Error {
   }
 }
 
-const parsePlan = (data: unknown): FinancialPlan => {
+export const parsePlan = (data: unknown): FinancialPlan => {
   const result = validatePlan(data);
   if (!result.ok) throw new PlanValidationError(result.issues);
   return result.plan;
@@ -35,13 +35,6 @@ const parsePlan = (data: unknown): FinancialPlan => {
 
 export class PlanService {
   constructor(private readonly store: RevisionStore) {}
-
-  /** Seeds the store if it is empty; the initial plan is only loaded when needed. */
-  initialize(loadInitial: () => { plan: FinancialPlan; source: string }): void {
-    if (this.store.latest() !== undefined) return;
-    const { plan, source } = loadInitial();
-    this.store.append(0, parsePlan(plan), source);
-  }
 
   current(): PlanRevision {
     const revision = this.store.latest();

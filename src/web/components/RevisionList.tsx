@@ -7,19 +7,21 @@ interface RevisionListProps {
   revisions: RevisionInfo[];
   currentVersion: number;
   currentPlan: FinancialPlan;
+  /** File name for the JSON export, without extension. */
+  exportName: string;
   disabled: boolean;
   onRestore: (version: number) => void;
 }
 
-export const RevisionList = ({ revisions, currentVersion, currentPlan, disabled, onRestore }: RevisionListProps) => (
+export const RevisionList = ({ revisions, currentVersion, currentPlan, exportName, disabled, onRestore }: RevisionListProps) => (
   <section className="card">
     <h2>Versionen</h2>
     <p className="muted">
       Jede Speicherung wird als neue Version abgelegt – nichts wird überschrieben.
-      Der Export speichert den aktuellen Stand als <code>seed.json</code>: als Backup oder
-      zum Neuaufsetzen (Datei nach <code>data/seed.json</code> legen, Datenbank löschen).
+      Der Export speichert den aktuellen Stand als JSON-Datei: als Backup, zum Weitergeben
+      oder als Vorlage für neue Mandanten (Datei in <code>data/seeds/</code> ablegen).
     </p>
-    <button type="button" className="button" onClick={() => downloadJson('seed.json', currentPlan)}>
+    <button type="button" className="button" onClick={() => downloadJson(`${exportName}.json`, currentPlan)}>
       Als JSON exportieren
     </button>
     <ol className="revisions">

@@ -151,3 +151,20 @@ input:disabled { opacity: 0.5; }
 .legend { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 0; margin: 0; font-size: 0.85rem; color: var(--text-secondary); }
 .legend li { display: flex; align-items: center; gap: 6px; }
 .legend__swatch { width: 10px; height: 10px; border-radius: 50%; }
+
+.header__title { display: flex; align-items: center; gap: 8px; }
+.banner--error { background: none; border: 1px solid var(--critical); color: var(--critical); }
+.button--danger:hover:not(:disabled) { color: var(--critical); }
+
+.clients { list-style: none; padding: 0; margin: 8px 0 0; }
+.client { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--grid); }
+.client__open { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 8px; margin: 0 -8px; border: 0; border-radius: 8px; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.client__open:hover { background: var(--page); }
+.client__open .muted { margin: 0; font-size: 0.82rem; }
+.client__name { font-weight: 600; }
+.client__actions { display: flex; gap: 2px; }
+.client__rename { flex: 1; display: flex; gap: 8px; padding: 8px 0; }
+.client__rename input { flex: 1; }
+.create-client { display: flex; flex-direction: column; gap: 12px; }
+.create-client .button--primary { align-self: flex-start; }
+.create-client input[type='file'] { border: 0; padding: 0; background: none; }

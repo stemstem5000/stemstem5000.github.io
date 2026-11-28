@@ -1,8 +1,9 @@
-import { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync } from 'node:sqlite';
+import { transaction } from './database';
 
 /**
- * Append-only storage of plan revisions. Every save creates a new version;
- * nothing is ever overwritten, which gives a full audit trail and undo.
+ * Append-only storage of one client's plan revisions. Every save creates a new
+ * version; nothing is ever overwritten, which gives a full audit trail and undo.
  */
 export interface StoredRevision {
   version: number;
@@ -24,7 +25,7 @@ export interface RevisionStore {
   latest(): StoredRevision | undefined;
   get(version: number): StoredRevision | undefined;
   list(): RevisionInfo[];
-  /** Atomically appends a revision if `expectedVersion` is still the latest (0 = empty store). */
+  /** Atomically appends a revision if `expectedVersion` is still the latest (0 = no revision yet). */
   append(expectedVersion: number, data: unknown, note: string): StoredRevision;
 }
 
@@ -43,44 +44,35 @@ const toRevision = (row: RevisionRow): StoredRevision => ({
 });
 
 export class SqliteRevisionStore implements RevisionStore {
-  private readonly db: DatabaseSync;
-
-  constructor(path: string, private readonly now: () => Date = () => new Date()) {
-    this.db = new DatabaseSync(path);
-    this.db.exec(`
-      PRAGMA journal_mode = WAL;
-      CREATE TABLE IF NOT EXISTS plan_revisions (
-        version  INTEGER PRIMARY KEY,
-        saved_at TEXT    NOT NULL,
-        note     TEXT    NOT NULL DEFAULT '',
-        data     TEXT    NOT NULL CHECK (json_valid(data))
-      );
-    `);
-  }
+  constructor(
+    private readonly db: DatabaseSync,
+    private readonly clientId: string,
+    private readonly now: () => Date = () => new Date(),
+  ) {}
 
   latest(): StoredRevision | undefined {
     const row = this.db
-      .prepare('SELECT * FROM plan_revisions ORDER BY version DESC LIMIT 1')
-      .get() as RevisionRow | undefined;
+      .prepare('SELECT * FROM client_revisions WHERE client_id = ? ORDER BY version DESC LIMIT 1')
+      .get(this.clientId) as RevisionRow | undefined;
     return row && toRevision(row);
   }
 
   get(version: number): StoredRevision | undefined {
-    const row = this.db.prepare('SELECT * FROM plan_revisions WHERE version = ?').get(version) as
-      | RevisionRow
-      | undefined;
+    const row = this.db
+      .prepare('SELECT * FROM client_revisions WHERE client_id = ? AND version = ?')
+      .get(this.clientId, version) as RevisionRow | undefined;
     return row && toRevision(row);
   }
 
   list(): RevisionInfo[] {
     const rows = this.db
-      .prepare('SELECT version, saved_at, note FROM plan_revisions ORDER BY version DESC')
-      .all() as Omit<RevisionRow, 'data'>[];
+      .prepare('SELECT version, saved_at, note FROM client_revisions WHERE client_id = ? ORDER BY version DESC')
+      .all(this.clientId) as Omit<RevisionRow, 'data'>[];
     return rows.map((row) => ({ version: row.version, savedAt: row.saved_at, note: row.note }));
   }
 
   append(expectedVersion: number, data: unknown, note: string): StoredRevision {
-    return this.inTransaction(() => {
+    return transaction(this.db, () => {
       const currentVersion = this.latest()?.version ?? 0;
       if (currentVersion !== expectedVersion) {
         throw new VersionConflictError(expectedVersion, currentVersion);
@@ -92,25 +84,9 @@ export class SqliteRevisionStore implements RevisionStore {
         data,
       };
       this.db
-        .prepare('INSERT INTO plan_revisions (version, saved_at, note, data) VALUES (?, ?, ?, ?)')
-        .run(revision.version, revision.savedAt, revision.note, JSON.stringify(data));
+        .prepare('INSERT INTO client_revisions (client_id, version, saved_at, note, data) VALUES (?, ?, ?, ?, ?)')
+        .run(this.clientId, revision.version, revision.savedAt, revision.note, JSON.stringify(data));
       return revision;
     });
-  }
-
-  close(): void {
-    this.db.close();
-  }
-
-  private inTransaction<T>(work: () => T): T {
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
-      const result = work();
-      this.db.exec('COMMIT');
-      return result;
-    } catch (error) {
-      this.db.exec('ROLLBACK');
-      throw error;
-    }
   }
 }

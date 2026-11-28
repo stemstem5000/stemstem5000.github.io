@@ -1,25 +1,31 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { evaluatePlan, validatePlan, type FinancialPlan, type PlanEvaluation } from '../domain';
-import { ApiRequestError, planApi, type ApiError, type PlanRevision, type RevisionInfo } from './planClient';
+import { ApiRequestError, clientsApi, planApiFor, type ApiError, type PlanRevision, type RevisionInfo } from './planClient';
 
 /**
  * Holds the saved revision and the user's working draft. The draft is
  * validated and evaluated live with the same domain code the server uses,
  * so the UI never shows figures computed from inconsistent input.
  */
-export const usePlanEditor = () => {
+export const usePlanEditor = (clientId: string) => {
+  const planApi = useMemo(() => planApiFor(clientId), [clientId]);
   const [saved, setSaved] = useState<PlanRevision>();
   const [draft, setDraft] = useState<FinancialPlan>();
   const [revisions, setRevisions] = useState<RevisionInfo[]>([]);
   const [error, setError] = useState<ApiError>();
   const [busy, setBusy] = useState(false);
+  const [clientName, setClientName] = useState<string>();
+
+  useEffect(() => {
+    clientsApi.get(clientId).then((client) => setClientName(client.name)).catch(() => setClientName(undefined));
+  }, [clientId]);
 
   const apply = useCallback((revision: PlanRevision) => {
     setSaved(revision);
     setDraft(revision.plan);
     setError(undefined);
     planApi.revisions().then(setRevisions).catch(() => setRevisions([]));
-  }, []);
+  }, [planApi]);
 
   const run = useCallback(
     async (action: () => Promise<PlanRevision>) => {
@@ -37,7 +43,7 @@ export const usePlanEditor = () => {
 
   useEffect(() => {
     void run(planApi.load);
-  }, [run]);
+  }, [run, planApi]);
 
   const validation = useMemo(() => (draft ? validatePlan(draft) : undefined), [draft]);
   // While the draft is invalid, keep showing the figures of the last valid state.
@@ -54,6 +60,7 @@ export const usePlanEditor = () => {
   );
 
   return {
+    clientName,
     saved,
     draft,
     revisions,
