@@ -4,7 +4,7 @@ import { clearWorkingCopy } from '../workingCopy';
 import { BudgetForm } from './BudgetForm';
 import { CategoryTable } from './CategoryTable';
 import { ChecksPanel } from './ChecksPanel';
-import { FlowChart } from './FlowChart';
+import { BudgetChart } from './BudgetChart';
 import { KpiTiles } from './KpiTiles';
 import { RevisionList } from './RevisionList';
 import { SaveBar } from './SaveBar';
@@ -68,7 +68,7 @@ export const DocumentWorkspace = ({ session, onClose }: DocumentWorkspaceProps) 
       {tab === 'overview' && (
         <>
           <KpiTiles summary={evaluation.summary} />
-          <FlowChart flow={evaluation.flow} />
+          <BudgetChart evaluation={evaluation} />
           <div className="grid-2">
             <CategoryTable summary={evaluation.summary} />
             <ChecksPanel checks={evaluation.checks} issues={issues} />

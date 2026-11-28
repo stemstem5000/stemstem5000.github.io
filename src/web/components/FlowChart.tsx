@@ -63,18 +63,12 @@ const FlowLinkShape = ({ sourceX, targetX, sourceY, targetY, sourceControlX, tar
   />
 );
 
-/** Sankey diagram: where the monthly income goes. */
+/** Sankey diagram: where the monthly income goes (rendered inside BudgetChart). */
 export const FlowChart = ({ flow }: { flow: Flow }) => {
   const leaves = flow.nodes.filter((_, i) => !flow.links.some((l) => l.source === i)).length;
   const height = Math.max(MIN_HEIGHT, leaves * ROW_HEIGHT);
 
   return (
-    <section className="card">
-      <h2>Flussdiagramm</h2>
-      <p className="muted">Wohin dein Einkommen jeden Monat fliesst</p>
-      {flow.links.length === 0 ? (
-        <p className="empty">Trage unter «Eingaben» ein Einkommen und Kategorien ein, dann erscheint hier das Diagramm.</p>
-      ) : (
         <div className="flow-scroll">
           <div className="flow">
             <ResponsiveContainer width="100%" height={height}>
@@ -97,7 +91,5 @@ export const FlowChart = ({ flow }: { flow: Flow }) => {
             </ResponsiveContainer>
           </div>
         </div>
-      )}
-    </section>
   );
 };

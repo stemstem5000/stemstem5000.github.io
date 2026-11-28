@@ -22,6 +22,8 @@ Nichts davon wird hochgeladen.
 - Kennzahlen: Einkommen, verteilter Betrag, nicht verteilt bzw. Fehlbetrag.
 - Flussdiagramm (Sankey): Einkommen → Kategorien → Positionen, inkl. «Nicht verteilt»
   oder «Fehlbetrag».
+- Umschalter «Fluss / Torte»: alternativ ein Ringdiagramm der Kategorien als Anteil am
+  Einkommen. Die gewählte Ansicht merkt sich der Browser.
 - Tabelle aller Kategorien und Positionen mit Anteil am Einkommen.
 - Kontrollen: Einkommen erfasst, Ausgaben im Rahmen, Kategorien mit Betrag, Summen stimmen.
 
