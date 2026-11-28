@@ -114,7 +114,7 @@ const HistorySection = ({ plan, issues, onEdit }: PlanFormProps) => (
       mit «Jahr {nextPastYear(plan)} hinzufügen» nachträglich ein.
     </p>
     <div className="table-scroll">
-      <table className="table">
+      <table className="table history-table">
         <thead>
           <tr>
             <th>Jahr</th>
@@ -125,16 +125,16 @@ const HistorySection = ({ plan, issues, onEdit }: PlanFormProps) => (
         <tbody>
           {plan.history.map((snapshot, index) => (
             <tr key={snapshot.year}>
-              <td>{snapshot.year}</td>
+              <td className="history-table__year">{snapshot.year}</td>
               {plan.assets.map((asset) => (
-                <td key={asset.id}>
+                <td key={asset.id} data-label={asset.name}>
                   <NumberField compact label={`${asset.name} ${snapshot.year}`} unit="CHF"
                     value={snapshot.balances[asset.id] ?? 0}
                     error={errorAt(issues, `history.${index}.balances.${asset.id}`)}
                     onChange={(v) => onEdit((p) => setSnapshotBalance(p, snapshot.year, asset.id, v ?? Number.NaN))} />
                 </td>
               ))}
-              <td>
+              <td className="history-table__actions">
                 <button type="button" className="button button--ghost" onClick={() => onEdit((p) => removeSnapshot(p, snapshot.year))}>
                   Entfernen
                 </button>

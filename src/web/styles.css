@@ -198,3 +198,20 @@ input:disabled { opacity: 0.5; }
   .asset-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   input, select { font-size: 16px; } /* prevents iOS from zooming into focused fields */
 }
+
+.history-table td { min-width: 120px; }
+.history-table .history-table__year,
+.history-table .history-table__actions { min-width: 0; }
+
+/* Phones: one block per year instead of a table, so the fields keep a usable width */
+@media (max-width: 600px) {
+  .history-table thead { display: none; }
+  .history-table, .history-table tbody { display: block; }
+  .history-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; padding: 12px 0; border-bottom: 1px solid var(--grid); }
+  .history-table td { display: block; min-width: 0; padding: 0; border: 0; }
+  .history-table td[data-label]::before { content: attr(data-label); display: block; font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 3px; }
+  .history-table__year { grid-column: 1 / -1; font-weight: 600; }
+  .history-table__actions { grid-column: 1 / -1; }
+  .history-table__actions .button { padding-left: 0; }
+  .history-table tbody tr:hover { background: none; }
+}
