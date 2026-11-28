@@ -1,23 +1,51 @@
 import { useState } from 'react';
-import type { PlanEditor } from '../usePlanEditor';
+import { latestRevision } from '../../storage/planDocument';
+import { formatDateTime } from '../format';
+import type { DocumentEditor } from '../useDocumentEditor';
 
-const errorMessage = (editor: PlanEditor): string | undefined => {
-  const { error } = editor;
-  if (!error) return undefined;
-  switch (error.kind) {
-    case 'conflict':
-      return `Der Plan wurde inzwischen geändert (Version ${error.currentVersion}). Bitte neu laden.`;
-    case 'validation':
-      return `Server hat ungültige Daten abgelehnt: ${error.issues.map((i) => i.message).join(', ')}`;
-    case 'other':
-      return `Fehler: ${error.message}`;
-  }
+const fileStatus = (editor: DocumentEditor): string => {
+  if (!editor.savedToFile) return `nicht in Datei gespeichert`;
+  return editor.overwritesInPlace ? `gespeichert in «${editor.fileName}»` : `gespeichert als «${editor.fileName}»`;
 };
 
-export const SaveBar = ({ editor }: { editor: PlanEditor }) => {
+const ProblemBanner = ({ editor }: { editor: DocumentEditor }) => {
+  const { problem } = editor;
+  if (!problem) return null;
+
+  if (problem.kind === 'conflict') {
+    const onDisk = latestRevision(problem.onDisk);
+    return (
+      <div className="banner banner--error" role="alert">
+        <p>
+          «{editor.fileName}» wurde inzwischen anderswo geändert (Version {onDisk.version} vom{' '}
+          {formatDateTime(onDisk.savedAt)}). Deine Version wurde nicht geschrieben.
+        </p>
+        <div className="button-row">
+          <button type="button" className="button" onClick={() => editor.reloadFromDisk(problem.onDisk)}>
+            Datei laden (eigene Änderungen verwerfen)
+          </button>
+          <button type="button" className="button button--ghost" onClick={editor.overwriteDisk}>
+            Trotzdem überschreiben
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const message = problem.kind === 'cancelled'
+    ? 'Speichern abgebrochen – die Version ist angelegt, aber noch nicht in einer Datei.'
+    : `Speichern fehlgeschlagen: ${problem.message}`;
+  return (
+    <div className="banner banner--error" role="alert">
+      <p>{message}</p>
+      <button type="button" className="button" onClick={editor.saveAgain}>Erneut speichern</button>
+    </div>
+  );
+};
+
+export const SaveBar = ({ editor }: { editor: DocumentEditor }) => {
   const [note, setNote] = useState('');
-  const isValid = editor.validation?.ok ?? false;
-  const message = errorMessage(editor);
+  const isValid = editor.validation.ok;
 
   const save = () => {
     editor.save(note);
@@ -30,24 +58,23 @@ export const SaveBar = ({ editor }: { editor: PlanEditor }) => {
   };
 
   return (
-    <div className="savebar">
-      <span className="savebar__status">
-        {editor.saved && `Version ${editor.saved.version}`}
-        {editor.isDirty && ' · ungespeicherte Änderungen'}
-        {!isValid && ' · Eingaben ungültig'}
-      </span>
-      {message && <span className="savebar__error" role="alert">{message}</span>}
-      {editor.error?.kind === 'conflict' && (
-        <button type="button" className="button" onClick={() => void editor.reload()}>Neu laden</button>
-      )}
-      <input className="savebar__note" placeholder="Notiz zur Änderung (optional)" value={note}
-        onChange={(e) => setNote(e.target.value)} disabled={!editor.isDirty} maxLength={200} />
-      <button type="button" className="button button--ghost" disabled={!editor.isDirty || editor.busy} onClick={discard}>
-        Verwerfen
-      </button>
-      <button type="button" className="button button--primary" disabled={!editor.isDirty || !isValid || editor.busy} onClick={save}>
-        Speichern
-      </button>
-    </div>
+    <>
+      <div className="savebar">
+        <span className="savebar__status">
+          Version {editor.latest.version} · {fileStatus(editor)}
+          {editor.isDirty && ' · ungespeicherte Änderungen'}
+          {!isValid && ' · Eingaben ungültig'}
+        </span>
+        <input className="savebar__note" placeholder="Notiz zur Änderung (optional)" value={note}
+          onChange={(e) => setNote(e.target.value)} disabled={!editor.isDirty} maxLength={200} />
+        <button type="button" className="button button--ghost" disabled={!editor.isDirty || editor.busy} onClick={discard}>
+          Verwerfen
+        </button>
+        <button type="button" className="button button--primary" disabled={!editor.isDirty || !isValid || editor.busy} onClick={save}>
+          Speichern
+        </button>
+      </div>
+      <ProblemBanner editor={editor} />
+    </>
   );
 };

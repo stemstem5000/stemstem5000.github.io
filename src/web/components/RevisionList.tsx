@@ -1,30 +1,25 @@
-import type { FinancialPlan } from '../../domain';
-import { downloadJson } from '../download';
-import type { RevisionInfo } from '../planClient';
+import type { Revision } from '../../storage/planDocument';
 import { formatDateTime } from '../format';
 
 interface RevisionListProps {
-  revisions: RevisionInfo[];
+  /** Oldest first, as stored in the file. */
+  revisions: Revision[];
   currentVersion: number;
-  currentPlan: FinancialPlan;
-  /** File name for the JSON export, without extension. */
-  exportName: string;
   disabled: boolean;
   onRestore: (version: number) => void;
+  onDownloadCopy: () => void;
 }
 
-export const RevisionList = ({ revisions, currentVersion, currentPlan, exportName, disabled, onRestore }: RevisionListProps) => (
+export const RevisionList = ({ revisions, currentVersion, disabled, onRestore, onDownloadCopy }: RevisionListProps) => (
   <section className="card">
     <h2>Versionen</h2>
     <p className="muted">
-      Jede Speicherung wird als neue Version abgelegt – nichts wird überschrieben.
-      Der Export speichert den aktuellen Stand als JSON-Datei, z. B. als Backup.
+      Jede Speicherung wird als neue Version in der Datei abgelegt – nichts wird überschrieben.
+      Wiederherstellen legt den alten Stand als neue Version an.
     </p>
-    <button type="button" className="button" onClick={() => downloadJson(`${exportName}.json`, currentPlan)}>
-      Als JSON exportieren
-    </button>
+    <button type="button" className="button" onClick={onDownloadCopy}>Kopie der Datei herunterladen</button>
     <ol className="revisions">
-      {revisions.map((r) => (
+      {[...revisions].reverse().map((r) => (
         <li key={r.version} className="revision">
           <span className="revision__version">v{r.version}</span>
           <span className="revision__meta">

@@ -1,12 +1,15 @@
-import { ClientPicker } from './components/ClientPicker';
-import { ClientWorkspace } from './components/ClientWorkspace';
-import { useSelectedClient } from './useSelectedClient';
+import { useState } from 'react';
+import { DocumentWorkspace } from './components/DocumentWorkspace';
+import { StartScreen } from './components/StartScreen';
+import type { Session } from './useDocumentEditor';
+import { loadWorkingCopy } from './workingCopy';
 
 export const App = () => {
-  const { clientId, select, clear } = useSelectedClient();
-  return clientId === undefined ? (
-    <ClientPicker onSelect={select} />
-  ) : (
-    <ClientWorkspace key={clientId} clientId={clientId} onSwitchClient={clear} />
-  );
+  const [session, setSession] = useState<Session>();
+
+  if (session === undefined) {
+    return <StartScreen workingCopy={loadWorkingCopy()} onStart={setSession} />;
+  }
+
+  return <DocumentWorkspace session={session} onClose={() => setSession(undefined)} />;
 };

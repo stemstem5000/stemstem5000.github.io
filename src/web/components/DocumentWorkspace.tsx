@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { usePlanEditor } from '../usePlanEditor';
+import { useDocumentEditor, type Session } from '../useDocumentEditor';
+import { clearWorkingCopy } from '../workingCopy';
 import { AssetSummaryTable } from './AssetSummaryTable';
 import { ChecksPanel } from './ChecksPanel';
 import { KpiTiles } from './KpiTiles';
@@ -18,39 +19,39 @@ const TABS = [
 
 type TabId = (typeof TABS)[number]['id'];
 
-interface ClientWorkspaceProps {
-  clientId: string;
-  onSwitchClient: () => void;
+interface DocumentWorkspaceProps {
+  session: Session;
+  onClose: () => void;
 }
 
-/** Everything for one client: overview, inputs, projection and versions. */
-export const ClientWorkspace = ({ clientId, onSwitchClient }: ClientWorkspaceProps) => {
-  const editor = usePlanEditor(clientId);
+/** Everything for one client's file: overview, inputs, projection and versions. */
+export const DocumentWorkspace = ({ session, onClose }: DocumentWorkspaceProps) => {
+  const editor = useDocumentEditor(session);
   const [tab, setTab] = useState<TabId>('overview');
-  const { draft, evaluated, validation, saved } = editor;
+  const { draft, evaluated, validation, document } = editor;
 
-  if (!draft || !saved || !evaluated) {
-    return (
-      <main className="app">
-        <p className="muted">{editor.error ? 'Mandant konnte nicht geladen werden.' : 'Lade …'}</p>
-        {editor.error && <button type="button" className="button" onClick={onSwitchClient}>Zur Mandantenauswahl</button>}
-      </main>
-    );
-  }
+  const close = () => {
+    const message = 'Es gibt Änderungen, die noch nicht in der Datei gespeichert sind. Trotzdem schliessen? '
+      + 'Sie bleiben als Zwischenstand in diesem Browser erhalten.';
+    if (!editor.hasUnsavedWork) {
+      clearWorkingCopy(); // everything is in the file; nothing to resume
+      onClose();
+    } else if (window.confirm(message)) {
+      onClose(); // the working copy keeps the unsaved changes
+    }
+  };
 
-  const issues = validation && !validation.ok ? validation.issues : [];
-  const { plan, evaluation } = evaluated;
+  const issues = validation.ok ? [] : validation.issues;
+  // A stored document always holds a valid plan, so there is always a last valid evaluation.
+  const { plan, evaluation } = evaluated!;
   const { retirementYear } = plan.assumptions;
 
   return (
     <main className="app">
       <header className="header">
         <div className="header__title">
-          <button type="button" className="button button--ghost" onClick={onSwitchClient}
-            disabled={editor.isDirty} title={editor.isDirty ? 'Zuerst speichern oder verwerfen' : undefined}>
-            ← Mandanten
-          </button>
-          <h1>{editor.clientName ?? 'Finanzplan'}</h1>
+          <button type="button" className="button button--ghost" onClick={close}>← Schliessen</button>
+          <h1>{document.name}</h1>
         </div>
         <nav className="tabs" role="tablist">
           {TABS.map((t) => (
@@ -84,8 +85,8 @@ export const ClientWorkspace = ({ clientId, onSwitchClient }: ClientWorkspacePro
       )}
       {tab === 'projection' && <ProjectionTable projection={evaluation.projection} assets={plan.assets} />}
       {tab === 'revisions' && (
-        <RevisionList revisions={editor.revisions} currentVersion={saved.version} currentPlan={saved.plan} exportName={editor.clientName ?? 'finanzplan'}
-          disabled={editor.busy || editor.isDirty} onRestore={editor.restore} />
+        <RevisionList revisions={document.revisions} currentVersion={editor.latest.version}
+          disabled={editor.busy || editor.isDirty} onRestore={editor.restore} onDownloadCopy={editor.downloadCopy} />
       )}
     </main>
   );

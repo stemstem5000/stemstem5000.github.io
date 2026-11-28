@@ -1,15 +1,17 @@
-# Finanzapp
+# Finanzplan
 
-Lokale Web-App für Vermögensplanung und Pensionsprojektion in der Schweiz.
-Sie rechnet aus, wie sich dein Vermögen bis zur Pensionierung entwickelt und ob
-die Rente am Ende reicht.
+Website für Vermögensplanung und Pensionsprojektion in der Schweiz. Sie rechnet aus,
+wie sich dein Vermögen bis zur Pensionierung entwickelt und ob die Rente am Ende reicht.
+
+**Deine Daten bleiben bei dir.** Die Website hat keinen Server und keine Datenbank.
+Jeder Plan ist eine JSON-Datei auf deinem Gerät, z. B. in iCloud Drive. Du öffnest sie,
+bearbeitest sie und speicherst sie wieder. Nichts davon wird hochgeladen.
 
 ## Was die App kann
 
 **Mandanten**
-- Mehrere voneinander getrennte Pläne verwalten, z. B. deinen eigenen und den eines Freundes.
-- Neue Mandanten starten leer oder werden aus einem JSON-Export wiederhergestellt.
-- Mandanten umbenennen und löschen.
+- Jeder Mandant ist eine eigene Datei, z. B. deine und die eines Freundes.
+- Neuer Mandant: startet mit einem leeren Plan.
 
 **Eingaben**
 - Beliebig viele Anlagen mit Stand, monatlicher Sparrate und erwarteter Rendite,
@@ -29,43 +31,52 @@ die Rente am Ende reicht.
 
 **Verlässlichkeit**
 - Eingaben werden sofort geprüft; ungültige Werte lassen sich nicht speichern.
+- Beim Öffnen wird die ganze Datei geprüft; beschädigte Dateien werden abgelehnt
+  statt falsch angezeigt.
 - Kontrollen prüfen nach jeder Berechnung, ob die Zahlen in sich stimmig sind.
-- Jede Speicherung ist eine neue Version: frühere Stände bleiben erhalten und lassen
-  sich wiederherstellen. Gleichzeitige Änderungen werden erkannt statt überschrieben.
-- Export eines Mandanten als JSON-Datei, z. B. als Backup.
+- Jede Speicherung ist eine neue Version in der Datei; frühere Stände lassen sich
+  wiederherstellen.
+- Wurde die Datei inzwischen anderswo geändert (z. B. auf dem iPhone), wird sie nicht
+  stillschweigend überschrieben.
+- Ein Zwischenstand bleibt im Browser erhalten, falls du das Speichern vergisst oder
+  der Tab geschlossen wird.
 
-## Starten
+## Speichern je nach Browser
 
-Voraussetzung: Node.js 24 oder neuer.
+| Browser | Speichern |
+|---|---|
+| Chrome, Edge (Mac/PC) | überschreibt die geöffnete Datei direkt |
+| Safari (Mac) | lädt die neue Version als Datei herunter |
+| iPhone / iPad | öffnet das Teilen-Menü → «In Dateien sichern» und die alte Datei ersetzen |
+
+Tipp fürs iPhone: In Safari «Teilen» → «Zum Home-Bildschirm». Dann startet die App
+im Vollbild wie eine normale App.
+
+Dateien aus früheren Versionen der App (reiner Plan-Export) lassen sich direkt öffnen
+und werden beim nächsten Speichern ins aktuelle Format übernommen.
+
+## Entwickeln
+
+Voraussetzung: Node.js 20 oder neuer.
 
 ```bash
 npm install
-npm run dev
-```
-
-Dann http://localhost:5173 öffnen.
-
-Produktiv: `npm run build && npm start`, danach läuft alles auf http://localhost:3001.
-
-## Daten
-
-Alle Daten bleiben auf deinem Rechner in `data/finanzapp.db` (SQLite). Der Ordner `data/`
-ist von Git ausgeschlossen. Der Speicherort lässt sich mit `DATABASE_PATH` ändern.
-
-Backup: die Datenbank bei gestoppter App kopieren, oder einzelne Mandanten im Tab
-«Versionen» als JSON exportieren und bei Bedarf als neuen Mandanten wiederherstellen.
-
-## Entwicklung
-
-```bash
+npm run dev     # http://localhost:5173
 npm run check   # Typecheck und Tests
+npm run build   # statische Website nach dist/
 ```
 
 | Ordner | Inhalt |
 |---|---|
-| `src/domain/` | Berechnungen, Validierung und Kontrollen, ohne Abhängigkeit von UI oder Datenbank |
-| `src/server/` | HTTP-API (Hono) und Speicherung (SQLite mit Migrationen) |
-| `src/web/` | Oberfläche (React) |
+| `src/domain/` | Berechnungen, Validierung und Kontrollen |
+| `src/storage/` | Dateiformat mit Versionen, Prüfung und Konflikterkennung |
+| `src/web/` | Oberfläche (React), Öffnen/Speichern von Dateien |
 | `test/` | Tests (Vitest) mit fiktiven Daten |
 
-Technik: TypeScript, React, Vite, Hono, zod, Recharts, `node:sqlite`.
+Technik: TypeScript, React, Vite, zod, Recharts.
+
+## Veröffentlichen (GitHub Pages)
+
+Bei jedem Push auf `main` testet und veröffentlicht
+[`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) die Website.
+Einmalig im Repository einstellen: **Settings → Pages → Source: GitHub Actions**.

@@ -169,3 +169,32 @@ input:disabled { opacity: 0.5; }
 .create-client .button--primary { align-self: flex-start; }
 .create-client input[type='file'] { border: 0; padding: 0; background: none; }
 .link-button { border: 0; padding: 0; background: none; font: inherit; color: var(--accent); cursor: pointer; text-decoration: underline; }
+
+.start-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; align-items: start; }
+.start-card { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+.start-card p { margin: 0; }
+.start-card .field { align-self: stretch; }
+.start-card--resume { border-color: var(--accent); }
+.file-button { position: relative; display: inline-block; }
+.button-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.banner p { margin: 0 0 8px; }
+.privacy-note { font-size: 0.85rem; }
+
+/* Phones */
+@media (max-width: 600px) {
+  .app { padding: 12px; gap: 12px; }
+  .card { padding: 14px; }
+  .header { gap: 10px; }
+  .header__title { width: 100%; }
+  .header__title h1 { font-size: 1.2rem; }
+  .tabs { width: 100%; display: grid; grid-template-columns: repeat(4, 1fr); }
+  .tab { padding: 6px 4px; font-size: 0.85rem; }
+  .kpis { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .kpi__value { font-size: 1.2rem; }
+  .kpi__detail { font-size: 0.78rem; }
+  .savebar { padding: 10px; }
+  .savebar__status { width: 100%; }
+  .savebar__note { min-width: 0; flex: 1; }
+  .asset-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  input, select { font-size: 16px; } /* prevents iOS from zooming into focused fields */
+}
