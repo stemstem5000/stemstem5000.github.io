@@ -34,7 +34,7 @@ const assumptionsSchema = z.object({
   currentYear: year,
   retirementYear: year,
   emergencyFund: chf,
-  monthlyNetSalary: z.number().finite().positive(),
+  monthlyNetSalary: chf,
   salaryPaymentsPerYear: z.number().int().min(12).max(14),
   withdrawalRate: z.number().finite().min(0).max(1),
   inflation: rate,
@@ -45,7 +45,7 @@ const assumptionsSchema = z.object({
 export const financialPlanSchema = z
   .object({
     assumptions: assumptionsSchema,
-    assets: z.array(assetSchema).min(1),
+    assets: z.array(assetSchema),
     history: z.array(snapshotSchema),
   })
   .superRefine((plan, ctx) => {

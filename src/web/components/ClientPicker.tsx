@@ -1,8 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { formatDateTime } from '../format';
-import { ApiRequestError, clientsApi, type ClientInfo, type ClientSource, type PlanTemplate } from '../planClient';
-
-const IMPORT_OPTION = '__import';
+import { ApiRequestError, clientsApi, type ClientInfo } from '../planClient';
 
 const describeError = (error: unknown): string => {
   if (!(error instanceof ApiRequestError)) return String(error);
@@ -12,30 +10,12 @@ const describeError = (error: unknown): string => {
   return 'Konflikt – bitte neu laden.';
 };
 
-const readJsonFile = async (file: File): Promise<unknown> => {
-  try {
-    return JSON.parse(await file.text());
-  } catch {
-    throw new Error(`${file.name} ist keine gültige JSON-Datei.`);
-  }
-};
-
-interface CreateClientFormProps {
-  templates: PlanTemplate[];
-  onCreate: (name: string, source: ClientSource) => Promise<void>;
-}
-
-const CreateClientForm = ({ templates, onCreate }: CreateClientFormProps) => {
+const CreateClientForm = ({ onCreate }: { onCreate: (name: string) => Promise<void> }) => {
   const [name, setName] = useState('');
-  const [templateId, setTemplateId] = useState(templates[0]?.id ?? IMPORT_OPTION);
-  const [file, setFile] = useState<File>();
-  const isImport = templateId === IMPORT_OPTION;
-  const canSubmit = name.trim() !== '' && (!isImport || file !== undefined);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    const source: ClientSource = isImport ? { plan: await readJsonFile(file!) } : { templateId };
-    await onCreate(name, source);
+    await onCreate(name);
   };
 
   return (
@@ -45,22 +25,8 @@ const CreateClientForm = ({ templates, onCreate }: CreateClientFormProps) => {
         <span className="field__label">Name</span>
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="z. B. Anna" maxLength={100} />
       </label>
-      <label className="field">
-        <span className="field__label">Start mit</span>
-        <select value={templateId} onChange={(e) => setTemplateId(e.target.value)}>
-          {templates.map((t) => (
-            <option key={t.id} value={t.id}>{t.name}</option>
-          ))}
-          <option value={IMPORT_OPTION}>JSON-Datei importieren …</option>
-        </select>
-      </label>
-      {isImport && (
-        <label className="field">
-          <span className="field__label">Datei (Export aus «Versionen»)</span>
-          <input type="file" accept="application/json,.json" onChange={(e) => setFile(e.target.files?.[0])} />
-        </label>
-      )}
-      <button type="submit" className="button button--primary" disabled={!canSubmit}>Anlegen</button>
+      <p className="muted">Der Mandant startet mit einem leeren Plan; Anlagen und Beträge erfasst du danach unter «Eingaben».</p>
+      <button type="submit" className="button button--primary" disabled={name.trim() === ''}>Anlegen</button>
     </form>
   );
 };
@@ -114,13 +80,12 @@ const ClientRow = ({ client, onOpen, onRename, onDelete }: ClientRowProps) => {
 /** Start screen: choose a client (Mandant) or create a new one. */
 export const ClientPicker = ({ onSelect }: { onSelect: (id: string) => void }) => {
   const [clients, setClients] = useState<ClientInfo[]>();
-  const [templates, setTemplates] = useState<PlanTemplate[]>();
   const [error, setError] = useState<string>();
 
   const refresh = () => clientsApi.list().then(setClients);
 
   useEffect(() => {
-    Promise.all([refresh(), clientsApi.templates().then(setTemplates)]).catch((e) => setError(describeError(e)));
+    refresh().catch((e) => setError(describeError(e)));
   }, []);
 
   /** Runs an action and shows its error; rethrows so forms keep their input. */
@@ -129,12 +94,12 @@ export const ClientPicker = ({ onSelect }: { onSelect: (id: string) => void }) =
     try {
       await action();
     } catch (e) {
-      setError(e instanceof Error && !(e instanceof ApiRequestError) ? e.message : describeError(e));
+      setError(describeError(e));
       throw e;
     }
   };
 
-  if (!clients || !templates) {
+  if (!clients) {
     return <main className="app"><p className="muted">{error ?? 'Lade …'}</p></main>;
   }
 
@@ -161,10 +126,7 @@ export const ClientPicker = ({ onSelect }: { onSelect: (id: string) => void }) =
             </ul>
           )}
         </section>
-        <CreateClientForm
-          templates={templates}
-          onCreate={(name, source) => guarded(async () => onSelect((await clientsApi.create(name, source)).id))}
-        />
+        <CreateClientForm onCreate={(name) => guarded(async () => onSelect((await clientsApi.create(name)).id))} />
       </div>
     </main>
   );

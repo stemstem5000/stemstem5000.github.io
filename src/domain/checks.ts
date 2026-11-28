@@ -39,7 +39,8 @@ export const runChecks = (
       id: 'goal-shares-sum-to-one',
       kind: 'integrity',
       label: 'Kontrolle Ziel: Zielanteile ergeben 100 %',
-      passed: Math.round(goalShareSum * 100) / 100 === 1,
+      // Without any target wealth there is nothing to distribute.
+      passed: targetWealth === 0 || Math.round(goalShareSum * 100) / 100 === 1,
       detail: `Summe der Zielanteile: ${formatPercent(goalShareSum)}`,
     },
     {

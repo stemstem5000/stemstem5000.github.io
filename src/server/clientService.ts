@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
+import { createEmptyPlan } from '../domain';
 import { transaction } from './database';
-import { PlanService, parsePlan } from './planService';
+import { PlanService } from './planService';
 import { SqliteRevisionStore } from './revisionStore';
-import type { TemplateCatalog } from './templates';
 
 /**
  * Clients (Mandanten): independent plans, each with its own revision history.
@@ -16,9 +16,6 @@ export interface ClientInfo {
   version: number;
   updatedAt: string;
 }
-
-/** Where a new client's first plan comes from. */
-export type ClientSource = { templateId: string } | { plan: unknown };
 
 export class ClientNotFoundError extends Error {
   constructor(readonly clientId: string) {
@@ -52,7 +49,6 @@ const CLIENT_QUERY = `
 export class ClientService {
   constructor(
     private readonly db: DatabaseSync,
-    private readonly templates: TemplateCatalog,
     private readonly now: () => Date = () => new Date(),
   ) {}
 
@@ -67,16 +63,15 @@ export class ClientService {
     return toClient(row);
   }
 
-  /** Creates a client together with its first plan version (all or nothing). */
-  create(name: string, source: ClientSource): ClientInfo {
-    const plan = 'templateId' in source ? this.templates.load(source.templateId) : parsePlan(source.plan);
-    const note = 'templateId' in source ? 'Erstellt aus Vorlage' : 'Erstellt aus Import';
+  /** Creates a client with an empty plan as version 1 (all or nothing). */
+  create(name: string): ClientInfo {
     const id = randomUUID();
+    const now = this.now();
     transaction(this.db, () => {
       this.db
         .prepare('INSERT INTO clients (id, name, created_at) VALUES (?, ?, ?)')
-        .run(id, name.trim(), this.now().toISOString());
-      this.plans(id).save(plan, 0, note);
+        .run(id, name.trim(), now.toISOString());
+      this.plans(id).save(createEmptyPlan(now.getFullYear()), 0, 'Neuer Mandant');
     });
     return this.get(id);
   }

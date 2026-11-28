@@ -15,13 +15,6 @@ export interface ClientInfo {
   updatedAt: string;
 }
 
-export interface PlanTemplate {
-  id: string;
-  name: string;
-}
-
-export type ClientSource = { templateId: string } | { plan: unknown };
-
 export interface RevisionInfo {
   version: number;
   savedAt: string;
@@ -59,8 +52,8 @@ const request = async <T>(method: string, path: string, body?: unknown): Promise
 export const clientsApi = {
   list: () => request<ClientInfo[]>('GET', '/clients'),
   get: (id: string) => request<ClientInfo>('GET', `/clients/${encodeURIComponent(id)}`),
-  templates: () => request<PlanTemplate[]>('GET', '/templates'),
-  create: (name: string, source: ClientSource) => request<ClientInfo>('POST', '/clients', { name, ...source }),
+  /** Creates a client with an empty plan. */
+  create: (name: string) => request<ClientInfo>('POST', '/clients', { name }),
   rename: (id: string, name: string) => request<ClientInfo>('PATCH', `/clients/${encodeURIComponent(id)}`, { name }),
   remove: (id: string) => request<void>('DELETE', `/clients/${encodeURIComponent(id)}`),
 };

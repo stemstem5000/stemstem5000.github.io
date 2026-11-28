@@ -17,7 +17,8 @@ Produktion: `npm run build && npm start` → http://localhost:3001
 
 Beim Start wählst du einen **Mandanten** – z. B. dich selbst oder einen Freund, für den du
 eine Projektion machst. Jeder Mandant hat einen eigenen Plan mit eigenem Versionsverlauf.
-Ein neuer Mandant startet aus einer Vorlage oder aus einer importierten JSON-Datei.
+Ein neuer Mandant startet immer mit einem leeren Plan (keine Anlagen, alle Beträge 0);
+nur allgemeine Annahmen wie Inflation oder Entnahmerate sind vorbelegt.
 Die Adresse (`#/mandant/<id>`) lässt sich als Lesezeichen speichern.
 
 ## Eigene Daten – bleiben lokal
@@ -27,15 +28,10 @@ Alles Persönliche liegt im Ordner `data/`, der nicht ins Git kommt:
 | Pfad | Inhalt |
 |---|---|
 | `data/finanzapp.db` | alle Mandanten inkl. aller Versionen (SQLite) |
-| `data/seeds/*.json` | eigene Vorlagen für neue Mandanten |
 
-Vorlagen: Der fiktive Beispielplan (`src/server/examplePlan.ts`) ist immer verfügbar,
-dazu jede JSON-Datei in `data/seeds/`. Eine solche Datei erhältst du über
-«Versionen» → «Als JSON exportieren».
-
-**Backup:** `data/finanzapp.db` kopieren (bei gestoppter App) oder pro Mandant als JSON
-exportieren. Pfade lassen sich über `DATABASE_PATH` und `SEED_DIR` ändern, z. B. um die
-Daten in einem verschlüsselten oder synchronisierten Ordner abzulegen.
+**Backup:** `data/finanzapp.db` kopieren (bei gestoppter App) oder pro Mandant im Tab
+«Versionen» als JSON exportieren. Der Pfad lässt sich über `DATABASE_PATH` ändern,
+z. B. um die Daten in einem verschlüsselten oder synchronisierten Ordner abzulegen.
 
 Ältere Datenbanken (vor den Mandanten) werden beim Start automatisch migriert: der
 bisherige Plan wird zum Mandanten «Mein Plan».
@@ -60,10 +56,9 @@ src/
     planEdits.ts    Unveränderliche Bearbeitungsoperationen, z. B. «Jahr abschliessen»
   server/   HTTP-API (Hono) und Persistenz (node:sqlite)
     database.ts       Schema-Migrationen, Transaktionen
-    clientService.ts  Mandanten anlegen, umbenennen, löschen
+    clientService.ts  Mandanten anlegen (mit leerem Plan), umbenennen, löschen
     revisionStore.ts  Versionen eines Mandanten (append-only)
     planService.ts    Validierung + Optimistic Locking pro Mandant
-    templates.ts      Vorlagen: Beispielplan + data/seeds/*.json
   web/      React-UI
 test/       Vitest (mit fiktivem Testplan in test/fixtures.ts)
 ```
@@ -88,9 +83,8 @@ test/       Vitest (mit fiktivem Testplan in test/fixtures.ts)
 
 | Methode | Pfad | Zweck |
 |---|---|---|
-| GET    | `/api/templates` | verfügbare Vorlagen |
 | GET    | `/api/clients` | Mandanten |
-| POST   | `/api/clients` | anlegen: `{ name, templateId }` oder `{ name, plan }` |
+| POST   | `/api/clients` | mit leerem Plan anlegen: `{ name }` |
 | PATCH  | `/api/clients/:id` | umbenennen: `{ name }` |
 | DELETE | `/api/clients/:id` | löschen inkl. aller Versionen |
 | GET    | `/api/clients/:id/plan` | aktueller Plan mit Version |

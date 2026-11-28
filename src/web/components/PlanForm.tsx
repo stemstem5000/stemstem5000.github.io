@@ -95,7 +95,7 @@ const AssetsSection = ({ plan, issues, onEdit }: PlanFormProps) => (
             onChange={(v) => onEdit((p) => updateAsset(p, asset.id, { expectedReturn: v ?? Number.NaN }))} />
           <NumberField label="Kurs (optional)" unit="CHF" optional value={asset.unitPrice} error={err('unitPrice')}
             onChange={(v) => onEdit((p) => updateAsset(p, asset.id, { unitPrice: v }))} />
-          <button type="button" className="button button--ghost" disabled={plan.assets.length === 1}
+          <button type="button" className="button button--ghost"
             onClick={() => onEdit((p) => removeAsset(p, asset.id))} aria-label={`${asset.name} entfernen`}>
             Entfernen
           </button>

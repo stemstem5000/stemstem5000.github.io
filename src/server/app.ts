@@ -4,17 +4,10 @@ import { evaluatePlan } from '../domain';
 import { ClientNotFoundError, type ClientService } from './clientService';
 import { PlanValidationError, RevisionNotFoundError } from './planService';
 import { VersionConflictError } from './revisionStore';
-import type { TemplateCatalog } from './templates';
-import { TemplateNotFoundError } from './templates';
 
 const clientName = z.string().trim().min(1).max(100);
 
-const createClientSchema = z.union([
-  z.object({ name: clientName, templateId: z.string().min(1) }),
-  z.object({ name: clientName, plan: z.unknown() }),
-]);
-
-const renameClientSchema = z.object({ name: clientName });
+const clientNameSchema = z.object({ name: clientName });
 
 const saveRequestSchema = z.object({
   expectedVersion: z.number().int().nonnegative(),
@@ -37,7 +30,7 @@ const toErrorResponse = (c: Context, error: unknown) => {
   if (error instanceof VersionConflictError) {
     return c.json({ error: 'conflict', currentVersion: error.currentVersion }, 409);
   }
-  if (error instanceof ClientNotFoundError || error instanceof TemplateNotFoundError || error instanceof RevisionNotFoundError) {
+  if (error instanceof ClientNotFoundError || error instanceof RevisionNotFoundError) {
     return c.json({ error: 'not_found', message: error.message }, 404);
   }
   if (error instanceof z.ZodError || error instanceof SyntaxError) {
@@ -49,27 +42,24 @@ const toErrorResponse = (c: Context, error: unknown) => {
 
 interface ApiDependencies {
   clients: ClientService;
-  templates: TemplateCatalog;
   now?: () => Date;
 }
 
-export const createApi = ({ clients, templates, now = () => new Date() }: ApiDependencies) => {
+export const createApi = ({ clients, now = () => new Date() }: ApiDependencies) => {
   const api = new Hono();
   api.onError((error, c) => toErrorResponse(c, error));
-
-  api.get('/templates', (c) => c.json(templates.list()));
 
   api.get('/clients', (c) => c.json(clients.list()));
 
   api.post('/clients', async (c) => {
-    const { name, ...source } = createClientSchema.parse(await readJson(c));
-    return c.json(clients.create(name, source), 201);
+    const { name } = clientNameSchema.parse(await readJson(c));
+    return c.json(clients.create(name), 201);
   });
 
   api.get('/clients/:id', (c) => c.json(clients.get(c.req.param('id'))));
 
   api.patch('/clients/:id', async (c) => {
-    const { name } = renameClientSchema.parse(await readJson(c));
+    const { name } = clientNameSchema.parse(await readJson(c));
     return c.json(clients.rename(c.req.param('id'), name));
   });
 

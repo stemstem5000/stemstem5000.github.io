@@ -1,27 +1,14 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createEmptyPlan } from '../../src/domain';
 import { createApi } from '../../src/server/app';
 import { ClientService } from '../../src/server/clientService';
 import { openDatabase } from '../../src/server/database';
-import { examplePlan } from '../../src/server/examplePlan';
-import { TemplateCatalog } from '../../src/server/templates';
 import { testPlan } from '../fixtures';
 
 let db: DatabaseSync;
 let api: ReturnType<typeof createApi>;
 let clientId: string;
-
-const seedDirectory = () => {
-  const dir = join(mkdtempSync(join(tmpdir(), 'finanzapp-')), 'seeds');
-  mkdirSync(dir);
-  writeFileSync(join(dir, 'Freund.json'), JSON.stringify(testPlan));
-  writeFileSync(join(dir, 'Kaputt.json'), JSON.stringify({ assets: [] }));
-  writeFileSync(join(dir, 'notiz.txt'), 'ignored');
-  return dir;
-};
 
 const request = (method: string, path: string, body?: unknown) =>
   api.request(`/api${path}`, {
@@ -37,42 +24,29 @@ const withBalance = (balance: number) => ({
   assets: testPlan.assets.map((a, i) => (i === 0 ? { ...a, balance } : a)),
 });
 
+const planPath = () => `/clients/${clientId}/plan`;
+
 beforeEach(async () => {
   db = openDatabase(':memory:');
-  const templates = new TemplateCatalog(seedDirectory());
-  const clients = new ClientService(db, templates, () => new Date('2026-11-28T10:00:00Z'));
-  api = createApi({ clients, templates, now: () => new Date(2026, 10, 28) });
-  clientId = (await json('POST', '/clients', { name: 'Ich', plan: testPlan })).id;
+  const clients = new ClientService(db, () => new Date('2026-11-28T10:00:00Z'));
+  api = createApi({ clients, now: () => new Date(2026, 10, 28) });
+  clientId = (await json('POST', '/clients', { name: 'Ich' })).id;
+  // Version 2: the fictional test plan as entered by the user.
+  await request('PUT', planPath(), { expectedVersion: 1, plan: testPlan });
 });
 
 afterEach(() => db.close());
 
-describe('templates', () => {
-  it('lists the example plan and every JSON file in the seed directory', async () => {
-    expect(await json('GET', '/templates')).toEqual([
-      { id: 'beispiel', name: 'Beispielplan (fiktiv)' },
-      { id: 'datei:Freund.json', name: 'Freund' },
-      { id: 'datei:Kaputt.json', name: 'Kaputt' },
-    ]);
-  });
-});
-
 describe('clients', () => {
-  it('creates clients from a template, a file template or an imported plan', async () => {
-    const fromExample = await json('POST', '/clients', { name: 'Beispiel', templateId: 'beispiel' });
-    const fromFile = await json('POST', '/clients', { name: 'Freund', templateId: 'datei:Freund.json' });
-
-    expect(fromExample).toMatchObject({ name: 'Beispiel', version: 1 });
-    expect((await json('GET', `/clients/${fromExample.id}/plan`)).plan).toEqual(examplePlan);
-    expect((await json('GET', `/clients/${fromFile.id}/plan`)).plan).toEqual(testPlan);
-    expect((await json('GET', '/clients')).map((c: { name: string }) => c.name)).toEqual(['Beispiel', 'Freund', 'Ich']);
+  it('creates a new client with an empty plan, ignoring any supplied data', async () => {
+    const created = await json('POST', '/clients', { name: 'Freund', plan: testPlan });
+    expect(created).toMatchObject({ name: 'Freund', version: 1 });
+    expect((await json('GET', `/clients/${created.id}/plan`)).plan).toEqual(createEmptyPlan(2026));
+    expect((await json('GET', '/clients')).map((c: { name: string }) => c.name)).toEqual(['Freund', 'Ich']);
   });
 
-  it('rejects unknown templates, path tricks and invalid seed files', async () => {
-    expect((await request('POST', '/clients', { name: 'X', templateId: 'datei:../finanzapp.db' })).status).toBe(404);
-    expect((await request('POST', '/clients', { name: 'X', templateId: 'datei:Kaputt.json' })).status).toBe(422);
-    expect((await request('POST', '/clients', { name: 'X', plan: { assets: [] } })).status).toBe(422);
-    expect((await request('POST', '/clients', { name: '  ', templateId: 'beispiel' })).status).toBe(400);
+  it('rejects blank names', async () => {
+    expect((await request('POST', '/clients', { name: '  ' })).status).toBe(400);
     expect(await json('GET', '/clients')).toHaveLength(1);
   });
 
@@ -81,9 +55,8 @@ describe('clients', () => {
   });
 
   it('deletes a client with all its versions', async () => {
-    await request('PUT', `/clients/${clientId}/plan`, { expectedVersion: 1, plan: withBalance(1) });
     expect((await request('DELETE', `/clients/${clientId}`)).status).toBe(204);
-    expect((await request('GET', `/clients/${clientId}/plan`)).status).toBe(404);
+    expect((await request('GET', planPath())).status).toBe(404);
     expect(db.prepare('SELECT COUNT(*) AS n FROM client_revisions').get()).toEqual({ n: 0 });
   });
 
@@ -95,51 +68,51 @@ describe('clients', () => {
 });
 
 describe('plan of a client', () => {
-  it('serves the first plan as version 1', async () => {
-    expect(await json('GET', `/clients/${clientId}/plan`)).toMatchObject({ version: 1, plan: testPlan });
+  it('serves the latest plan with its version', async () => {
+    expect(await json('GET', planPath())).toMatchObject({ version: 2, plan: testPlan });
   });
 
   it('saves a valid plan as a new version', async () => {
-    const saved = await json('PUT', `/clients/${clientId}/plan`, { expectedVersion: 1, plan: withBalance(12000), note: 'Update' });
-    expect(saved).toMatchObject({ version: 2, note: 'Update' });
-    expect(await json('GET', `/clients/${clientId}`)).toMatchObject({ version: 2 });
+    const saved = await json('PUT', planPath(), { expectedVersion: 2, plan: withBalance(12000), note: 'Update' });
+    expect(saved).toMatchObject({ version: 3, note: 'Update' });
+    expect(await json('GET', `/clients/${clientId}`)).toMatchObject({ version: 3 });
   });
 
   it('keeps clients isolated from each other', async () => {
-    const other = await json('POST', '/clients', { name: 'Freund', templateId: 'beispiel' });
-    await request('PUT', `/clients/${clientId}/plan`, { expectedVersion: 1, plan: withBalance(1) });
-    expect(await json('GET', `/clients/${other.id}/plan`)).toMatchObject({ version: 1, plan: examplePlan });
+    const other = await json('POST', '/clients', { name: 'Freund' });
+    await request('PUT', planPath(), { expectedVersion: 2, plan: withBalance(1) });
+    expect(await json('GET', `/clients/${other.id}/plan`)).toMatchObject({ version: 1, plan: createEmptyPlan(2026) });
   });
 
   it('rejects invalid plans without storing them', async () => {
-    const response = await request('PUT', `/clients/${clientId}/plan`, { expectedVersion: 1, plan: withBalance(-1) });
+    const response = await request('PUT', planPath(), { expectedVersion: 2, plan: withBalance(-1) });
     expect(response.status).toBe(422);
     expect(await response.json()).toMatchObject({ error: 'validation', issues: [{ path: 'assets.0.balance' }] });
-    expect(await json('GET', `/clients/${clientId}`)).toMatchObject({ version: 1 });
+    expect(await json('GET', `/clients/${clientId}`)).toMatchObject({ version: 2 });
   });
 
   it('detects concurrent edits via version conflict', async () => {
-    await request('PUT', `/clients/${clientId}/plan`, { expectedVersion: 1, plan: withBalance(12000) });
-    const stale = await request('PUT', `/clients/${clientId}/plan`, { expectedVersion: 1, plan: withBalance(13000) });
+    await request('PUT', planPath(), { expectedVersion: 2, plan: withBalance(12000) });
+    const stale = await request('PUT', planPath(), { expectedVersion: 2, plan: withBalance(13000) });
     expect(stale.status).toBe(409);
-    expect(await stale.json()).toEqual({ error: 'conflict', currentVersion: 2 });
+    expect(await stale.json()).toEqual({ error: 'conflict', currentVersion: 3 });
   });
 
   it('rejects malformed requests', async () => {
-    const response = await api.request(`/api/clients/${clientId}/plan`, { method: 'PUT', body: 'not json' });
+    const response = await api.request(`/api${planPath()}`, { method: 'PUT', body: 'not json' });
     expect(response.status).toBe(400);
   });
 
   it('lists revisions and restores an old one as a new version', async () => {
-    await request('PUT', `/clients/${clientId}/plan`, { expectedVersion: 1, plan: withBalance(12000) });
-    const restored = await json('POST', `/clients/${clientId}/revisions/1/restore`, { expectedVersion: 2 });
-    expect(restored).toMatchObject({ version: 3, plan: testPlan });
+    await request('PUT', planPath(), { expectedVersion: 2, plan: withBalance(12000) });
+    const restored = await json('POST', `/clients/${clientId}/revisions/2/restore`, { expectedVersion: 3 });
+    expect(restored).toMatchObject({ version: 4, plan: testPlan });
     const revisions = await json('GET', `/clients/${clientId}/revisions`);
-    expect(revisions.map((r: { version: number }) => r.version)).toEqual([3, 2, 1]);
+    expect(revisions.map((r: { version: number }) => r.version)).toEqual([4, 3, 2, 1]);
   });
 
   it('returns 404 when restoring an unknown revision', async () => {
-    expect((await request('POST', `/clients/${clientId}/revisions/99/restore`, { expectedVersion: 1 })).status).toBe(404);
+    expect((await request('POST', `/clients/${clientId}/revisions/99/restore`, { expectedVersion: 2 })).status).toBe(404);
   });
 
   it('serves the evaluation computed by the domain layer', async () => {
@@ -150,7 +123,7 @@ describe('plan of a client', () => {
   });
 
   it('refuses to hand out corrupted stored data', async () => {
-    db.prepare("INSERT INTO client_revisions (client_id, version, saved_at, data) VALUES (?, 2, 'x', '{}')").run(clientId);
-    expect((await request('GET', `/clients/${clientId}/plan`)).status).toBe(422);
+    db.prepare("INSERT INTO client_revisions (client_id, version, saved_at, data) VALUES (?, 3, 'x', '{}')").run(clientId);
+    expect((await request('GET', planPath())).status).toBe(422);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validatePlan, type FinancialPlan } from '../../src/domain';
+import { createEmptyPlan, validatePlan, type FinancialPlan } from '../../src/domain';
 import { testPlan } from '../fixtures';
 
 const withChanges = (change: (plan: FinancialPlan) => void): FinancialPlan => {
@@ -41,8 +41,8 @@ describe('validatePlan', () => {
     expect(issuePaths(plan)).toContain('assets.1.id');
   });
 
-  it('requires at least one asset', () => {
-    expect(issuePaths(withChanges((p) => (p.assets = [])))).toContain('assets');
+  it('accepts an empty plan without assets and salary', () => {
+    expect(validatePlan(createEmptyPlan(2026)).ok).toBe(true);
   });
 
   it('rejects history in the current year or later and duplicate years', () => {

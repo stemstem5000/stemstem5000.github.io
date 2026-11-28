@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { evaluatePlan, remainingContributionMonths, type FinancialPlan } from '../../src/domain';
+import { createEmptyPlan, evaluatePlan, remainingContributionMonths, type FinancialPlan } from '../../src/domain';
 
 const simplePlan: FinancialPlan = {
   assumptions: {
@@ -65,5 +65,16 @@ describe('projectWealth', () => {
     const plan = { ...simplePlan, assumptions: { ...simplePlan.assumptions, statePensionReplacementRate: 0 } };
     const gap = evaluatePlan(plan, asOf).checks.find((c) => c.id === 'pension-gap-closed')!;
     expect(gap.passed).toBe(false);
+  });
+});
+
+describe('empty plan', () => {
+  it('evaluates to zero and passes all checks', () => {
+    const { projection, summary, checks } = evaluatePlan(createEmptyPlan(2026), new Date(2026, 10, 28));
+    expect(projection.rows).toHaveLength(30);
+    expect(projection.targetWealth).toBe(0);
+    expect(summary.wealth.current).toBe(0);
+    expect(summary.savings.rate).toBe(0);
+    expect(checks.filter((c) => !c.passed)).toEqual([]);
   });
 });

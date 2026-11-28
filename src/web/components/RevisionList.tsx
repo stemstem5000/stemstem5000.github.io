@@ -18,8 +18,7 @@ export const RevisionList = ({ revisions, currentVersion, currentPlan, exportNam
     <h2>Versionen</h2>
     <p className="muted">
       Jede Speicherung wird als neue Version abgelegt – nichts wird überschrieben.
-      Der Export speichert den aktuellen Stand als JSON-Datei: als Backup, zum Weitergeben
-      oder als Vorlage für neue Mandanten (Datei in <code>data/seeds/</code> ablegen).
+      Der Export speichert den aktuellen Stand als JSON-Datei, z. B. als Backup.
     </p>
     <button type="button" className="button" onClick={() => downloadJson(`${exportName}.json`, currentPlan)}>
       Als JSON exportieren
