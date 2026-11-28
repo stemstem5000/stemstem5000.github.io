@@ -3,7 +3,7 @@ import type { Projection } from './projection';
 import { annualContribution, totalAnnualContribution } from './projection';
 import { growthFactor, safeDivide, sum } from './math';
 
-/** Key figures (replaces the dashboard in columns B–D of the original Excel sheet). */
+/** Key figures of a plan: wealth, pension, savings and per-asset shares. */
 export interface AssetSummary {
   assetId: string;
   name: string;

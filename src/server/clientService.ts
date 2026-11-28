@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { createEmptyPlan } from '../domain';
 import { transaction } from './database';
-import { PlanService } from './planService';
+import { PlanService, parsePlan } from './planService';
 import { SqliteRevisionStore } from './revisionStore';
 
 /**
@@ -63,15 +63,20 @@ export class ClientService {
     return toClient(row);
   }
 
-  /** Creates a client with an empty plan as version 1 (all or nothing). */
-  create(name: string): ClientInfo {
+  /**
+   * Creates a client (all or nothing). Without `exportedPlan` it starts empty;
+   * with one (e.g. a JSON export) the validated plan becomes version 1.
+   */
+  create(name: string, exportedPlan?: unknown): ClientInfo {
     const id = randomUUID();
     const now = this.now();
+    const restored = exportedPlan !== undefined;
+    const plan = restored ? parsePlan(exportedPlan) : createEmptyPlan(now.getFullYear());
     transaction(this.db, () => {
       this.db
         .prepare('INSERT INTO clients (id, name, created_at) VALUES (?, ?, ?)')
         .run(id, name.trim(), now.toISOString());
-      this.plans(id).save(createEmptyPlan(now.getFullYear()), 0, 'Neuer Mandant');
+      this.plans(id).save(plan, 0, restored ? 'Wiederhergestellt aus Export' : 'Neuer Mandant');
     });
     return this.get(id);
   }

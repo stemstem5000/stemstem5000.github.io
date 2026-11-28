@@ -9,6 +9,8 @@ const clientName = z.string().trim().min(1).max(100);
 
 const clientNameSchema = z.object({ name: clientName });
 
+const createClientSchema = z.object({ name: clientName, plan: z.unknown().optional() });
+
 const saveRequestSchema = z.object({
   expectedVersion: z.number().int().nonnegative(),
   plan: z.unknown(),
@@ -52,8 +54,8 @@ export const createApi = ({ clients, now = () => new Date() }: ApiDependencies) 
   api.get('/clients', (c) => c.json(clients.list()));
 
   api.post('/clients', async (c) => {
-    const { name } = clientNameSchema.parse(await readJson(c));
-    return c.json(clients.create(name), 201);
+    const { name, plan } = createClientSchema.parse(await readJson(c));
+    return c.json(clients.create(name, plan), 201);
   });
 
   api.get('/clients/:id', (c) => c.json(clients.get(c.req.param('id'))));

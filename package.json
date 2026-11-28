@@ -1,7 +1,7 @@
 {
   "name": "finanzapp",
   "version": "0.1.0",
-  "description": "Vermögensplanung und Pensionsprojektion – ersetzt Vermögen.xlsx",
+  "description": "Vermögensplanung und Pensionsprojektion für mehrere Mandanten",
   "scripts": {
     "dev": "concurrently -k -n api,web -c blue,green \"npm:dev:api\" \"npm:dev:web\"",
     "dev:api": "tsx watch src/server/main.ts",
@@ -33,5 +33,8 @@
     "vite": "^8.4.0",
     "vitest": "^5.1.2"
   },
-  "private": true
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  }
 }

@@ -2,7 +2,7 @@ import type { Asset, FinancialPlan } from './plan';
 import { growthFactor, mapValues, safeDivide, sum } from './math';
 
 /**
- * Year-by-year wealth projection (replaces columns F–AH of the original Excel sheet).
+ * Year-by-year wealth projection.
  *
  * - `actual`:   past years, taken from recorded year-end snapshots
  * - `estimate`: the current year, balance plus the contributions still to come

@@ -10,12 +10,54 @@ const describeError = (error: unknown): string => {
   return 'Konflikt – bitte neu laden.';
 };
 
-const CreateClientForm = ({ onCreate }: { onCreate: (name: string) => Promise<void> }) => {
+/** A JSON export chosen for restoring; the plan itself is validated by the server. */
+interface ExportFile {
+  fileName: string;
+  plan: unknown;
+}
+
+const readExportFile = async (file: File): Promise<ExportFile> => {
+  try {
+    return { fileName: file.name, plan: JSON.parse(await file.text()) };
+  } catch {
+    throw new Error(`«${file.name}» ist keine gültige JSON-Datei.`);
+  }
+};
+
+const nameFromFile = (fileName: string): string => fileName.replace(/\.json$/i, '');
+
+interface CreateClientFormProps {
+  onCreate: (name: string, plan?: unknown) => Promise<void>;
+}
+
+const CreateClientForm = ({ onCreate }: CreateClientFormProps) => {
   const [name, setName] = useState('');
+  const [exportFile, setExportFile] = useState<ExportFile>();
+  const [fileError, setFileError] = useState<string>();
+  const [fileInputKey, setFileInputKey] = useState(0);
+
+  const chooseFile = async (file: File | undefined) => {
+    setFileError(undefined);
+    setExportFile(undefined);
+    if (!file) return;
+    try {
+      const chosen = await readExportFile(file);
+      setExportFile(chosen);
+      if (name.trim() === '') setName(nameFromFile(chosen.fileName));
+    } catch (e) {
+      setFileError((e as Error).message);
+    }
+  };
+
+  const clearFile = () => {
+    setExportFile(undefined);
+    setFileError(undefined);
+    setFileInputKey((k) => k + 1);
+  };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    await onCreate(name);
+    await onCreate(name, exportFile?.plan);
   };
 
   return (
@@ -25,8 +67,25 @@ const CreateClientForm = ({ onCreate }: { onCreate: (name: string) => Promise<vo
         <span className="field__label">Name</span>
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="z. B. Anna" maxLength={100} />
       </label>
-      <p className="muted">Der Mandant startet mit einem leeren Plan; Anlagen und Beträge erfasst du danach unter «Eingaben».</p>
-      <button type="submit" className="button button--primary" disabled={name.trim() === ''}>Anlegen</button>
+      <label className={`field${fileError ? ' field--invalid' : ''}`}>
+        <span className="field__label">Aus Export wiederherstellen (optional)</span>
+        <input key={fileInputKey} type="file" accept="application/json,.json"
+          onChange={(e) => void chooseFile(e.target.files?.[0])} />
+        {fileError && <span className="field__error">{fileError}</span>}
+      </label>
+      <p className="muted">
+        {exportFile ? (
+          <>
+            Der Plan aus «{exportFile.fileName}» wird als Version 1 übernommen.{' '}
+            <button type="button" className="link-button" onClick={clearFile}>Datei entfernen</button>
+          </>
+        ) : (
+          'Ohne Datei startet der Mandant mit einem leeren Plan; Anlagen und Beträge erfasst du danach unter «Eingaben».'
+        )}
+      </p>
+      <button type="submit" className="button button--primary" disabled={name.trim() === '' || fileError !== undefined}>
+        {exportFile ? 'Wiederherstellen' : 'Anlegen'}
+      </button>
     </form>
   );
 };
@@ -126,7 +185,7 @@ export const ClientPicker = ({ onSelect }: { onSelect: (id: string) => void }) =
             </ul>
           )}
         </section>
-        <CreateClientForm onCreate={(name) => guarded(async () => onSelect((await clientsApi.create(name)).id))} />
+        <CreateClientForm onCreate={(name, plan) => guarded(async () => onSelect((await clientsApi.create(name, plan)).id))} />
       </div>
     </main>
   );

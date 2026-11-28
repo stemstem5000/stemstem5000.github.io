@@ -52,8 +52,8 @@ const request = async <T>(method: string, path: string, body?: unknown): Promise
 export const clientsApi = {
   list: () => request<ClientInfo[]>('GET', '/clients'),
   get: (id: string) => request<ClientInfo>('GET', `/clients/${encodeURIComponent(id)}`),
-  /** Creates a client with an empty plan. */
-  create: (name: string) => request<ClientInfo>('POST', '/clients', { name }),
+  /** Creates a client with an empty plan, or restores one from an exported plan. */
+  create: (name: string, plan?: unknown) => request<ClientInfo>('POST', '/clients', { name, plan }),
   rename: (id: string, name: string) => request<ClientInfo>('PATCH', `/clients/${encodeURIComponent(id)}`, { name }),
   remove: (id: string) => request<void>('DELETE', `/clients/${encodeURIComponent(id)}`),
 };

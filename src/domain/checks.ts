@@ -4,7 +4,7 @@ import type { PlanSummary } from './summary';
 import { approximatelyEqual, sum } from './math';
 
 /**
- * Consistency checks on computed results (replaces the "Kontrolle" cells B3:D3).
+ * Consistency checks on computed results.
  * `integrity` checks guard the calculation itself; `goal` checks evaluate the plan.
  */
 export type CheckKind = 'integrity' | 'goal';

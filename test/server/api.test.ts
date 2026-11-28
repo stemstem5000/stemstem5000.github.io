@@ -38,11 +38,27 @@ beforeEach(async () => {
 afterEach(() => db.close());
 
 describe('clients', () => {
-  it('creates a new client with an empty plan, ignoring any supplied data', async () => {
-    const created = await json('POST', '/clients', { name: 'Freund', plan: testPlan });
+  it('creates a new client with an empty plan by default', async () => {
+    const created = await json('POST', '/clients', { name: 'Freund' });
     expect(created).toMatchObject({ name: 'Freund', version: 1 });
     expect((await json('GET', `/clients/${created.id}/plan`)).plan).toEqual(createEmptyPlan(2026));
     expect((await json('GET', '/clients')).map((c: { name: string }) => c.name)).toEqual(['Freund', 'Ich']);
+  });
+
+  it('restores a client from an exported plan', async () => {
+    const exported = (await json('GET', planPath())).plan;
+    const restored = await json('POST', '/clients', { name: 'Kopie', plan: exported });
+    expect(restored).toMatchObject({ name: 'Kopie', version: 1 });
+    expect(await json('GET', `/clients/${restored.id}/plan`)).toMatchObject({
+      plan: testPlan,
+      note: 'Wiederhergestellt aus Export',
+    });
+  });
+
+  it('rejects an invalid export without creating a client', async () => {
+    const response = await request('POST', '/clients', { name: 'Kaputt', plan: { assets: 'nein' } });
+    expect(response.status).toBe(422);
+    expect(await json('GET', '/clients')).toHaveLength(1);
   });
 
   it('rejects blank names', async () => {
