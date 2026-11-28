@@ -41,6 +41,20 @@ bearbeitest sie und speicherst sie wieder. Nichts davon wird hochgeladen.
 - Ein Zwischenstand bleibt im Browser erhalten, falls du das Speichern vergisst oder
   der Tab geschlossen wird.
 
+> **Hinweis:** Die Berechnungen sind vereinfachte Modellrechnungen auf Basis deiner
+> eigenen Annahmen – keine Finanz-, Steuer- oder Vorsorgeberatung. Tatsächliche Renditen,
+> Renten und Inflation können stark abweichen.
+
+## Sicherheit
+
+- Die veröffentlichte Seite enthält eine Content-Security-Policy, die jede Verbindung nach
+  aussen verbietet (`connect-src 'none'`, `form-action 'none'`). Selbst ein fehlerhaftes oder
+  kompromittiertes Paket könnte keine Daten verschicken.
+- Dependabot meldet Sicherheitsupdates der verwendeten Pakete.
+- Der Zwischenstand im Browser ist unverschlüsselt; auf fremden Geräten beim Start «Verwerfen» wählen.
+- Wer Schreibrechte am Repository hat, bestimmt den ausgelieferten Code. Das GitHub-Konto
+  deshalb mit Zwei-Faktor-Anmeldung schützen.
+
 ## Speichern je nach Browser
 
 | Browser | Speichern |

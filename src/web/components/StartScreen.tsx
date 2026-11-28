@@ -123,6 +123,10 @@ export const StartScreen = ({ workingCopy, onStart }: StartScreenProps) => {
         Diese Website speichert nichts auf einem Server. Deine Daten liegen in der JSON-Datei, die du öffnest und speicherst,
         und als Zwischenstand im Speicher dieses Browsers.
       </p>
+      <p className="muted privacy-note">
+        Die Berechnungen sind vereinfachte Modellrechnungen auf Basis deiner Annahmen – keine Finanz-, Steuer- oder
+        Vorsorgeberatung. Tatsächliche Renditen, Renten und Inflation können stark abweichen.
+      </p>
     </main>
   );
 };
