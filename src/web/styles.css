@@ -217,6 +217,10 @@ input:disabled { opacity: 0.5; }
 .flow-scroll { overflow-x: auto; margin-top: 8px; }
 .flow { min-width: 680px; }
 .flow__label { font-size: 12.5px; font-weight: 600; fill: var(--text-primary); }
+/* Halo so labels stay readable where they cross a flow band */
+.flow__label, .flow__value { paint-order: stroke; stroke: var(--surface-1); stroke-width: 3px; stroke-linejoin: round; }
+.flow--compact .flow { min-width: 0; }
+.flow__note { margin: 4px 0 0; font-size: 0.8rem; color: var(--text-muted); }
 .flow__value { font-size: 11.5px; fill: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .empty { color: var(--text-secondary); padding: 32px 0; text-align: center; margin: 0; }
 

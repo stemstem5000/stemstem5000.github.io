@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildFlow, evaluateBudget, summarizeBudget } from '../../src/domain';
+import { buildFlow, evaluateBudget, summarizeBudget, withoutItems } from '../../src/domain';
 import { testBudget } from '../fixtures';
 
 describe('summarizeBudget', () => {
@@ -52,5 +52,11 @@ describe('buildFlow', () => {
   it('is empty for an empty budget', () => {
     const empty = { incomes: [], categories: [] };
     expect(buildFlow(empty, summarizeBudget(empty))).toEqual({ nodes: [], links: [] });
+  });
+
+  it('can drop the item level for narrow screens', () => {
+    const flow = withoutItems(buildFlow(testBudget, summarizeBudget(testBudget)));
+    expect(flow.nodes.map((n) => n.name)).toEqual(['Lohn', 'Wohnen', 'Abos', 'Sparen', 'Nicht verteilt']);
+    expect(flow.links.every((l) => l.source === 0)).toBe(true);
   });
 });

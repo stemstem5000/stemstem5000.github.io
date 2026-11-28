@@ -66,8 +66,17 @@ export const buildFlow = (budget: Budget, summary: BudgetSummary): Flow => {
   }
 
   // Drop nodes without any flow (e.g. an income of 0 when nothing else is entered).
+  return pruneFlow({ nodes, links }, () => true);
+};
+
+/** Keeps the nodes matching `keep` that still have a link, and re-indexes the links. */
+const pruneFlow = (flow: Flow, keep: (node: FlowNode) => boolean): Flow => {
+  const links = flow.links.filter((l) => keep(flow.nodes[l.source]!) && keep(flow.nodes[l.target]!));
   const used = new Set(links.flatMap((l) => [l.source, l.target]));
   const remap = new Map<number, number>();
-  const kept = nodes.filter((_, i) => used.has(i) && remap.set(i, remap.size));
-  return { nodes: kept, links: links.map((l) => ({ ...l, source: remap.get(l.source)!, target: remap.get(l.target)! })) };
+  const nodes = flow.nodes.filter((_, i) => used.has(i) && remap.set(i, remap.size));
+  return { nodes, links: links.map((l) => ({ ...l, source: remap.get(l.source)!, target: remap.get(l.target)! })) };
 };
+
+/** The flow down to category level only, for narrow screens. */
+export const withoutItems = (flow: Flow): Flow => pruneFlow(flow, (node) => node.kind !== 'item');
