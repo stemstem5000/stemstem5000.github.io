@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addAsset, closeYear, removeAsset, updateAsset, validatePlan } from '../../src/domain';
+import { addAsset, addPastYear, closeYear, removeAsset, updateAsset, validatePlan } from '../../src/domain';
 import { testPlan } from '../fixtures';
 
 describe('plan edits', () => {
@@ -27,6 +27,18 @@ describe('plan edits', () => {
     const plan = updateAsset(testPlan, 'etf', { balance: 1000 });
     expect(plan.assets.find((a) => a.id === 'etf')!.balance).toBe(1000);
     expect(plan.assets.find((a) => a.id === '3a')).toBe(testPlan.assets[0]);
+  });
+
+  it('addPastYear adds the year before the oldest snapshot with zero balances', () => {
+    const plan = addPastYear(testPlan);
+    expect(plan.history.map((s) => s.year)).toEqual([2024, 2025]);
+    expect(plan.history[0]!.balances).toEqual({ '3a': 0, etf: 0, krypto: 0 });
+    expect(addPastYear(plan).history.map((s) => s.year)).toEqual([2023, 2024, 2025]);
+    expect(validatePlan(plan).ok).toBe(true);
+  });
+
+  it('addPastYear starts with the previous year when there is no history', () => {
+    expect(addPastYear({ ...testPlan, history: [] }).history.map((s) => s.year)).toEqual([2025]);
   });
 
   it('closeYear records current balances as actuals and advances the year', () => {

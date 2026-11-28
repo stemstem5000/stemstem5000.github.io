@@ -1,5 +1,5 @@
 import type { Assumptions, FinancialPlan, ValidationIssue } from '../../domain';
-import { addAsset, closeYear, removeAsset, removeSnapshot, setSnapshotBalance, updateAssumption, updateAsset } from '../../domain';
+import { addAsset, addPastYear, closeYear, nextPastYear, removeAsset, removeSnapshot, setSnapshotBalance, updateAsset, updateAssumption } from '../../domain';
 import { NumberField } from './NumberField';
 
 type Edit = (change: (plan: FinancialPlan) => FinancialPlan) => void;
@@ -110,7 +110,8 @@ const HistorySection = ({ plan, issues, onEdit }: PlanFormProps) => (
   <div>
     <p className="muted">
       Tatsächliche Jahresendbestände vergangener Jahre. «Jahr abschliessen» übernimmt die aktuellen Stände
-      als Ist-Werte für {plan.assumptions.currentYear} und wechselt ins Folgejahr.
+      als Ist-Werte für {plan.assumptions.currentYear} und wechselt ins Folgejahr. Frühere Jahre fügst du
+      mit «Jahr {nextPastYear(plan)} hinzufügen» nachträglich ein.
     </p>
     <div className="table-scroll">
       <table className="table">
@@ -143,9 +144,14 @@ const HistorySection = ({ plan, issues, onEdit }: PlanFormProps) => (
         </tbody>
       </table>
     </div>
-    <button type="button" className="button" onClick={() => onEdit(closeYear)}>
-      Jahr {plan.assumptions.currentYear} abschliessen
-    </button>
+    <div className="button-row">
+      <button type="button" className="button" onClick={() => onEdit(addPastYear)}>
+        + Jahr {nextPastYear(plan)} hinzufügen
+      </button>
+      <button type="button" className="button" onClick={() => onEdit(closeYear)}>
+        Jahr {plan.assumptions.currentYear} abschliessen
+      </button>
+    </div>
   </div>
 );
 

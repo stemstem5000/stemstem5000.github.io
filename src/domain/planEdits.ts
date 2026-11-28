@@ -70,6 +70,19 @@ export const setSnapshotBalance = (plan: FinancialPlan, year: number, assetId: s
   ),
 });
 
+/** The year a new past snapshot gets: the one before the oldest recorded year. */
+export const nextPastYear = (plan: FinancialPlan): number =>
+  Math.min(plan.assumptions.currentYear, ...plan.history.map((s) => s.year)) - 1;
+
+/** Adds the next earlier year with all balances at zero, kept in chronological order. */
+export const addPastYear = (plan: FinancialPlan): FinancialPlan => {
+  const snapshot = {
+    year: nextPastYear(plan),
+    balances: Object.fromEntries(plan.assets.map((asset) => [asset.id, 0])),
+  };
+  return { ...plan, history: [snapshot, ...plan.history].sort((a, b) => a.year - b.year) };
+};
+
 export const removeSnapshot = (plan: FinancialPlan, year: number): FinancialPlan => ({
   ...plan,
   history: plan.history.filter((snapshot) => snapshot.year !== year),
