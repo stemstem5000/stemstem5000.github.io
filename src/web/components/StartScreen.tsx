@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { ImportError, createEmptyBudget, importFinanzflussLink } from '../../domain';
+import { createEmptyBudget } from '../../domain';
 import { InvalidDocumentError, createDocument, fileNameFor, latestRevision, parseDocument } from '../../storage/budgetDocument';
 import { canOverwriteFiles, pickFileToOpen, readChosenFile, type OpenedFile } from '../fileAccess';
 import { formatDateTime } from '../format';
@@ -56,20 +56,11 @@ const OpenFileCard = ({ onStart }: Pick<StartScreenProps, 'onStart'>) => {
 
 const NewBudgetCard = ({ onStart }: Pick<StartScreenProps, 'onStart'>) => {
   const [name, setName] = useState('');
-  const [link, setLink] = useState('');
-  const [error, setError] = useState<string>();
 
   const create = (event: FormEvent) => {
     event.preventDefault();
-    setError(undefined);
-    try {
-      const fromLink = link.trim() !== '';
-      const budget = fromLink ? importFinanzflussLink(link) : createEmptyBudget();
-      const document = createDocument(name, budget, fromLink ? 'Importiert aus Finanzfluss-Link' : 'Neues Budget', new Date());
-      onStart({ document, fileName: fileNameFor(document), savedToFile: false });
-    } catch (e) {
-      setError(e instanceof ImportError ? e.message : String(e));
-    }
+    const document = createDocument(name, createEmptyBudget(), 'Neues Budget', new Date());
+    onStart({ document, fileName: fileNameFor(document), savedToFile: false });
   };
 
   return (
@@ -80,13 +71,6 @@ const NewBudgetCard = ({ onStart }: Pick<StartScreenProps, 'onStart'>) => {
         <span className="field__label">Name</span>
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="z. B. Budget 2027" maxLength={100} />
       </label>
-      <label className="field">
-        <span className="field__label">Finanzfluss-Link übernehmen (optional)</span>
-        <textarea rows={3} value={link} onChange={(e) => setLink(e.target.value)}
-          placeholder="https://www.finanzfluss.de/rechner/flussdiagramm/?i=…&c=…" />
-        <span className="field__hint">Der Link wird nur hier im Browser ausgelesen, nichts wird abgerufen.</span>
-      </label>
-      {error && <p className="banner banner--error" role="alert">{error}</p>}
       <button type="submit" className="button button--primary" disabled={name.trim() === ''}>Anlegen</button>
     </form>
   );

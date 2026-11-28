@@ -6,7 +6,6 @@ import { summarizeBudget, type BudgetSummary } from './summary';
 export * from './budget';
 export * from './budgetEdits';
 export * from './checks';
-export * from './finanzflussImport';
 export * from './flow';
 export * from './summary';
 export * from './validation';

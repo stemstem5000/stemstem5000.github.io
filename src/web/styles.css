@@ -203,9 +203,6 @@ input:disabled { opacity: 0.5; }
 
 
 /* Budget */
-textarea { font: inherit; font-size: 0.85rem; color: var(--text-primary); background: var(--page); border: 1px solid var(--axis); border-radius: 8px; padding: 6px 8px; resize: vertical; width: 100%; }
-textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-.field__hint { font-size: 0.78rem; color: var(--text-muted); }
 .field--text input { width: 100%; }
 .stack { display: flex; flex-direction: column; gap: 16px; }
 .sticky-side { position: sticky; top: 76px; }
@@ -250,5 +247,4 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
   .row, .category__head { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .row > :last-child, .category__head > :last-child { grid-column: 1 / -1; justify-self: end; }
   .rows--items { padding-left: 0; }
-  textarea { font-size: 16px; }
 }

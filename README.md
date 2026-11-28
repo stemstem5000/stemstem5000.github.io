@@ -17,8 +17,6 @@ Nichts davon wird hochgeladen.
 - Beliebig viele Kategorien (z. B. Wohnen, Sparen, Abos). Eine Kategorie hat entweder einen
   eigenen Betrag oder setzt sich aus Positionen zusammen (z. B. Abos → Netflix, Handy).
 - Kategorien und Positionen lassen sich umsortieren.
-- **Finanzfluss-Import:** Ein Link aus dem Finanzfluss-Flussdiagramm-Rechner lässt sich beim
-  Anlegen eines neuen Budgets einfügen. Der Link wird nur im Browser ausgelesen, nichts wird abgerufen.
 
 **Auswertung**
 - Kennzahlen: Einkommen, verteilter Betrag, nicht verteilt bzw. Fehlbetrag.
@@ -103,7 +101,7 @@ npm run preview # gebaute Website lokal ansehen (mit Content-Security-Policy)
 
 | Ordner | Inhalt |
 |---|---|
-| `src/domain/` | Datenmodell, Validierung, Auswertung, Flussdiagramm-Daten, Finanzfluss-Import |
+| `src/domain/` | Datenmodell, Validierung, Auswertung, Flussdiagramm-Daten |
 | `src/storage/` | Dateiformat mit Versionen, Prüfung und Konflikterkennung |
 | `src/web/` | Oberfläche (React), Öffnen/Speichern von Dateien |
 | `test/` | Tests (Vitest) mit fiktiven Daten |
