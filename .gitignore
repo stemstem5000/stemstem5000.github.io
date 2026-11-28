@@ -1,0 +1,9 @@
+node_modules/
+dist/
+data/
+*.xlsx
+~$*
+.DS_Store
+
+# Personal data: local-only tests against your own numbers
+test/local/

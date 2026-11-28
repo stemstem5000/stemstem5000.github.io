@@ -1,0 +1,70 @@
+import type { Asset, Assumptions, FinancialPlan } from './plan';
+
+/**
+ * Immutable edit operations on a plan. They keep cross-references consistent
+ * (e.g. removing an asset also removes it from all snapshots).
+ */
+
+export const updateAssumption = <K extends keyof Assumptions>(
+  plan: FinancialPlan,
+  key: K,
+  value: Assumptions[K],
+): FinancialPlan => ({ ...plan, assumptions: { ...plan.assumptions, [key]: value } });
+
+export const updateAsset = (plan: FinancialPlan, id: string, changes: Partial<Omit<Asset, 'id'>>): FinancialPlan => ({
+  ...plan,
+  assets: plan.assets.map((asset) => (asset.id === id ? { ...asset, ...changes } : asset)),
+});
+
+const nextAssetId = (plan: FinancialPlan): string => {
+  const ids = new Set(plan.assets.map((asset) => asset.id));
+  let n = plan.assets.length + 1;
+  while (ids.has(`asset-${n}`)) n++;
+  return `asset-${n}`;
+};
+
+export const addAsset = (plan: FinancialPlan): FinancialPlan => ({
+  ...plan,
+  assets: [
+    ...plan.assets,
+    { id: nextAssetId(plan), name: 'Neue Anlage', category: 'free', balance: 0, monthlyContribution: 0, expectedReturn: 0.05 },
+  ],
+});
+
+export const removeAsset = (plan: FinancialPlan, id: string): FinancialPlan => ({
+  ...plan,
+  assets: plan.assets.filter((asset) => asset.id !== id),
+  history: plan.history.map((snapshot) => {
+    const { [id]: _removed, ...balances } = snapshot.balances;
+    return { ...snapshot, balances };
+  }),
+});
+
+export const setSnapshotBalance = (plan: FinancialPlan, year: number, assetId: string, value: number): FinancialPlan => ({
+  ...plan,
+  history: plan.history.map((snapshot) =>
+    snapshot.year === year ? { ...snapshot, balances: { ...snapshot.balances, [assetId]: value } } : snapshot,
+  ),
+});
+
+export const removeSnapshot = (plan: FinancialPlan, year: number): FinancialPlan => ({
+  ...plan,
+  history: plan.history.filter((snapshot) => snapshot.year !== year),
+});
+
+/**
+ * Year-end closing: records the current balances as actual values of the
+ * current year and moves the plan to the next year.
+ */
+export const closeYear = (plan: FinancialPlan): FinancialPlan => {
+  const { currentYear } = plan.assumptions;
+  const snapshot = {
+    year: currentYear,
+    balances: Object.fromEntries(plan.assets.map((asset) => [asset.id, asset.balance])),
+  };
+  return {
+    ...plan,
+    assumptions: { ...plan.assumptions, currentYear: currentYear + 1 },
+    history: [...plan.history.filter((s) => s.year !== currentYear), snapshot].sort((a, b) => a.year - b.year),
+  };
+};

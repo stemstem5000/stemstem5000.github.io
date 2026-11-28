@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import { evaluatePlan, remainingContributionMonths, type FinancialPlan } from '../../src/domain';
+
+const simplePlan: FinancialPlan = {
+  assumptions: {
+    currentYear: 2026,
+    retirementYear: 2029,
+    emergencyFund: 1000,
+    monthlyNetSalary: 5000,
+    salaryPaymentsPerYear: 12,
+    withdrawalRate: 0.04,
+    inflation: 0,
+    statePensionReplacementRate: 0.5,
+    targetReplacementRate: 0.8,
+  },
+  assets: [
+    { id: 'a', name: 'A', category: 'free', balance: 1000, monthlyContribution: 100, expectedReturn: 0.1 },
+  ],
+  history: [],
+};
+
+describe('remainingContributionMonths', () => {
+  it('counts the running month', () => {
+    expect(remainingContributionMonths(new Date(2026, 0, 15), 2026)).toBe(12);
+    expect(remainingContributionMonths(new Date(2026, 10, 27), 2026)).toBe(2);
+    expect(remainingContributionMonths(new Date(2026, 11, 31), 2026)).toBe(1);
+  });
+
+  it('handles dates outside the current year', () => {
+    expect(remainingContributionMonths(new Date(2025, 5, 1), 2026)).toBe(12);
+    expect(remainingContributionMonths(new Date(2027, 5, 1), 2026)).toBe(0);
+  });
+});
+
+describe('projectWealth', () => {
+  const asOf = new Date(2026, 11, 1); // one contribution month left
+  const { projection, checks } = evaluatePlan(simplePlan, asOf);
+
+  it('starts at the current year without history and ends before retirement', () => {
+    expect(projection.rows.map((r) => [r.year, r.kind])).toEqual([
+      [2026, 'estimate'],
+      [2027, 'forecast'],
+      [2028, 'forecast'],
+    ]);
+  });
+
+  it('compounds and adds annual contributions', () => {
+    const balances = projection.rows.map((r) => r.balances.a!);
+    expect(balances[0]).toBe(1100);
+    expect(balances[1]).toBeCloseTo(1100 * 1.1 + 1200, 10);
+    expect(balances[2]).toBeCloseTo((1100 * 1.1 + 1200) * 1.1 + 1200, 10);
+    expect(projection.targetWealth).toBeCloseTo(balances[2]! + 1000, 10);
+  });
+
+  it('passes all integrity checks', () => {
+    expect(checks.filter((c) => c.kind === 'integrity' && !c.passed)).toEqual([]);
+  });
+
+  it('treats assets missing in a snapshot as zero', () => {
+    const plan = { ...simplePlan, history: [{ year: 2025, balances: {} }] };
+    expect(evaluatePlan(plan, asOf).projection.rows[0]!.balances).toEqual({ a: 0 });
+  });
+
+  it('reports an unmet pension goal', () => {
+    const plan = { ...simplePlan, assumptions: { ...simplePlan.assumptions, statePensionReplacementRate: 0 } };
+    const gap = evaluatePlan(plan, asOf).checks.find((c) => c.id === 'pension-gap-closed')!;
+    expect(gap.passed).toBe(false);
+  });
+});
