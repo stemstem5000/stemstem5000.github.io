@@ -11,6 +11,7 @@ export * from './checks';
 export * from './validation';
 export * from './planEdits';
 export * from './returns';
+export * from './wizard';
 
 export interface PlanEvaluation {
   projection: Projection;

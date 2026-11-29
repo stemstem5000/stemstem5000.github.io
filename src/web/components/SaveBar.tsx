@@ -46,9 +46,12 @@ const ProblemBanner = ({ editor }: { editor: DocumentEditor }) => {
 export const SaveBar = ({ editor }: { editor: DocumentEditor }) => {
   const [note, setNote] = useState('');
   const isValid = editor.validation.ok;
+  // A new or not yet written document can be saved without changes, too.
+  const canSave = editor.isDirty ? isValid : !editor.savedToFile;
 
   const save = () => {
-    editor.save(note);
+    if (editor.isDirty) editor.save(note);
+    else editor.saveAgain();
     setNote('');
   };
 
@@ -70,7 +73,7 @@ export const SaveBar = ({ editor }: { editor: DocumentEditor }) => {
         <button type="button" className="button button--ghost" disabled={!editor.isDirty || editor.busy} onClick={discard}>
           Verwerfen
         </button>
-        <button type="button" className="button button--primary" disabled={!editor.isDirty || !isValid || editor.busy} onClick={save}>
+        <button type="button" className="button button--primary" disabled={!canSave || editor.busy} onClick={save}>
           Speichern
         </button>
       </div>

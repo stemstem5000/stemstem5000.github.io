@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { createEmptyPlan } from '../../domain';
-import { InvalidDocumentError, createDocument, fileNameFor, latestRevision, parseDocument } from '../../storage/planDocument';
+import { createEmptyPlan, type FinancialPlan } from '../../domain';
+import { InvalidDocumentError, latestRevision, parseDocument } from '../../storage/planDocument';
 import { canOverwriteFiles, pickFileToOpen, readChosenFile, type OpenedFile } from '../fileAccess';
 import { formatDateTime } from '../format';
 import type { Session } from '../useDocumentEditor';
@@ -9,6 +9,8 @@ import { clearWorkingCopy, type WorkingCopy } from '../workingCopy';
 interface StartScreenProps {
   workingCopy: WorkingCopy | undefined;
   onStart: (session: Session) => void;
+  onCreateEmpty: (name: string, plan: FinancialPlan) => void;
+  onStartWizard: (name: string) => void;
 }
 
 const describeError = (error: unknown): string =>
@@ -54,25 +56,32 @@ const OpenFileCard = ({ onStart }: Pick<StartScreenProps, 'onStart'>) => {
   );
 };
 
-const NewClientCard = ({ onStart }: Pick<StartScreenProps, 'onStart'>) => {
+const NewClientCard = ({ onCreateEmpty, onStartWizard }: Pick<StartScreenProps, 'onCreateEmpty' | 'onStartWizard'>) => {
   const [name, setName] = useState('');
+  const hasName = name.trim() !== '';
 
-  const create = (event: FormEvent) => {
+  const startWizard = (event: FormEvent) => {
     event.preventDefault();
-    const now = new Date();
-    const document = createDocument(name, createEmptyPlan(now.getFullYear()), 'Neuer Mandant', now);
-    onStart({ document, fileName: fileNameFor(document), savedToFile: false });
+    onStartWizard(name.trim());
   };
 
   return (
-    <form className="card start-card" onSubmit={create}>
+    <form className="card start-card" onSubmit={startWizard}>
       <h2>Neuer Mandant</h2>
-      <p className="muted">Startet mit einem leeren Plan. Beim ersten Speichern legst du die Datei an.</p>
+      <p className="muted">
+        Der Assistent fragt Schritt für Schritt alle Angaben ab. Beim ersten Speichern legst du die Datei an.
+      </p>
       <label className="field">
         <span className="field__label">Name</span>
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="z. B. Anna" maxLength={100} />
       </label>
-      <button type="submit" className="button button--primary" disabled={name.trim() === ''}>Anlegen</button>
+      <div className="button-row">
+        <button type="submit" className="button button--primary" disabled={!hasName}>Mit Assistent starten</button>
+        <button type="button" className="button button--ghost" disabled={!hasName}
+          onClick={() => onCreateEmpty(name.trim(), createEmptyPlan(new Date().getFullYear()))}>
+          Leer anlegen
+        </button>
+      </div>
     </form>
   );
 };
@@ -108,7 +117,7 @@ const ResumeCard = ({ workingCopy, onStart, onDiscard }: { workingCopy: WorkingC
 };
 
 /** Entry point: open a client's file, create a new client or resume unsaved work. */
-export const StartScreen = ({ workingCopy, onStart }: StartScreenProps) => {
+export const StartScreen = ({ workingCopy, onStart, onCreateEmpty, onStartWizard }: StartScreenProps) => {
   const [resumable, setResumable] = useState(workingCopy);
 
   return (
@@ -117,7 +126,7 @@ export const StartScreen = ({ workingCopy, onStart }: StartScreenProps) => {
       <div className="start-grid">
         {resumable && <ResumeCard workingCopy={resumable} onStart={onStart} onDiscard={() => setResumable(undefined)} />}
         <OpenFileCard onStart={onStart} />
-        <NewClientCard onStart={onStart} />
+        <NewClientCard onCreateEmpty={onCreateEmpty} onStartWizard={onStartWizard} />
       </div>
       <p className="muted privacy-note">
         Diese Website speichert nichts auf einem Server. Deine Daten liegen in der JSON-Datei, die du öffnest und speicherst,

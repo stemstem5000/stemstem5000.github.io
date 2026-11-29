@@ -217,3 +217,19 @@ input:disabled { opacity: 0.5; }
 }
 
 .cell-detail { display: block; font-size: 0.78rem; color: var(--text-secondary); }
+
+/* New client wizard */
+.wizard { max-width: 720px; }
+.wizard-card { display: flex; flex-direction: column; gap: 14px; }
+.wizard-card h2, .wizard-card p { margin: 0; }
+.wizard-progress { font-size: 0.8rem; color: var(--text-secondary); }
+.wizard-progress-bar { height: 4px; border-radius: 2px; background: var(--grid); overflow: hidden; }
+.wizard-progress-bar span { display: block; height: 100%; background: var(--accent); transition: width 0.2s; }
+.wizard-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.wizard-nav { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 8px; padding-top: 14px; border-top: 1px solid var(--grid); }
+.wizard-nav .button--primary { margin-left: auto; }
+.wizard-hint { font-size: 0.85rem; order: -1; flex-basis: 100%; }
+.wizard-investment { border: 1px solid var(--grid); border-radius: 10px; margin: 0; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.wizard-investment .button--ghost { align-self: flex-start; padding-left: 0; }
+.wizard .facts { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+.wizard-assets { margin: 0; padding-left: 18px; font-size: 0.9rem; display: flex; flex-direction: column; gap: 4px; }

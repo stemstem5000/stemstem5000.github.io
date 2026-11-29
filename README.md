@@ -14,7 +14,9 @@ Nichts davon wird hochgeladen.
 
 **Mandanten**
 - Jeder Mandant ist eine eigene Datei, z. B. deine und die eines Freundes.
-- Neuer Mandant: startet mit einem leeren Plan; beim ersten Speichern entsteht die Datei.
+- Neuer Mandant: Ein Assistent fragt Schritt für Schritt Person, Einkommen, Notgroschen,
+  Säule 3a, weitere Anlagen und Annahmen ab und zeigt am Schluss eine Vorschau.
+  Alternativ lässt sich ein leerer Plan anlegen. Beim ersten Speichern entsteht die Datei.
 - Ungespeicherte Arbeit lässt sich auf der Startseite mit «Weiterarbeiten» fortsetzen.
 
 **Eingaben**
