@@ -20,10 +20,13 @@ export interface Asset {
   unitPrice?: number;
 }
 
-/** Actual balances at the end of a past year, keyed by asset id. */
+/** Actual figures of a past year, keyed by asset id. */
 export interface YearEndSnapshot {
   year: number;
+  /** Balance at the end of the year. */
   balances: Record<string, number>;
+  /** Net amount paid in during the year (negative = withdrawn). */
+  contributions: Record<string, number>;
 }
 
 export interface Assumptions {

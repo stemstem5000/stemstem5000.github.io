@@ -1,5 +1,16 @@
 import type { Assumptions, FinancialPlan, ValidationIssue } from '../../domain';
-import { addAsset, addPastYear, closeYear, nextPastYear, removeAsset, removeSnapshot, setSnapshotBalance, updateAsset, updateAssumption } from '../../domain';
+import {
+  addAsset,
+  addPastYear,
+  closeYear,
+  nextPastYear,
+  removeAsset,
+  removeSnapshot,
+  setSnapshotBalance,
+  setSnapshotContribution,
+  updateAsset,
+  updateAssumption,
+} from '../../domain';
 import { NumberField } from './NumberField';
 
 type Edit = (change: (plan: FinancialPlan) => FinancialPlan) => void;
@@ -109,8 +120,10 @@ const AssetsSection = ({ plan, issues, onEdit }: PlanFormProps) => (
 const HistorySection = ({ plan, issues, onEdit }: PlanFormProps) => (
   <div>
     <p className="muted">
-      Tatsächliche Jahresendbestände vergangener Jahre. «Jahr abschliessen» übernimmt die aktuellen Stände
-      als Ist-Werte für {plan.assumptions.currentYear} und wechselt ins Folgejahr. Frühere Jahre fügst du
+      Tatsächliche Werte vergangener Jahre: Stand am Jahresende und im Jahr eingezahlter Betrag
+      (Entnahmen negativ). Daraus berechnet der Reiter «Rendite» die erzielte Rendite.
+      «Jahr abschliessen» übernimmt die aktuellen Stände und die geplanten Sparraten für{' '}
+      {plan.assumptions.currentYear} und wechselt ins Folgejahr. Frühere Jahre fügst du
       mit «Jahr {nextPastYear(plan)} hinzufügen» nachträglich ein.
     </p>
     <div className="table-scroll">
@@ -128,10 +141,16 @@ const HistorySection = ({ plan, issues, onEdit }: PlanFormProps) => (
               <td className="history-table__year">{snapshot.year}</td>
               {plan.assets.map((asset) => (
                 <td key={asset.id} data-label={asset.name}>
-                  <NumberField compact label={`${asset.name} ${snapshot.year}`} unit="CHF"
-                    value={snapshot.balances[asset.id] ?? 0}
-                    error={errorAt(issues, `history.${index}.balances.${asset.id}`)}
-                    onChange={(v) => onEdit((p) => setSnapshotBalance(p, snapshot.year, asset.id, v ?? Number.NaN))} />
+                  <div className="history-cell">
+                    <NumberField label="Stand Ende Jahr" unit="CHF"
+                      value={snapshot.balances[asset.id] ?? 0}
+                      error={errorAt(issues, `history.${index}.balances.${asset.id}`)}
+                      onChange={(v) => onEdit((p) => setSnapshotBalance(p, snapshot.year, asset.id, v ?? Number.NaN))} />
+                    <NumberField label="Eingezahlt" unit="CHF"
+                      value={snapshot.contributions[asset.id] ?? 0}
+                      error={errorAt(issues, `history.${index}.contributions.${asset.id}`)}
+                      onChange={(v) => onEdit((p) => setSnapshotContribution(p, snapshot.year, asset.id, v ?? Number.NaN))} />
+                  </div>
                 </td>
               ))}
               <td className="history-table__actions">

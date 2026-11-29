@@ -23,9 +23,10 @@ Nichts davon wird hochgeladen.
   der bis zur Pensionierung hochgerechnet wird.
 - Annahmen: Pensionierungsjahr, Notgroschen, Nettolohn, Anzahl Monatslöhne,
   Entnahmerate, Inflation, AHV + PK und nötige Rente in Prozent des Lohns.
-- Tatsächliche Jahresendstände vergangener Jahre. «Jahr abschliessen» übernimmt die
-  aktuellen Stände als Ist-Werte und wechselt ins Folgejahr; frühere Jahre lassen sich
-  mit «+ Jahr … hinzufügen» nachträglich erfassen.
+- Tatsächliche Werte vergangener Jahre: Stand am Jahresende und im Jahr eingezahlter
+  Betrag pro Anlage (Entnahmen negativ). «Jahr abschliessen» übernimmt die aktuellen
+  Stände und die geplanten Sparraten und wechselt ins Folgejahr; frühere Jahre lassen
+  sich mit «+ Jahr … hinzufügen» nachträglich erfassen.
 
 **Auswertung**
 - Kennzahlen: Vermögen heute und bei Pensionierung (nominal und real), monatliche Rente
@@ -33,6 +34,10 @@ Nichts davon wird hochgeladen.
 - Diagramm der Vermögensentwicklung pro Anlage.
 - Jahr-für-Jahr-Projektion bis zur Pensionierung.
 - Kennzahlen pro Anlage: Anteile an Sparrate und Vermögen heute und bei Pensionierung.
+- Erzielte Rendite pro Jahr und Anlage aus der Historie (Modified-Dietz-Methode:
+  Einzahlungen zählen halb, weil sie übers Jahr verteilt fliessen), dazu pro Anlage
+  Gewinn, Einzahlungen und Ø Rendite p.a. im Vergleich zur Annahme der Projektion.
+  Dafür braucht es zwei aufeinanderfolgende Jahre in der Historie.
 
 **Verlässlichkeit**
 - Eingaben werden sofort geprüft; ungültige Werte lassen sich nicht speichern.

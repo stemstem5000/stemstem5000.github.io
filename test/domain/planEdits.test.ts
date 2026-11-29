@@ -19,7 +19,8 @@ describe('plan edits', () => {
   it('removeAsset also removes it from all snapshots', () => {
     const plan = removeAsset(testPlan, 'krypto');
     expect(plan.assets.map((a) => a.id)).toEqual(['3a', 'etf']);
-    expect(plan.history[0]!.balances).toEqual({ '3a': 14000, etf: 9000 });
+    expect(plan.history[1]!.balances).toEqual({ '3a': 14000, etf: 9000 });
+    expect(plan.history[1]!.contributions).toEqual({ '3a': 7000, etf: 5500 });
     expect(validatePlan(plan).ok).toBe(true);
   });
 
@@ -29,11 +30,15 @@ describe('plan edits', () => {
     expect(plan.assets.find((a) => a.id === '3a')).toBe(testPlan.assets[0]);
   });
 
-  it('addPastYear adds the year before the oldest snapshot with zero balances', () => {
+  it('addPastYear adds the year before the oldest snapshot with zero values', () => {
     const plan = addPastYear(testPlan);
-    expect(plan.history.map((s) => s.year)).toEqual([2024, 2025]);
-    expect(plan.history[0]!.balances).toEqual({ '3a': 0, etf: 0, krypto: 0 });
-    expect(addPastYear(plan).history.map((s) => s.year)).toEqual([2023, 2024, 2025]);
+    expect(plan.history.map((s) => s.year)).toEqual([2023, 2024, 2025]);
+    expect(plan.history[0]).toEqual({
+      year: 2023,
+      balances: { '3a': 0, etf: 0, krypto: 0 },
+      contributions: { '3a': 0, etf: 0, krypto: 0 },
+    });
+    expect(addPastYear(plan).history.map((s) => s.year)).toEqual([2022, 2023, 2024, 2025]);
     expect(validatePlan(plan).ok).toBe(true);
   });
 
@@ -41,11 +46,12 @@ describe('plan edits', () => {
     expect(addPastYear({ ...testPlan, history: [] }).history.map((s) => s.year)).toEqual([2025]);
   });
 
-  it('closeYear records current balances as actuals and advances the year', () => {
+  it('closeYear records balances and planned contributions as actuals and advances the year', () => {
     const plan = closeYear(testPlan);
     expect(plan.assumptions.currentYear).toBe(2027);
-    expect(plan.history.map((s) => s.year)).toEqual([2025, 2026]);
-    expect(plan.history[1]!.balances).toEqual({ '3a': 20000, etf: 15000, krypto: 3000 });
+    expect(plan.history.map((s) => s.year)).toEqual([2024, 2025, 2026]);
+    expect(plan.history[2]!.balances).toEqual({ '3a': 20000, etf: 15000, krypto: 3000 });
+    expect(plan.history[2]!.contributions).toEqual({ '3a': 6960, etf: 6000, krypto: 1200 });
     expect(validatePlan(plan).ok).toBe(true);
   });
 });

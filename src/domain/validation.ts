@@ -25,9 +25,13 @@ const assetSchema = z.object({
   unitPrice: z.number().finite().positive().optional(),
 });
 
+const MAX_AMOUNT = 1e12;
+
 const snapshotSchema = z.object({
   year,
   balances: z.record(z.string(), chf),
+  // Optional in files written before contributions existed.
+  contributions: z.record(z.string(), z.number().finite().min(-MAX_AMOUNT).max(MAX_AMOUNT)).default({}),
 });
 
 const assumptionsSchema = z.object({
@@ -75,9 +79,9 @@ export const financialPlanSchema = z
         issue(['history', index, 'year'], `Jahr ${snapshot.year} ist doppelt erfasst`);
       }
       snapshotYears.add(snapshot.year);
-      for (const assetId of Object.keys(snapshot.balances)) {
-        if (!assetIds.has(assetId)) {
-          issue(['history', index, 'balances', assetId], `Unbekannte Anlage "${assetId}"`);
+      for (const field of ['balances', 'contributions'] as const) {
+        for (const assetId of Object.keys(snapshot[field])) {
+          if (!assetIds.has(assetId)) issue(['history', index, field, assetId], `Unbekannte Anlage "${assetId}"`);
         }
       }
     });

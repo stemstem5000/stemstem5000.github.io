@@ -57,7 +57,7 @@ describe('projectWealth', () => {
   });
 
   it('treats assets missing in a snapshot as zero', () => {
-    const plan = { ...simplePlan, history: [{ year: 2025, balances: {} }] };
+    const plan = { ...simplePlan, history: [{ year: 2025, balances: {}, contributions: {} }] };
     expect(evaluatePlan(plan, asOf).projection.rows[0]!.balances).toEqual({ a: 0 });
   });
 

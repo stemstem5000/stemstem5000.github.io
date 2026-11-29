@@ -58,8 +58,9 @@ export const removeAsset = (plan: FinancialPlan, id: string): FinancialPlan => (
   ...plan,
   assets: plan.assets.filter((asset) => asset.id !== id),
   history: plan.history.map((snapshot) => {
-    const { [id]: _removed, ...balances } = snapshot.balances;
-    return { ...snapshot, balances };
+    const { [id]: _balance, ...balances } = snapshot.balances;
+    const { [id]: _contribution, ...contributions } = snapshot.contributions;
+    return { ...snapshot, balances, contributions };
   }),
 });
 
@@ -70,15 +71,28 @@ export const setSnapshotBalance = (plan: FinancialPlan, year: number, assetId: s
   ),
 });
 
+export const setSnapshotContribution = (plan: FinancialPlan, year: number, assetId: string, value: number): FinancialPlan => ({
+  ...plan,
+  history: plan.history.map((snapshot) =>
+    snapshot.year === year
+      ? { ...snapshot, contributions: { ...snapshot.contributions, [assetId]: value } }
+      : snapshot,
+  ),
+});
+
+const perAsset = (plan: FinancialPlan, valueOf: (asset: Asset) => number): Record<string, number> =>
+  Object.fromEntries(plan.assets.map((asset) => [asset.id, valueOf(asset)]));
+
 /** The year a new past snapshot gets: the one before the oldest recorded year. */
 export const nextPastYear = (plan: FinancialPlan): number =>
   Math.min(plan.assumptions.currentYear, ...plan.history.map((s) => s.year)) - 1;
 
-/** Adds the next earlier year with all balances at zero, kept in chronological order. */
+/** Adds the next earlier year with all balances and contributions at zero, in chronological order. */
 export const addPastYear = (plan: FinancialPlan): FinancialPlan => {
   const snapshot = {
     year: nextPastYear(plan),
-    balances: Object.fromEntries(plan.assets.map((asset) => [asset.id, 0])),
+    balances: perAsset(plan, () => 0),
+    contributions: perAsset(plan, () => 0),
   };
   return { ...plan, history: [snapshot, ...plan.history].sort((a, b) => a.year - b.year) };
 };
@@ -90,13 +104,15 @@ export const removeSnapshot = (plan: FinancialPlan, year: number): FinancialPlan
 
 /**
  * Year-end closing: records the current balances as actual values of the
- * current year and moves the plan to the next year.
+ * current year and moves the plan to the next year. Contributions are
+ * prefilled with the planned savings of the year and can be corrected.
  */
 export const closeYear = (plan: FinancialPlan): FinancialPlan => {
   const { currentYear } = plan.assumptions;
   const snapshot = {
     year: currentYear,
-    balances: Object.fromEntries(plan.assets.map((asset) => [asset.id, asset.balance])),
+    balances: perAsset(plan, (asset) => asset.balance),
+    contributions: perAsset(plan, (asset) => asset.monthlyContribution * 12),
   };
   return {
     ...plan,

@@ -47,9 +47,25 @@ describe('validatePlan', () => {
 
   it('rejects history in the current year or later and duplicate years', () => {
     const plan = withChanges((p) => {
-      p.history.push({ year: 2026, balances: {} }, { year: 2025, balances: {} });
+      p.history.push({ year: 2026, balances: {}, contributions: {} }, { year: 2025, balances: {}, contributions: {} });
     });
-    expect(issuePaths(plan)).toEqual(['history.1.year', 'history.2.year']);
+    expect(issuePaths(plan)).toEqual(['history.2.year', 'history.3.year']);
+  });
+
+  it('accepts snapshots without contributions from older files', () => {
+    const plan = withChanges((p) => {
+      p.history = [{ year: 2025, balances: { '3a': 1 } } as never];
+    });
+    const result = validatePlan(plan);
+    expect(result.ok && result.plan.history[0]!.contributions).toEqual({});
+  });
+
+  it('accepts withdrawals as negative contributions', () => {
+    expect(validatePlan(withChanges((p) => (p.history[0]!.contributions.etf = -500))).ok).toBe(true);
+  });
+
+  it('rejects contributions for unknown assets', () => {
+    expect(issuePaths(withChanges((p) => (p.history[0]!.contributions.gold = 1)))).toContain('history.0.contributions.gold');
   });
 
   it('rejects history referencing unknown assets', () => {

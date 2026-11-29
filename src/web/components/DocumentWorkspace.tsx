@@ -6,6 +6,7 @@ import { ChecksPanel } from './ChecksPanel';
 import { KpiTiles } from './KpiTiles';
 import { PlanForm } from './PlanForm';
 import { ProjectionTable } from './ProjectionTable';
+import { ReturnsView } from './ReturnsView';
 import { RevisionList } from './RevisionList';
 import { SaveBar } from './SaveBar';
 import { WealthChart } from './WealthChart';
@@ -14,6 +15,7 @@ const TABS = [
   { id: 'overview', label: 'Übersicht' },
   { id: 'inputs', label: 'Eingaben' },
   { id: 'projection', label: 'Projektion' },
+  { id: 'returns', label: 'Rendite' },
   { id: 'revisions', label: 'Versionen' },
 ] as const;
 
@@ -78,12 +80,13 @@ export const DocumentWorkspace = ({ session, onClose }: DocumentWorkspaceProps) 
         </>
       )}
       {tab === 'inputs' && (
-        <div className="grid-2 grid-2--inputs">
+        <>
           <PlanForm plan={draft} issues={issues} onEdit={editor.edit} />
           <ChecksPanel checks={evaluation.checks} issues={issues} />
-        </div>
+        </>
       )}
       {tab === 'projection' && <ProjectionTable projection={evaluation.projection} assets={plan.assets} />}
+      {tab === 'returns' && <ReturnsView performance={evaluation.performance} />}
       {tab === 'revisions' && (
         <RevisionList revisions={document.revisions} currentVersion={editor.latest.version}
           disabled={editor.busy || editor.isDirty} onRestore={editor.restore} onDownloadCopy={editor.downloadCopy} />
