@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { ResponsiveContainer, Sankey, Tooltip } from 'recharts';
+import { ResponsiveContainer, Sankey } from 'recharts';
 import { withoutItems, type Flow, type FlowNode } from '../../domain';
 import { formatChf } from '../format';
 import { categoryColor } from './colors';
@@ -7,8 +7,11 @@ import { categoryColor } from './colors';
 const NODE_WIDTH = 10;
 const ROW_HEIGHT = 46;
 const MIN_HEIGHT = 320;
-/** Below this width, the diagram shows categories only so it fits without scrolling sideways. */
-const COMPACT_BELOW = 640;
+/**
+ * Below this width, the diagram shows categories only. The full diagram
+ * needs about this much room for three columns plus labels; it never scrolls.
+ */
+const COMPACT_BELOW = 700;
 
 const nodeColor = (node: FlowNode): string => {
   switch (node.kind) {
@@ -94,7 +97,7 @@ export const FlowChart = ({ flow: fullFlow }: { flow: Flow }) => {
   const hasItems = fullFlow.nodes.some((n) => n.kind === 'item');
 
   return (
-    <div ref={ref} className={compact ? 'flow--compact' : 'flow-scroll'}>
+    <div ref={ref} className="flow-container">
       {width !== undefined && (
         <div className="flow">
           <ResponsiveContainer width="100%" height={height}>
@@ -108,11 +111,7 @@ export const FlowChart = ({ flow: fullFlow }: { flow: Flow }) => {
               node={(props: unknown) => <FlowNodeShape {...(props as NodeProps)} compact={compact} />}
               link={(props: unknown) => <FlowLinkShape {...(props as LinkProps)} />}
             >
-              <Tooltip
-                formatter={(value) => formatChf(Number(value))}
-                contentStyle={{ background: 'var(--surface-1)', border: '1px solid var(--border)', borderRadius: 8, color: 'var(--text-primary)' }}
-                itemStyle={{ color: 'var(--text-primary)' }}
-              />
+              {/* No tooltip: every node is labelled with name and amount. */}
             </Sankey>
           </ResponsiveContainer>
         </div>
