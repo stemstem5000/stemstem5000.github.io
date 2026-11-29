@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; manifest-src 'self'; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f9f9f7" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0d0d0d" media="(prefers-color-scheme: dark)" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Home" />
+    <link rel="icon" type="image/svg+xml" href="./icons/home.svg" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="stylesheet" href="./styles.css" />
+    <title>Home</title>
+  </head>
+  <body>
+    <main class="screen">
+      <header class="status">
+        <time class="clock" id="clock">--:--</time>
+        <p class="date" id="date">&nbsp;</p>
+      </header>
+
+      <nav class="apps" aria-label="Applikationen">
+        <a class="app" href="https://stemstem5000.github.io/budget/">
+          <img class="app-icon" src="./icons/budget.png" alt="" width="96" height="96" />
+          <span class="app-name">Budget</span>
+          <span class="app-hint">Monatsbudget planen</span>
+        </a>
+        <a class="app" href="https://stemstem5000.github.io/finanzapp/">
+          <img class="app-icon" src="./icons/finanzplan.png" alt="" width="96" height="96" />
+          <span class="app-name">Finanzplan</span>
+          <span class="app-hint">Vermögen &amp; Pension</span>
+        </a>
+      </nav>
+
+      <footer class="dock">
+        <p>Alle Apps laufen lokal im Browser – deine Daten bleiben auf deinem Gerät.</p>
+      </footer>
+    </main>
+    <script src="./clock.js"></script>
+  </body>
+</html>

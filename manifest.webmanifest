@@ -1,0 +1,9 @@
+{
+  "name": "Home",
+  "short_name": "Home",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f9f9f7",
+  "theme_color": "#f9f9f7",
+  "icons": [{ "src": "./icons/home.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
