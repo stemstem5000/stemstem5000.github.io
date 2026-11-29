@@ -25,7 +25,11 @@ interface DocumentWorkspaceProps {
 /** Everything for one budget file: overview, inputs and versions. */
 export const DocumentWorkspace = ({ session, onClose }: DocumentWorkspaceProps) => {
   const editor = useDocumentEditor(session);
-  const [tab, setTab] = useState<TabId>(() => (session.document.revisions.length === 1 && !session.savedToFile ? 'inputs' : 'overview'));
+  const [tab, setTab] = useState<TabId>(() => {
+    // A brand-new, still empty budget starts with the inputs; everything else with the overview.
+    const isEmptyNew = !session.savedToFile && session.document.revisions.length === 1 && editor.draft.incomes.length === 0;
+    return isEmptyNew ? 'inputs' : 'overview';
+  });
   const { draft, evaluated, validation, document } = editor;
 
   const close = () => {

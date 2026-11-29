@@ -9,6 +9,7 @@ export * from './checks';
 export * from './flow';
 export * from './summary';
 export * from './validation';
+export * from './wizard';
 
 export interface BudgetEvaluation {
   summary: BudgetSummary;

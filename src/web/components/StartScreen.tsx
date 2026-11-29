@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { createEmptyBudget } from '../../domain';
-import { InvalidDocumentError, createDocument, fileNameFor, latestRevision, parseDocument } from '../../storage/budgetDocument';
+import { createEmptyBudget, type Budget } from '../../domain';
+import { InvalidDocumentError, latestRevision, parseDocument } from '../../storage/budgetDocument';
 import { canOverwriteFiles, pickFileToOpen, readChosenFile, type OpenedFile } from '../fileAccess';
 import { formatDateTime } from '../format';
 import type { Session } from '../useDocumentEditor';
@@ -9,6 +9,8 @@ import { clearWorkingCopy, type WorkingCopy } from '../workingCopy';
 interface StartScreenProps {
   workingCopy: WorkingCopy | undefined;
   onStart: (session: Session) => void;
+  onCreateEmpty: (name: string, budget: Budget) => void;
+  onStartWizard: (name: string) => void;
 }
 
 const describeError = (error: unknown): string =>
@@ -54,24 +56,32 @@ const OpenFileCard = ({ onStart }: Pick<StartScreenProps, 'onStart'>) => {
   );
 };
 
-const NewBudgetCard = ({ onStart }: Pick<StartScreenProps, 'onStart'>) => {
+const NewBudgetCard = ({ onCreateEmpty, onStartWizard }: Pick<StartScreenProps, 'onCreateEmpty' | 'onStartWizard'>) => {
   const [name, setName] = useState('');
+  const hasName = name.trim() !== '';
 
-  const create = (event: FormEvent) => {
+  const startWizard = (event: FormEvent) => {
     event.preventDefault();
-    const document = createDocument(name, createEmptyBudget(), 'Neues Budget', new Date());
-    onStart({ document, fileName: fileNameFor(document), savedToFile: false });
+    onStartWizard(name.trim());
   };
 
   return (
-    <form className="card start-card" onSubmit={create}>
+    <form className="card start-card" onSubmit={startWizard}>
       <h2>Neues Budget</h2>
-      <p className="muted">Startet leer. Beim ersten Speichern legst du die Datei an.</p>
+      <p className="muted">
+        Der Assistent fragt dein Einkommen und deine Fixkosten ab und schlägt dir eine sinnvolle Aufteilung vor.
+        Beim ersten Speichern legst du die Datei an.
+      </p>
       <label className="field">
         <span className="field__label">Name</span>
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="z. B. Budget 2027" maxLength={100} />
       </label>
-      <button type="submit" className="button button--primary" disabled={name.trim() === ''}>Anlegen</button>
+      <div className="button-row">
+        <button type="submit" className="button button--primary" disabled={!hasName}>Mit Assistent starten</button>
+        <button type="button" className="button button--ghost" disabled={!hasName} onClick={() => onCreateEmpty(name.trim(), createEmptyBudget())}>
+          Leer anlegen
+        </button>
+      </div>
     </form>
   );
 };
@@ -107,7 +117,7 @@ const ResumeCard = ({ workingCopy, onStart, onDiscard }: { workingCopy: WorkingC
 };
 
 /** Entry point: open a budget file, create a new budget or resume unsaved work. */
-export const StartScreen = ({ workingCopy, onStart }: StartScreenProps) => {
+export const StartScreen = ({ workingCopy, onStart, onCreateEmpty, onStartWizard }: StartScreenProps) => {
   const [resumable, setResumable] = useState(workingCopy);
 
   return (
@@ -116,7 +126,7 @@ export const StartScreen = ({ workingCopy, onStart }: StartScreenProps) => {
       <div className="start-grid">
         {resumable && <ResumeCard workingCopy={resumable} onStart={onStart} onDiscard={() => setResumable(undefined)} />}
         <OpenFileCard onStart={onStart} />
-        <NewBudgetCard onStart={onStart} />
+        <NewBudgetCard onCreateEmpty={onCreateEmpty} onStartWizard={onStartWizard} />
       </div>
       <p className="muted privacy-note">
         Diese Website speichert nichts auf einem Server. Deine Daten liegen in der JSON-Datei, die du öffnest und speicherst,

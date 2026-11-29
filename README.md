@@ -12,6 +12,15 @@ Nichts davon wird hochgeladen.
 
 ## Was die App kann
 
+**Assistent für neue Budgets**
+- Fragt Schritt für Schritt Einkommen (ein 13. Monatslohn wird auf 12 Monate verteilt) und Fixkosten ab.
+- Schlägt eine Aufteilung in drei Töpfe vor – Fixkosten, Lebensstil & Rückstellungen, Sparen & Vorsorge –
+  und erklärt, was sie bedeuten: 50/30/20 (Klassiker), 60/20/20 (hohe Fixkosten) oder 50/20/30 (Sparfokus).
+  Empfohlen wird das Modell, das zu den eingegebenen Fixkosten passt.
+- Macht Vorschläge für Notgroschen, Säule 3a, Anlegen, Rückstellungen und Freizeit, die sich anpassen lassen.
+- Zeigt am Schluss, ob das Budget aufgeht und wie es im Vergleich zum gewählten Modell aussieht.
+- Wer lieber selbst einträgt, legt das Budget leer an.
+
 **Eingaben** (alle Beträge pro Monat)
 - Beliebig viele Einkommen, z. B. Lohn und Nebenverdienst.
 - Beliebig viele Kategorien (z. B. Wohnen, Sparen, Abos). Eine Kategorie hat entweder einen
