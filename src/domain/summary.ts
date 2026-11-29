@@ -1,4 +1,4 @@
-import type { FinancialPlan } from './plan';
+import type { Asset, FinancialPlan } from './plan';
 import type { Projection } from './projection';
 import { annualContribution, totalAnnualContribution } from './projection';
 import { growthFactor, safeDivide, sum } from './math';
@@ -19,9 +19,9 @@ export interface AssetSummary {
 }
 
 export interface WealthSummary {
-  /** Everything including the cash reserve. */
+  /** Everything including cash. */
   current: number;
-  /** All invested assets (pillar 3a and free), without the cash reserve. */
+  /** All invested assets (pillar 3a and free), without cash. */
   currentInvested: number;
   currentExcludingPillar3a: number;
   currentFreeInvested: number;
@@ -63,9 +63,11 @@ export const summarizePlan = (plan: FinancialPlan, projection: Projection): Plan
   const estimateRow = projection.rows.find((row) => row.kind === 'estimate')!;
   const finalRow = projection.rows[projection.rows.length - 1]!;
 
-  const invested = sum(assets.map((asset) => asset.balance));
-  const pillar3a = sum(assets.filter((x) => x.category === 'pillar3a').map((x) => x.balance));
-  const current = invested + a.emergencyFund;
+  const balanceOf = (category: Asset['category']) =>
+    sum(assets.filter((x) => x.category === category).map((x) => x.balance));
+  const current = sum(assets.map((asset) => asset.balance));
+  const pillar3a = balanceOf('pillar3a');
+  const invested = current - balanceOf('cash');
   const atRetirementNominal = projection.targetWealth;
   const atRetirementReal = atRetirementNominal / growthFactor(a.inflation, yearsUntilRetirement);
 

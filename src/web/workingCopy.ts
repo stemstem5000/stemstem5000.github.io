@@ -1,4 +1,5 @@
 import { validatePlan, type FinancialPlan } from '../domain';
+import { migratePlan } from '../storage/migrations';
 import { parseDocument, serializeDocument, type PlanDocument } from '../storage/planDocument';
 
 /**
@@ -39,7 +40,7 @@ export const loadWorkingCopy = (): WorkingCopy | undefined => {
     if (raw === null) return undefined;
     const stored = JSON.parse(raw) as StoredWorkingCopy;
     const document = parseDocument(stored.document, stored.fileName, new Date());
-    const draft = validatePlan(stored.draft);
+    const draft = validatePlan(migratePlan(stored.draft));
     return {
       document,
       draft: draft.ok ? draft.plan : document.revisions[document.revisions.length - 1]!.plan,

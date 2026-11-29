@@ -18,7 +18,6 @@ export const ProjectionTable = ({ projection, assets }: { projection: Projection
             {assets.map((asset) => (
               <th key={asset.id} className="num">{asset.name}</th>
             ))}
-            <th className="num">Notgroschen</th>
             <th className="num">Total</th>
             <th className="num">Zuwachs</th>
             <th className="num">Anteil Sparen</th>
@@ -36,7 +35,6 @@ export const ProjectionTable = ({ projection, assets }: { projection: Projection
               {assets.map((asset) => (
                 <td key={asset.id} className="num">{formatChf(row.balances[asset.id] ?? 0)}</td>
               ))}
-              <td className="num">{formatChf(row.cash)}</td>
               <td className="num strong">{formatChf(row.total)}</td>
               <td className="num">{formatChf(row.totalChange)}</td>
               <td className="num">{formatPercent(row.contributionShareOfChange)}</td>

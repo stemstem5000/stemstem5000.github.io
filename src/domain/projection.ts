@@ -15,10 +15,11 @@ export interface ProjectionRow {
   kind: RowKind;
   /** Year-end balance per asset id. */
   balances: Record<string, number>;
-  /** All invested assets (excl. cash reserve). */
+  /** All invested assets (pillar 3a and free, without cash). */
   invested: number;
   /** Invested assets outside pillar 3a (Säule 3b). */
   investedFree: number;
+  /** Cash assets such as the emergency fund. */
   cash: number;
   total: number;
   /** Years until the last projected year (retirement year − 1). */
@@ -34,7 +35,7 @@ export interface ProjectionRow {
   contributionShareOfChange: number;
   /** Change of `valueAtRetirementNominal` vs. previous year (first row: the value itself). */
   retirementValueChange: number;
-  /** (valueAtRetirementNominal + cash) / target wealth. */
+  /** valueAtRetirementNominal / target wealth. */
   goalProgress: number;
   /** This year's contribution to the target wealth, as share of the target. */
   goalShare: number;
@@ -109,16 +110,18 @@ const buildBalanceRows = (plan: FinancialPlan, asOf: Date): BalanceRow[] => {
 
 export const projectWealth = (plan: FinancialPlan, asOf: Date): Projection => {
   const { assets, assumptions } = plan;
-  const { currentYear, retirementYear, emergencyFund: cash, inflation } = assumptions;
+  const { currentYear, retirementYear, inflation } = assumptions;
   const lastYear = retirementYear - 1;
   const assetById = new Map(assets.map((asset) => [asset.id, asset]));
-  const freeAssetIds = assets.filter((a) => a.category === 'free').map((a) => a.id);
+  const idsWhere = (category: Asset['category']) => assets.filter((a) => a.category === category).map((a) => a.id);
+  const freeAssetIds = idsWhere('free');
+  const cashAssetIds = idsWhere('cash');
   const realDiscount = growthFactor(inflation, retirementYear - currentYear);
   const plannedContribution = totalAnnualContribution(assets);
 
   const balanceRows = buildBalanceRows(plan, asOf);
   const finalBalances = balanceRows[balanceRows.length - 1]!.balances;
-  const targetWealth = sum(Object.values(finalBalances)) + cash;
+  const targetWealth = sum(Object.values(finalBalances));
 
   const rows: ProjectionRow[] = [];
   for (const { year, kind, balances } of balanceRows) {
@@ -126,8 +129,9 @@ export const projectWealth = (plan: FinancialPlan, asOf: Date): Projection => {
     const isFirst = previous === undefined;
     const yearsToRetirement = lastYear - year;
 
-    const invested = sum(Object.values(balances));
-    const total = invested + cash;
+    const total = sum(Object.values(balances));
+    const cash = sum(cashAssetIds.map((id) => balances[id]!));
+    const invested = total - cash;
     const valueAtRetirement = mapValues(
       balances,
       (balance, id) => balance * growthFactor(assetById.get(id)!.expectedReturn, yearsToRetirement),
@@ -153,8 +157,8 @@ export const projectWealth = (plan: FinancialPlan, asOf: Date): Projection => {
       totalChange,
       contributionShareOfChange: isFirst ? 1 : safeDivide(plannedContribution, totalChange),
       retirementValueChange,
-      goalProgress: safeDivide(valueAtRetirementNominal + cash, targetWealth),
-      goalShare: safeDivide(isFirst ? retirementValueChange + cash : retirementValueChange, targetWealth),
+      goalProgress: safeDivide(valueAtRetirementNominal, targetWealth),
+      goalShare: safeDivide(retirementValueChange, targetWealth),
     });
   }
 

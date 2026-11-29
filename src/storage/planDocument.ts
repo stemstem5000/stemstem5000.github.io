@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { financialPlanSchema, validatePlan, type FinancialPlan, type ValidationIssue } from '../domain';
+import { migrateDocument, migratePlan } from './migrations';
 
 /**
  * The file format: one JSON file per client (Mandant) containing the full
@@ -8,7 +9,7 @@ import { financialPlanSchema, validatePlan, type FinancialPlan, type ValidationI
  */
 
 export const FILE_FORMAT = 'finanzapp-plan';
-export const FORMAT_VERSION = 1;
+export const FORMAT_VERSION = 2;
 
 export interface Revision {
   version: number;
@@ -86,12 +87,12 @@ export const parseDocument = (content: string, fileName: string, now: Date): Pla
 
   const isDocument = typeof raw === 'object' && raw !== null && 'format' in raw;
   if (!isDocument) {
-    const legacy = validatePlan(raw);
+    const legacy = validatePlan(migratePlan(raw));
     if (!legacy.ok) throw new InvalidDocumentError(legacy.issues);
     return createDocument(nameFromFileName(fileName), legacy.plan, 'Importiert aus älterem Export', now);
   }
 
-  const result = documentSchema.safeParse(raw);
+  const result = documentSchema.safeParse(migrateDocument(raw as Record<string, unknown>));
   if (!result.success) throw new InvalidDocumentError(toIssues(result.error));
   return result.data as PlanDocument;
 };

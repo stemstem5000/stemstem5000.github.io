@@ -18,11 +18,12 @@ Nichts davon wird hochgeladen.
 - Ungespeicherte Arbeit lässt sich auf der Startseite mit «Weiterarbeiten» fortsetzen.
 
 **Eingaben**
-- Beliebig viele Anlagen mit Stand, monatlicher Sparrate und erwarteter Rendite,
-  jeweils als Säule 3a oder frei verfügbar (3b). Optional ein Kurs (z. B. Bitcoin),
-  der bis zur Pensionierung hochgerechnet wird.
-- Annahmen: Pensionierungsjahr, Notgroschen, Nettolohn, Anzahl Monatslöhne,
-  Entnahmerate, Inflation, AHV + PK und nötige Rente in Prozent des Lohns.
+- Beliebig viele Anlagen mit Stand, monatlicher Sparrate und erwarteter Rendite bzw. Zins,
+  jeweils als Säule 3a, frei verfügbar investiert (3b) oder Liquidität (z. B. Notgroschen;
+  zählt nicht zum investierten Vermögen). Optional ein Kurs (z. B. Bitcoin), der bis zur
+  Pensionierung hochgerechnet wird.
+- Annahmen: Pensionierungsjahr, Nettolohn, Anzahl Monatslöhne, Entnahmerate, Inflation,
+  AHV + PK und nötige Rente in Prozent des Lohns.
 - Tatsächliche Werte vergangener Jahre: Stand am Jahresende und im Jahr eingezahlter
   Betrag pro Anlage (Entnahmen negativ). «Jahr abschliessen» übernimmt die aktuellen
   Stände und die geplanten Sparraten und wechselt ins Folgejahr; frühere Jahre lassen
@@ -90,7 +91,7 @@ Eine Datei pro Mandant, mit allen Versionen:
 ```json
 {
   "format": "finanzapp-plan",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "name": "Anna",
   "revisions": [
     { "version": 1, "savedAt": "2026-11-28T10:00:00.000Z", "note": "Neuer Mandant", "plan": { "…": "…" } }
@@ -98,8 +99,11 @@ Eine Datei pro Mandant, mit allen Versionen:
 }
 ```
 
-Dateien aus früheren Versionen der App (reiner Plan-Export) lassen sich direkt öffnen
-und werden beim nächsten Speichern ins aktuelle Format übernommen.
+Dateien aus früheren Versionen der App lassen sich direkt öffnen und werden beim
+nächsten Speichern ins aktuelle Format übernommen (`src/storage/migrations.ts`):
+reine Plan-Exporte werden zu Version 1, und der frühere feste Notgroschen wird zu
+einer Anlage «Notgroschen» der Kategorie Liquidität – auch in der Historie, sodass
+alle Totale gleich bleiben.
 
 ## Entwickeln
 

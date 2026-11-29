@@ -3,8 +3,11 @@
  * from a FinancialPlan and are never stored (single source of truth).
  */
 
-/** `pillar3a` = gebundene Vorsorge (Säule 3a), `free` = frei verfügbar (Säule 3b). */
-export type AssetCategory = 'pillar3a' | 'free';
+/**
+ * `pillar3a` = gebundene Vorsorge (Säule 3a), `free` = frei verfügbar investiert (Säule 3b),
+ * `cash` = Liquidität wie der Notgroschen (zählt nicht zum investierten Vermögen).
+ */
+export type AssetCategory = 'pillar3a' | 'free' | 'cash';
 
 export interface Asset {
   id: string;
@@ -33,8 +36,6 @@ export interface Assumptions {
   currentYear: number;
   /** First year in retirement; the projection runs until the year before. */
   retirementYear: number;
-  /** Cash reserve (Notgroschen), assumed constant over time. */
-  emergencyFund: number;
   monthlyNetSalary: number;
   /** Number of salary payments per year (13 with a 13th month salary). */
   salaryPaymentsPerYear: number;

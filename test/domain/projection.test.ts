@@ -5,7 +5,6 @@ const simplePlan: FinancialPlan = {
   assumptions: {
     currentYear: 2026,
     retirementYear: 2029,
-    emergencyFund: 1000,
     monthlyNetSalary: 5000,
     salaryPaymentsPerYear: 12,
     withdrawalRate: 0.04,
@@ -15,6 +14,7 @@ const simplePlan: FinancialPlan = {
   },
   assets: [
     { id: 'a', name: 'A', category: 'free', balance: 1000, monthlyContribution: 100, expectedReturn: 0.1 },
+    { id: 'cash', name: 'Notgroschen', category: 'cash', balance: 1000, monthlyContribution: 0, expectedReturn: 0 },
   ],
   history: [],
 };
@@ -58,7 +58,7 @@ describe('projectWealth', () => {
 
   it('treats assets missing in a snapshot as zero', () => {
     const plan = { ...simplePlan, history: [{ year: 2025, balances: {}, contributions: {} }] };
-    expect(evaluatePlan(plan, asOf).projection.rows[0]!.balances).toEqual({ a: 0 });
+    expect(evaluatePlan(plan, asOf).projection.rows[0]!.balances).toEqual({ a: 0, cash: 0 });
   });
 
   it('reports an unmet pension goal', () => {

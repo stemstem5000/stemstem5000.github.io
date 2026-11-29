@@ -1,4 +1,4 @@
-import type { Assumptions, FinancialPlan, ValidationIssue } from '../../domain';
+import type { AssetCategory, Assumptions, FinancialPlan, ValidationIssue } from '../../domain';
 import {
   addAsset,
   addPastYear,
@@ -32,11 +32,10 @@ interface AssumptionField {
 
 const ASSUMPTION_GROUPS: { title: string; fields: AssumptionField[] }[] = [
   {
-    title: 'Zeitraum & Reserve',
+    title: 'Zeitraum',
     fields: [
       { key: 'currentYear', label: 'Aktuelles Jahr' },
       { key: 'retirementYear', label: 'Pensionierungsjahr' },
-      { key: 'emergencyFund', label: 'Notgroschen', unit: 'CHF' },
     ],
   },
   {
@@ -92,10 +91,11 @@ const AssetsSection = ({ plan, issues, onEdit }: PlanFormProps) => (
             <span className="field__label">Kategorie</span>
             <select
               value={asset.category}
-              onChange={(e) => onEdit((p) => updateAsset(p, asset.id, { category: e.target.value as 'pillar3a' | 'free' }))}
+              onChange={(e) => onEdit((p) => updateAsset(p, asset.id, { category: e.target.value as AssetCategory }))}
             >
               <option value="pillar3a">Säule 3a</option>
               <option value="free">Frei (3b)</option>
+              <option value="cash">Liquidität</option>
             </select>
           </label>
           <NumberField label="Stand heute" unit="CHF" value={asset.balance} error={err('balance')}

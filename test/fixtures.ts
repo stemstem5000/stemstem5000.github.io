@@ -5,7 +5,6 @@ export const testPlan: FinancialPlan = {
   assumptions: {
     currentYear: 2026,
     retirementYear: 2056,
-    emergencyFund: 15_000,
     monthlyNetSalary: 6_000,
     salaryPaymentsPerYear: 13,
     withdrawalRate: 0.04,
@@ -17,6 +16,7 @@ export const testPlan: FinancialPlan = {
     { id: '3a', name: 'Säule 3a', category: 'pillar3a', balance: 20_000, monthlyContribution: 580, expectedReturn: 0.05 },
     { id: 'etf', name: 'ETF', category: 'free', balance: 15_000, monthlyContribution: 500, expectedReturn: 0.06 },
     { id: 'krypto', name: 'Krypto', category: 'free', balance: 3_000, monthlyContribution: 100, expectedReturn: 0.1, unitPrice: 80_000 },
+    { id: 'notgroschen', name: 'Notgroschen', category: 'cash', balance: 15_000, monthlyContribution: 0, expectedReturn: 0 },
   ],
   history: [
     { year: 2024, balances: { '3a': 6_000, etf: 3_000, krypto: 500 }, contributions: { '3a': 6_000, etf: 3_000, krypto: 500 } },

@@ -28,10 +28,9 @@ export const runChecks = (
 ): CheckResult[] => {
   const { rows, targetWealth } = projection;
   const finalRow = rows[rows.length - 1]!;
-  const cash = plan.assumptions.emergencyFund;
 
   const goalShareSum = sum(rows.map((row) => row.goalShare));
-  const retirementValueSum = sum(rows.map((row) => row.retirementValueChange)) + cash;
+  const retirementValueSum = sum(rows.map((row) => row.retirementValueChange));
   const { totalMonthly, requiredMonthly } = summary.pension;
 
   return [
@@ -54,8 +53,8 @@ export const runChecks = (
       id: 'final-year-has-no-remaining-growth',
       kind: 'integrity',
       label: 'Letztes Jahr: Projektion entspricht Endbestand',
-      passed: approximatelyEqual(finalRow.valueAtRetirementNominal + cash, targetWealth),
-      detail: `${formatChf(finalRow.valueAtRetirementNominal + cash)} vs. ${formatChf(targetWealth)}`,
+      passed: approximatelyEqual(finalRow.valueAtRetirementNominal, targetWealth),
+      detail: `${formatChf(finalRow.valueAtRetirementNominal)} vs. ${formatChf(targetWealth)}`,
     },
     {
       id: 'current-year-matches-date',

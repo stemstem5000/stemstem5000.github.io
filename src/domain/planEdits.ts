@@ -16,7 +16,6 @@ export const createEmptyPlan = (currentYear: number): FinancialPlan => ({
   assumptions: {
     currentYear,
     retirementYear: currentYear + DEFAULT_YEARS_TO_RETIREMENT,
-    emergencyFund: 0,
     monthlyNetSalary: 0,
     salaryPaymentsPerYear: 12,
     withdrawalRate: 0.04,

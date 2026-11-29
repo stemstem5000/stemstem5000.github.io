@@ -4,7 +4,6 @@ import { formatChf, formatCompact } from '../format';
 
 /** Categorical slots in fixed order: colour follows the asset's position, never its rank. */
 const SERIES_VARS = ['--series-1', '--series-2', '--series-3', '--series-4', '--series-5', '--series-6', '--series-7', '--series-8'];
-const CASH_KEY = '__cash';
 
 interface WealthChartProps {
   projection: Projection;
@@ -12,10 +11,13 @@ interface WealthChartProps {
 }
 
 export const WealthChart = ({ projection, assets }: WealthChartProps) => {
-  const data = projection.rows.map((row) => ({ year: row.year, ...row.balances, [CASH_KEY]: row.cash }));
+  const data = projection.rows.map((row) => ({ year: row.year, ...row.balances }));
+  // Cash at the bottom of the stack in neutral grey; invested assets keep their colour slot.
+  const cash = assets.filter((asset) => asset.category === 'cash');
+  const invested = assets.filter((asset) => asset.category !== 'cash');
   const series = [
-    { key: CASH_KEY, name: 'Notgroschen', color: 'var(--series-neutral)' },
-    ...assets.map((asset, i) => ({
+    ...cash.map((asset) => ({ key: asset.id, name: asset.name, color: 'var(--series-neutral)' })),
+    ...invested.map((asset, i) => ({
       key: asset.id,
       name: asset.name,
       color: `var(${SERIES_VARS[i % SERIES_VARS.length]})`,

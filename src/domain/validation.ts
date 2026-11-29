@@ -18,7 +18,7 @@ const year = z.number().int().min(MIN_YEAR).max(MAX_YEAR);
 const assetSchema = z.object({
   id: z.string().trim().min(1).max(64),
   name: z.string().trim().min(1).max(100),
-  category: z.enum(['pillar3a', 'free']),
+  category: z.enum(['pillar3a', 'free', 'cash']),
   balance: chf,
   monthlyContribution: chf,
   expectedReturn: rate,
@@ -37,7 +37,6 @@ const snapshotSchema = z.object({
 const assumptionsSchema = z.object({
   currentYear: year,
   retirementYear: year,
-  emergencyFund: chf,
   monthlyNetSalary: chf,
   salaryPaymentsPerYear: z.number().int().min(12).max(14),
   withdrawalRate: z.number().finite().min(0).max(1),
