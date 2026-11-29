@@ -31,7 +31,7 @@ export const runChecks = (
 
   const goalShareSum = sum(rows.map((row) => row.goalShare));
   const retirementValueSum = sum(rows.map((row) => row.retirementValueChange));
-  const { totalMonthly, requiredMonthly } = summary.pension;
+  const { totalMonthly, requiredMonthly, gapClosed } = summary.pension;
 
   return [
     {
@@ -67,7 +67,7 @@ export const runChecks = (
       id: 'pension-gap-closed',
       kind: 'goal',
       label: 'Lücke geschlossen: Rente deckt Bedarf',
-      passed: totalMonthly >= requiredMonthly,
+      passed: gapClosed,
       detail: `${formatChf(totalMonthly)} / Monat vs. Bedarf ${formatChf(requiredMonthly)}`,
     },
   ];

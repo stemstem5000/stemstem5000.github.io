@@ -38,8 +38,16 @@ export interface PensionSummary {
   stateMonthly: number;
   totalMonthly: number;
   requiredMonthly: number;
+  /** Positive: more than required; negative: pension gap per month. */
   surplusMonthly: number;
   totalAnnual: number;
+  /** Whether the total pension covers the required income. */
+  gapClosed: boolean;
+  /**
+   * Additional wealth at retirement (in today's money) that would close the gap
+   * at the given withdrawal rate; 0 if there is no gap.
+   */
+  missingCapitalReal: number;
 }
 
 export interface SavingsSummary {
@@ -93,6 +101,8 @@ export const summarizePlan = (plan: FinancialPlan, projection: Projection): Plan
       requiredMonthly,
       surplusMonthly: ownMonthly + stateMonthly - requiredMonthly,
       totalAnnual: ownMonthly * 12 + stateMonthly * a.salaryPaymentsPerYear,
+      gapClosed: ownMonthly + stateMonthly >= requiredMonthly,
+      missingCapitalReal: safeDivide(Math.max(0, requiredMonthly - ownMonthly - stateMonthly) * 12, a.withdrawalRate),
     },
     savings: {
       annual: savingsAnnual,

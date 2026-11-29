@@ -15,7 +15,8 @@ Nichts davon wird hochgeladen.
 **Mandanten**
 - Jeder Mandant ist eine eigene Datei, z. B. deine und die eines Freundes.
 - Neuer Mandant: Ein Assistent fragt Schritt für Schritt Person, Einkommen, Notgroschen,
-  Säule 3a, weitere Anlagen und Annahmen ab und zeigt am Schluss eine Vorschau.
+  Säule 3a, weitere Anlagen und Annahmen ab, erklärt jede Angabe und zeigt am Schluss,
+  ob die Vorsorgelücke geschlossen ist – und falls nicht, wie viel Vermögen dafür fehlt.
   Alternativ lässt sich ein leerer Plan anlegen. Beim ersten Speichern entsteht die Datei.
 - Ungespeicherte Arbeit lässt sich auf der Startseite mit «Weiterarbeiten» fortsetzen.
 

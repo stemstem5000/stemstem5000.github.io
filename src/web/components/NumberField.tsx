@@ -14,13 +14,15 @@ interface NumberFieldProps {
   step?: number;
   /** Hides the label visually (it stays available to screen readers). */
   compact?: boolean;
+  /** Short explanation shown below the field. */
+  hint?: string | undefined;
 }
 
 const toDisplay = (value: number | undefined, percent: boolean): string =>
   value === undefined ? '' : String(percent ? Math.round(value * 100 * 1e6) / 1e6 : value);
 
 /** Numeric input that keeps the raw text while typing and commits parsed numbers. */
-export const NumberField = ({ label, value, onChange, unit, percent = false, optional = false, error, step, compact = false }: NumberFieldProps) => {
+export const NumberField = ({ label, value, onChange, unit, percent = false, optional = false, error, step, compact = false, hint }: NumberFieldProps) => {
   const id = useId();
   const suffix = percent ? '%' : unit;
   const [text, setText] = useState(() => toDisplay(value, percent));
@@ -55,6 +57,7 @@ export const NumberField = ({ label, value, onChange, unit, percent = false, opt
         />
         {suffix && <span className="field__unit">{suffix}</span>}
       </span>
+      {hint && !error && <span className="field__hint">{hint}</span>}
       {error && <span className="field__error">{error}</span>}
     </label>
   );

@@ -97,3 +97,21 @@ describe('wealth summary', () => {
     });
   });
 });
+
+describe('pension gap', () => {
+  const asOf = new Date(2026, 11, 1);
+  const withState = (rate: number) => ({ ...simplePlan, assumptions: { ...simplePlan.assumptions, statePensionReplacementRate: rate } });
+
+  it('reports the missing capital that would close the gap', () => {
+    const { pension } = evaluatePlan(withState(0), asOf).summary;
+    expect(pension.gapClosed).toBe(false);
+    // the monthly gap, as a yearly amount, divided by the withdrawal rate
+    expect(pension.missingCapitalReal).toBeCloseTo((-pension.surplusMonthly * 12) / 0.04, 6);
+  });
+
+  it('has no missing capital when the gap is closed', () => {
+    const { pension } = evaluatePlan(withState(1), asOf).summary;
+    expect(pension.gapClosed).toBe(true);
+    expect(pension.missingCapitalReal).toBe(0);
+  });
+});
