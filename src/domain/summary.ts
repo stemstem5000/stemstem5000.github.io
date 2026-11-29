@@ -19,7 +19,10 @@ export interface AssetSummary {
 }
 
 export interface WealthSummary {
+  /** Everything including the cash reserve. */
   current: number;
+  /** All invested assets (pillar 3a and free), without the cash reserve. */
+  currentInvested: number;
   currentExcludingPillar3a: number;
   currentFreeInvested: number;
   /** Share of current wealth that is freely available (not in pillar 3a). */
@@ -74,6 +77,7 @@ export const summarizePlan = (plan: FinancialPlan, projection: Projection): Plan
   return {
     wealth: {
       current,
+      currentInvested: invested,
       currentExcludingPillar3a: current - pillar3a,
       currentFreeInvested: invested - pillar3a,
       availableShare: safeDivide(current - pillar3a, current),

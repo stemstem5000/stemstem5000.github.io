@@ -29,7 +29,7 @@ Nichts davon wird hochgeladen.
   sich mit «+ Jahr … hinzufügen» nachträglich erfassen.
 
 **Auswertung**
-- Kennzahlen: Vermögen heute und bei Pensionierung (nominal und real), monatliche Rente
+- Kennzahlen: Vermögen heute (total, investiert in 3a + 3b, ohne 3a) und bei Pensionierung (nominal und real), monatliche Rente
   aus eigenem Vermögen plus AHV/PK im Vergleich zum Bedarf, Sparrate und Sparquote.
 - Diagramm der Vermögensentwicklung pro Anlage.
 - Jahr-für-Jahr-Projektion bis zur Pensionierung.

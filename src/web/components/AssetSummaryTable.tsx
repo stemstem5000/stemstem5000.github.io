@@ -39,6 +39,7 @@ export const AssetSummaryTable = ({ summary, retirementYear }: { summary: PlanSu
         </table>
       </div>
       <dl className="facts">
+        <div><dt>Vermögen investiert (3a + 3b)</dt><dd>{formatChf(wealth.currentInvested)}</dd></div>
         <div><dt>Vermögen ohne 3a</dt><dd>{formatChf(wealth.currentExcludingPillar3a)}</dd></div>
         <div><dt>Vermögen 3b (investiert)</dt><dd>{formatChf(wealth.currentFreeInvested)}</dd></div>
         <div><dt>Eigenrente / Monat (real)</dt><dd>{formatChf(pension.ownMonthly)}</dd></div>

@@ -78,3 +78,22 @@ describe('empty plan', () => {
     expect(checks.filter((c) => !c.passed)).toEqual([]);
   });
 });
+
+describe('wealth summary', () => {
+  it('separates invested assets from the cash reserve', () => {
+    const plan: FinancialPlan = {
+      ...simplePlan,
+      assets: [
+        ...simplePlan.assets,
+        { id: 'p', name: '3a', category: 'pillar3a', balance: 500, monthlyContribution: 0, expectedReturn: 0 },
+      ],
+    };
+    const { wealth } = evaluatePlan(plan, new Date(2026, 11, 1)).summary;
+    expect(wealth).toMatchObject({
+      current: 2500, // 1'000 + 500 + cash 1'000
+      currentInvested: 1500,
+      currentExcludingPillar3a: 2000,
+      currentFreeInvested: 1000,
+    });
+  });
+});
