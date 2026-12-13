@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { createMeal, mealStatuses, type IsoDate, type Meal, type MealPlan, type MealStatus, type ValidationIssue } from '../../domain';
 import { EFFORT_SHORT, FREQUENCY_SHORT, isDue, MealPhoto, recipeExcerpt, statusText } from './mealParts';
 import { usePublicRecipes } from '../publicRecipes';
+import { useStepDone } from '../steps';
 import { MealDetail, MealEditor } from './MealDialogs';
 import { PublicRecipeList } from './PublicRecipes';
 
@@ -66,6 +67,12 @@ export const MealList = ({ plan, today, issues, onEdit }: MealListProps) => {
   const [open, setOpen] = useState<Open>(null);
   const [view, setView] = useState<'own' | 'public'>('own');
   const publicRecipes = usePublicRecipes();
+  const stepDone = useStepDone();
+  /** Changes made in the reading view (publishing, copying) are finished steps. */
+  const editAsStep = (change: (plan: MealPlan) => MealPlan) => {
+    onEdit(change);
+    stepDone();
+  };
   const statuses = mealStatuses(plan, today);
 
   const add = (event: FormEvent) => {
@@ -111,7 +118,7 @@ export const MealList = ({ plan, today, issues, onEdit }: MealListProps) => {
       </div>
 
       {view === 'public' && publicRecipes ? (
-        <PublicRecipeList plan={plan} onEdit={onEdit} onTaken={(id) => {
+        <PublicRecipeList plan={plan} onEdit={editAsStep} onTaken={(id) => {
           setView('own');
           setOpen({ id, mode: 'view' });
         }} />
@@ -151,15 +158,20 @@ export const MealList = ({ plan, today, issues, onEdit }: MealListProps) => {
       )}
 
       {openMeal && open?.mode === 'view' && (
-        <MealDetail plan={plan} meal={openMeal} status={statuses.get(openMeal.id)} onChange={onEdit}
+        <MealDetail plan={plan} meal={openMeal} status={statuses.get(openMeal.id)} onChange={editAsStep}
           onEdit={() => setOpen({ id: openMeal.id, mode: 'edit' })} onClose={() => setOpen(null)} />
       )}
       {openMeal && open?.mode === 'edit' && (
         <MealEditor plan={plan} meal={openMeal} index={openIndex} issues={issues} status={statuses.get(openMeal.id)} onEdit={onEdit}
           onDone={() => {
             setOpen({ id: openMeal.id, mode: 'view' });
+            stepDone();
             publicRecipes?.publishChanges(openMeal.id);
-          }} onRemoved={() => setOpen(null)} />
+          }}
+          onRemoved={() => {
+            setOpen(null);
+            stepDone();
+          }} />
       )}
     </section>
   );

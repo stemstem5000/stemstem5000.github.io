@@ -8,7 +8,7 @@ Die App kennt zwei Arten, einen Plan zu führen – auf der Startseite wählbar:
 
 - **Lokal:** Der Plan ist eine JSON-Datei auf deinem Gerät, wie bei der Budget-App. Kein Konto,
   keine Einladung, kein Server. Du öffnest und speicherst die Datei selbst; jede Speicherung ist
-  eine Version in der Datei. Teilen geht nur, indem man die Datei weitergibt.
+  eine Version in der Datei (die letzten 30 bleiben). Teilen geht nur, indem man die Datei weitergibt.
 - **Gemeinsam:** Alle Geräte eines Haushalts sehen denselben Plan und gleichen sich automatisch ab
   (siehe unten). Braucht eine Einladung.
 
@@ -73,12 +73,16 @@ erreicht haben. Gleiche Stichworte an Nachbartagen geben Abzug, etwas Zufall sor
 Abwechslung. Passt nichts, bleibt der Platz offen.
 
 **Gemeinsam nutzen**
-- Änderungen werden automatisch gespeichert, kurz nach der letzten Eingabe.
+- Änderungen werden automatisch gespeichert, aber nicht nach jedem Tastendruck, weil jede Speicherung
+  ein Commit ist. Gespeichert wird beim Abschliessen eines Gerichts («Fertig», ✕, Escape), einige
+  Sekunden nach Klicks im Plan oder Änderungen der Einstellungen (mehrere Klicks ergeben einen
+  Commit), beim Verlassen der App und spätestens 30 Sekunden nach der letzten Eingabe.
 - Die App schaut alle 30 Sekunden und beim Zurückkehren in die App nach Änderungen anderer Geräte.
 - Ändern zwei Geräte gleichzeitig etwas, werden beide Änderungen zusammengeführt (pro Gericht und
   pro Platz im Plan); nur wenn beide dasselbe geändert haben, gilt die eigene Änderung.
 - Jede Speicherung ist ein Commit im Daten-Repository; unter «Mehr» lassen sich frühere Stände
-  wiederherstellen und eine unverschlüsselte Kopie herunterladen.
+  wiederherstellen (Speicherungen höchstens 10 Minuten auseinander erscheinen als eine Bearbeitung,
+  aufklappbar) und eine unverschlüsselte Kopie herunterladen.
 
 ## Wie die Daten geschützt sind
 

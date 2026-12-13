@@ -77,7 +77,7 @@ const useHouseholds = (): RegistryEntry[] => {
 /** Everything for one household: plan, meals, settings, versions and this device. */
 export const Workspace = ({ store, access, label, household, initial, onLeave, onHome }: WorkspaceProps) => {
   const editor = useHousehold(store, household, initial);
-  const { draft, edit } = editor;
+  const { draft, edit, stepDone } = editor;
   const photos = useMemo(() => sharedPhotoSource(store, household), [store, household]);
   const households = useHouseholds();
   const publicRecipes = usePublishChanges(usePublicRecipesSource(store, household, households, photos), draft, editor.validation.ok, edit);
@@ -87,13 +87,16 @@ export const Workspace = ({ store, access, label, household, initial, onLeave, o
   useEffect(() => {
     if (state.kind !== 'ready') return;
     const recipes = state.entries.map((e) => e.recipe);
-    if (applyRecipeUpdates(draft, recipes) !== draft) edit((plan) => applyRecipeUpdates(plan, recipes));
-  }, [state, draft, edit]);
+    if (applyRecipeUpdates(draft, recipes) === draft) return;
+    edit((plan) => applyRecipeUpdates(plan, recipes));
+    stepDone();
+  }, [state, draft, edit, stepDone]);
 
   return (
     <PublicRecipesContext.Provider value={publicRecipes}>
       <PlanEditor title={label} modeLabel="Gemeinsam" plan={draft} photos={photos} validation={editor.validation} onEdit={editor.edit}
         bar={<SyncBar editor={editor} />} invalidNote="Gespeichert wird erst, wenn alle Eingaben gültig sind:" onClose={onHome}
+        onStepDone={stepDone}
         more={(
           <>
             <VersionList store={store} household={household} currentSha={editor.synced.sha}

@@ -48,9 +48,11 @@ const documentSchema = z
     photos: z.record(z.string().regex(PHOTO_ID), z.string().regex(PHOTO_DATA_URL, 'Kein gültiges Foto')).optional(),
   })
   .superRefine((doc, ctx) => {
+    // Old versions are dropped (see MAX_REVISIONS), so the numbers need not start at 1, but they keep growing.
     doc.revisions.forEach((revision, index) => {
-      if (revision.version !== index + 1) {
-        ctx.addIssue({ code: 'custom', path: ['revisions', index, 'version'], message: `Version ${index + 1} erwartet` });
+      const previous = doc.revisions[index - 1];
+      if (previous && revision.version <= previous.version) {
+        ctx.addIssue({ code: 'custom', path: ['revisions', index, 'version'], message: `Muss grösser als ${previous.version} sein` });
       }
     });
   });
@@ -103,7 +105,10 @@ export const referencedPhotoIds = (doc: PlanDocument, ...plans: MealPlan[]): str
 
 export const latestRevision = (doc: PlanDocument): Revision => doc.revisions[doc.revisions.length - 1]!;
 
-/** Appends a validated plan as the next version. */
+/** How many versions a file keeps; older ones are dropped when a new one is saved. */
+export const MAX_REVISIONS = 30;
+
+/** Appends a validated plan as the next version and drops the oldest beyond MAX_REVISIONS. */
 export const appendRevision = (doc: PlanDocument, plan: MealPlan, note: string, now: Date): PlanDocument => {
   const result = validateMealPlan(plan);
   if (!result.ok) throw new InvalidDocumentError(result.issues);
@@ -113,7 +118,7 @@ export const appendRevision = (doc: PlanDocument, plan: MealPlan, note: string, 
     note: note.trim(),
     plan: result.plan,
   };
-  return { ...doc, revisions: [...doc.revisions, revision] };
+  return { ...doc, revisions: [...doc.revisions, revision].slice(-MAX_REVISIONS) };
 };
 
 /** Restores an older version by appending it as the newest one; nothing is lost. */

@@ -1,6 +1,7 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { localToday, type MealPlan, type ValidationIssue, type ValidationResult } from '../../domain';
 import { collectPhotos, PhotoContext, type PhotoSource } from '../photos';
+import { StepDoneContext } from '../steps';
 import { MealList } from './MealList';
 import { PlanView } from './PlanView';
 import { SettingsForm } from './SettingsForm';
@@ -75,15 +76,24 @@ interface PlanEditorProps {
   more: ReactNode;
   /** Back to the start page, if the mode offers it. */
   onClose?: (() => void) | undefined;
+  /** A step of editing is finished (see StepDoneContext). */
+  onStepDone?: (() => void) | undefined;
 }
 
-export const PlanEditor = ({ title, modeLabel, plan, photos, validation, onEdit, bar, invalidNote, more, onClose }: PlanEditorProps) => {
+export const PlanEditor = ({ title, modeLabel, plan, photos, validation, onEdit, bar, invalidNote, more, onClose, onStepDone }: PlanEditorProps) => {
   const today = useToday();
+  const stepDone = useMemo(() => onStepDone ?? (() => undefined), [onStepDone]);
+  /** Clicks in the plan and changes of the settings are steps of their own. */
+  const editAsStep = useCallback((change: (plan: MealPlan) => MealPlan) => {
+    onEdit(change);
+    stepDone();
+  }, [onEdit, stepDone]);
   const [tab, setTab] = useState<TabId>(() => (plan.meals.length === 0 ? 'meals' : 'plan'));
   const issues = validation.ok ? [] : validation.issues;
 
   return (
     <PhotoContext.Provider value={photos}>
+    <StepDoneContext.Provider value={stepDone}>
     <main className="app">
       <header className="header">
         <div className="header__title">
@@ -110,11 +120,12 @@ export const PlanEditor = ({ title, modeLabel, plan, photos, validation, onEdit,
         </div>
       )}
 
-      {tab === 'plan' && <PlanView plan={plan} today={today} onEdit={onEdit} onGoToMeals={() => setTab('meals')} />}
+      {tab === 'plan' && <PlanView plan={plan} today={today} onEdit={editAsStep} onGoToMeals={() => setTab('meals')} />}
       {tab === 'meals' && <MealList plan={plan} today={today} issues={issues} onEdit={onEdit} />}
-      {tab === 'settings' && <SettingsForm plan={plan} issues={issues} onEdit={onEdit} />}
+      {tab === 'settings' && <SettingsForm plan={plan} issues={issues} onEdit={editAsStep} />}
       {tab === 'more' && <div className="stack">{more}</div>}
     </main>
+    </StepDoneContext.Provider>
     </PhotoContext.Provider>
   );
 };

@@ -6,7 +6,7 @@ const statusText = (editor: HouseholdEditor): string => {
     case 'saving':
       return 'Speichert …';
     case 'pending':
-      return 'Änderungen werden gleich gespeichert …';
+      return 'Noch nicht gespeichert – wird gespeichert, wenn du fertig bist';
     case 'invalid':
       return 'Nicht gespeichert: Eingaben unvollständig';
     case 'error':
@@ -19,7 +19,7 @@ const statusText = (editor: HouseholdEditor): string => {
 /** Whether everything is saved and shared, plus messages about changes from other devices. */
 export const SyncBar = ({ editor }: { editor: HouseholdEditor }) => (
   <>
-    <div className={`savebar savebar--${editor.status}`} role="status">
+    <div className={`savebar savebar--sync savebar--${editor.status}`} role="status">
       <span className="savebar__dot" aria-hidden="true" />
       <span className="savebar__status">{statusText(editor)}</span>
       <button type="button" className="button button--ghost" onClick={editor.refresh} disabled={editor.status !== 'saved'}

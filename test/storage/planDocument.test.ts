@@ -5,6 +5,7 @@ import {
   createDocument,
   isChangedElsewhere,
   latestRevision,
+  MAX_REVISIONS,
   parseDocument,
   restoreRevision,
   serializeDocument,
@@ -29,10 +30,19 @@ describe('plan document', () => {
     expect(latestRevision(restored).plan).toEqual(testPlan);
   });
 
+  it('keeps only the newest versions', () => {
+    let doc = createDocument('Test', testPlan, 'Neu', t0);
+    for (let i = 0; i < MAX_REVISIONS + 5; i++) doc = appendRevision(doc, testPlan, `Stand ${i}`, t1);
+    expect(doc.revisions).toHaveLength(MAX_REVISIONS);
+    expect(doc.revisions[0]!.version).toBe(7);
+    expect(latestRevision(doc).version).toBe(MAX_REVISIONS + 6);
+    expect(parseDocument(serializeDocument(doc))).toEqual(doc);
+  });
+
   it('rejects broken files', () => {
     expect(() => parseDocument('{')).toThrow(InvalidDocumentError);
     const doc = createDocument('Test', testPlan, 'Neu', t0);
-    const broken = { ...doc, revisions: [{ ...doc.revisions[0], version: 2 }] };
+    const broken = { ...doc, revisions: [doc.revisions[0], { ...doc.revisions[0], version: 1 }] };
     expect(() => parseDocument(JSON.stringify(broken))).toThrow(InvalidDocumentError);
   });
 
