@@ -6,7 +6,7 @@ import { verifyRegistry, type RegistryEntry } from '../../storage/registry';
 import { ADMIN_PUBLIC_KEY } from '../config';
 import { inviteLink, loadCachedRegistry, type DeviceAccess } from '../device';
 import { sharedPhotoSource, type PhotoSource } from '../photos';
-import { PublicRecipesContext, useAutoPublish, usePublicRecipesSource } from '../publicRecipes';
+import { PublicRecipesContext, usePublishChanges, usePublicRecipesSource } from '../publicRecipes';
 import { useHousehold } from '../useHousehold';
 import { downloadPlanCopy, PlanEditor } from './PlanEditor';
 import { SyncBar } from './SyncBar';
@@ -80,7 +80,7 @@ export const Workspace = ({ store, access, label, household, initial, onLeave, o
   const { draft, edit } = editor;
   const photos = useMemo(() => sharedPhotoSource(store, household), [store, household]);
   const households = useHouseholds();
-  const publicRecipes = useAutoPublish(usePublicRecipesSource(store, household, households, photos), draft, editor.validation.ok, edit);
+  const publicRecipes = usePublishChanges(usePublicRecipesSource(store, household, households, photos), draft, editor.validation.ok, edit);
 
   // Imported recipes follow the newest version their household published.
   const { state } = publicRecipes;

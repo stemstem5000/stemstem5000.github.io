@@ -156,7 +156,10 @@ export const MealList = ({ plan, today, issues, onEdit }: MealListProps) => {
       )}
       {openMeal && open?.mode === 'edit' && (
         <MealEditor plan={plan} meal={openMeal} index={openIndex} issues={issues} status={statuses.get(openMeal.id)} onEdit={onEdit}
-          onDone={() => setOpen({ id: openMeal.id, mode: 'view' })} onRemoved={() => setOpen(null)} />
+          onDone={() => {
+            setOpen({ id: openMeal.id, mode: 'view' });
+            publicRecipes?.publishChanges(openMeal.id);
+          }} onRemoved={() => setOpen(null)} />
       )}
     </section>
   );

@@ -41,12 +41,14 @@ export interface PublicRecipesApi {
   /** Publishes the meal or a new version of it; returns what to remember in the meal. */
   publish(meal: Meal): Promise<Publication>;
   withdraw(meal: Meal): Promise<void>;
-  /** Whether changes of a published meal are being published automatically. */
-  autoStatus(mealId: string): AutoPublishStatus | undefined;
+  /** For a published meal that was changed: whether the changes are out yet. */
+  changeStatus(mealId: string): ChangeStatus | undefined;
+  /** Publishes the changes of a published meal, if it has any; called when its editor is closed. */
+  publishChanges(mealId: string): void;
 }
 
-export type AutoPublishStatus =
-  | { kind: 'waiting' }
+export type ChangeStatus =
+  | { kind: 'pending' }
   | { kind: 'publishing' }
   | { kind: 'failed'; message: string };
 
@@ -140,66 +142,62 @@ export const usePublicRecipesSource = (
     reload();
   }, [store, household.id, find, reload]);
 
-  return useMemo(() => ({ householdId: household.id, state, authorOf, find, reload, publish, withdraw, autoStatus: () => undefined }),
+  return useMemo(() => ({ householdId: household.id, state, authorOf, find, reload, publish, withdraw, changeStatus: () => undefined, publishChanges: () => undefined }),
     [household.id, state, authorOf, find, reload, publish, withdraw]);
 };
 
-/** How long after the last change a published meal is published again: typing in the recipe does not publish every letter. */
-const AUTO_PUBLISH_DELAY = 2000;
-
-/** What was published of a meal; a failed attempt is only repeated once this changes. */
+/** What was published of a meal; a failed attempt is shown until this changes. */
 const contentKey = (meal: Meal) => JSON.stringify([meal.name.trim(), meal.effort, meal.tags, meal.recipe, meal.photoId]);
 
+const messageOf = (error: unknown) => (error instanceof Error && error.name === 'Error' ? error.message : describeError(error));
+
 /**
- * Publishes changes of published meals by themselves, one meal at a time,
- * shortly after the last change and only while the plan is valid.
- * Returns the API with `autoStatus` filled in.
+ * Publishing the changes of a published meal when its editor is closed with
+ * «Fertig». Returns the API with `changeStatus` and `publishChanges` filled in.
  */
-export const useAutoPublish = (
+export const usePublishChanges = (
   api: PublicRecipesApi,
   plan: MealPlan,
   valid: boolean,
   edit: (change: (plan: MealPlan) => MealPlan) => void,
 ): PublicRecipesApi => {
+  const [requested, setRequested] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [failures, setFailures] = useState<Record<string, { key: string; message: string }>>({});
-  const latest = useRef({ api, edit });
-  latest.current = { api, edit };
 
-  const changed = api.state.kind !== 'ready' ? [] : plan.meals.filter((meal) => {
-    if (meal.source || !meal.published || meal.name.trim() === '') return false;
+  const changed = useCallback((meal: Meal) => {
+    if (meal.source || !meal.published) return false;
     const entry = api.find(api.householdId, meal.published.recipeId);
     return entry !== undefined && changedSincePublished(meal, entry.recipe);
-  });
-  const next = valid && busy === null ? changed.find((m) => failures[m.id]?.key !== contentKey(m)) : undefined;
-  const nextKey = next ? `${next.id}:${contentKey(next)}` : null;
+  }, [api]);
 
+  // Runs after the render that follows «Fertig», so the plan holds the last change.
   useEffect(() => {
-    if (!next) return;
-    const meal = next;
-    const timer = setTimeout(() => {
-      setBusy(meal.id);
-      latest.current.api.publish(meal).then(
-        (published) => latest.current.edit((p) => updateMeal(p, meal.id, { published })),
-        (error: unknown) => setFailures((f) => ({
-          ...f,
-          [meal.id]: { key: contentKey(meal), message: error instanceof Error && error.name === 'Error' ? error.message : describeError(error) },
-        })),
-      ).finally(() => setBusy(null));
-    }, AUTO_PUBLISH_DELAY);
-    return () => clearTimeout(timer);
-    // Runs again only when what is to be published changes.
-  }, [nextKey]);
+    if (requested === null) return;
+    setRequested(null);
+    const meal = plan.meals.find((m) => m.id === requested);
+    if (!meal || !changed(meal) || busy !== null) return;
+    const fail = (message: string) => setFailures((f) => ({ ...f, [meal.id]: { key: contentKey(meal), message } }));
+    if (!valid || meal.name.trim() === '') {
+      fail('Veröffentlicht wird erst, wenn alle Eingaben gültig sind.');
+      return;
+    }
+    setBusy(meal.id);
+    api.publish(meal).then(
+      (published) => edit((p) => updateMeal(p, meal.id, { published })),
+      (error: unknown) => fail(messageOf(error)),
+    ).finally(() => setBusy(null));
+  }, [requested, plan, valid, changed, busy, api, edit]);
 
-  const autoStatus = useCallback((mealId: string): AutoPublishStatus | undefined => {
+  const changeStatus = useCallback((mealId: string): ChangeStatus | undefined => {
     if (busy === mealId) return { kind: 'publishing' };
-    const meal = changed.find((m) => m.id === mealId);
-    if (!meal) return undefined;
+    const meal = plan.meals.find((m) => m.id === mealId);
+    if (!meal || !changed(meal)) return undefined;
     const failure = failures[mealId];
-    return failure && failure.key === contentKey(meal) ? { kind: 'failed', message: failure.message } : { kind: 'waiting' };
-  }, [busy, changed, failures]);
+    return failure && failure.key === contentKey(meal) ? { kind: 'failed', message: failure.message } : { kind: 'pending' };
+  }, [busy, plan, changed, failures]);
 
-  return useMemo(() => ({ ...api, autoStatus }), [api, autoStatus]);
+  const publishChanges = useCallback((mealId: string) => setRequested(mealId), []);
+
+  return useMemo(() => ({ ...api, changeStatus, publishChanges }), [api, changeStatus, publishChanges]);
 };
-
-export type { PublicRecipe };
