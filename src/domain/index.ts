@@ -3,6 +3,7 @@ export * from './examples';
 export * from './history';
 export * from './labels';
 export * from './mealPlan';
+export * from './merge';
 export * from './planEdits';
 export * from './suggest';
 export * from './validation';

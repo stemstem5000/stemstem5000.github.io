@@ -1,0 +1,134 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { mergePlans, validateMealPlan, type MealPlan } from '../domain';
+import type { DataStore } from '../storage/github';
+import { loadHousehold, saveHousehold, type Household, type Synced } from '../storage/householdSync';
+import { describeError } from './errors';
+
+/** Unsaved changes are saved this long after the last edit. */
+const SAVE_DELAY_MS = 1500;
+/** After a failed save, try again after this long. */
+const RETRY_DELAY_MS = 15_000;
+/** How often to look for changes made on other devices. */
+const POLL_INTERVAL_MS = 30_000;
+
+const same = (a: MealPlan, b: MealPlan) => JSON.stringify(a) === JSON.stringify(b);
+
+export type SyncStatus = 'saved' | 'pending' | 'saving' | 'invalid' | 'error';
+
+/**
+ * One household's plan, shared by several devices: edits are saved
+ * automatically, changes from other devices are picked up regularly and
+ * merged if both sides changed something at the same time.
+ */
+export const useHousehold = (store: DataStore, household: Household, initial: Synced) => {
+  const [synced, setSynced] = useState(initial);
+  const [draft, setDraft] = useState(initial.plan);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string>();
+  const [notice, setNotice] = useState<string>();
+
+  // Async work reads the latest state through refs.
+  const syncedRef = useRef(synced);
+  const draftRef = useRef(draft);
+  const busyRef = useRef(false);
+  draftRef.current = draft;
+
+  const validation = useMemo(() => validateMealPlan(draft), [draft]);
+  const dirty = !same(draft, synced.plan);
+
+  const apply = (next: Synced) => {
+    syncedRef.current = next;
+    setSynced(next);
+  };
+
+  const save = useCallback(async () => {
+    const plan = draftRef.current;
+    const valid = validateMealPlan(plan);
+    if (busyRef.current || !valid.ok || same(plan, syncedRef.current.plan)) return;
+    busyRef.current = true;
+    setSaving(true);
+    try {
+      const result = await saveHousehold(store, household, syncedRef.current, valid.plan, new Date());
+      apply(result.synced);
+      // Keep edits made while saving: merge them onto what was saved.
+      setDraft((current) => (same(current, plan) ? result.synced.plan : mergePlans(plan, current, result.synced.plan)));
+      setError(undefined);
+      if (result.merged) setNotice('Änderungen von einem anderen Gerät wurden mit deinen zusammengeführt.');
+    } catch (e) {
+      setError(describeError(e));
+    } finally {
+      busyRef.current = false;
+      setSaving(false);
+    }
+  }, [store, household]);
+
+  /** Loads changes made elsewhere, unless there is unsaved work (which is merged when it is saved). */
+  const refresh = useCallback(async () => {
+    if (busyRef.current || !same(draftRef.current, syncedRef.current.plan)) return;
+    busyRef.current = true;
+    try {
+      const latest = await loadHousehold(store, household);
+      if (latest && latest.sha !== syncedRef.current.sha && same(draftRef.current, syncedRef.current.plan)) {
+        apply(latest);
+        setDraft(latest.plan);
+        setNotice('Der Plan wurde auf einem anderen Gerät geändert und ist jetzt aktuell.');
+      }
+      setError(undefined);
+    } catch (e) {
+      setError(describeError(e));
+    } finally {
+      busyRef.current = false;
+    }
+  }, [store, household]);
+
+  // Save automatically shortly after the last edit.
+  useEffect(() => {
+    if (!dirty || !validation.ok || saving) return;
+    const timer = window.setTimeout(() => void save(), error ? RETRY_DELAY_MS : SAVE_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [draft, dirty, validation.ok, saving, error, save]);
+
+  // Look for changes from other devices regularly and whenever the app comes back to the front.
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') void refresh();
+      else void save(); // leaving the app: save right away
+    };
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void refresh();
+    }, POLL_INTERVAL_MS);
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', onVisibility);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', onVisibility);
+    };
+  }, [refresh, save]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
+  const status: SyncStatus = saving ? 'saving' : error ? 'error' : !dirty ? 'saved' : validation.ok ? 'pending' : 'invalid';
+
+  return {
+    draft,
+    synced,
+    validation,
+    status,
+    error,
+    notice,
+    dismissNotice: () => setNotice(undefined),
+    edit: (change: (plan: MealPlan) => MealPlan) => setDraft((plan) => change(plan)),
+    /** Makes an older version the current plan; it is saved like any edit. */
+    replace: (plan: MealPlan) => setDraft(plan),
+    saveNow: () => void save(),
+    refresh: () => void refresh(),
+  };
+};
+
+export type HouseholdEditor = ReturnType<typeof useHousehold>;

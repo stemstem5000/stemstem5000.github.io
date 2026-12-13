@@ -1,33 +1,81 @@
-import { useState } from 'react';
-import type { MealPlan } from '../domain';
-import { createDocument, fileNameFor } from '../storage/planDocument';
-import { DocumentWorkspace } from './components/DocumentWorkspace';
-import { StartScreen } from './components/StartScreen';
-import type { Session } from './useDocumentEditor';
-import { loadWorkingCopy } from './workingCopy';
+import { useEffect, useState, type FormEvent } from 'react';
+import { AdminView } from './components/AdminView';
+import { HouseholdGate } from './components/HouseholdGate';
+import { clearAccess, clearKey, loadAccess, parseInvite, storeAccess, type DeviceAccess } from './device';
 
-type View = { kind: 'start' } | { kind: 'workspace'; session: Session };
+/** An invite link opened in the browser: remember it and remove the secret from the address bar. */
+const acceptInviteFromUrl = (): void => {
+  const access = parseInvite(location.hash);
+  if (access) {
+    storeAccess(access);
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+};
 
-/** A new, not yet saved document for a plan created by the user. */
-const newSession = (name: string, plan: MealPlan, note: string): Session => {
-  const document = createDocument(name, plan, note, new Date());
-  return { document, fileName: fileNameFor(document), savedToFile: false };
+const isAdminRoute = () => location.hash === '#admin';
+
+const Welcome = ({ onJoin }: { onJoin: (access: DeviceAccess) => void }) => {
+  const [text, setText] = useState('');
+  const [error, setError] = useState<string>();
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const access = parseInvite(text);
+    if (access) onJoin(access);
+    else setError('Das ist kein gültiger Einladungslink.');
+  };
+
+  return (
+    <main className="app app--narrow">
+      <header className="header"><h1>Mahlzeitenplan</h1></header>
+      <form className="card start-card" onSubmit={submit}>
+        <h2>Einladung einfügen</h2>
+        <p className="muted">
+          Der Mahlzeitenplan ist nur mit Einladung nutzbar. Öffne den Einladungslink, den du bekommen hast, oder füge
+          ihn hier ein – z. B. in der App auf dem Home-Bildschirm.
+        </p>
+        <label className="field">
+          <span className="field__label">Einladungslink</span>
+          <textarea rows={3} value={text} onChange={(e) => { setText(e.target.value); setError(undefined); }} spellCheck={false} />
+        </label>
+        <button type="submit" className="button button--primary" disabled={text.trim() === ''}>Weiter</button>
+        {error && <p className="banner banner--error" role="alert">{error}</p>}
+      </form>
+      <p className="muted privacy-note">
+        Eure Pläne werden im Browser verschlüsselt, bevor sie gespeichert werden. Ohne eure Passphrase kann sie niemand lesen.
+      </p>
+    </main>
+  );
 };
 
 export const App = () => {
-  const [view, setView] = useState<View>({ kind: 'start' });
-  const open = (session: Session) => setView({ kind: 'workspace', session });
+  const [access, setAccess] = useState<DeviceAccess | undefined>(() => {
+    acceptInviteFromUrl();
+    return loadAccess();
+  });
+  const [admin, setAdmin] = useState(isAdminRoute);
 
-  switch (view.kind) {
-    case 'start':
-      return (
-        <StartScreen
-          workingCopy={loadWorkingCopy()}
-          onStart={open}
-          onCreate={(name, plan) => open(newSession(name, plan, 'Neuer Plan'))}
-        />
-      );
-    case 'workspace':
-      return <DocumentWorkspace session={view.session} onClose={() => setView({ kind: 'start' })} />;
+  useEffect(() => {
+    const onHash = () => {
+      acceptInviteFromUrl();
+      setAccess(loadAccess());
+      setAdmin(isAdminRoute());
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  if (admin) return <AdminView onBack={() => { history.replaceState(null, '', location.pathname); setAdmin(false); }} />;
+
+  if (!access) {
+    return <Welcome onJoin={(next) => { storeAccess(next); setAccess(next); }} />;
   }
+
+  const leave = () => {
+    void clearKey(access.householdId);
+    clearAccess();
+    setAccess(undefined);
+  };
+
+  return <HouseholdGate key={`${access.householdId}|${access.token}`} access={access} onLeave={leave} />;
 };

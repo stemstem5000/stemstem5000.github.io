@@ -227,8 +227,8 @@ export const PlanView = ({ plan, today, onEdit, onGoToMeals }: PlanViewProps) =>
         <div className="plan-head__text">
           <h2>Plan {formatDay(today)} – {formatDay(end)}</h2>
           <p className="muted">
-            {openSlots > 0 ? `${openSlots} offene Plätze` : 'Alle Plätze belegt'}
-            {suggestions > 0 && ` · ${suggestions} Vorschläge`}
+            {openSlots === 0 ? 'Alle Plätze belegt' : openSlots === 1 ? '1 offener Platz' : `${openSlots} offene Plätze`}
+            {suggestions > 0 && ` · ${suggestions} ${suggestions === 1 ? 'Vorschlag' : 'Vorschläge'}`}
             {' · '}📌 fixiert bleibt bei einem neuen Vorschlag, ⇄ ziehen oder antippen zum Verschieben.
           </p>
         </div>

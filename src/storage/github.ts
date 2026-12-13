@@ -1,0 +1,178 @@
+import { base64ToText, textToBase64 } from './encoding';
+
+/**
+ * Reading and writing files in the private data repository through the
+ * GitHub REST API. Every write is a commit; writing requires the version
+ * (sha) that was read, so changes made elsewhere are never overwritten.
+ */
+
+export interface RepoRef {
+  owner: string;
+  repo: string;
+  branch: string;
+}
+
+export interface RemoteFile {
+  /** Git blob sha of the file: identifies the version that was read. */
+  sha: string;
+  text: string;
+}
+
+export interface Commit {
+  sha: string;
+  date: string;
+}
+
+/** Where household files and the registry are kept. Implemented by GitHub; tests use an in-memory version. */
+export interface DataStore {
+  read(path: string): Promise<RemoteFile | null>;
+  /** `sha` null creates the file. Returns the new sha. Throws ConflictError if the file changed meanwhile. */
+  write(path: string, text: string, sha: string | null, message: string): Promise<string>;
+  history(path: string): Promise<Commit[]>;
+  readAt(path: string, commitSha: string): Promise<string | null>;
+}
+
+export class ConflictError extends Error {
+  constructor() {
+    super('Die Datei wurde inzwischen anderswo geändert');
+    this.name = 'ConflictError';
+  }
+}
+
+/** The token is missing, expired or has no access to the repository. */
+export class AccessError extends Error {
+  constructor(message = 'Kein Zugriff auf das Daten-Repository: Token ungültig, abgelaufen oder ohne Berechtigung') {
+    super(message);
+    this.name = 'AccessError';
+  }
+}
+
+export class RemoteError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'RemoteError';
+  }
+}
+
+const API = 'https://api.github.com';
+
+export const githubStore = (repo: RepoRef, token: string, fetchFn: typeof fetch = (...args) => fetch(...args)): DataStore => {
+  const base = `${API}/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}`;
+  const contentsUrl = (path: string) => `${base}/contents/${path.split('/').map(encodeURIComponent).join('/')}`;
+
+  const call = async (url: string, init: RequestInit = {}): Promise<Response> => {
+    let response: Response;
+    try {
+      response = await fetchFn(url, {
+        ...init,
+        // GitHub caches API responses for a minute; changes of the other person must show up right away.
+        cache: 'no-store',
+        headers: {
+          Accept: 'application/vnd.github+json',
+          Authorization: `Bearer ${token}`,
+          'X-GitHub-Api-Version': '2022-11-28',
+          ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+        },
+      });
+    } catch {
+      throw new RemoteError('Keine Verbindung zu GitHub');
+    }
+    if (response.status === 401 || response.status === 403) throw new AccessError();
+    return response;
+  };
+
+  const failure = async (response: Response): Promise<never> => {
+    const body = (await response.json().catch(() => ({}))) as { message?: string };
+    throw new RemoteError(`GitHub antwortet mit ${response.status}${body.message ? `: ${body.message}` : ''}`);
+  };
+
+  /** A private repository answers 404 to anyone without access, so a 404 needs a second look. */
+  const ensureRepoAccess = async () => {
+    const response = await call(base);
+    if (response.status === 404) throw new AccessError();
+    if (!response.ok) await failure(response);
+  };
+
+  const readRef = async (path: string, ref: string): Promise<RemoteFile | null> => {
+    const response = await call(`${contentsUrl(path)}?ref=${encodeURIComponent(ref)}`);
+    if (response.status === 404) {
+      await ensureRepoAccess();
+      return null;
+    }
+    if (!response.ok) await failure(response);
+    const body = (await response.json()) as { sha: string; content?: string; encoding?: string };
+    if (body.encoding !== 'base64' || body.content === undefined) throw new RemoteError(`${path} ist zu gross oder keine Datei`);
+    return { sha: body.sha, text: base64ToText(body.content) };
+  };
+
+  return {
+    read: (path) => readRef(path, repo.branch),
+
+    write: async (path, text, sha, message) => {
+      const response = await call(contentsUrl(path), {
+        method: 'PUT',
+        body: JSON.stringify({ message, content: textToBase64(text), branch: repo.branch, ...(sha ? { sha } : {}) }),
+      });
+      // 409: sha no longer current; 422: file exists but no sha given.
+      if (response.status === 409 || response.status === 422) throw new ConflictError();
+      if (response.status === 404) {
+        await ensureRepoAccess();
+        await failure(response);
+      }
+      if (!response.ok) await failure(response);
+      const body = (await response.json()) as { content: { sha: string } };
+      return body.content.sha;
+    },
+
+    history: async (path) => {
+      const response = await call(`${base}/commits?path=${encodeURIComponent(path)}&sha=${encodeURIComponent(repo.branch)}&per_page=50`);
+      if (response.status === 404) {
+        await ensureRepoAccess();
+        return [];
+      }
+      if (!response.ok) await failure(response);
+      const body = (await response.json()) as { sha: string; commit: { committer?: { date?: string }; author?: { date?: string } } }[];
+      return body.map((c) => ({ sha: c.sha, date: c.commit.committer?.date ?? c.commit.author?.date ?? '' }));
+    },
+
+    readAt: async (path, commitSha) => (await readRef(path, commitSha))?.text ?? null,
+  };
+};
+
+/** In-memory store with the same behaviour (versions, conflicts), for tests and local trials. */
+export const memoryStore = (): DataStore & { files: Map<string, RemoteFile[]> } => {
+  const files = new Map<string, RemoteFile[]>();
+  let counter = 0;
+  return {
+    files,
+    read: async (path) => files.get(path)?.at(-1) ?? null,
+    write: async (path, text, sha) => {
+      const versions = files.get(path) ?? [];
+      const current = versions.at(-1);
+      if ((current?.sha ?? null) !== sha) throw new ConflictError();
+      const next = { sha: `sha-${++counter}`, text };
+      files.set(path, [...versions, next]);
+      return next.sha;
+    },
+    history: async (path) => [...(files.get(path) ?? [])].reverse().map((f) => ({ sha: f.sha, date: '' })),
+    readAt: async (path, commitSha) => files.get(path)?.find((f) => f.sha === commitSha)?.text ?? null,
+  };
+};
+
+/** Like memoryStore, but kept in the browser's local storage. Only for trying the app during development. */
+export const browserStore = (prefix: string): DataStore => {
+  const key = (path: string) => `${prefix}:${path}`;
+  const versions = (path: string): RemoteFile[] => JSON.parse(localStorage.getItem(key(path)) ?? '[]') as RemoteFile[];
+  return {
+    read: async (path) => versions(path).at(-1) ?? null,
+    write: async (path, text, sha) => {
+      const list = versions(path);
+      if ((list.at(-1)?.sha ?? null) !== sha) throw new ConflictError();
+      const next = { sha: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, text };
+      localStorage.setItem(key(path), JSON.stringify([...list, next]));
+      return next.sha;
+    },
+    history: async (path) => [...versions(path)].reverse().map((f) => ({ sha: f.sha, date: new Date(parseInt(f.sha.slice(0, -4), 36)).toISOString() })),
+    readAt: async (path, commitSha) => versions(path).find((f) => f.sha === commitSha)?.text ?? null,
+  };
+};

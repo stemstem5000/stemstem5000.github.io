@@ -1,11 +1,13 @@
 # Mahlzeitenplan
 
-Website für euren Essensplan: Repertoire an Gerichten erfassen, einen Plan für die nächsten
-Tage vorschlagen lassen und ihn anpassen – verschieben, fixieren, neu würfeln.
+Website für den Essensplan mehrerer Haushalte: Repertoire an Gerichten erfassen, einen Plan für
+die nächsten Tage vorschlagen lassen und ihn anpassen – verschieben, fixieren, neu würfeln.
+Alle Geräte eines Haushalts sehen denselben Plan.
 
-**Eure Daten bleiben bei euch.** Die Website hat keinen Server und keine Datenbank.
-Ein Plan ist eine JSON-Datei, die lokal auf eurem Gerät gespeichert wird (z. B. in einem
-geteilten iCloud-Ordner). Nichts davon wird hochgeladen.
+**Verschlüsselt und nur auf Einladung.** Die Website hat keinen eigenen Server. Jeder Haushalt
+speichert seinen Plan als Datei in einem privaten GitHub-Repository (`meals-data`) – verschlüsselt
+im Browser mit der Passphrase des Haushalts. Ohne sie kann den Plan niemand lesen, auch nicht der
+Admin oder GitHub. Neue Haushalte kann nur der Admin freigeben.
 
 ## Was die App kann
 
@@ -38,63 +40,56 @@ Mahlzeit passen, innerhalb des Mindestabstands liegen oder noch nicht die Hälft
 erreicht haben. Gleiche Stichworte an Nachbartagen geben Abzug, etwas Zufall sorgt für
 Abwechslung. Passt nichts, bleibt der Platz offen.
 
-**Verlässlichkeit** (wie in der Budget-App)
-- Eingaben werden sofort geprüft; ungültige Werte lassen sich nicht speichern.
-- Beim Öffnen wird die ganze Datei geprüft; beschädigte Dateien werden abgelehnt.
-- Jede Speicherung ist eine neue Version in der Datei; frühere Stände lassen sich wiederherstellen.
-- Wurde die Datei inzwischen anderswo geändert, wird sie nicht stillschweigend überschrieben
-  (in Browsern, die die Datei direkt speichern).
-- Ein Zwischenstand bleibt im Browser erhalten, falls das Speichern vergessen geht.
+**Gemeinsam nutzen**
+- Änderungen werden automatisch gespeichert, kurz nach der letzten Eingabe.
+- Die App schaut alle 30 Sekunden und beim Zurückkehren in die App nach Änderungen anderer Geräte.
+- Ändern zwei Geräte gleichzeitig etwas, werden beide Änderungen zusammengeführt (pro Gericht und
+  pro Platz im Plan); nur wenn beide dasselbe geändert haben, gilt die eigene Änderung.
+- Jede Speicherung ist ein Commit im Daten-Repository; unter «Mehr» lassen sich frühere Stände
+  wiederherstellen und eine unverschlüsselte Kopie herunterladen.
 
-## Sicherheit
+## Wie die Daten geschützt sind
 
-- Die veröffentlichte Seite enthält eine Content-Security-Policy, die jede Verbindung nach
-  aussen verbietet (`connect-src 'none'`, `form-action 'none'`).
-- Dependabot meldet Sicherheitsupdates der verwendeten Pakete.
-- **Keine Plan-Dateien ins Repository committen** – das Repository wird öffentlich.
-
-## Speichern je nach Browser
-
-| Gerät / Browser | Speichern |
-|---|---|
-| Computer mit Chrome oder Edge | überschreibt die geöffnete Datei direkt |
-| Computer mit anderen Browsern (z. B. Safari, Firefox) | lädt die neue Version als Datei herunter |
-| Smartphone / Tablet | öffnet das Teilen-Menü; dort einen Speicherort wählen und die alte Datei ersetzen |
-
-## Dateiformat
-
-```json
-{
-  "format": "meal-plan-app",
-  "formatVersion": 1,
-  "name": "Unser Essen",
-  "revisions": [
-    {
-      "version": 1,
-      "savedAt": "2026-12-13T10:00:00.000Z",
-      "note": "Neuer Plan",
-      "plan": {
-        "meals": [
-          { "id": "meal-1", "name": "Lasagne", "frequency": "occasional", "effort": "elaborate",
-            "tags": ["Pasta"], "slotIds": [], "active": true, "lastCooked": "2026-11-20", "note": "" }
-        ],
-        "settings": {
-          "slots": [{ "id": "slot-1", "name": "Mittag" }, { "id": "slot-2", "name": "Abend" }],
-          "week": [[{ "slotId": "slot-2", "maxEffort": "normal" }], "… 7 Einträge, Montag zuerst"],
-          "horizonDays": 14,
-          "minRepeatDays": 5
-        },
-        "entries": [
-          { "date": "2026-12-19", "slotId": "slot-2", "kind": "meal", "mealId": "meal-1", "pinned": true }
-        ]
-      }
-    }
-  ]
-}
+```
+meals-data (privates Repository)
+├── registry.json                  Haushaltsverzeichnis, vom Admin signiert
+└── households/<id>.json           Plan eines Haushalts, verschlüsselt
 ```
 
-`slotIds: []` heisst «passt zu jeder Mahlzeit». `kind` ist `meal`, `out` (auswärts / nichts) oder
-`leftovers` (Reste); `mealId` ist nur bei `meal` gesetzt.
+- **Verschlüsselung:** AES-GCM mit 256 Bit; der Schlüssel wird mit PBKDF2-SHA-256 (600 000
+  Durchgänge) aus der Passphrase abgeleitet. Die Verschlüsselung ist an die Haushalts-ID gebunden:
+  Eine kopierte oder veränderte Datei lässt sich nicht öffnen.
+- **Auf dem Gerät:** Der Token liegt im Browser-Speicher, der Schlüssel als nicht auslesbarer
+  CryptoKey in IndexedDB. «Auf diesem Gerät abmelden» entfernt beides.
+- **Haushaltsverzeichnis:** mit ECDSA P-256 signiert. Der öffentliche Schlüssel steht im Code der
+  App (`src/web/config.ts`), den privaten hat nur der Admin. Die App öffnet nur Haushalte aus einem
+  korrekt signierten Verzeichnis; ist die neueste Version gefälscht, nimmt sie die letzte gültige
+  aus der Geschichte.
+- **Grenzen:** GitHub-Tokens gelten fürs ganze Repository. Wer einen Token hat, kann darin Dateien
+  schreiben – aber keine fremden Pläne lesen, keinen Haushalt freischalten und dank Branch-Schutz
+  nichts endgültig löschen. Jeder Haushalt hat einen eigenen Token, der sich einzeln sperren lässt.
+- Die veröffentlichte Seite erlaubt per Content-Security-Policy nur Verbindungen zur GitHub-API.
+
+## Einrichten (einmalig, Admin)
+
+1. **Daten-Repository:** auf GitHub ein privates Repository `meals-data` anlegen (mit README, damit
+   `main` existiert).
+2. **Branch-Schutz:** `meals-data` → Settings → Rules → Rulesets → New branch ruleset, Ziel
+   «Default branch», «Restrict deletions» und «Block force pushes» aktivieren.
+3. **Admin-Token:** GitHub → Settings → Developer settings → Fine-grained tokens → Generate:
+   Repository access «Only select repositories» → `meals-data`, Permissions → Contents «Read and
+   write». Ablaufdatum wählen (z. B. ein Jahr).
+4. **Admin-Schlüssel:** die App mit `#admin` am Ende der Adresse öffnen → «Schlüssel erzeugen».
+   Den privaten Schlüssel im Passwortmanager speichern, den öffentlichen in `src/web/config.ts`
+   (`PUBLISHED_ADMIN_PUBLIC_KEY`) eintragen und pushen.
+5. **Haushalt hinzufügen:** `#admin` → mit privatem Schlüssel und Admin-Token verbinden →
+   Bezeichnung eingeben → «Hinzufügen». Für den Haushalt einen eigenen Token wie in Schritt 3
+   erstellen und eintragen → Einladungslink kopieren und auf sicherem Weg schicken.
+6. **Haushalt:** öffnet den Link, wählt eine Passphrase und kann weitere Personen unter «Mehr» mit
+   demselben Link einladen.
+
+Einen Haushalt entfernen: in `#admin` «Entfernen» und seinen Token auf GitHub löschen.
+Läuft ein Token ab: neuen Token erstellen und unter «Einladungslink» einen neuen Link erzeugen.
 
 ## Entwickeln
 
@@ -102,7 +97,7 @@ Voraussetzung: Node.js 22.12 oder neuer.
 
 ```bash
 npm install
-npm run dev     # http://localhost:5173
+npm run dev     # http://localhost:5173 – Token «dev» speichert im Browser statt auf GitHub
 npm run check   # Typecheck und Tests
 npm run build   # statische Website nach dist/
 npm run preview # gebaute Website lokal ansehen (mit Content-Security-Policy)
@@ -110,9 +105,9 @@ npm run preview # gebaute Website lokal ansehen (mit Content-Security-Policy)
 
 | Ordner | Inhalt |
 |---|---|
-| `src/domain/` | Datenmodell, Validierung, Bearbeiten, Verlauf, Vorschlag |
-| `src/storage/` | Dateiformat mit Versionen, Prüfung und Konflikterkennung |
-| `src/web/` | Oberfläche (React), Öffnen/Speichern von Dateien |
+| `src/domain/` | Datenmodell, Validierung, Bearbeiten, Verlauf, Vorschlag, Zusammenführen |
+| `src/storage/` | Verschlüsselung, Haushaltsdatei, signiertes Verzeichnis, GitHub-Zugriff, Abgleich |
+| `src/web/` | Oberfläche (React), Gerätespeicher, Einladungen, Admin-Bereich |
 | `test/` | Tests (Vitest) mit fiktiven Daten |
 
 Technik: TypeScript, React, Vite, zod.
@@ -122,3 +117,5 @@ Technik: TypeScript, React, Vite, zod.
 Bei jedem Push auf `main` testet und veröffentlicht
 [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) die Website.
 Einmalig im Repository einstellen: **Settings → Pages → Source: GitHub Actions**.
+Für ein privates App-Repository braucht es GitHub Pro (oder das Repository öffentlich machen –
+es enthält nur Code, keine Daten).
