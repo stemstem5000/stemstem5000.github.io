@@ -88,7 +88,7 @@ export const PlanEditor = ({ title, modeLabel, plan, photos, validation, onEdit,
     onEdit(change);
     stepDone();
   }, [onEdit, stepDone]);
-  const [tab, setTab] = useState<TabId>(() => (plan.meals.length === 0 ? 'meals' : 'plan'));
+  const [tab, setTab] = useState<TabId>('meals');
   const issues = validation.ok ? [] : validation.issues;
 
   return (
