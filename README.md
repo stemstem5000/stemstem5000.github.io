@@ -12,6 +12,7 @@ Reines HTML/CSS ohne Build-Schritt – GitHub Pages liefert die Dateien direkt a
 | ---------- | ------------------------------------------ |
 | Budget     | https://stemstem5000.github.io/budget/     |
 | Finanzplan | https://stemstem5000.github.io/finanzapp/  |
+| Mahlzeitenplan | https://stemstem5000.github.io/meals/ |
 
 ## Neue App hinzufügen
 
