@@ -61,3 +61,32 @@ describe('loadRegistry', () => {
     expect(await loadRegistry(store, keys.publicJwk)).toMatchObject({ households: [entry], tampered: true, sha: forgedSha });
   });
 });
+
+describe('loadRegistry under many forged versions', () => {
+  const forgeMany = async (count: number) => {
+    const { memoryStore } = await import('../../src/storage/github');
+    const { REGISTRY_PATH } = await import('../../src/storage/registry');
+    const keys = await generateAdminKeys();
+    const privateKey = await importPrivateKey(JSON.stringify(keys.privateJwk));
+    const store = memoryStore();
+    const valid = serializeRegistry(await signRegistry(privateKey, [entry]));
+    let sha = await store.write(REGISTRY_PATH, valid, null, '');
+    const forged = JSON.stringify({ ...(await signRegistry(privateKey, [entry])), households: [] });
+    for (let i = 0; i < count; i++) sha = await store.write(REGISTRY_PATH, forged, sha, '');
+    return { store, keys, valid };
+  };
+
+  it('looks further back than one page of history', async () => {
+    const { loadRegistry } = await import('../../src/storage/registry');
+    const { store, keys } = await forgeMany(150);
+    expect(await loadRegistry(store, keys.publicJwk)).toMatchObject({ households: [entry], tampered: true });
+  });
+
+  it('falls back to the registry the device checked before', async () => {
+    const { loadRegistry } = await import('../../src/storage/registry');
+    const { store, keys, valid } = await forgeMany(520);
+    await expect(loadRegistry(store, keys.publicJwk)).rejects.toBeInstanceOf(InvalidRegistryError);
+    expect(await loadRegistry(store, keys.publicJwk, valid)).toMatchObject({ households: [entry], tampered: true, text: valid });
+    await expect(loadRegistry(store, keys.publicJwk, '{"forged":true}')).rejects.toBeInstanceOf(InvalidRegistryError);
+  });
+});

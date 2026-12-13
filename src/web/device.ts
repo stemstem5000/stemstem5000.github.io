@@ -29,6 +29,45 @@ export const loadAccess = (): DeviceAccess | undefined => {
 export const storeAccess = (access: DeviceAccess): void => localStorage.setItem(ACCESS_KEY, JSON.stringify(access));
 export const clearAccess = (): void => localStorage.removeItem(ACCESS_KEY);
 
+// What this device has seen, to notice files that were reset or forged later.
+
+const REVISION_PREFIX = 'meal-plan-app:revision:';
+const REGISTRY_KEY = 'meal-plan-app:registry';
+
+/**
+ * The highest revision of the household's plan this device has seen. Bound
+ * to the key's salt: a household set up anew starts counting again.
+ */
+export const loadSeenRevision = (householdId: string, salt: string): number => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(REVISION_PREFIX + householdId) ?? 'null') as { salt?: unknown; revision?: unknown } | null;
+    if (raw && raw.salt === salt && typeof raw.revision === 'number' && Number.isSafeInteger(raw.revision)) return raw.revision;
+  } catch {
+    // ignore broken entries
+  }
+  return 0;
+};
+
+export const storeSeenRevision = (householdId: string, salt: string, revision: number): void => {
+  if (revision <= loadSeenRevision(householdId, salt)) return;
+  try {
+    localStorage.setItem(REVISION_PREFIX + householdId, JSON.stringify({ salt, revision }));
+  } catch {
+    // storage full or disabled: the check is weaker, the app still works
+  }
+};
+
+/** The last validly signed household registry, as a fallback if the one in the repository is forged. */
+export const loadCachedRegistry = (): string | null => localStorage.getItem(REGISTRY_KEY);
+
+export const storeCachedRegistry = (text: string): void => {
+  try {
+    localStorage.setItem(REGISTRY_KEY, text);
+  } catch {
+    // only a fallback
+  }
+};
+
 // Invitations: a link whose fragment (never sent to any server) carries household and token.
 
 const JOIN_PREFIX = '#join=';

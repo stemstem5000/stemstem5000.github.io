@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { mergePlans, validateMealPlan, type MealPlan } from '../domain';
 import type { DataStore } from '../storage/github';
-import { loadHousehold, saveHousehold, type Household, type Synced } from '../storage/householdSync';
+import { loadHousehold, MissingHouseholdError, saveHousehold, type Household, type Synced } from '../storage/householdSync';
+import { storeSeenRevision } from './device';
 import { describeError } from './errors';
 
 /** Unsaved changes are saved this long after the last edit. */
@@ -67,8 +68,10 @@ export const useHousehold = (store: DataStore, household: Household, initial: Sy
     if (busyRef.current || !same(draftRef.current, syncedRef.current.plan)) return;
     busyRef.current = true;
     try {
-      const latest = await loadHousehold(store, household);
-      if (latest && latest.sha !== syncedRef.current.sha && same(draftRef.current, syncedRef.current.plan)) {
+      // Rejects a file older than the one this device has: someone wrote an old version back.
+      const latest = await loadHousehold(store, household, syncedRef.current.revision);
+      if (latest === null) throw new MissingHouseholdError();
+      if (latest.sha !== syncedRef.current.sha && same(draftRef.current, syncedRef.current.plan)) {
         apply(latest);
         setDraft(latest.plan);
         setNotice('Der Plan wurde auf einem anderen Gerät geändert und ist jetzt aktuell.');
@@ -80,6 +83,9 @@ export const useHousehold = (store: DataStore, household: Household, initial: Sy
       busyRef.current = false;
     }
   }, [store, household]);
+
+  // Remember the newest revision seen, so an older file is noticed later, also after a restart.
+  useEffect(() => storeSeenRevision(household.id, synced.kdf.salt, synced.revision), [household.id, synced]);
 
   // Save automatically shortly after the last edit.
   useEffect(() => {

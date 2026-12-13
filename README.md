@@ -64,10 +64,19 @@ meals-data (privates Repository)
 - **Haushaltsverzeichnis:** mit ECDSA P-256 signiert. Der öffentliche Schlüssel steht im Code der
   App (`src/web/config.ts`), den privaten hat nur der Admin. Die App öffnet nur Haushalte aus einem
   korrekt signierten Verzeichnis; ist die neueste Version gefälscht, nimmt sie die letzte gültige
-  aus der Geschichte.
+  aus der Geschichte (bis 500 Versionen zurück), sonst die letzte, die das Gerät selbst geprüft hat.
+- **Versionszähler:** Jede Speicherung erhöht einen Zähler, der mit dem Plan verschlüsselt ist. Ein
+  Gerät merkt sich den höchsten gesehenen Stand und lehnt ältere Dateien ab – so fällt auf, wenn
+  jemand eine alte Version zurückschreibt.
+- **Reparatur:** Ist die Datei eines Haushalts gelöscht, beschädigt, ersetzt oder zurückgesetzt,
+  sucht die App im Verlauf die Version mit dem höchsten Zähler, die sich mit dem Schlüssel öffnen
+  lässt, und stellt sie wieder her.
 - **Grenzen:** GitHub-Tokens gelten fürs ganze Repository. Wer einen Token hat, kann darin Dateien
   schreiben – aber keine fremden Pläne lesen, keinen Haushalt freischalten und dank Branch-Schutz
   nichts endgültig löschen. Jeder Haushalt hat einen eigenen Token, der sich einzeln sperren lässt.
+  Alle Tokens gehören dem Admin-Account: Commits zeigen nicht, welcher Haushalt sie gemacht hat.
+  Einen Haushalt, der seine Passphrase noch nicht gewählt hat, kann ein anderer Token-Inhaber
+  blockieren, indem er die Datei zuerst anlegt; dann den Haushalt entfernen und neu hinzufügen.
 - Die veröffentlichte Seite erlaubt per Content-Security-Policy nur Verbindungen zur GitHub-API.
 
 ## Einrichten (einmalig, Admin)

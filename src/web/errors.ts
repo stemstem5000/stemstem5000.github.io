@@ -9,6 +9,8 @@ export const describeError = (error: unknown): string => {
       case 'DecryptionError':
       case 'InvalidRegistryError':
       case 'InvalidHouseholdFileError':
+      case 'RollbackError':
+      case 'MissingHouseholdError':
         return error.message;
       default:
         return `Unerwarteter Fehler: ${error.message}`;

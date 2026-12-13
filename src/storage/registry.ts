@@ -128,29 +128,48 @@ export interface LoadedRegistry {
   sha: string | null;
   /** True if the newest version was not signed by the admin and an older, valid one is used instead. */
   tampered: boolean;
+  /** The validly signed file that was used, for the device to keep as a fallback. */
+  text: string;
 }
+
+/** How many old versions are checked for a valid signature before giving up. */
+const MAX_REGISTRY_VERSIONS = 500;
 
 /**
  * Loads the newest correctly signed registry. If someone with repository
  * access replaced it, the newest valid version from the history is used, so
- * a forged registry neither adds households nor locks everyone out.
+ * a forged registry neither adds households nor locks everyone out. If even
+ * that is buried under too many forged versions, `cached` (the last valid
+ * registry this device saw) is used.
  */
-export const loadRegistry = async (store: DataStore, publicJwk: JsonWebKey): Promise<LoadedRegistry | null> => {
+export const loadRegistry = async (store: DataStore, publicJwk: JsonWebKey, cached: string | null = null): Promise<LoadedRegistry | null> => {
   const latest = await store.read(REGISTRY_PATH);
   if (latest === null) return null;
-  try {
-    return { households: (await verifyRegistry(publicJwk, latest.text)).households, sha: latest.sha, tampered: false };
-  } catch (error) {
-    if (!(error instanceof InvalidRegistryError)) throw error;
-  }
-  for (const commit of await store.history(REGISTRY_PATH)) {
-    const text = await store.readAt(REGISTRY_PATH, commit.sha);
-    if (text === null) continue;
+  const valid = async (text: string) => {
     try {
-      return { households: (await verifyRegistry(publicJwk, text)).households, sha: latest.sha, tampered: true };
-    } catch {
-      // keep looking further back
+      return (await verifyRegistry(publicJwk, text)).households;
+    } catch (error) {
+      if (!(error instanceof InvalidRegistryError)) throw error;
+      return null;
+    }
+  };
+
+  const current = await valid(latest.text);
+  if (current) return { households: current, sha: latest.sha, tampered: false, text: latest.text };
+
+  let checked = 0;
+  for (let page = 1; checked < MAX_REGISTRY_VERSIONS; page++) {
+    const commits = await store.history(REGISTRY_PATH, page);
+    if (commits.length === 0) break;
+    for (const commit of commits) {
+      if (++checked > MAX_REGISTRY_VERSIONS) break;
+      const text = await store.readAt(REGISTRY_PATH, commit.sha);
+      const households = text === null ? null : await valid(text);
+      if (households) return { households, sha: latest.sha, tampered: true, text: text! };
     }
   }
+
+  const fallback = cached === null ? null : await valid(cached);
+  if (fallback) return { households: fallback, sha: latest.sha, tampered: true, text: cached! };
   throw new InvalidRegistryError('Das Haushaltsverzeichnis wurde ohne Admin-Schlüssel verändert, und es gibt keine gültige frühere Version.');
 };

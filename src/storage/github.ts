@@ -28,7 +28,8 @@ export interface DataStore {
   read(path: string): Promise<RemoteFile | null>;
   /** `sha` null creates the file. Returns the new sha. Throws ConflictError if the file changed meanwhile. */
   write(path: string, text: string, sha: string | null, message: string): Promise<string>;
-  history(path: string): Promise<Commit[]>;
+  /** Commits that changed the file, newest first, HISTORY_PAGE_SIZE per page; an empty page means there are no more. */
+  history(path: string, page?: number): Promise<Commit[]>;
   readAt(path: string, commitSha: string): Promise<string | null>;
 }
 
@@ -55,6 +56,11 @@ export class RemoteError extends Error {
 }
 
 const API = 'https://api.github.com';
+
+/** The most GitHub returns per page. */
+export const HISTORY_PAGE_SIZE = 100;
+
+const pageOf = <T>(list: T[], page: number): T[] => list.slice((page - 1) * HISTORY_PAGE_SIZE, page * HISTORY_PAGE_SIZE);
 
 export const githubStore = (repo: RepoRef, token: string, fetchFn: typeof fetch = (...args) => fetch(...args)): DataStore => {
   const base = `${API}/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}`;
@@ -124,8 +130,9 @@ export const githubStore = (repo: RepoRef, token: string, fetchFn: typeof fetch 
       return body.content.sha;
     },
 
-    history: async (path) => {
-      const response = await call(`${base}/commits?path=${encodeURIComponent(path)}&sha=${encodeURIComponent(repo.branch)}&per_page=50`);
+    history: async (path, page = 1) => {
+      const query = `path=${encodeURIComponent(path)}&sha=${encodeURIComponent(repo.branch)}&per_page=${HISTORY_PAGE_SIZE}&page=${page}`;
+      const response = await call(`${base}/commits?${query}`);
       if (response.status === 404) {
         await ensureRepoAccess();
         return [];
@@ -154,7 +161,7 @@ export const memoryStore = (): DataStore & { files: Map<string, RemoteFile[]> } 
       files.set(path, [...versions, next]);
       return next.sha;
     },
-    history: async (path) => [...(files.get(path) ?? [])].reverse().map((f) => ({ sha: f.sha, date: '' })),
+    history: async (path, page = 1) => pageOf([...(files.get(path) ?? [])].reverse().map((f) => ({ sha: f.sha, date: '' })), page),
     readAt: async (path, commitSha) => files.get(path)?.find((f) => f.sha === commitSha)?.text ?? null,
   };
 };
@@ -172,7 +179,10 @@ export const browserStore = (prefix: string): DataStore => {
       localStorage.setItem(key(path), JSON.stringify([...list, next]));
       return next.sha;
     },
-    history: async (path) => [...versions(path)].reverse().map((f) => ({ sha: f.sha, date: new Date(parseInt(f.sha.slice(0, -4), 36)).toISOString() })),
+    history: async (path, page = 1) => pageOf(
+      [...versions(path)].reverse().map((f) => ({ sha: f.sha, date: new Date(parseInt(f.sha.slice(0, -4), 36)).toISOString() })),
+      page,
+    ),
     readAt: async (path, commitSha) => versions(path).find((f) => f.sha === commitSha)?.text ?? null,
   };
 };

@@ -187,7 +187,9 @@ const Households = ({ connection, onChange }: { connection: Connection; onChange
         <div className="banner banner--error" role="alert">
           <p>
             Das Haushaltsverzeichnis wurde ohne deinen Schlüssel verändert – jemand mit einem Token hat es überschrieben.
-            Die Apps verwenden weiterhin die letzte gültige Version (unten). Prüfe auf GitHub, welcher Token das war, und lösche ihn.
+            Die Apps verwenden weiterhin die letzte gültige Version (unten). Alle Tokens laufen über deinen Account, darum
+            zeigt GitHub bei den Commits nicht, welcher Haushalt es war. Anhaltspunkt: «Last used» in der Token-Übersicht.
+            Im Zweifel alle Tokens ersetzen und neue Einladungslinks verschicken.
           </p>
           <button type="button" className="button" disabled={busy} onClick={() => void publish(connection.households)}>Gültige Version wiederherstellen</button>
         </div>

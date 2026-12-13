@@ -23,6 +23,13 @@ export interface HouseholdFile {
 export interface HouseholdContent {
   plan: MealPlan;
   savedAt: string;
+  /**
+   * Counts up with every save. It is encrypted with the plan, so nobody
+   * without the passphrase can forge it: a device that has seen revision n
+   * rejects any file with a lower one, e.g. an old version written back by
+   * someone with access to the repository. Files from before it was added count as 0.
+   */
+  revision: number;
 }
 
 export const HOUSEHOLD_ID = /^[a-f0-9]{16}$/;
@@ -94,8 +101,9 @@ export const encryptHousehold = async (
 /** Decrypts and validates; throws DecryptionError for a wrong key and InvalidHouseholdFileError for bad content. */
 export const decryptHousehold = async (key: CryptoKey, file: HouseholdFile): Promise<HouseholdContent> => {
   const text = await decryptText(key, { iv: file.cipher.iv, data: file.data }, context(file.householdId));
-  const raw = JSON.parse(text) as { plan?: unknown; savedAt?: unknown };
+  const raw = JSON.parse(text) as { plan?: unknown; savedAt?: unknown; revision?: unknown };
   const plan = validateMealPlan(raw.plan);
   if (!plan.ok) throw new InvalidHouseholdFileError(plan.issues);
-  return { plan: plan.plan, savedAt: typeof raw.savedAt === 'string' ? raw.savedAt : '' };
+  const revision = typeof raw.revision === 'number' && Number.isSafeInteger(raw.revision) && raw.revision >= 0 ? raw.revision : 0;
+  return { plan: plan.plan, savedAt: typeof raw.savedAt === 'string' ? raw.savedAt : '', revision };
 };

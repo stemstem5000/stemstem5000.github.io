@@ -1,9 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { addMeal, setEntry, updateMeal } from '../../src/domain';
-import { DecryptionError, deriveKey, newKdfParams } from '../../src/storage/crypto';
-import { ConflictError, memoryStore } from '../../src/storage/github';
-import { householdPath, InvalidHouseholdFileError } from '../../src/storage/householdFile';
-import { createHousehold, loadHousehold, loadVersion, saveHousehold } from '../../src/storage/householdSync';
+import { DecryptionError, deriveKey, newKdfParams, type KdfParams } from '../../src/storage/crypto';
+import { ConflictError, memoryStore, type DataStore } from '../../src/storage/github';
+import { encryptHousehold, householdPath, InvalidHouseholdFileError, serializeHouseholdFile } from '../../src/storage/householdFile';
+import {
+  createHousehold,
+  findRestorable,
+  loadHousehold,
+  loadVersion,
+  restoreHousehold,
+  RollbackError,
+  saveHousehold,
+} from '../../src/storage/householdSync';
 import { MONDAY, testPlan } from '../fixtures';
 
 const now = new Date('2026-12-13T10:00:00Z');
@@ -82,5 +90,88 @@ describe('household storage', () => {
     const [newest, oldest] = await store.history(householdPath(ID));
     expect((await loadVersion(store, household, oldest!.sha))!.plan).toEqual(testPlan);
     expect((await loadVersion(store, household, newest!.sha))!.plan.meals).toHaveLength(testPlan.meals.length + 1);
+  });
+});
+
+describe('protection against old or forged files', () => {
+  const PATH = householdPath(ID);
+
+  /** Three saves: revisions 1, 2, 3. */
+  const threeVersions = async () => {
+    const store = memoryStore();
+    const { kdf, household } = await setup();
+    const v1 = await createHousehold(store, household, kdf, testPlan, now);
+    const v2 = (await saveHousehold(store, household, v1, addMeal(testPlan, 'Suppe'), now)).synced;
+    const v3 = (await saveHousehold(store, household, v2, addMeal(v2.plan, 'Pizza'), now)).synced;
+    const texts = store.files.get(PATH)!.map((f) => f.text);
+    return { store, kdf, household, v1, v2, v3, texts };
+  };
+
+  /** Writes text as the newest version, like someone with a token. */
+  const overwrite = async (store: DataStore, text: string) => store.write(PATH, text, (await store.read(PATH))!.sha, '');
+
+  const keyOf = (key: CryptoKey, salt: string) => async (kdf: KdfParams) => (kdf.salt === salt ? key : null);
+
+  it('counts the revision up with every save', async () => {
+    const { v1, v2, v3 } = await threeVersions();
+    expect([v1.revision, v2.revision, v3.revision]).toEqual([1, 2, 3]);
+  });
+
+  it('rejects an old version written back', async () => {
+    const { store, household, v3, texts } = await threeVersions();
+    await overwrite(store, texts[0]!);
+    await expect(loadHousehold(store, household, v3.revision)).rejects.toBeInstanceOf(RollbackError);
+    // Without knowing the newer revision the old file still opens: the check needs what the device has seen.
+    expect((await loadHousehold(store, household))!.revision).toBe(1);
+  });
+
+  it('does not merge an old version written back while saving', async () => {
+    const { store, household, v3, texts } = await threeVersions();
+    await overwrite(store, texts[0]!);
+    await expect(saveHousehold(store, household, v3, addMeal(v3.plan, 'Rösti'), now)).rejects.toBeInstanceOf(RollbackError);
+  });
+
+  it('treats files from before the counter as revision 0', async () => {
+    const store = memoryStore();
+    const { kdf, household } = await setup();
+    const legacy = await encryptHousehold(household.key, kdf, ID, { plan: testPlan, savedAt: '' } as never);
+    await store.write(PATH, serializeHouseholdFile(legacy), null, '');
+    expect((await loadHousehold(store, household))!.revision).toBe(0);
+  });
+
+  it('restores the newest genuine version after a rollback', async () => {
+    const { store, kdf, household, v3, texts } = await threeVersions();
+    await overwrite(store, texts[0]!);
+    const found = (await findRestorable(store, ID, keyOf(household.key, kdf.salt)))!;
+    expect(found.revision).toBe(3);
+    const restored = await restoreHousehold(store, found, (await store.read(PATH))!.sha);
+    expect(restored.plan).toEqual(v3.plan);
+    expect((await loadHousehold(store, household, 3))!.revision).toBe(3);
+  });
+
+  it('ignores files made with another passphrase and broken files', async () => {
+    const { store, kdf, household, texts } = await threeVersions();
+    const intruder = await setup(ID, 'fremd');
+    const forged = await encryptHousehold(intruder.household.key, intruder.kdf, ID, { plan: testPlan, savedAt: '', revision: 99 });
+    await overwrite(store, serializeHouseholdFile(forged));
+    await overwrite(store, '{ kaputt');
+    const found = (await findRestorable(store, ID, keyOf(household.key, kdf.salt)))!;
+    expect(found.text).toBe(texts[2]);
+  });
+
+  it('restores a deleted file with the passphrase alone', async () => {
+    const { store, v3 } = await threeVersions();
+    // GitHub: the file is gone, its history remains.
+    const deleted: DataStore = { ...store, read: async () => null };
+    const derive = (kdf: KdfParams) => deriveKey('geheim', kdf);
+    const found = (await findRestorable(deleted, ID, derive))!;
+    expect(found.revision).toBe(3);
+    const restored = await restoreHousehold(store, found, (await store.read(PATH))!.sha);
+    expect(restored.plan).toEqual(v3.plan);
+  });
+
+  it('finds nothing with a wrong passphrase', async () => {
+    const { store } = await threeVersions();
+    expect(await findRestorable(store, ID, (kdf) => deriveKey('falsch', kdf))).toBeNull();
   });
 });
