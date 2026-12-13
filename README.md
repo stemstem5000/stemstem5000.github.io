@@ -43,8 +43,8 @@ Admin oder GitHub. Neue Haushalte kann nur der Admin freigeben.
 - Unter «Gerichte» wechselt «Eigene / Veröffentlicht» zwischen dem eigenen Repertoire und dem, was
   alle Haushalte veröffentlicht haben.
 - Ein eigenes Gericht lässt sich in seiner Ansicht veröffentlichen. Name, Aufwand, Stichworte, Rezept
-  und Foto sind dann für alle Haushalte lesbar. Nach Änderungen zeigt die App
-  «Änderungen veröffentlichen»; «Zurückziehen» nimmt es wieder weg.
+  und Foto sind dann für alle Haushalte lesbar. Spätere Änderungen werden automatisch
+  veröffentlicht, etwa zwei Sekunden nach der letzten Eingabe; «Zurückziehen» nimmt es wieder weg.
 - «Übernehmen» nimmt ein fremdes Rezept ins eigene Repertoire. Es bleibt mit dem Original verbunden:
   Neue Versionen kommen von selbst. Ändern lässt sich nur die Planung (wie oft, passende Mahlzeiten,
   zuletzt gekocht, Notiz, pausieren).

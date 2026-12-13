@@ -220,12 +220,17 @@ export const PublishPanel = ({ meal, onEdit }: { meal: Meal; onEdit: Edit }) => 
     });
   };
 
+  const changed = entry !== undefined && changedSincePublished(meal, entry.recipe);
+  const auto = changed ? api.autoStatus(meal.id) : undefined;
+
   let text: string;
-  if (!meal.published) text = 'Nur für euch. Veröffentlicht sehen es alle Haushalte und können es übernehmen; ändern könnt es nur ihr.';
+  if (!meal.published) text = 'Nur für euch. Veröffentlicht sehen es alle Haushalte und können es übernehmen; ändern könnt es nur ihr. Spätere Änderungen werden automatisch veröffentlicht.';
   else if (!ready) text = 'Veröffentlicht.';
   else if (!entry) text = 'Veröffentlicht, aber im Repository nicht mehr zu finden – vielleicht hat es jemand gelöscht.';
-  else if (changedSincePublished(meal, entry.recipe)) text = 'Veröffentlicht. Seither geändert: die anderen sehen noch die alte Version.';
-  else text = 'Veröffentlicht und aktuell.';
+  else if (auto?.kind === 'publishing' || busy) text = 'Veröffentlicht. Die Änderungen werden gerade veröffentlicht …';
+  else if (auto?.kind === 'failed') text = `Veröffentlicht, aber die Änderungen konnten nicht veröffentlicht werden: ${auto.message}`;
+  else if (changed) text = 'Veröffentlicht. Die Änderungen werden gleich automatisch veröffentlicht, sobald alle Eingaben gültig sind.';
+  else text = 'Veröffentlicht und aktuell. Änderungen werden automatisch veröffentlicht.';
 
   return (
     <div className="public-panel">
@@ -236,13 +241,13 @@ export const PublishPanel = ({ meal, onEdit }: { meal: Meal; onEdit: Edit }) => 
             {busy ? 'Wird veröffentlicht …' : 'Veröffentlichen'}
           </button>
         )}
-        {meal.published && ready && (!entry || changedSincePublished(meal, entry.recipe)) && (
+        {meal.published && ready && (!entry || auto?.kind === 'failed') && (
           <button type="button" className="button" disabled={!canPublish} onClick={() => void publish()}>
-            {busy ? 'Wird veröffentlicht …' : entry ? 'Änderungen veröffentlichen' : 'Erneut veröffentlichen'}
+            {busy ? 'Wird veröffentlicht …' : entry ? 'Nochmals versuchen' : 'Erneut veröffentlichen'}
           </button>
         )}
         {meal.published && (
-          <button type="button" className="button button--ghost" disabled={busy || !ready} onClick={withdraw}>Zurückziehen</button>
+          <button type="button" className="button button--ghost" disabled={busy || !ready || auto?.kind === 'publishing'} onClick={withdraw}>Zurückziehen</button>
         )}
       </div>
       {error && <p className="banner banner--error" role="alert">{error}</p>}
