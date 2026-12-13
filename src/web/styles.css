@@ -411,3 +411,9 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .cell__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .cell__photo { flex: none; width: 56px; height: 56px; border-radius: 8px; }
 .cell__photo .meal-photo__placeholder { font-size: 1.3rem; }
+
+/* A dish symbol instead of the first letter: drawn larger, it carries less weight than a letter. */
+.meal-photo .meal-photo__placeholder--emoji { font-size: 4rem; }
+.meal-detail__photo .meal-photo__placeholder--emoji { font-size: 5.5rem; }
+.photo-field__preview .meal-photo__placeholder--emoji { font-size: 2.2rem; }
+.cell__photo .meal-photo__placeholder--emoji { font-size: 1.9rem; }

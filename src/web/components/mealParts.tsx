@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { ingredientLines, type Effort, type Frequency, type Meal, type MealStatus } from '../../domain';
+import { dishEmoji } from '../dishEmoji';
 import { formatAgo, formatDay } from '../format';
 import { usePhoto } from '../photos';
 
@@ -48,16 +49,17 @@ const placeholderHue = (name: string): number => {
   return (hash * 7) % 360;
 };
 
-export const MealPhoto = ({ meal, className, children }: { meal: Pick<Meal, 'name' | 'photoId'>; className: string; children?: ReactNode }) => {
+export const MealPhoto = ({ meal, className, children }: { meal: Pick<Meal, 'name' | 'photoId'> & { tags?: string[] }; className: string; children?: ReactNode }) => {
   const photo = usePhoto(meal.photoId);
   const hue = placeholderHue(meal.name);
+  const emoji = dishEmoji(meal.name, meal.tags);
   return (
     <span className={`meal-photo ${className}`}
       style={photo.kind === 'ready' ? undefined : { background: `linear-gradient(135deg, hsl(${hue} 55% 82%), hsl(${(hue + 40) % 360} 60% 70%))` }}>
       {photo.kind === 'ready' && <img src={photo.url} alt="" loading="lazy" />}
       {photo.kind !== 'ready' && (
-        <span className="meal-photo__placeholder" aria-hidden="true">
-          {photo.kind === 'loading' ? '' : (meal.name.trim()[0] ?? '🍽').toLocaleUpperCase('de')}
+        <span className={`meal-photo__placeholder${emoji ? ' meal-photo__placeholder--emoji' : ''}`} aria-hidden="true">
+          {photo.kind === 'loading' ? '' : emoji ?? (meal.name.trim()[0] ?? '🍽').toLocaleUpperCase('de')}
         </span>
       )}
       {children}

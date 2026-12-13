@@ -25,7 +25,7 @@ Admin oder GitHub. Neue Haushalte kann nur der Admin freigeben.
 ## Was die App kann
 
 **Gerichte (Repertoire)**
-- Als Karten mit Foto, Name, kurz «wie oft» und Aufwand, Stichworten und den Zutaten (ohne Zutaten: Anfang der Zubereitung);
+- Als Karten mit Foto (ohne Foto ein Symbol nach Name oder Stichwort, z. B. 🍝 oder 🐟), Name, kurz «wie oft» und Aufwand, Stichworten und den Zutaten (ohne Zutaten: Anfang der Zubereitung);
   Suche und Sortierung. Ohne Foto bekommt jedes Gericht eine eigene Farbe.
 - Antippen öffnet das Gericht mit grossem Foto und dem ganzen Rezept: Zutaten als Liste, daneben die Zubereitung (Links sind anklickbar).
   Ändern lässt es sich nur über «Bearbeiten».
