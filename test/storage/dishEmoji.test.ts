@@ -14,6 +14,9 @@ describe('dish symbols', () => {
     expect(dishEmoji('Raclette')).toBe('🧀');
     expect(dishEmoji('Zürcher Geschnetzeltes mit Rösti')).toBe('🥩');
     expect(dishEmoji('Spiegeleier auf Toast')).toBe('🍳');
+    expect(dishEmoji('Bibimbap')).toBe('🍚');
+    expect(dishEmoji('Hand Pulled Noodles')).toBe('🍜');
+    expect(dishEmoji('Omas Spezial', ['Protein', 'Ei'])).toBe('🍳');
   });
 
   it('fall back to the tags, then to nothing', () => {

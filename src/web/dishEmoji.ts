@@ -6,7 +6,7 @@
  */
 
 const RULES: [RegExp, string][] = [
-  [/ramen|pho\b|nudelsuppe|udon/, '🍜'],
+  [/ramen|pho\b|nudelsuppe|udon|noodle|soba|pad thai|chow mein|lo mein|mie goreng|dan ?dan|biang/, '🍜'],
   [/sushi|maki/, '🍣'],
   [/pizza|flammkuchen/, '🍕'],
   [/burger/, '🍔'],
@@ -19,9 +19,9 @@ const RULES: [RegExp, string][] = [
   [/fisch|lachs|thunfisch|forelle|kabeljau|dorsch|egli|zander|seelachs|sardine/, '🐟'],
   [/suppe|eintopf|minestrone|brühe|gulasch|chili|ragout|bouillon/, '🍲'],
   [/salat|bowl/, '🥗'],
-  [/risotto|reis|paella|pilaw|biryani/, '🍚'],
+  [/risotto|reis|rice|paella|pilaw|biryani|bibimbap|nasi goreng|donburi|onigiri/, '🍚'],
   [/pfannkuchen|crêpe|crepe|pancake/, '🥞'],
-  [/omelette|rührei|spiegelei|frittata|shakshuka|\beier?\b/, '🍳'],
+  [/omelette|rührei|spiegelei|frittata|shakshuka|\bei(er)?\b|\begg/, '🍳'],
   [/poulet|huhn|hähnchen|hühner|chicken|pute|truthahn/, '🍗'],
   [/wurst|cervelat|hot ?dog|bratwurst/, '🌭'],
   [/steak|rind|schnitzel|braten|geschnetzelt|fleisch|hackbraten|lamm|schwein/, '🥩'],
