@@ -4,7 +4,20 @@ Website für den Essensplan mehrerer Haushalte: Repertoire an Gerichten erfassen
 die nächsten Tage vorschlagen lassen und ihn anpassen – verschieben, fixieren, neu würfeln.
 Alle Geräte eines Haushalts sehen denselben Plan.
 
-**Verschlüsselt und nur auf Einladung.** Die Website hat keinen eigenen Server. Jeder Haushalt
+Die App kennt zwei Arten, einen Plan zu führen – auf der Startseite wählbar:
+
+- **Lokal:** Der Plan ist eine JSON-Datei auf deinem Gerät, wie bei der Budget-App. Kein Konto,
+  keine Einladung, kein Server. Du öffnest und speicherst die Datei selbst; jede Speicherung ist
+  eine Version in der Datei. Teilen geht nur, indem man die Datei weitergibt.
+- **Gemeinsam:** Alle Geräte eines Haushalts sehen denselben Plan und gleichen sich automatisch ab
+  (siehe unten). Braucht eine Einladung.
+
+Beide Arten nutzen dieselben Ansichten für Plan, Gerichte und Einstellungen. Über «Mehr» →
+«Kopie herunterladen» lässt sich ein Plan als lesbare Kopie sichern; diese Kopie öffnet die
+Startseite unter «Plan-Datei öffnen» als neuen lokalen Plan. Ein Gerät, das bei einem Haushalt
+angemeldet ist, öffnet beim Start den Modus, der zuletzt offen war; «← Start» führt zurück.
+
+**Gemeinsam: verschlüsselt und nur auf Einladung.** Die Website hat keinen eigenen Server. Jeder Haushalt
 speichert seinen Plan als Datei in einem privaten GitHub-Repository (`meals-data`) – verschlüsselt
 im Browser mit der Passphrase des Haushalts. Ohne sie kann den Plan niemand lesen, auch nicht der
 Admin oder GitHub. Neue Haushalte kann nur der Admin freigeben.

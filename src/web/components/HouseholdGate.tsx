@@ -28,7 +28,10 @@ type Phase =
 
 interface GateProps {
   access: DeviceAccess;
+  /** Log out on this device. */
   onLeave: () => void;
+  /** Back to the start page, staying logged in. */
+  onHome: () => void;
 }
 
 export const MIN_PASSPHRASE = 10;
@@ -292,7 +295,7 @@ const RepairForm = ({ entry, damage, sha, store, onRepaired, onUnlockInstead, on
 };
 
 /** From the device's access to an open household. */
-export const HouseholdGate = ({ access, onLeave }: GateProps) => {
+export const HouseholdGate = ({ access, onLeave, onHome }: GateProps) => {
   const [store] = useState(() => openDataStore(access.token));
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
 
@@ -308,7 +311,7 @@ export const HouseholdGate = ({ access, onLeave }: GateProps) => {
   useEffect(check, [check]);
 
   if (phase.kind === 'ready') {
-    return <Workspace store={store} access={access} label={phase.entry.label} household={phase.household} initial={phase.synced} onLeave={onLeave} />;
+    return <Workspace store={store} access={access} label={phase.entry.label} household={phase.household} initial={phase.synced} onLeave={onLeave} onHome={onHome} />;
   }
 
   /** The file was replaced but the user knows its passphrase: forget this device's key and ask for it. */
@@ -321,7 +324,12 @@ export const HouseholdGate = ({ access, onLeave }: GateProps) => {
 
   return (
     <main className="app app--narrow">
-      <header className="header"><h1>Mahlzeitenplan</h1></header>
+      <header className="header">
+        <div className="header__title">
+          <button type="button" className="button button--ghost" onClick={onHome}>← Start</button>
+          <h1>Mahlzeitenplan</h1>
+        </div>
+      </header>
       {phase.kind === 'loading' && <p className="muted">Lade …</p>}
       {phase.kind === 'error' && (
         <section className="card start-card">

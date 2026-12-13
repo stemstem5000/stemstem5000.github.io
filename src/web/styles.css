@@ -308,3 +308,9 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .household__name { font-weight: 600; }
 .invite { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; margin-top: 8px; border-radius: 10px; background: var(--page); }
 .setup .checkbox { align-self: flex-start; }
+
+/* Start page: both modes */
+.mode { display: flex; flex-direction: column; gap: 10px; }
+.mode__intro h2 { font-size: 1.15rem; }
+.mode__intro .muted { margin: 2px 0 0; max-width: 70ch; }
+.header__title .tag { align-self: center; }

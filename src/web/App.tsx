@@ -1,81 +1,110 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState } from 'react';
+import type { MealPlan } from '../domain';
+import { createDocument, fileNameFor } from '../storage/planDocument';
 import { AdminView } from './components/AdminView';
 import { HouseholdGate } from './components/HouseholdGate';
+import { LocalWorkspace } from './components/LocalWorkspace';
+import { StartScreen } from './components/StartScreen';
 import { clearAccess, clearKey, loadAccess, parseInvite, storeAccess, type DeviceAccess } from './device';
+import type { Session } from './useDocumentEditor';
+import { loadWorkingCopy } from './workingCopy';
 
-/** An invite link opened in the browser: remember it and remove the secret from the address bar. */
-const acceptInviteFromUrl = (): void => {
+/**
+ * Two ways to keep a plan: locally in a file (like the budget app) or shared
+ * through the encrypted GitHub data repository. A device logged in to a
+ * shared household opens it directly; the start page offers both modes.
+ */
+
+type View =
+  | { kind: 'start' }
+  | { kind: 'local'; session: Session }
+  | { kind: 'shared' }
+  | { kind: 'admin' };
+
+const LAST_MODE_KEY = 'meal-plan-app:last-mode';
+
+/** An invite link opened in the browser: remember it and remove the secret from the address bar. True if there was one. */
+const acceptInviteFromUrl = (): boolean => {
   const access = parseInvite(location.hash);
-  if (access) {
-    storeAccess(access);
-    history.replaceState(null, '', location.pathname + location.search);
-  }
+  if (!access) return false;
+  storeAccess(access);
+  history.replaceState(null, '', location.pathname + location.search);
+  return true;
 };
 
 const isAdminRoute = () => location.hash === '#admin';
 
-const Welcome = ({ onJoin }: { onJoin: (access: DeviceAccess) => void }) => {
-  const [text, setText] = useState('');
-  const [error, setError] = useState<string>();
+/** Where the app opens: the admin area, a fresh invitation, the shared plan last used, or the start page. */
+const initialView = (): View => {
+  if (isAdminRoute()) return { kind: 'admin' };
+  if (acceptInviteFromUrl()) return { kind: 'shared' };
+  return loadAccess() && localStorage.getItem(LAST_MODE_KEY) !== 'local' ? { kind: 'shared' } : { kind: 'start' };
+};
 
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    const access = parseInvite(text);
-    if (access) onJoin(access);
-    else setError('Das ist kein gültiger Einladungslink.');
-  };
-
-  return (
-    <main className="app app--narrow">
-      <header className="header"><h1>Mahlzeitenplan</h1></header>
-      <form className="card start-card" onSubmit={submit}>
-        <h2>Einladung einfügen</h2>
-        <p className="muted">
-          Der Mahlzeitenplan ist nur mit Einladung nutzbar. Öffne den Einladungslink, den du bekommen hast, oder füge
-          ihn hier ein – z. B. in der App auf dem Home-Bildschirm.
-        </p>
-        <label className="field">
-          <span className="field__label">Einladungslink</span>
-          <textarea rows={3} value={text} onChange={(e) => { setText(e.target.value); setError(undefined); }} spellCheck={false} />
-        </label>
-        <button type="submit" className="button button--primary" disabled={text.trim() === ''}>Weiter</button>
-        {error && <p className="banner banner--error" role="alert">{error}</p>}
-      </form>
-      <p className="muted privacy-note">
-        Eure Pläne werden im Browser verschlüsselt, bevor sie gespeichert werden. Ohne eure Passphrase kann sie niemand lesen.
-      </p>
-    </main>
-  );
+/** A new, not yet saved local document. */
+const newSession = (name: string, plan: MealPlan): Session => {
+  const document = createDocument(name, plan, 'Neuer Plan', new Date());
+  return { document, fileName: fileNameFor(document), savedToFile: false };
 };
 
 export const App = () => {
-  const [access, setAccess] = useState<DeviceAccess | undefined>(() => {
-    acceptInviteFromUrl();
-    return loadAccess();
-  });
-  const [admin, setAdmin] = useState(isAdminRoute);
+  const [view, setView] = useState<View>(initialView);
+  const [access, setAccess] = useState<DeviceAccess | undefined>(loadAccess);
 
   useEffect(() => {
     const onHash = () => {
-      acceptInviteFromUrl();
-      setAccess(loadAccess());
-      setAdmin(isAdminRoute());
+      if (isAdminRoute()) {
+        setView({ kind: 'admin' });
+      } else if (acceptInviteFromUrl()) {
+        setAccess(loadAccess());
+        setView({ kind: 'shared' });
+      }
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
-  if (admin) return <AdminView onBack={() => { history.replaceState(null, '', location.pathname); setAdmin(false); }} />;
+  // Remember the mode, so the app opens where it was left.
+  useEffect(() => {
+    if (view.kind === 'local' || view.kind === 'shared') localStorage.setItem(LAST_MODE_KEY, view.kind);
+  }, [view.kind]);
 
-  if (!access) {
-    return <Welcome onJoin={(next) => { storeAccess(next); setAccess(next); }} />;
+  const toStart = () => setView({ kind: 'start' });
+
+  const startScreen = (
+    <StartScreen
+      workingCopy={loadWorkingCopy()}
+      sharedAccess={access}
+      onStartLocal={(session) => setView({ kind: 'local', session })}
+      onCreateLocal={(name, plan) => setView({ kind: 'local', session: newSession(name, plan) })}
+      onOpenShared={() => setView({ kind: 'shared' })}
+      onJoin={(next) => {
+        storeAccess(next);
+        setAccess(next);
+        setView({ kind: 'shared' });
+      }}
+    />
+  );
+
+  switch (view.kind) {
+    case 'admin':
+      return <AdminView onBack={() => { history.replaceState(null, '', location.pathname); toStart(); }} />;
+
+    case 'local':
+      return <LocalWorkspace session={view.session} onClose={toStart} />;
+
+    case 'shared': {
+      if (!access) return startScreen;
+      const leave = () => {
+        void clearKey(access.householdId);
+        clearAccess();
+        setAccess(undefined);
+        toStart();
+      };
+      return <HouseholdGate key={`${access.householdId}|${access.token}`} access={access} onLeave={leave} onHome={toStart} />;
+    }
+
+    case 'start':
+      return startScreen;
   }
-
-  const leave = () => {
-    void clearKey(access.householdId);
-    clearAccess();
-    setAccess(undefined);
-  };
-
-  return <HouseholdGate key={`${access.householdId}|${access.token}`} access={access} onLeave={leave} />;
 };
