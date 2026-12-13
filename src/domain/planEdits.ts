@@ -60,6 +60,8 @@ export const createMeal = (plan: MealPlan, name = 'Neues Gericht'): Meal => ({
   active: true,
   lastCooked: null,
   note: '',
+  recipe: '',
+  photoId: null,
 });
 
 export const addMeal = (plan: MealPlan, name?: string): MealPlan => ({

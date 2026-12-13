@@ -1,0 +1,71 @@
+import type { ReactNode } from 'react';
+import type { Effort, Frequency, Meal, MealStatus } from '../../domain';
+import { formatAgo, formatDay } from '../format';
+import { usePhoto } from '../photos';
+
+/** Small building blocks of the meal list and its dialogs. */
+
+export const FREQUENCY_SHORT: Record<Frequency, string> = {
+  often: '~wöchentlich',
+  regular: '~alle 2–3 Wochen',
+  occasional: '~monatlich',
+  rare: '~alle 2–3 Monate',
+};
+
+export const EFFORT_SHORT: Record<Effort, string> = {
+  quick: 'schnell',
+  normal: 'normal',
+  elaborate: 'aufwändig',
+};
+
+export const statusText = (status: MealStatus | undefined): string => {
+  if (!status) return '';
+  const parts = [status.daysSince === null ? 'noch nie gegessen' : `zuletzt ${formatAgo(status.daysSince)}`];
+  if (status.nextPlanned) parts.push(`geplant ${formatDay(status.nextPlanned)}`);
+  return parts.join(' · ');
+};
+
+export const isDue = (status: MealStatus | undefined): boolean =>
+  status !== undefined && status.nextPlanned === null && status.dueRatio !== null && status.dueRatio >= 1;
+
+/** The start of the recipe on one line, for the card; the card cuts it off after a few lines. */
+export const recipeExcerpt = (recipe: string, length = 260): string => {
+  // List markers («- », «* », «1. ») are left out: on one line they only get in the way.
+  const text = recipe.split('\n').map((line) => line.trim().replace(/^([-*•]|\d+[.)])\s+/, '')).filter(Boolean).join(' · ');
+  return text.length > length ? `${text.slice(0, length).trimEnd()} …` : text;
+};
+
+/** A warm colour per meal, so meals without photo are still told apart at a glance. */
+const placeholderHue = (name: string): number => {
+  let hash = 0;
+  for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) % 360;
+  return (hash * 7) % 360;
+};
+
+export const MealPhoto = ({ meal, className, children }: { meal: Meal; className: string; children?: ReactNode }) => {
+  const photo = usePhoto(meal.photoId);
+  const hue = placeholderHue(meal.name);
+  return (
+    <span className={`meal-photo ${className}`}
+      style={photo.kind === 'ready' ? undefined : { background: `linear-gradient(135deg, hsl(${hue} 55% 82%), hsl(${(hue + 40) % 360} 60% 70%))` }}>
+      {photo.kind === 'ready' && <img src={photo.url} alt="" loading="lazy" />}
+      {photo.kind !== 'ready' && (
+        <span className="meal-photo__placeholder" aria-hidden="true">
+          {photo.kind === 'loading' ? '' : (meal.name.trim()[0] ?? '🍽').toLocaleUpperCase('de')}
+        </span>
+      )}
+      {children}
+    </span>
+  );
+};
+
+const URL_PATTERN = /(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]])/g;
+
+/** Plain text with web addresses as links; nothing else is interpreted. */
+export const LinkedText = ({ text }: { text: string }) => (
+  <>
+    {text.split(URL_PATTERN).map((part, i) => (i % 2 === 1
+      ? <a key={i} href={part} target="_blank" rel="noopener noreferrer">{part}</a>
+      : part))}
+  </>
+);

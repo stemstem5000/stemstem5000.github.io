@@ -1,9 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import { createEmptyPlan, createExamplePlan, validateMealPlan, type MealPlan } from '../../domain';
 import { createDocument, InvalidDocumentError, latestRevision, parseDocument, type PlanDocument } from '../../storage/planDocument';
+import { isPhotoDataUrl } from '../../storage/photos';
 import { parseInvite, type DeviceAccess } from '../device';
 import { canOverwriteFiles, pickFileToOpen, readChosenFile, type OpenedFile } from '../fileAccess';
 import { formatDateTime } from '../format';
+import { cachePhotos } from '../photos';
 import type { Session } from '../useDocumentEditor';
 import { clearWorkingCopy, type WorkingCopy } from '../workingCopy';
 
@@ -34,7 +36,7 @@ const describeError = (error: unknown): string =>
 const readPlanFile = (opened: OpenedFile): { document: PlanDocument; isCopy: boolean } => {
   const raw = (() => {
     try {
-      return JSON.parse(opened.content) as { format?: unknown; name?: unknown; plan?: unknown };
+      return JSON.parse(opened.content) as { format?: unknown; name?: unknown; plan?: unknown; photos?: unknown };
     } catch {
       return undefined;
     }
@@ -43,7 +45,10 @@ const readPlanFile = (opened: OpenedFile): { document: PlanDocument; isCopy: boo
     const plan = validateMealPlan(raw.plan);
     if (!plan.ok) throw new InvalidDocumentError(plan.issues);
     const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name : opened.fileName.replace(/\.json$/i, '');
-    return { document: createDocument(name, plan.plan, 'Aus Kopie übernommen', new Date()), isCopy: true };
+    const photos = typeof raw.photos === 'object' && raw.photos !== null
+      ? Object.fromEntries(Object.entries(raw.photos).filter(([, value]) => isPhotoDataUrl(value)) as [string, string][])
+      : {};
+    return { document: { ...createDocument(name, plan.plan, 'Aus Kopie übernommen', new Date()), photos }, isCopy: true };
   }
   return { document: parseDocument(opened.content), isCopy: false };
 };
@@ -56,10 +61,10 @@ const OpenFileCard = ({ onStart }: { onStart: StartScreenProps['onStartLocal'] }
     setError(undefined);
     try {
       const { document, isCopy } = readPlanFile(opened);
-      // A copy is a new plan: it gets its own file on the first save instead of overwriting the copy.
-      onStart(isCopy
+      // The photos go to this device's photo store until the file is saved again.
+      void cachePhotos(document.photos).then(() => onStart(isCopy
         ? { document, fileName: `${document.name}.json`, savedToFile: false }
-        : { document, target: opened.target, fileName: opened.fileName, savedToFile: true });
+        : { document, target: opened.target, fileName: opened.fileName, savedToFile: true }));
     } catch (e) {
       setError(describeError(e));
     }

@@ -24,7 +24,8 @@ interface StoredWorkingCopy {
 }
 
 export const storeWorkingCopy = (copy: WorkingCopy): void => {
-  const stored: StoredWorkingCopy = { ...copy, document: serializeDocument(copy.document) };
+  // Without photos: they are kept in the browser's photo store (web/photos), local storage is small.
+  const stored: StoredWorkingCopy = { ...copy, document: serializeDocument(copy.document, {}) };
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
   } catch {

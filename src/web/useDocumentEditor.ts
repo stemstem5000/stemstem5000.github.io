@@ -6,11 +6,13 @@ import {
   isChangedElsewhere,
   latestRevision,
   parseDocument,
+  referencedPhotoIds,
   restoreRevision,
   serializeDocument,
   type PlanDocument,
 } from '../storage/planDocument';
 import { chooseSaveTarget, deliverFile, isAbortError, type FileTarget } from './fileAccess';
+import { cachedPhotos, cachePhotos } from './photos';
 import { storeWorkingCopy } from './workingCopy';
 
 /** An opened or newly created document together with where it is saved. */
@@ -30,6 +32,13 @@ export type SaveProblem =
   | { kind: 'error'; message: string };
 
 const samePlan = (a: MealPlan, b: MealPlan) => JSON.stringify(a) === JSON.stringify(b);
+
+/** The file's content with the photos its versions refer to, taken from this device. */
+const fileContent = async (doc: PlanDocument): Promise<string> => {
+  const ids = referencedPhotoIds(doc);
+  const known = Object.fromEntries(Object.entries(doc.photos ?? {}).filter(([id]) => ids.includes(id)));
+  return serializeDocument(doc, { ...known, ...(await cachedPhotos(ids)) });
+};
 
 /**
  * Edits one document: the draft is validated live; saving appends a version
@@ -71,7 +80,7 @@ export const useDocumentEditor = (session: Session) => {
         return;
       }
     }
-    await fileTarget.write(serializeDocument(next));
+    await fileTarget.write(await fileContent(next));
     baseline.current = next;
     setTarget(fileTarget.overwritesInPlace ? fileTarget : undefined);
     setFileName(fileTarget.fileName);
@@ -124,6 +133,7 @@ export const useDocumentEditor = (session: Session) => {
     saveAgain: () => void persist(document),
     /** Conflict: take the file from disk and drop the local versions. */
     reloadFromDisk: (onDisk: PlanDocument) => {
+      void cachePhotos(onDisk.photos);
       baseline.current = onDisk;
       setDocument(onDisk);
       setDraft(latestRevision(onDisk).plan);
@@ -132,7 +142,7 @@ export const useDocumentEditor = (session: Session) => {
     },
     /** Conflict: overwrite the file on disk with the local document. */
     overwriteDisk: () => void persist(document, false),
-    downloadCopy: () => void deliverFile(fileNameFor(document), serializeDocument(document)).catch(() => undefined),
+    downloadCopy: () => void fileContent(document).then((content) => deliverFile(fileNameFor(document), content)).catch(() => undefined),
   };
 };
 

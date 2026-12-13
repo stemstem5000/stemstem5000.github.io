@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { localToday, type MealPlan, type ValidationIssue, type ValidationResult } from '../../domain';
+import { collectPhotos, PhotoContext, type PhotoSource } from '../photos';
 import { MealList } from './MealList';
 import { PlanView } from './PlanView';
 import { SettingsForm } from './SettingsForm';
@@ -47,9 +48,11 @@ const useToday = () => {
   return today;
 };
 
-/** Downloads a readable copy of the plan, e.g. as a backup or to move it to the other mode. */
-export const downloadPlanCopy = (name: string, plan: MealPlan): void => {
-  const content = `${JSON.stringify({ format: 'meal-plan-export', exportedAt: new Date().toISOString(), name, plan }, null, 2)}\n`;
+/** Downloads a readable copy of the plan with its photos, e.g. as a backup or to move it to the other mode. */
+export const downloadPlanCopy = async (name: string, plan: MealPlan, source: PhotoSource): Promise<void> => {
+  const photoIds = plan.meals.flatMap((meal) => (meal.photoId ? [meal.photoId] : []));
+  const photos = await collectPhotos(source, photoIds);
+  const content = `${JSON.stringify({ format: 'meal-plan-export', exportedAt: new Date().toISOString(), name, plan, photos }, null, 2)}\n`;
   const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
   Object.assign(document.createElement('a'), { href: url, download: `${name.replace(/[\\/:*?"<>|]/g, '-')}.json` }).click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -60,6 +63,8 @@ interface PlanEditorProps {
   /** Small label next to the title, e.g. «Lokal» or «Gemeinsam». */
   modeLabel: string;
   plan: MealPlan;
+  /** Where this mode keeps the photos of the meals. */
+  photos: PhotoSource;
   validation: ValidationResult;
   onEdit: (change: (plan: MealPlan) => MealPlan) => void;
   /** Status bar of the mode: saving, conflicts, notices. */
@@ -72,12 +77,13 @@ interface PlanEditorProps {
   onClose?: (() => void) | undefined;
 }
 
-export const PlanEditor = ({ title, modeLabel, plan, validation, onEdit, bar, invalidNote, more, onClose }: PlanEditorProps) => {
+export const PlanEditor = ({ title, modeLabel, plan, photos, validation, onEdit, bar, invalidNote, more, onClose }: PlanEditorProps) => {
   const today = useToday();
   const [tab, setTab] = useState<TabId>(() => (plan.meals.length === 0 ? 'meals' : 'plan'));
   const issues = validation.ok ? [] : validation.issues;
 
   return (
+    <PhotoContext.Provider value={photos}>
     <main className="app">
       <header className="header">
         <div className="header__title">
@@ -109,5 +115,6 @@ export const PlanEditor = ({ title, modeLabel, plan, validation, onEdit, bar, in
       {tab === 'settings' && <SettingsForm plan={plan} issues={issues} onEdit={onEdit} />}
       {tab === 'more' && <div className="stack">{more}</div>}
     </main>
+    </PhotoContext.Provider>
   );
 };

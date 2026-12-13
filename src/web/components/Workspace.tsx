@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { MealPlan } from '../../domain';
 import type { DataStore } from '../../storage/github';
 import type { Household, Synced } from '../../storage/householdSync';
 import { inviteLink, type DeviceAccess } from '../device';
+import { sharedPhotoSource, type PhotoSource } from '../photos';
 import { useHousehold } from '../useHousehold';
 import { downloadPlanCopy, PlanEditor } from './PlanEditor';
 import { SyncBar } from './SyncBar';
@@ -18,7 +19,7 @@ interface WorkspaceProps {
   onHome: () => void;
 }
 
-const DeviceCard = ({ access, label, plan, onLeave }: { access: DeviceAccess; label: string; plan: MealPlan; onLeave: () => void }) => {
+const DeviceCard = ({ access, label, plan, photos, onLeave }: { access: DeviceAccess; label: string; plan: MealPlan; photos: PhotoSource; onLeave: () => void }) => {
   const [showLink, setShowLink] = useState(false);
   const [copied, setCopied] = useState(false);
   const link = inviteLink(access);
@@ -43,7 +44,7 @@ const DeviceCard = ({ access, label, plan, onLeave }: { access: DeviceAccess; la
         <h2>Sicherungskopie</h2>
         <p className="muted">Lädt den aktuellen Plan als unverschlüsselte JSON-Datei herunter. Sie lässt sich auf der Startseite als lokaler Plan öffnen.</p>
         <button type="button" className="button"
-          onClick={() => downloadPlanCopy(label, plan)}>
+          onClick={() => void downloadPlanCopy(label, plan, photos)}>
           Kopie herunterladen
         </button>
       </div>
@@ -63,15 +64,16 @@ const DeviceCard = ({ access, label, plan, onLeave }: { access: DeviceAccess; la
 export const Workspace = ({ store, access, label, household, initial, onLeave, onHome }: WorkspaceProps) => {
   const editor = useHousehold(store, household, initial);
   const { draft } = editor;
+  const photos = useMemo(() => sharedPhotoSource(store, household), [store, household]);
 
   return (
-    <PlanEditor title={label} modeLabel="Gemeinsam" plan={draft} validation={editor.validation} onEdit={editor.edit}
+    <PlanEditor title={label} modeLabel="Gemeinsam" plan={draft} photos={photos} validation={editor.validation} onEdit={editor.edit}
       bar={<SyncBar editor={editor} />} invalidNote="Gespeichert wird erst, wenn alle Eingaben gültig sind:" onClose={onHome}
       more={(
         <>
           <VersionList store={store} household={household} currentSha={editor.synced.sha}
             disabled={editor.status !== 'saved'} onRestore={editor.replace} />
-          <DeviceCard access={access} label={label} plan={draft} onLeave={onLeave} />
+          <DeviceCard access={access} label={label} plan={draft} photos={photos} onLeave={onLeave} />
         </>
       )} />
   );

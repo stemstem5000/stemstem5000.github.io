@@ -25,6 +25,10 @@ export interface Meal {
   /** When it was last cooked before it appears in the plan, so suggestions start from a sensible point. */
   lastCooked: IsoDate | null;
   note: string;
+  /** The recipe as plain text: ingredients, steps, links. */
+  recipe: string;
+  /** A photo of the dish, kept apart from the plan (see the photo stores); null if there is none. */
+  photoId: string | null;
 }
 
 /** A meal of the day, e.g. «Mittag» or «Abend». */

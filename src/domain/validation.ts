@@ -9,6 +9,8 @@ import type { MealPlan } from './mealPlan';
 
 export const MAX_HORIZON_DAYS = 60;
 export const MAX_REPEAT_DAYS = 60;
+export const MAX_RECIPE_LENGTH = 20_000;
+export const PHOTO_ID = /^[a-f0-9]{16}$/;
 
 const id = z.string().trim().min(1).max(64);
 const name = z.string().trim().min(1, 'Name fehlt').max(100, 'Höchstens 100 Zeichen');
@@ -25,6 +27,9 @@ const mealSchema = z.object({
   active: z.boolean(),
   lastCooked: isoDate.nullable(),
   note: z.string().max(500, 'Höchstens 500 Zeichen'),
+  // Added later: plans saved before have neither.
+  recipe: z.string().max(MAX_RECIPE_LENGTH, `Höchstens ${MAX_RECIPE_LENGTH} Zeichen`).default(''),
+  photoId: z.string().regex(PHOTO_ID, 'Foto-ID ungültig').nullable().default(null),
 });
 
 const slotSchema = z.object({ id, name });

@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { mealPlanSchema, validateMealPlan, type MealPlan, type ValidationIssue } from '../domain';
+import { mealPlanSchema, PHOTO_ID, validateMealPlan, type MealPlan, type ValidationIssue } from '../domain';
+import { PHOTO_DATA_URL } from './photos';
 
 /**
  * The file format: one JSON file per meal plan containing the full revision
@@ -23,6 +24,12 @@ export interface PlanDocument {
   name: string;
   /** Oldest first; versions are 1, 2, 3, … without gaps. */
   revisions: Revision[];
+  /**
+   * Photos of the meals by id, as data URLs. Only in the file: while the
+   * document is open they are kept in the browser (see web/photos), and
+   * written back when the file is saved.
+   */
+  photos?: Record<string, string>;
 }
 
 const revisionSchema = z.object({
@@ -38,6 +45,7 @@ const documentSchema = z
     formatVersion: z.literal(FORMAT_VERSION),
     name: z.string().trim().min(1).max(100),
     revisions: z.array(revisionSchema).min(1),
+    photos: z.record(z.string().regex(PHOTO_ID), z.string().regex(PHOTO_DATA_URL, 'Kein gültiges Foto')).optional(),
   })
   .superRefine((doc, ctx) => {
     doc.revisions.forEach((revision, index) => {
@@ -77,7 +85,21 @@ export const parseDocument = (content: string): PlanDocument => {
   return result.data as PlanDocument;
 };
 
-export const serializeDocument = (doc: PlanDocument): string => `${JSON.stringify(doc, null, 2)}\n`;
+/** Writes the document; `photos` replaces the photos it carries, e.g. by those kept in the browser. */
+export const serializeDocument = (doc: PlanDocument, photos?: Record<string, string>): string => {
+  const { photos: own, ...rest } = doc;
+  const all = photos ?? own;
+  return `${JSON.stringify(all && Object.keys(all).length > 0 ? { ...rest, photos: all } : rest, null, 2)}\n`;
+};
+
+/** Every photo a version of the document or the draft refers to: these are written into the file. */
+export const referencedPhotoIds = (doc: PlanDocument, ...plans: MealPlan[]): string[] => {
+  const ids = new Set<string>();
+  for (const plan of [...doc.revisions.map((r) => r.plan), ...plans]) {
+    for (const meal of plan.meals) if (meal.photoId) ids.add(meal.photoId);
+  }
+  return [...ids];
+};
 
 export const latestRevision = (doc: PlanDocument): Revision => doc.revisions[doc.revisions.length - 1]!;
 

@@ -25,9 +25,16 @@ Admin oder GitHub. Neue Haushalte kann nur der Admin freigeben.
 ## Was die App kann
 
 **Gerichte (Repertoire)**
+- Als Karten mit Foto, Name, kurz «wie oft» und Aufwand, Stichworten und dem Anfang des Rezepts;
+  Suche und Sortierung. Ohne Foto bekommt jedes Gericht eine eigene Farbe.
+- Antippen öffnet das Gericht mit grossem Foto und dem ganzen Rezept (Links sind anklickbar).
+  Ändern lässt es sich nur über «Bearbeiten».
+- Fotos werden beim Hinzufügen verkleinert (höchstens 1200 px, JPEG). Sie liegen getrennt vom
+  Plan: lokal in der Plan-Datei (Abschnitt `photos`), gemeinsam als eigene verschlüsselte Dateien
+  unter `photos/<Haushalt>/` im Daten-Repository. Auf dem Gerät werden sie zwischengespeichert.
 - Pro Gericht: wie oft (oft ~wöchentlich, regelmässig ~2–3 Wochen, gelegentlich ~monatlich,
   selten ~alle 2–3 Monate), Aufwand (schnell, normal, aufwändig), Stichworte, passende
-  Mahlzeiten, Notiz.
+  Mahlzeiten, Rezept (freier Text), Notiz.
 - «Zuletzt gekocht» als Startwert, damit der erste Vorschlag weiss, was länger her ist.
 - Gerichte lassen sich pausieren (z. B. ausserhalb der Saison), ohne den Verlauf zu verlieren.
 - Anzeige, wann ein Gericht zuletzt gegessen wurde, wann es wieder geplant ist und ob es fällig ist.

@@ -1,0 +1,267 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  EFFORT_LABELS,
+  EFFORTS,
+  FREQUENCIES,
+  FREQUENCY_LABELS,
+  MAX_RECIPE_LENGTH,
+  parseTags,
+  removeMeal,
+  updateMeal,
+  type Meal,
+  type MealPlan,
+  type MealStatus,
+  type ValidationIssue,
+} from '../../domain';
+import { describeError } from '../errors';
+import { rememberPhoto, shrinkImage, usePhotoSource } from '../photos';
+import { EFFORT_SHORT, FREQUENCY_SHORT, isDue, LinkedText, MealPhoto, statusText } from './mealParts';
+
+type Edit = (change: (plan: MealPlan) => MealPlan) => void;
+
+/** A modal dialog: Escape or a click beside it closes it. */
+const Modal = ({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) => {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (dialog && !dialog.open) dialog.showModal();
+    return () => dialog?.close();
+  }, []);
+  return (
+    <dialog ref={ref} className="modal" aria-label={label}
+      onCancel={(e) => { e.preventDefault(); onClose(); }}
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="modal__content">{children}</div>
+    </dialog>
+  );
+};
+
+const slotNames = (plan: MealPlan, meal: Meal): string =>
+  meal.slotIds.length === 0
+    ? plan.settings.slots.map((s) => s.name).join(', ')
+    : plan.settings.slots.filter((s) => meal.slotIds.includes(s.id)).map((s) => s.name).join(', ');
+
+interface DetailProps {
+  plan: MealPlan;
+  meal: Meal;
+  status: MealStatus | undefined;
+  onEdit: () => void;
+  onClose: () => void;
+}
+
+/** Reading a meal: photo, the whole recipe and the details. Changing it takes «Bearbeiten». */
+export const MealDetail = ({ plan, meal, status, onEdit, onClose }: DetailProps) => (
+  <Modal label={meal.name} onClose={onClose}>
+    <MealPhoto meal={meal} className="meal-detail__photo" />
+    <div className="meal-detail">
+      <div className="meal-detail__head">
+        <h2>{meal.name}</h2>
+        <button type="button" className="button button--ghost button--icon" aria-label="Schliessen" onClick={onClose}>✕</button>
+      </div>
+      <p className="meal-detail__meta">
+        <span>↻ {FREQUENCY_SHORT[meal.frequency]}</span>
+        <span>⏱ {EFFORT_SHORT[meal.effort]}</span>
+        {plan.settings.slots.length > 1 && <span>🍽 {slotNames(plan, meal)}</span>}
+        {!meal.active && <span className="tag">pausiert</span>}
+        {meal.active && isDue(status) && <span className="tag tag--due">fällig</span>}
+        {meal.tags.map((t) => <span key={t} className="tag">{t}</span>)}
+      </p>
+      <p className="meal-detail__status">
+        {statusText(status)}
+        {status && status.timesEaten > 0 && ` · ${status.timesEaten}× im Plan`}
+      </p>
+      {meal.recipe.trim()
+        ? <div className="recipe"><LinkedText text={meal.recipe} /></div>
+        : <p className="empty">Noch kein Rezept. Unter «Bearbeiten» kannst du eines erfassen.</p>}
+      {meal.note.trim() && <p className="recipe-note"><LinkedText text={meal.note} /></p>}
+      <div className="modal__actions">
+        <button type="button" className="button button--primary" onClick={onEdit}>Bearbeiten</button>
+        <button type="button" className="button button--ghost" onClick={onClose}>Schliessen</button>
+      </div>
+    </div>
+  </Modal>
+);
+
+/** Tags are typed as comma-separated text and only turned into a list when the field is left. */
+const TagsField = ({ meal, onEdit }: { meal: Meal; onEdit: Edit }) => {
+  const [text, setText] = useState(meal.tags.join(', '));
+  return (
+    <label className="field">
+      <span className="field__label">Stichworte (mit Komma getrennt)</span>
+      <input value={text} placeholder="z. B. vegetarisch, Fisch" onChange={(e) => setText(e.target.value)}
+        onBlur={() => {
+          const tags = parseTags(text);
+          setText(tags.join(', '));
+          onEdit((p) => updateMeal(p, meal.id, { tags }));
+        }} />
+      <span className="field__hint">An Nachbartagen werden möglichst keine Gerichte mit gleichem Stichwort vorgeschlagen.</span>
+    </label>
+  );
+};
+
+const PhotoField = ({ meal, onChange }: { meal: Meal; onChange: (photoId: string | null) => void }) => {
+  const source = usePhotoSource();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+
+  const choose = async (file: File) => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      const dataUrl = await shrinkImage(file);
+      const id = await source.add(dataUrl);
+      rememberPhoto(id, dataUrl);
+      onChange(id);
+    } catch (e) {
+      setError(e instanceof Error && e.name === 'Error' ? e.message : describeError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="field field--wide photo-field">
+      <span className="field__label">Foto</span>
+      <div className="photo-field__row">
+        <MealPhoto meal={meal} className="photo-field__preview" />
+        <div className="button-row">
+          <label className={`button${busy ? ' button--disabled' : ''}`}>
+            {busy ? 'Wird gespeichert …' : meal.photoId ? 'Anderes Foto …' : 'Foto wählen …'}
+            <input type="file" accept="image/*" className="visually-hidden" disabled={busy}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file) void choose(file);
+              }} />
+          </label>
+          {meal.photoId && !busy && (
+            <button type="button" className="button button--ghost" onClick={() => onChange(null)}>Foto entfernen</button>
+          )}
+        </div>
+      </div>
+      {error && <p className="banner banner--error" role="alert">{error}</p>}
+    </div>
+  );
+};
+
+interface EditorProps {
+  plan: MealPlan;
+  meal: Meal;
+  /** Position in plan.meals, to find its validation issues. */
+  index: number;
+  issues: ValidationIssue[];
+  status: MealStatus | undefined;
+  onEdit: Edit;
+  onDone: () => void;
+  onRemoved: () => void;
+}
+
+const errorAt = (issues: ValidationIssue[], path: string) => issues.find((i) => i.path === path)?.message;
+
+/** Changing a meal. Every change applies at once (and is saved like any other change). */
+export const MealEditor = ({ plan, meal, index, issues, status, onEdit, onDone, onRemoved }: EditorProps) => {
+  const update = (changes: Partial<Omit<Meal, 'id'>>) => onEdit((p) => updateMeal(p, meal.id, changes));
+  const slots = plan.settings.slots;
+  const uses = plan.entries.filter((e) => e.mealId === meal.id).length;
+  const nameError = errorAt(issues, `meals.${index}.name`);
+  const recipeError = errorAt(issues, `meals.${index}.recipe`);
+  const noteError = errorAt(issues, `meals.${index}.note`);
+
+  const remove = () => {
+    const message = uses > 0
+      ? `«${meal.name}» entfernen? Es steht ${uses}× im Plan (auch im Verlauf); diese Einträge werden ebenfalls entfernt. `
+        + 'Tipp: «Im Vorschlag» ausschalten behält den Verlauf.'
+      : `«${meal.name}» entfernen?`;
+    if (window.confirm(message)) {
+      onRemoved();
+      onEdit((p) => removeMeal(p, meal.id));
+    }
+  };
+
+  const toggleSlot = (slotId: string, on: boolean) => {
+    // An empty list means «every slot»; unticking one makes the list explicit.
+    const current = meal.slotIds.length === 0 ? slots.map((s) => s.id) : meal.slotIds;
+    const next = on ? [...current, slotId] : current.filter((s) => s !== slotId);
+    update({ slotIds: next.length === slots.length ? [] : slots.map((s) => s.id).filter((id) => next.includes(id)) });
+  };
+
+  return (
+    <Modal label={`${meal.name} bearbeiten`} onClose={onDone}>
+      <div className="meal-detail meal-editor">
+        <div className="meal-detail__head">
+          <h2>Gericht bearbeiten</h2>
+          <button type="button" className="button button--ghost button--icon" aria-label="Fertig" onClick={onDone}>✕</button>
+        </div>
+
+        <label className={`field field--wide${nameError ? ' field--invalid' : ''}`}>
+          <span className="field__label">Name</span>
+          <input value={meal.name} maxLength={100} aria-invalid={Boolean(nameError)} onChange={(e) => update({ name: e.target.value })} />
+          {nameError && <span className="field__error">{nameError}</span>}
+        </label>
+
+        <PhotoField meal={meal} onChange={(photoId) => update({ photoId })} />
+
+        <label className="field">
+          <span className="field__label">Wie oft</span>
+          <select value={meal.frequency} onChange={(e) => update({ frequency: e.target.value as Meal['frequency'] })}>
+            {FREQUENCIES.map((f) => <option key={f} value={f}>{FREQUENCY_LABELS[f]}</option>)}
+          </select>
+        </label>
+        <label className="field">
+          <span className="field__label">Aufwand</span>
+          <select value={meal.effort} onChange={(e) => update({ effort: e.target.value as Meal['effort'] })}>
+            {EFFORTS.map((f) => <option key={f} value={f}>{EFFORT_LABELS[f]}</option>)}
+          </select>
+          <span className="field__hint">An welchen Tagen das passt, legst du in den Einstellungen fest.</span>
+        </label>
+
+        <TagsField meal={meal} onEdit={onEdit} />
+
+        <label className="field">
+          <span className="field__label">Zuletzt gekocht (vor dem Plan)</span>
+          <input type="date" value={meal.lastCooked ?? ''} onChange={(e) => update({ lastCooked: e.target.value || null })} />
+          <span className="field__hint">Damit der erste Vorschlag weiss, was länger her ist. Danach zählt der Plan.</span>
+        </label>
+
+        {slots.length > 1 && (
+          <fieldset className="field checkbox-group field--wide">
+            <legend className="field__label">Passt zu</legend>
+            {slots.map((slot) => (
+              <label key={slot.id} className="checkbox">
+                <input type="checkbox" checked={meal.slotIds.length === 0 || meal.slotIds.includes(slot.id)}
+                  onChange={(e) => toggleSlot(slot.id, e.target.checked)} />
+                {slot.name}
+              </label>
+            ))}
+          </fieldset>
+        )}
+
+        <label className={`field field--wide${recipeError ? ' field--invalid' : ''}`}>
+          <span className="field__label">Rezept</span>
+          <textarea className="recipe-input" value={meal.recipe} maxLength={MAX_RECIPE_LENGTH} rows={12}
+            placeholder={'Zutaten\n- …\n\nZubereitung\n1. …'} onChange={(e) => update({ recipe: e.target.value })} />
+          {recipeError && <span className="field__error">{recipeError}</span>}
+        </label>
+
+        <label className={`field field--wide${noteError ? ' field--invalid' : ''}`}>
+          <span className="field__label">Notiz (z. B. Link zum Originalrezept)</span>
+          <textarea value={meal.note} maxLength={500} rows={2} onChange={(e) => update({ note: e.target.value })} />
+          {noteError && <span className="field__error">{noteError}</span>}
+        </label>
+
+        <div className="meal__detail-actions field--wide">
+          <label className="checkbox">
+            <input type="checkbox" checked={meal.active} onChange={(e) => update({ active: e.target.checked })} />
+            Im Vorschlag (ausschalten pausiert das Gericht, z. B. ausserhalb der Saison)
+          </label>
+          {status && status.timesEaten > 0 && <span className="muted">{status.timesEaten}× im Verlauf</span>}
+        </div>
+
+        <div className="modal__actions field--wide">
+          <button type="button" className="button button--primary" onClick={onDone}>Fertig</button>
+          <button type="button" className="button button--ghost button--danger" onClick={remove}>Gericht entfernen</button>
+        </div>
+      </div>
+    </Modal>
+  );
+};

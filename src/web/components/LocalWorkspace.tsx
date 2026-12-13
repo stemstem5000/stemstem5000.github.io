@@ -1,5 +1,6 @@
 import { useDocumentEditor, type Session } from '../useDocumentEditor';
 import { clearWorkingCopy } from '../workingCopy';
+import { localPhotoSource } from '../photos';
 import { downloadPlanCopy, PlanEditor } from './PlanEditor';
 import { RevisionList } from './RevisionList';
 import { SaveBar } from './SaveBar';
@@ -26,7 +27,7 @@ export const LocalWorkspace = ({ session, onClose }: LocalWorkspaceProps) => {
   };
 
   return (
-    <PlanEditor title={document.name} modeLabel="Lokal" plan={draft} validation={editor.validation} onEdit={editor.edit}
+    <PlanEditor title={document.name} modeLabel="Lokal" plan={draft} photos={localPhotoSource} validation={editor.validation} onEdit={editor.edit}
       bar={<SaveBar editor={editor} />} invalidNote="Speichern geht erst, wenn alle Eingaben gültig sind:" onClose={close}
       more={(
         <>
@@ -37,7 +38,7 @@ export const LocalWorkspace = ({ session, onClose }: LocalWorkspaceProps) => {
             <p className="muted">
               Nur der aktuelle Stand, ohne Versionen – z. B. um den Plan als Vorlage weiterzugeben.
             </p>
-            <button type="button" className="button" onClick={() => downloadPlanCopy(document.name, draft)}>Kopie herunterladen</button>
+            <button type="button" className="button" onClick={() => void downloadPlanCopy(document.name, draft, localPhotoSource)}>Kopie herunterladen</button>
           </section>
         </>
       )} />

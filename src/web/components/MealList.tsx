@@ -1,21 +1,7 @@
 import { useState, type FormEvent } from 'react';
-import {
-  addMeal,
-  EFFORT_LABELS,
-  EFFORTS,
-  FREQUENCIES,
-  FREQUENCY_LABELS,
-  mealStatuses,
-  parseTags,
-  removeMeal,
-  updateMeal,
-  type IsoDate,
-  type Meal,
-  type MealPlan,
-  type MealStatus,
-  type ValidationIssue,
-} from '../../domain';
-import { formatAgo, formatDay } from '../format';
+import { createMeal, mealStatuses, type IsoDate, type Meal, type MealPlan, type MealStatus, type ValidationIssue } from '../../domain';
+import { EFFORT_SHORT, FREQUENCY_SHORT, isDue, MealPhoto, recipeExcerpt, statusText } from './mealParts';
+import { MealDetail, MealEditor } from './MealDialogs';
 
 type Edit = (change: (plan: MealPlan) => MealPlan) => void;
 type SortOrder = 'list' | 'due' | 'name';
@@ -27,206 +13,122 @@ interface MealListProps {
   onEdit: Edit;
 }
 
-const errorAt = (issues: ValidationIssue[], path: string) => issues.find((i) => i.path === path)?.message;
+/** Which meal is open, and whether it is being read or changed. */
+type Open = { id: string; mode: 'view' | 'edit' } | null;
 
-const statusText = (status: MealStatus | undefined): string => {
-  if (!status) return '';
-  const parts = [status.daysSince === null ? 'noch nie gegessen' : `zuletzt ${formatAgo(status.daysSince)}`];
-  if (status.nextPlanned) parts.push(`geplant ${formatDay(status.nextPlanned)}`);
-  return parts.join(' · ');
+const matches = (meal: Meal, query: string) => {
+  const q = query.trim().toLocaleLowerCase('de');
+  if (q === '') return true;
+  return [meal.name, ...meal.tags, meal.recipe, meal.note].some((text) => text.toLocaleLowerCase('de').includes(q));
 };
 
-const isDue = (status: MealStatus | undefined) =>
-  status !== undefined && status.nextPlanned === null && status.dueRatio !== null && status.dueRatio >= 1;
-
-/** Tags are typed as comma-separated text and only turned into a list when the field is left. */
-const TagsField = ({ meal, onEdit }: { meal: Meal; onEdit: Edit }) => {
-  const [text, setText] = useState(meal.tags.join(', '));
+const MealCard = ({ meal, status, invalid, onOpen }: { meal: Meal; status: MealStatus | undefined; invalid: boolean; onOpen: () => void }) => {
+  const excerpt = recipeExcerpt(meal.recipe);
   return (
-    <label className="field">
-      <span className="field__label">Stichworte (mit Komma getrennt)</span>
-      <input value={text} placeholder="z. B. vegetarisch, Fisch" onChange={(e) => setText(e.target.value)}
-        onBlur={() => {
-          const tags = parseTags(text);
-          setText(tags.join(', '));
-          onEdit((p) => updateMeal(p, meal.id, { tags }));
-        }} />
-      <span className="field__hint">An benachbarten Tagen werden möglichst keine Gerichte mit gleichem Stichwort vorgeschlagen.</span>
-    </label>
-  );
-};
-
-interface MealRowProps {
-  plan: MealPlan;
-  meal: Meal;
-  index: number;
-  status: MealStatus | undefined;
-  issues: ValidationIssue[];
-  expanded: boolean;
-  onToggle: () => void;
-  onEdit: Edit;
-}
-
-const MealRow = ({ plan, meal, index, status, issues, expanded, onToggle, onEdit }: MealRowProps) => {
-  const nameError = errorAt(issues, `meals.${index}.name`);
-  const update = (changes: Partial<Omit<Meal, 'id'>>) => onEdit((p) => updateMeal(p, meal.id, changes));
-  const slots = plan.settings.slots;
-  const uses = plan.entries.filter((e) => e.mealId === meal.id).length;
-
-  const remove = () => {
-    const message = uses > 0
-      ? `«${meal.name}» entfernen? Es steht ${uses}× im Plan (auch im Verlauf); diese Einträge werden ebenfalls entfernt. `
-        + 'Tipp: «Im Vorschlag» ausschalten behält den Verlauf.'
-      : `«${meal.name}» entfernen?`;
-    if (window.confirm(message)) onEdit((p) => removeMeal(p, meal.id));
-  };
-
-  const toggleSlot = (slotId: string, on: boolean) => {
-    const next = on ? [...meal.slotIds, slotId] : meal.slotIds.filter((s) => s !== slotId);
-    update({ slotIds: slots.map((s) => s.id).filter((id) => next.includes(id)) });
-  };
-
-  return (
-    <li className={`meal${meal.active ? '' : ' meal--paused'}`}>
-      <div className="meal__main">
-        <label className={`field field--text${nameError ? ' field--invalid' : ''}`}>
-          <span className="visually-hidden">Name</span>
-          <input value={meal.name} maxLength={100} aria-invalid={Boolean(nameError)} onChange={(e) => update({ name: e.target.value })} />
-          {nameError && <span className="field__error">{nameError}</span>}
-        </label>
-        <label className="field">
-          <span className="visually-hidden">Wie oft</span>
-          <select value={meal.frequency} onChange={(e) => update({ frequency: e.target.value as Meal['frequency'] })}>
-            {FREQUENCIES.map((f) => <option key={f} value={f}>{FREQUENCY_LABELS[f]}</option>)}
-          </select>
-        </label>
-        <label className="field">
-          <span className="visually-hidden">Aufwand</span>
-          <select value={meal.effort} onChange={(e) => update({ effort: e.target.value as Meal['effort'] })}>
-            {EFFORTS.map((f) => <option key={f} value={f}>{EFFORT_LABELS[f]}</option>)}
-          </select>
-        </label>
-        <span className="meal__status">
-          {!meal.active && <span className="tag">pausiert</span>}
-          {meal.active && isDue(status) && <span className="tag tag--due">fällig</span>}
-          {meal.tags.map((t) => <span key={t} className="tag">{t}</span>)}
-          <span className="muted">{statusText(status)}</span>
-        </span>
-        <button type="button" className="button button--ghost button--icon" aria-expanded={expanded}
-          aria-label={expanded ? 'Details schliessen' : 'Details'} title="Details" onClick={onToggle}>
-          {expanded ? '▴' : '▾'}
-        </button>
-      </div>
-
-      {expanded && (
-        <div className="meal__details">
-          <TagsField meal={meal} onEdit={onEdit} />
-          <label className="field">
-            <span className="field__label">Zuletzt gekocht (vor dem Plan)</span>
-            <input type="date" value={meal.lastCooked ?? ''} onChange={(e) => update({ lastCooked: e.target.value || null })} />
-            <span className="field__hint">Damit der erste Vorschlag weiss, was länger her ist. Danach zählt der Plan.</span>
-          </label>
-          {slots.length > 1 && (
-            <fieldset className="field checkbox-group">
-              <legend className="field__label">Passt zu</legend>
-              {slots.map((slot) => (
-                <label key={slot.id} className="checkbox">
-                  <input type="checkbox" checked={meal.slotIds.length === 0 || meal.slotIds.includes(slot.id)}
-                    onChange={(e) => {
-                      // An empty list means «every slot»; unticking one makes the list explicit.
-                      if (meal.slotIds.length === 0 && !e.target.checked) {
-                        update({ slotIds: slots.map((s) => s.id).filter((id) => id !== slot.id) });
-                      } else {
-                        toggleSlot(slot.id, e.target.checked);
-                      }
-                    }} />
-                  {slot.name}
-                </label>
-              ))}
-            </fieldset>
+    <li>
+      <button type="button" className={`meal-card${meal.active ? '' : ' meal-card--paused'}${invalid ? ' meal-card--invalid' : ''}`} onClick={onOpen}>
+        <MealPhoto meal={meal} className="meal-card__photo">
+          <span className="meal-card__badges">
+            {!meal.active && <span className="badge">pausiert</span>}
+            {meal.active && isDue(status) && <span className="badge badge--due">fällig</span>}
+            {invalid && <span className="badge badge--invalid">Eingabe prüfen</span>}
+          </span>
+        </MealPhoto>
+        <span className="meal-card__body">
+          <span className="meal-card__name">{meal.name || 'Ohne Namen'}</span>
+          <span className="meal-card__meta">
+            <span title="Wie oft">↻ {FREQUENCY_SHORT[meal.frequency]}</span>
+            <span title="Aufwand">⏱ {EFFORT_SHORT[meal.effort]}</span>
+          </span>
+          {meal.tags.length > 0 && (
+            <span className="meal-card__tags">{meal.tags.map((t) => <span key={t} className="tag">{t}</span>)}</span>
           )}
-          <label className="field field--wide">
-            <span className="field__label">Notiz (z. B. Rezept-Link)</span>
-            <textarea value={meal.note} maxLength={500} rows={2} onChange={(e) => update({ note: e.target.value })} />
-          </label>
-          <div className="meal__detail-actions">
-            <label className="checkbox">
-              <input type="checkbox" checked={meal.active} onChange={(e) => update({ active: e.target.checked })} />
-              Im Vorschlag (ausschalten pausiert das Gericht, z. B. ausserhalb der Saison)
-            </label>
-            {status && status.timesEaten > 0 && <span className="muted">{status.timesEaten}× im Verlauf</span>}
-            <button type="button" className="button button--ghost button--danger" onClick={remove}>Entfernen</button>
-          </div>
-        </div>
-      )}
+          {excerpt
+            ? <span className="meal-card__recipe">{excerpt}</span>
+            : <span className="meal-card__recipe meal-card__recipe--empty">Noch kein Rezept</span>}
+          <span className="meal-card__status">{statusText(status)}</span>
+        </span>
+      </button>
     </li>
   );
 };
 
-/** The repertoire: every meal with how often and how much work, plus where it stands. */
+/** The repertoire as cards with photo and the start of the recipe; reading and changing happens in a dialog. */
 export const MealList = ({ plan, today, issues, onEdit }: MealListProps) => {
   const [newName, setNewName] = useState('');
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [query, setQuery] = useState('');
   const [order, setOrder] = useState<SortOrder>('list');
+  const [open, setOpen] = useState<Open>(null);
   const statuses = mealStatuses(plan, today);
 
   const add = (event: FormEvent) => {
     event.preventDefault();
     if (newName.trim() === '') return;
-    onEdit((p) => addMeal(p, newName.trim()));
+    const meal = createMeal(plan, newName.trim());
+    onEdit((p) => (p.meals.some((m) => m.id === meal.id) ? p : { ...p, meals: [...p.meals, meal] }));
     setNewName('');
+    setOpen({ id: meal.id, mode: 'edit' });
   };
 
-  const toggle = (id: string) => setExpanded((current) => {
-    const next = new Set(current);
-    if (next.has(id)) next.delete(id); else next.add(id);
-    return next;
-  });
-
-  const indexed = plan.meals.map((meal, index) => ({ meal, index }));
+  const indexed = plan.meals.map((meal, index) => ({ meal, index })).filter(({ meal }) => matches(meal, query));
   const sorted = order === 'name'
     ? [...indexed].sort((a, b) => a.meal.name.localeCompare(b.meal.name, 'de'))
     : order === 'due'
       ? [...indexed].sort((a, b) => (statuses.get(b.meal.id)?.dueRatio ?? Infinity) - (statuses.get(a.meal.id)?.dueRatio ?? Infinity))
       : indexed;
 
+  const openIndex = open ? plan.meals.findIndex((m) => m.id === open.id) : -1;
+  const openMeal = openIndex >= 0 ? plan.meals[openIndex] : undefined;
+  // Meals with invalid input are marked, so they can be found and fixed.
+  const invalid = new Set(issues.flatMap((i) => (i.path.startsWith('meals.') ? [plan.meals[Number(i.path.split('.')[1])]?.id] : [])));
+
   return (
     <section className="card">
       <div className="card__head">
         <div>
           <h2>Gerichte</h2>
-          <p className="muted">
-            Euer Repertoire. «Wie oft» bestimmt, wann ein Gericht wieder vorgeschlagen wird; der Aufwand,
-            an welchen Tagen es passt (siehe Einstellungen).
-          </p>
+          <p className="muted">Euer Repertoire. Tippe auf ein Gericht, um das Rezept zu lesen oder es zu bearbeiten.</p>
         </div>
+      </div>
+
+      <div className="meal-toolbar">
+        <form className="add-meal" onSubmit={add}>
+          <input value={newName} placeholder="Neues Gericht, z. B. Gemüsesuppe" maxLength={100} aria-label="Neues Gericht"
+            onChange={(e) => setNewName(e.target.value)} />
+          <button type="submit" className="button button--primary" disabled={newName.trim() === ''}>Hinzufügen</button>
+        </form>
         {plan.meals.length > 1 && (
-          <label className="field sort-field">
-            <span className="field__label">Sortieren</span>
-            <select value={order} onChange={(e) => setOrder(e.target.value as SortOrder)}>
+          <div className="meal-toolbar__filters">
+            <input type="search" value={query} placeholder="Suchen" aria-label="Gerichte suchen" onChange={(e) => setQuery(e.target.value)} />
+            <select value={order} aria-label="Sortieren" onChange={(e) => setOrder(e.target.value as SortOrder)}>
               <option value="list">wie erfasst</option>
               <option value="due">am längsten her</option>
-              <option value="name">Name</option>
+              <option value="name">nach Name</option>
             </select>
-          </label>
+          </div>
         )}
       </div>
 
-      <form className="add-meal" onSubmit={add}>
-        <input value={newName} placeholder="Neues Gericht, z. B. Gemüsesuppe" maxLength={100} aria-label="Neues Gericht"
-          onChange={(e) => setNewName(e.target.value)} />
-        <button type="submit" className="button button--primary" disabled={newName.trim() === ''}>Hinzufügen</button>
-      </form>
-
       {plan.meals.length === 0 ? (
         <p className="empty">Noch keine Gerichte. Erfasst oben, was ihr regelmässig oder ab und zu kocht.</p>
+      ) : sorted.length === 0 ? (
+        <p className="empty">Kein Gericht passt zu «{query}».</p>
       ) : (
-        <ul className="meals">
-          {sorted.map(({ meal, index }) => (
-            <MealRow key={meal.id} plan={plan} meal={meal} index={index} status={statuses.get(meal.id)} issues={issues}
-              expanded={expanded.has(meal.id)} onToggle={() => toggle(meal.id)} onEdit={onEdit} />
+        <ul className="meal-grid">
+          {sorted.map(({ meal }) => (
+            <MealCard key={meal.id} meal={meal} status={statuses.get(meal.id)} invalid={invalid.has(meal.id)}
+              onOpen={() => setOpen({ id: meal.id, mode: invalid.has(meal.id) ? 'edit' : 'view' })} />
           ))}
         </ul>
+      )}
+
+      {openMeal && open?.mode === 'view' && (
+        <MealDetail plan={plan} meal={openMeal} status={statuses.get(openMeal.id)}
+          onEdit={() => setOpen({ id: openMeal.id, mode: 'edit' })} onClose={() => setOpen(null)} />
+      )}
+      {openMeal && open?.mode === 'edit' && (
+        <MealEditor plan={plan} meal={openMeal} index={openIndex} issues={issues} status={statuses.get(openMeal.id)} onEdit={onEdit}
+          onDone={() => setOpen({ id: openMeal.id, mode: 'view' })} onRemoved={() => setOpen(null)} />
       )}
     </section>
   );
