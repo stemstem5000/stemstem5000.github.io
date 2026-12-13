@@ -67,5 +67,7 @@ export const createExamplePlan = (): MealPlan => ({
     note: '',
     recipe: RECIPES[name] ?? '',
     photoId: null,
+    source: null,
+    published: null,
   })),
 });

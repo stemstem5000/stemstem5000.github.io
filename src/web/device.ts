@@ -68,6 +68,29 @@ export const storeCachedRegistry = (text: string): void => {
   }
 };
 
+// Signing keys of the households, as this device first saw them: a key file replaced later does not change them.
+
+const SIGNING_KEYS = 'meal-plan-app:signing-keys';
+
+export const loadKeyPins = (): Record<string, string> => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SIGNING_KEYS) ?? '{}') as unknown;
+    return raw && typeof raw === 'object' ? raw as Record<string, string> : {};
+  } catch {
+    return {};
+  }
+};
+
+export const storeKeyPin = (householdId: string, jwkText: string): void => {
+  const pins = loadKeyPins();
+  if (pins[householdId]) return;
+  try {
+    localStorage.setItem(SIGNING_KEYS, JSON.stringify({ ...pins, [householdId]: jwkText }));
+  } catch {
+    // only a second line of defence
+  }
+};
+
 // Invitations: a link whose fragment (never sent to any server) carries household and token.
 
 const JOIN_PREFIX = '#join=';

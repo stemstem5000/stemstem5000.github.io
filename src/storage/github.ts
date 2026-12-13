@@ -31,6 +31,15 @@ export interface DataStore {
   /** Commits that changed the file, newest first, HISTORY_PAGE_SIZE per page; an empty page means there are no more. */
   history(path: string, page?: number): Promise<Commit[]>;
   readAt(path: string, commitSha: string): Promise<string | null>;
+  /** The files and folders directly in a folder; empty if it does not exist. */
+  list(dir: string): Promise<DirEntry[]>;
+  /** Deletes the file. Throws ConflictError if it changed meanwhile. */
+  remove(path: string, sha: string, message: string): Promise<void>;
+}
+
+export interface DirEntry {
+  name: string;
+  type: 'file' | 'dir';
 }
 
 export class ConflictError extends Error {
@@ -143,46 +152,119 @@ export const githubStore = (repo: RepoRef, token: string, fetchFn: typeof fetch 
     },
 
     readAt: async (path, commitSha) => (await readRef(path, commitSha))?.text ?? null,
+
+    list: async (dir) => {
+      const response = await call(`${contentsUrl(dir)}?ref=${encodeURIComponent(repo.branch)}`);
+      if (response.status === 404) {
+        await ensureRepoAccess();
+        return [];
+      }
+      if (!response.ok) await failure(response);
+      const body = (await response.json()) as unknown;
+      if (!Array.isArray(body)) return [];
+      return (body as { name: string; type: string }[])
+        .filter((e) => e.type === 'file' || e.type === 'dir')
+        .map((e) => ({ name: e.name, type: e.type as DirEntry['type'] }));
+    },
+
+    remove: async (path, sha, message) => {
+      const response = await call(contentsUrl(path), {
+        method: 'DELETE',
+        body: JSON.stringify({ message, sha, branch: repo.branch }),
+      });
+      if (response.status === 409 || response.status === 422) throw new ConflictError();
+      if (response.status === 404) return; // already gone
+      if (!response.ok) await failure(response);
+    },
   };
 };
 
+/** A stored version; `deleted` marks the commit that removed the file. */
+type StoredVersion = RemoteFile & { deleted?: true };
+
+const listOf = (paths: Iterable<string>, dir: string): DirEntry[] => {
+  const prefix = `${dir.replace(/\/$/, '')}/`;
+  const entries = new Map<string, DirEntry['type']>();
+  for (const path of paths) {
+    if (!path.startsWith(prefix)) continue;
+    const [name, ...rest] = path.slice(prefix.length).split('/');
+    if (name) entries.set(name, rest.length > 0 ? 'dir' : 'file');
+  }
+  return [...entries].map(([name, type]) => ({ name, type }));
+};
+
+const live = (versions: StoredVersion[] | undefined): RemoteFile | null => {
+  const last = versions?.at(-1);
+  return last && !last.deleted ? last : null;
+};
+
 /** In-memory store with the same behaviour (versions, conflicts), for tests and local trials. */
-export const memoryStore = (): DataStore & { files: Map<string, RemoteFile[]> } => {
-  const files = new Map<string, RemoteFile[]>();
+export const memoryStore = (): DataStore & { files: Map<string, StoredVersion[]> } => {
+  const files = new Map<string, StoredVersion[]>();
   let counter = 0;
   return {
     files,
-    read: async (path) => files.get(path)?.at(-1) ?? null,
+    read: async (path) => live(files.get(path)),
     write: async (path, text, sha) => {
       const versions = files.get(path) ?? [];
-      const current = versions.at(-1);
-      if ((current?.sha ?? null) !== sha) throw new ConflictError();
+      if ((live(versions)?.sha ?? null) !== sha) throw new ConflictError();
       const next = { sha: `sha-${++counter}`, text };
       files.set(path, [...versions, next]);
       return next.sha;
     },
     history: async (path, page = 1) => pageOf([...(files.get(path) ?? [])].reverse().map((f) => ({ sha: f.sha, date: '' })), page),
-    readAt: async (path, commitSha) => files.get(path)?.find((f) => f.sha === commitSha)?.text ?? null,
+    readAt: async (path, commitSha) => {
+      const version = files.get(path)?.find((f) => f.sha === commitSha);
+      return version && !version.deleted ? version.text : null;
+    },
+    list: async (dir) => listOf([...files].filter(([, v]) => live(v) !== null).map(([path]) => path), dir),
+    remove: async (path, sha) => {
+      const versions = files.get(path) ?? [];
+      const current = live(versions);
+      if (current === null) return;
+      if (current.sha !== sha) throw new ConflictError();
+      files.set(path, [...versions, { sha: `sha-${++counter}`, text: '', deleted: true }]);
+    },
   };
 };
 
 /** Like memoryStore, but kept in the browser's local storage. Only for trying the app during development. */
 export const browserStore = (prefix: string): DataStore => {
   const key = (path: string) => `${prefix}:${path}`;
-  const versions = (path: string): RemoteFile[] => JSON.parse(localStorage.getItem(key(path)) ?? '[]') as RemoteFile[];
+  const versions = (path: string): StoredVersion[] => JSON.parse(localStorage.getItem(key(path)) ?? '[]') as StoredVersion[];
+  const newSha = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const paths = () => {
+    const all: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k?.startsWith(`${prefix}:`)) all.push(k.slice(prefix.length + 1));
+    }
+    return all;
+  };
   return {
-    read: async (path) => versions(path).at(-1) ?? null,
+    read: async (path) => live(versions(path)),
     write: async (path, text, sha) => {
       const list = versions(path);
-      if ((list.at(-1)?.sha ?? null) !== sha) throw new ConflictError();
-      const next = { sha: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, text };
+      if ((live(list)?.sha ?? null) !== sha) throw new ConflictError();
+      const next = { sha: newSha(), text };
       localStorage.setItem(key(path), JSON.stringify([...list, next]));
       return next.sha;
+    },
+    list: async (dir) => listOf(paths().filter((p) => live(versions(p)) !== null), dir),
+    remove: async (path, sha) => {
+      const list = versions(path);
+      const current = live(list);
+      if (current === null) return;
+      if (current.sha !== sha) throw new ConflictError();
+      localStorage.setItem(key(path), JSON.stringify([...list, { sha: newSha(), text: '', deleted: true }]));
     },
     history: async (path, page = 1) => pageOf(
       [...versions(path)].reverse().map((f) => ({ sha: f.sha, date: new Date(parseInt(f.sha.slice(0, -4), 36)).toISOString() })),
       page,
     ),
-    readAt: async (path, commitSha) => versions(path).find((f) => f.sha === commitSha)?.text ?? null,
+    readAt: async (path, commitSha) => {
+      const version = versions(path).find((f) => f.sha === commitSha);
+      return version && !version.deleted ? version.text : null;
+    },
   };
 };

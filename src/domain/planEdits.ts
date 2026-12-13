@@ -1,5 +1,5 @@
 import type { IsoDate } from './dates';
-import type { Effort, EntryKind, Meal, MealPlan, PlanEntry, Settings, Slot } from './mealPlan';
+import type { Effort, EntryKind, Meal, MealPlan, PlanEntry, Settings, SharedRecipe, Slot } from './mealPlan';
 
 /** Immutable edit operations on a meal plan. */
 
@@ -62,6 +62,8 @@ export const createMeal = (plan: MealPlan, name = 'Neues Gericht'): Meal => ({
   note: '',
   recipe: '',
   photoId: null,
+  source: null,
+  published: null,
 });
 
 export const addMeal = (plan: MealPlan, name?: string): MealPlan => ({
@@ -187,3 +189,59 @@ export const swapEntries = (plan: MealPlan, a: SlotRef, b: SlotRef): MealPlan =>
   if (entryB) moved.push({ ...entryB, ...a, pinned: true });
   return { ...plan, entries: sortEntries(plan, [...others, ...moved]) };
 };
+
+// Recipes of other households
+
+/** The parts of a meal that an imported recipe determines. */
+const recipeFields = (recipe: SharedRecipe) => ({
+  name: recipe.name,
+  effort: recipe.effort,
+  tags: [...recipe.tags],
+  recipe: recipe.recipe,
+  photoId: recipe.photoId,
+});
+
+/** The meal that was imported from this recipe, if any. */
+export const importedMeal = (plan: MealPlan, recipe: Pick<SharedRecipe, 'householdId' | 'recipeId'>): Meal | undefined =>
+  plan.meals.find((m) => m.source?.householdId === recipe.householdId && m.source.recipeId === recipe.recipeId);
+
+/**
+ * Takes a recipe of another household into the repertoire. It stays linked:
+ * new versions arrive by themselves and it cannot be changed here.
+ * `copy` makes an independent meal of this household instead.
+ */
+export const importRecipe = (plan: MealPlan, recipe: SharedRecipe, copy = false): { plan: MealPlan; mealId: string } => {
+  const existing = copy ? undefined : importedMeal(plan, recipe);
+  if (existing) return { plan, mealId: existing.id };
+  const meal: Meal = {
+    ...createMeal(plan, recipe.name),
+    ...recipeFields(recipe),
+    source: copy ? null : { householdId: recipe.householdId, recipeId: recipe.recipeId, version: recipe.version },
+  };
+  return { plan: { ...plan, meals: [...plan.meals, meal] }, mealId: meal.id };
+};
+
+/** Turns an imported meal into this household's own, which can be changed and no longer follows the original. */
+export const detachMeal = (plan: MealPlan, id: string): MealPlan => updateMeal(plan, id, { source: null });
+
+/** Brings imported meals up to the newest published version; plan entries and planning settings stay. */
+export const applyRecipeUpdates = (plan: MealPlan, recipes: SharedRecipe[]): MealPlan => {
+  let changed = false;
+  const meals = plan.meals.map((meal) => {
+    if (!meal.source) return meal;
+    const { householdId, recipeId, version } = meal.source;
+    const recipe = recipes.find((r) => r.householdId === householdId && r.recipeId === recipeId);
+    if (!recipe || recipe.version <= version) return meal;
+    changed = true;
+    return { ...meal, ...recipeFields(recipe), source: { householdId, recipeId, version: recipe.version } };
+  });
+  return changed ? { ...plan, meals } : plan;
+};
+
+/** True if the meal differs from what was published last time. */
+export const changedSincePublished = (meal: Meal, recipe: SharedRecipe): boolean =>
+  meal.name.trim() !== recipe.name
+  || meal.effort !== recipe.effort
+  || meal.tags.join('\n') !== recipe.tags.join('\n')
+  || meal.recipe !== recipe.recipe
+  || meal.photoId !== (meal.published?.photoId ?? null);

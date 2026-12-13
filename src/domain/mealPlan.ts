@@ -29,6 +29,41 @@ export interface Meal {
   recipe: string;
   /** A photo of the dish, kept apart from the plan (see the photo stores); null if there is none. */
   photoId: string | null;
+  /**
+   * Set for a recipe imported from another household: name, effort, tags,
+   * recipe and photo come from there and cannot be changed here; how often and
+   * when it is planned stays this household's choice.
+   */
+  source: MealSource | null;
+  /** Set while this household's own meal is published for the others. */
+  published: Publication | null;
+}
+
+/** Where an imported meal comes from, and which version of it is here. */
+export interface MealSource {
+  householdId: string;
+  recipeId: string;
+  version: number;
+}
+
+export interface Publication {
+  recipeId: string;
+  /** The meal's photo when it was last published, to notice a new one. */
+  photoId: string | null;
+}
+
+/** A recipe as one household publishes it for the others. */
+export interface SharedRecipe {
+  householdId: string;
+  recipeId: string;
+  /** Grows with every publication; an imported copy never goes back to a lower one. */
+  version: number;
+  name: string;
+  effort: Effort;
+  tags: string[];
+  recipe: string;
+  /** A public photo (see the public photo store); null if there is none. */
+  photoId: string | null;
 }
 
 /** A meal of the day, e.g. «Mittag» or «Abend». */

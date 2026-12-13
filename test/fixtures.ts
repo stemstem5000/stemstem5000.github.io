@@ -12,6 +12,8 @@ const meal = (id: string, name: string, overrides: Partial<Meal> = {}): Meal => 
   lastCooked: null,
   recipe: '',
   photoId: null,
+  source: null,
+  published: null,
   note: '',
   ...overrides,
 });

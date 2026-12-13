@@ -39,6 +39,18 @@ Admin oder GitHub. Neue Haushalte kann nur der Admin freigeben.
 - Gerichte lassen sich pausieren (z. B. ausserhalb der Saison), ohne den Verlauf zu verlieren.
 - Anzeige, wann ein Gericht zuletzt gegessen wurde, wann es wieder geplant ist und ob es fällig ist.
 
+**Veröffentlichte Rezepte (nur gemeinsamer Modus)**
+- Unter «Gerichte» wechselt «Eigene / Veröffentlicht» zwischen dem eigenen Repertoire und dem, was
+  alle Haushalte veröffentlicht haben.
+- Ein eigenes Gericht lässt sich in seiner Ansicht veröffentlichen. Name, Aufwand, Stichworte, Rezept
+  und Foto sind dann für alle Haushalte lesbar. Nach Änderungen zeigt die App
+  «Änderungen veröffentlichen»; «Zurückziehen» nimmt es wieder weg.
+- «Übernehmen» nimmt ein fremdes Rezept ins eigene Repertoire. Es bleibt mit dem Original verbunden:
+  Neue Versionen kommen von selbst. Ändern lässt sich nur die Planung (wie oft, passende Mahlzeiten,
+  zuletzt gekocht, Notiz, pausieren).
+- «Als Kopie übernehmen» (in der Liste oder beim übernommenen Gericht) macht daraus ein eigenes
+  Gericht, das sich frei bearbeiten und selbst veröffentlichen lässt. Es folgt dem Original nicht mehr.
+
 **Einstellungen**
 - Mahlzeiten pro Tag frei festlegen (z. B. Mittag, Abend).
 - Wochenablauf: pro Wochentag, welche Mahlzeiten geplant werden und wie viel Aufwand drinliegt.
@@ -73,7 +85,13 @@ Abwechslung. Passt nichts, bleibt der Platz offen.
 ```
 meals-data (privates Repository)
 ├── registry.json                  Haushaltsverzeichnis, vom Admin signiert
-└── households/<id>.json           Plan eines Haushalts, verschlüsselt
+├── households/<id>.json           Plan eines Haushalts, verschlüsselt
+├── households/<id>.signing.json   Signaturschlüssel des Haushalts, verschlüsselt
+├── photos/<id>/<foto>.json        Fotos eines Haushalts, verschlüsselt
+└── public/                        Veröffentlichte Rezepte, für alle Haushalte lesbar
+    ├── keys/<id>.json             öffentlicher Schlüssel eines Haushalts
+    ├── recipes/<id>/<rezept>.json Rezept, vom Haushalt signiert
+    └── photos/<foto>.json         Foto; die ID ist aus dem Inhalt berechnet
 ```
 
 - **Verschlüsselung:** AES-GCM mit 256 Bit; der Schlüssel wird mit PBKDF2-SHA-256 (600 000
@@ -97,6 +115,16 @@ meals-data (privates Repository)
   Alle Tokens gehören dem Admin-Account: Commits zeigen nicht, welcher Haushalt sie gemacht hat.
   Einen Haushalt, der seine Passphrase noch nicht gewählt hat, kann ein anderer Token-Inhaber
   blockieren, indem er die Datei zuerst anlegt; dann den Haushalt entfernen und neu hinzufügen.
+- **Veröffentlichte Rezepte:** nicht verschlüsselt, aber von ihrem Haushalt signiert (ECDSA P-256).
+  Beim ersten Veröffentlichen legt die App das Schlüsselpaar an. Der private Teil liegt
+  verschlüsselt beim Haushalt, der öffentliche unter `public/keys/`. Für jeden Haushalt gilt der
+  erste öffentliche Schlüssel, der je dort lag (laut Verlauf). Jedes Gerät merkt sich die Schlüssel,
+  die es gesehen hat. Ein Rezept, das ein anderer Haushalt verändert oder unter fremdem Namen
+  ablegt, besteht die Prüfung nicht und wird nicht angezeigt. Übernommene Gerichte gehen nie auf
+  eine ältere Version zurück. Grenze: Wer zuerst einen Schlüssel für einen fremden Haushalt
+  hinterlegt, sperrt diesem das Veröffentlichen (die App meldet das). Löschen kann ein Rezept jeder
+  Token-Inhaber. Wer es übernommen hat, behält die letzte Version. Damit «der erste Schlüssel» nicht
+  durch Umschreiben des Verlaufs ausgehebelt wird, muss Force-Push auf `meals-data` gesperrt sein.
 - Die veröffentlichte Seite erlaubt per Content-Security-Policy nur Verbindungen zur GitHub-API.
 
 ## Einrichten (einmalig, Admin)

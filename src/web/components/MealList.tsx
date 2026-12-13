@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { createMeal, mealStatuses, type IsoDate, type Meal, type MealPlan, type MealStatus, type ValidationIssue } from '../../domain';
 import { EFFORT_SHORT, FREQUENCY_SHORT, isDue, MealPhoto, recipeExcerpt, statusText } from './mealParts';
+import { usePublicRecipes } from '../publicRecipes';
 import { MealDetail, MealEditor } from './MealDialogs';
+import { PublicRecipeList } from './PublicRecipes';
 
 type Edit = (change: (plan: MealPlan) => MealPlan) => void;
 type SortOrder = 'list' | 'due' | 'name';
@@ -24,6 +26,7 @@ const matches = (meal: Meal, query: string) => {
 
 const MealCard = ({ meal, status, invalid, onOpen }: { meal: Meal; status: MealStatus | undefined; invalid: boolean; onOpen: () => void }) => {
   const excerpt = recipeExcerpt(meal.recipe);
+  const publicRecipes = usePublicRecipes();
   return (
     <li>
       <button type="button" className={`meal-card${meal.active ? '' : ' meal-card--paused'}${invalid ? ' meal-card--invalid' : ''}`} onClick={onOpen}>
@@ -32,6 +35,7 @@ const MealCard = ({ meal, status, invalid, onOpen }: { meal: Meal; status: MealS
             {!meal.active && <span className="badge">pausiert</span>}
             {meal.active && isDue(status) && <span className="badge badge--due">fällig</span>}
             {invalid && <span className="badge badge--invalid">Eingabe prüfen</span>}
+            {meal.published && <span className="badge">öffentlich</span>}
           </span>
         </MealPhoto>
         <span className="meal-card__body">
@@ -39,6 +43,7 @@ const MealCard = ({ meal, status, invalid, onOpen }: { meal: Meal; status: MealS
           <span className="meal-card__meta">
             <span title="Wie oft">↻ {FREQUENCY_SHORT[meal.frequency]}</span>
             <span title="Aufwand">⏱ {EFFORT_SHORT[meal.effort]}</span>
+            {meal.source && <span title="Rezept von">👤 {publicRecipes?.authorOf(meal.source.householdId) ?? 'übernommen'}</span>}
           </span>
           {meal.tags.length > 0 && (
             <span className="meal-card__tags">{meal.tags.map((t) => <span key={t} className="tag">{t}</span>)}</span>
@@ -59,6 +64,8 @@ export const MealList = ({ plan, today, issues, onEdit }: MealListProps) => {
   const [query, setQuery] = useState('');
   const [order, setOrder] = useState<SortOrder>('list');
   const [open, setOpen] = useState<Open>(null);
+  const [view, setView] = useState<'own' | 'public'>('own');
+  const publicRecipes = usePublicRecipes();
   const statuses = mealStatuses(plan, today);
 
   const add = (event: FormEvent) => {
@@ -87,43 +94,64 @@ export const MealList = ({ plan, today, issues, onEdit }: MealListProps) => {
       <div className="card__head">
         <div>
           <h2>Gerichte</h2>
-          <p className="muted">Euer Repertoire. Tippe auf ein Gericht, um das Rezept zu lesen oder es zu bearbeiten.</p>
+          <p className="muted">
+            {view === 'own'
+              ? 'Euer Repertoire. Tippe auf ein Gericht, um das Rezept zu lesen oder es zu bearbeiten.'
+              : 'Was andere Haushalte veröffentlicht haben. Tippe auf ein Rezept, um es zu lesen oder zu übernehmen.'}
+          </p>
         </div>
-      </div>
-
-      <div className="meal-toolbar">
-        <form className="add-meal" onSubmit={add}>
-          <input value={newName} placeholder="Neues Gericht, z. B. Gemüsesuppe" maxLength={100} aria-label="Neues Gericht"
-            onChange={(e) => setNewName(e.target.value)} />
-          <button type="submit" className="button button--primary" disabled={newName.trim() === ''}>Hinzufügen</button>
-        </form>
-        {plan.meals.length > 1 && (
-          <div className="meal-toolbar__filters">
-            <input type="search" value={query} placeholder="Suchen" aria-label="Gerichte suchen" onChange={(e) => setQuery(e.target.value)} />
-            <select value={order} aria-label="Sortieren" onChange={(e) => setOrder(e.target.value as SortOrder)}>
-              <option value="list">wie erfasst</option>
-              <option value="due">am längsten her</option>
-              <option value="name">nach Name</option>
-            </select>
+        {publicRecipes && (
+          <div className="tabs tabs--compact" role="tablist" aria-label="Rezepte">
+            <button type="button" role="tab" aria-selected={view === 'own'} className={`tab${view === 'own' ? ' tab--active' : ''}`}
+              onClick={() => setView('own')}>Eigene</button>
+            <button type="button" role="tab" aria-selected={view === 'public'} className={`tab${view === 'public' ? ' tab--active' : ''}`}
+              onClick={() => setView('public')}>Veröffentlicht</button>
           </div>
         )}
       </div>
 
-      {plan.meals.length === 0 ? (
-        <p className="empty">Noch keine Gerichte. Erfasst oben, was ihr regelmässig oder ab und zu kocht.</p>
-      ) : sorted.length === 0 ? (
-        <p className="empty">Kein Gericht passt zu «{query}».</p>
+      {view === 'public' && publicRecipes ? (
+        <PublicRecipeList plan={plan} onEdit={onEdit} onTaken={(id) => {
+          setView('own');
+          setOpen({ id, mode: 'view' });
+        }} />
       ) : (
-        <ul className="meal-grid">
-          {sorted.map(({ meal }) => (
-            <MealCard key={meal.id} meal={meal} status={statuses.get(meal.id)} invalid={invalid.has(meal.id)}
-              onOpen={() => setOpen({ id: meal.id, mode: invalid.has(meal.id) ? 'edit' : 'view' })} />
-          ))}
-        </ul>
+        <>
+        <div className="meal-toolbar">
+          <form className="add-meal" onSubmit={add}>
+            <input value={newName} placeholder="Neues Gericht, z. B. Gemüsesuppe" maxLength={100} aria-label="Neues Gericht"
+              onChange={(e) => setNewName(e.target.value)} />
+            <button type="submit" className="button button--primary" disabled={newName.trim() === ''}>Hinzufügen</button>
+          </form>
+          {plan.meals.length > 1 && (
+            <div className="meal-toolbar__filters">
+              <input type="search" value={query} placeholder="Suchen" aria-label="Gerichte suchen" onChange={(e) => setQuery(e.target.value)} />
+              <select value={order} aria-label="Sortieren" onChange={(e) => setOrder(e.target.value as SortOrder)}>
+                <option value="list">wie erfasst</option>
+                <option value="due">am längsten her</option>
+                <option value="name">nach Name</option>
+              </select>
+            </div>
+          )}
+        </div>
+
+        {plan.meals.length === 0 ? (
+          <p className="empty">Noch keine Gerichte. Erfasst oben, was ihr regelmässig oder ab und zu kocht.</p>
+        ) : sorted.length === 0 ? (
+          <p className="empty">Kein Gericht passt zu «{query}».</p>
+        ) : (
+          <ul className="meal-grid">
+            {sorted.map(({ meal }) => (
+              <MealCard key={meal.id} meal={meal} status={statuses.get(meal.id)} invalid={invalid.has(meal.id)}
+                onOpen={() => setOpen({ id: meal.id, mode: invalid.has(meal.id) ? 'edit' : 'view' })} />
+            ))}
+          </ul>
+        )}
+        </>
       )}
 
       {openMeal && open?.mode === 'view' && (
-        <MealDetail plan={plan} meal={openMeal} status={statuses.get(openMeal.id)}
+        <MealDetail plan={plan} meal={openMeal} status={statuses.get(openMeal.id)} onChange={onEdit}
           onEdit={() => setOpen({ id: openMeal.id, mode: 'edit' })} onClose={() => setOpen(null)} />
       )}
       {openMeal && open?.mode === 'edit' && (

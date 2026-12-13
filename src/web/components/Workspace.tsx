@@ -1,9 +1,12 @@
-import { useMemo, useState } from 'react';
-import type { MealPlan } from '../../domain';
+import { useEffect, useMemo, useState } from 'react';
+import { applyRecipeUpdates, type MealPlan } from '../../domain';
 import type { DataStore } from '../../storage/github';
 import type { Household, Synced } from '../../storage/householdSync';
-import { inviteLink, type DeviceAccess } from '../device';
+import { verifyRegistry, type RegistryEntry } from '../../storage/registry';
+import { ADMIN_PUBLIC_KEY } from '../config';
+import { inviteLink, loadCachedRegistry, type DeviceAccess } from '../device';
 import { sharedPhotoSource, type PhotoSource } from '../photos';
+import { PublicRecipesContext, usePublicRecipesSource } from '../publicRecipes';
 import { useHousehold } from '../useHousehold';
 import { downloadPlanCopy, PlanEditor } from './PlanEditor';
 import { SyncBar } from './SyncBar';
@@ -60,21 +63,44 @@ const DeviceCard = ({ access, label, plan, photos, onLeave }: { access: DeviceAc
   );
 };
 
+/** The households of the registry the gate checked a moment ago, for the names of the published recipes' authors. */
+const useHouseholds = (): RegistryEntry[] => {
+  const [households, setHouseholds] = useState<RegistryEntry[]>([]);
+  useEffect(() => {
+    const cached = loadCachedRegistry();
+    if (ADMIN_PUBLIC_KEY === null || cached === null) return;
+    verifyRegistry(ADMIN_PUBLIC_KEY, cached).then((r) => setHouseholds(r.households), () => undefined);
+  }, []);
+  return households;
+};
+
 /** Everything for one household: plan, meals, settings, versions and this device. */
 export const Workspace = ({ store, access, label, household, initial, onLeave, onHome }: WorkspaceProps) => {
   const editor = useHousehold(store, household, initial);
-  const { draft } = editor;
+  const { draft, edit } = editor;
   const photos = useMemo(() => sharedPhotoSource(store, household), [store, household]);
+  const households = useHouseholds();
+  const publicRecipes = usePublicRecipesSource(store, household, households, photos);
+
+  // Imported recipes follow the newest version their household published.
+  const { state } = publicRecipes;
+  useEffect(() => {
+    if (state.kind !== 'ready') return;
+    const recipes = state.entries.map((e) => e.recipe);
+    if (applyRecipeUpdates(draft, recipes) !== draft) edit((plan) => applyRecipeUpdates(plan, recipes));
+  }, [state, draft, edit]);
 
   return (
-    <PlanEditor title={label} modeLabel="Gemeinsam" plan={draft} photos={photos} validation={editor.validation} onEdit={editor.edit}
-      bar={<SyncBar editor={editor} />} invalidNote="Gespeichert wird erst, wenn alle Eingaben gültig sind:" onClose={onHome}
-      more={(
-        <>
-          <VersionList store={store} household={household} currentSha={editor.synced.sha}
-            disabled={editor.status !== 'saved'} onRestore={editor.replace} />
-          <DeviceCard access={access} label={label} plan={draft} photos={photos} onLeave={onLeave} />
-        </>
-      )} />
+    <PublicRecipesContext.Provider value={publicRecipes}>
+      <PlanEditor title={label} modeLabel="Gemeinsam" plan={draft} photos={photos} validation={editor.validation} onEdit={editor.edit}
+        bar={<SyncBar editor={editor} />} invalidNote="Gespeichert wird erst, wenn alle Eingaben gültig sind:" onClose={onHome}
+        more={(
+          <>
+            <VersionList store={store} household={household} currentSha={editor.synced.sha}
+              disabled={editor.status !== 'saved'} onRestore={editor.replace} />
+            <DeviceCard access={access} label={label} plan={draft} photos={photos} onLeave={onLeave} />
+          </>
+        )} />
+    </PublicRecipesContext.Provider>
   );
 };

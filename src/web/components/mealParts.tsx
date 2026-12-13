@@ -42,7 +42,7 @@ const placeholderHue = (name: string): number => {
   return (hash * 7) % 360;
 };
 
-export const MealPhoto = ({ meal, className, children }: { meal: Meal; className: string; children?: ReactNode }) => {
+export const MealPhoto = ({ meal, className, children }: { meal: Pick<Meal, 'name' | 'photoId'>; className: string; children?: ReactNode }) => {
   const photo = usePhoto(meal.photoId);
   const hue = placeholderHue(meal.name);
   return (

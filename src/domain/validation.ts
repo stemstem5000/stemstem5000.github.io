@@ -11,6 +11,8 @@ export const MAX_HORIZON_DAYS = 60;
 export const MAX_REPEAT_DAYS = 60;
 export const MAX_RECIPE_LENGTH = 20_000;
 export const PHOTO_ID = /^[a-f0-9]{16}$/;
+/** Ids of households and published recipes. */
+export const PUBLIC_ID = /^[a-f0-9]{16}$/;
 
 const id = z.string().trim().min(1).max(64);
 const name = z.string().trim().min(1, 'Name fehlt').max(100, 'Höchstens 100 Zeichen');
@@ -30,6 +32,15 @@ const mealSchema = z.object({
   // Added later: plans saved before have neither.
   recipe: z.string().max(MAX_RECIPE_LENGTH, `Höchstens ${MAX_RECIPE_LENGTH} Zeichen`).default(''),
   photoId: z.string().regex(PHOTO_ID, 'Foto-ID ungültig').nullable().default(null),
+  source: z.object({
+    householdId: z.string().regex(PUBLIC_ID),
+    recipeId: z.string().regex(PUBLIC_ID),
+    version: z.number().int().min(1),
+  }).nullable().default(null),
+  published: z.object({
+    recipeId: z.string().regex(PUBLIC_ID),
+    photoId: z.string().regex(PHOTO_ID).nullable(),
+  }).nullable().default(null),
 });
 
 const slotSchema = z.object({ id, name });

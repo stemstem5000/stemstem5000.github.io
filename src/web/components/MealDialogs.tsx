@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import {
   EFFORT_LABELS,
   EFFORTS,
@@ -15,26 +15,12 @@ import {
 } from '../../domain';
 import { describeError } from '../errors';
 import { rememberPhoto, shrinkImage, usePhotoSource } from '../photos';
+import { usePublicRecipes } from '../publicRecipes';
 import { EFFORT_SHORT, FREQUENCY_SHORT, isDue, LinkedText, MealPhoto, statusText } from './mealParts';
+import { Modal } from './Modal';
+import { PublishPanel, SourceNote } from './PublicRecipes';
 
 type Edit = (change: (plan: MealPlan) => MealPlan) => void;
-
-/** A modal dialog: Escape or a click beside it closes it. */
-const Modal = ({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) => {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
-    return () => dialog?.close();
-  }, []);
-  return (
-    <dialog ref={ref} className="modal" aria-label={label}
-      onCancel={(e) => { e.preventDefault(); onClose(); }}
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="modal__content">{children}</div>
-    </dialog>
-  );
-};
 
 const slotNames = (plan: MealPlan, meal: Meal): string =>
   meal.slotIds.length === 0
@@ -45,12 +31,15 @@ interface DetailProps {
   plan: MealPlan;
   meal: Meal;
   status: MealStatus | undefined;
+  /** Opens the editor. */
   onEdit: () => void;
+  /** Changes the plan directly, e.g. publishing. */
+  onChange: Edit;
   onClose: () => void;
 }
 
 /** Reading a meal: photo, the whole recipe and the details. Changing it takes «Bearbeiten». */
-export const MealDetail = ({ plan, meal, status, onEdit, onClose }: DetailProps) => (
+export const MealDetail = ({ plan, meal, status, onEdit, onChange, onClose }: DetailProps) => (
   <Modal label={meal.name} onClose={onClose}>
     <MealPhoto meal={meal} className="meal-detail__photo" />
     <div className="meal-detail">
@@ -72,10 +61,12 @@ export const MealDetail = ({ plan, meal, status, onEdit, onClose }: DetailProps)
       </p>
       {meal.recipe.trim()
         ? <div className="recipe"><LinkedText text={meal.recipe} /></div>
-        : <p className="empty">Noch kein Rezept. Unter «Bearbeiten» kannst du eines erfassen.</p>}
+        : <p className="empty">{meal.source ? 'Ohne Rezepttext.' : 'Noch kein Rezept. Unter «Bearbeiten» kannst du eines erfassen.'}</p>}
       {meal.note.trim() && <p className="recipe-note"><LinkedText text={meal.note} /></p>}
+      <SourceNote meal={meal} onEdit={onChange} />
+      <PublishPanel meal={meal} onEdit={onChange} />
       <div className="modal__actions">
-        <button type="button" className="button button--primary" onClick={onEdit}>Bearbeiten</button>
+        <button type="button" className="button button--primary" onClick={onEdit}>{meal.source ? 'Planung anpassen' : 'Bearbeiten'}</button>
         <button type="button" className="button button--ghost" onClick={onClose}>Schliessen</button>
       </div>
     </div>
@@ -166,16 +157,27 @@ export const MealEditor = ({ plan, meal, index, issues, status, onEdit, onDone, 
   const nameError = errorAt(issues, `meals.${index}.name`);
   const recipeError = errorAt(issues, `meals.${index}.recipe`);
   const noteError = errorAt(issues, `meals.${index}.note`);
+  const publicRecipes = usePublicRecipes();
+  /** An imported recipe: only how it is planned can be changed here. */
+  const imported = meal.source !== null;
 
-  const remove = () => {
-    const message = uses > 0
+  const remove = async () => {
+    const message = (uses > 0
       ? `«${meal.name}» entfernen? Es steht ${uses}× im Plan (auch im Verlauf); diese Einträge werden ebenfalls entfernt. `
         + 'Tipp: «Im Vorschlag» ausschalten behält den Verlauf.'
-      : `«${meal.name}» entfernen?`;
-    if (window.confirm(message)) {
-      onRemoved();
-      onEdit((p) => removeMeal(p, meal.id));
+      : `«${meal.name}» entfernen?`)
+      + (meal.published ? ' Es wird auch nicht mehr veröffentlicht.' : '');
+    if (!window.confirm(message)) return;
+    if (meal.published && publicRecipes) {
+      try {
+        await publicRecipes.withdraw(meal);
+      } catch (e) {
+        window.alert(`Das Rezept konnte nicht zurückgezogen werden, das Gericht bleibt deshalb: ${describeError(e)}`);
+        return;
+      }
     }
+    onRemoved();
+    onEdit((p) => removeMeal(p, meal.id));
   };
 
   const toggleSlot = (slotId: string, on: boolean) => {
@@ -189,17 +191,22 @@ export const MealEditor = ({ plan, meal, index, issues, status, onEdit, onDone, 
     <Modal label={`${meal.name} bearbeiten`} onClose={onDone}>
       <div className="meal-detail meal-editor">
         <div className="meal-detail__head">
-          <h2>Gericht bearbeiten</h2>
+          <h2>{imported ? `${meal.name}: Planung` : 'Gericht bearbeiten'}</h2>
           <button type="button" className="button button--ghost button--icon" aria-label="Fertig" onClick={onDone}>✕</button>
         </div>
 
-        <label className={`field field--wide${nameError ? ' field--invalid' : ''}`}>
-          <span className="field__label">Name</span>
-          <input value={meal.name} maxLength={100} aria-invalid={Boolean(nameError)} onChange={(e) => update({ name: e.target.value })} />
-          {nameError && <span className="field__error">{nameError}</span>}
-        </label>
-
-        <PhotoField meal={meal} onChange={(photoId) => update({ photoId })} />
+        {imported ? (
+          <div className="field--wide"><SourceNote meal={meal} onEdit={onEdit} /></div>
+        ) : (
+          <>
+            <label className={`field field--wide${nameError ? ' field--invalid' : ''}`}>
+              <span className="field__label">Name</span>
+              <input value={meal.name} maxLength={100} aria-invalid={Boolean(nameError)} onChange={(e) => update({ name: e.target.value })} />
+              {nameError && <span className="field__error">{nameError}</span>}
+            </label>
+            <PhotoField meal={meal} onChange={(photoId) => update({ photoId })} />
+          </>
+        )}
 
         <label className="field">
           <span className="field__label">Wie oft</span>
@@ -207,15 +214,15 @@ export const MealEditor = ({ plan, meal, index, issues, status, onEdit, onDone, 
             {FREQUENCIES.map((f) => <option key={f} value={f}>{FREQUENCY_LABELS[f]}</option>)}
           </select>
         </label>
-        <label className="field">
+        {!imported && <label className="field">
           <span className="field__label">Aufwand</span>
           <select value={meal.effort} onChange={(e) => update({ effort: e.target.value as Meal['effort'] })}>
             {EFFORTS.map((f) => <option key={f} value={f}>{EFFORT_LABELS[f]}</option>)}
           </select>
           <span className="field__hint">An welchen Tagen das passt, legst du in den Einstellungen fest.</span>
-        </label>
+        </label>}
 
-        <TagsField meal={meal} onEdit={onEdit} />
+        {!imported && <TagsField meal={meal} onEdit={onEdit} />}
 
         <label className="field">
           <span className="field__label">Zuletzt gekocht (vor dem Plan)</span>
@@ -236,12 +243,14 @@ export const MealEditor = ({ plan, meal, index, issues, status, onEdit, onDone, 
           </fieldset>
         )}
 
-        <label className={`field field--wide${recipeError ? ' field--invalid' : ''}`}>
-          <span className="field__label">Rezept</span>
-          <textarea className="recipe-input" value={meal.recipe} maxLength={MAX_RECIPE_LENGTH} rows={12}
-            placeholder={'Zutaten\n- …\n\nZubereitung\n1. …'} onChange={(e) => update({ recipe: e.target.value })} />
-          {recipeError && <span className="field__error">{recipeError}</span>}
-        </label>
+        {!imported && (
+          <label className={`field field--wide${recipeError ? ' field--invalid' : ''}`}>
+            <span className="field__label">Rezept</span>
+            <textarea className="recipe-input" value={meal.recipe} maxLength={MAX_RECIPE_LENGTH} rows={12}
+              placeholder={'Zutaten\n- …\n\nZubereitung\n1. …'} onChange={(e) => update({ recipe: e.target.value })} />
+            {recipeError && <span className="field__error">{recipeError}</span>}
+          </label>
+        )}
 
         <label className={`field field--wide${noteError ? ' field--invalid' : ''}`}>
           <span className="field__label">Notiz (z. B. Link zum Originalrezept)</span>
@@ -259,7 +268,7 @@ export const MealEditor = ({ plan, meal, index, issues, status, onEdit, onDone, 
 
         <div className="modal__actions field--wide">
           <button type="button" className="button button--primary" onClick={onDone}>Fertig</button>
-          <button type="button" className="button button--ghost button--danger" onClick={remove}>Gericht entfernen</button>
+          <button type="button" className="button button--ghost button--danger" onClick={() => void remove()}>Gericht entfernen</button>
         </div>
       </div>
     </Modal>

@@ -362,3 +362,13 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .mode__intro h2 { font-size: 1.15rem; }
 .mode__intro .muted { margin: 2px 0 0; max-width: 70ch; }
 .header__title .tag { align-self: center; }
+
+/* Published recipes */
+.tabs--compact { flex: none; align-self: flex-start; }
+.meal-toolbar__note { margin: 0; flex: 1 1 280px; }
+.public-panel { display: grid; gap: 8px; padding: 12px 14px; border: 1px dashed var(--border); border-radius: 12px; background: var(--page); }
+.public-panel p { margin: 0; }
+.public-panel .button { justify-self: start; }
+@media (max-width: 640px) {
+  .tabs--compact { width: 100%; grid-template-columns: repeat(2, 1fr); }
+}

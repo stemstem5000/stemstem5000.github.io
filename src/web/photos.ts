@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState } from 'react';
 import type { DataStore } from '../storage/github';
 import type { Household } from '../storage/householdSync';
 import { isPhotoDataUrl, newPhotoId, readSharedPhoto, writeSharedPhoto } from '../storage/photos';
+import { readPublicPhoto } from '../storage/publicRecipes';
 
 /**
  * Photos in the browser: shrinking a chosen picture, a cache on this device
@@ -115,7 +116,8 @@ export const sharedPhotoSource = (store: DataStore, household: Household): Photo
   load: async (photoId) => {
     const cached = await cachedPhoto(photoId);
     if (cached) return cached;
-    const dataUrl = await readSharedPhoto(store, household.key, household.id, photoId);
+    // A photo of the household, or else of a published recipe it imported.
+    const dataUrl = await readSharedPhoto(store, household.key, household.id, photoId) ?? await readPublicPhoto(store, photoId);
     if (dataUrl) void cachePhoto(photoId, dataUrl);
     return dataUrl;
   },
