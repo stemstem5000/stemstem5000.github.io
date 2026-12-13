@@ -31,8 +31,6 @@ export const LocalWorkspace = ({ session, onClose }: LocalWorkspaceProps) => {
       bar={<SaveBar editor={editor} />} invalidNote="Speichern geht erst, wenn alle Eingaben gültig sind:" onClose={close}
       more={(
         <>
-          <RevisionList revisions={document.revisions} currentVersion={editor.latest.version}
-            disabled={editor.busy || editor.isDirty} onRestore={editor.restore} onDownloadCopy={editor.downloadCopy} />
           <section className="card">
             <h2>Lesbare Kopie</h2>
             <p className="muted">
@@ -40,6 +38,8 @@ export const LocalWorkspace = ({ session, onClose }: LocalWorkspaceProps) => {
             </p>
             <button type="button" className="button" onClick={() => void downloadPlanCopy(document.name, draft, localPhotoSource)}>Kopie herunterladen</button>
           </section>
+          <RevisionList revisions={document.revisions} currentVersion={editor.latest.version}
+            disabled={editor.busy || editor.isDirty} onRestore={editor.restore} onDownloadCopy={editor.downloadCopy} />
         </>
       )} />
   );

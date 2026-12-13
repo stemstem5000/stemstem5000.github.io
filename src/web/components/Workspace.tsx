@@ -99,9 +99,9 @@ export const Workspace = ({ store, access, label, household, initial, onLeave, o
         onStepDone={stepDone}
         more={(
           <>
+            <DeviceCard access={access} label={label} plan={draft} photos={photos} onLeave={onLeave} />
             <VersionList store={store} household={household} currentSha={editor.synced.sha}
               disabled={editor.status !== 'saved'} onRestore={editor.replace} />
-            <DeviceCard access={access} label={label} plan={draft} photos={photos} onLeave={onLeave} />
           </>
         )} />
     </PublicRecipesContext.Provider>

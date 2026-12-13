@@ -13,8 +13,8 @@ import { SettingsForm } from './SettingsForm';
  */
 
 const TABS = [
-  { id: 'plan', label: 'Plan' },
   { id: 'meals', label: 'Gerichte' },
+  { id: 'plan', label: 'Plan' },
   { id: 'settings', label: 'Einstellungen' },
   { id: 'more', label: 'Mehr' },
 ] as const;
