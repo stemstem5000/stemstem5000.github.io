@@ -23,6 +23,7 @@ import {
   type SlotRule,
 } from '../../domain';
 import { formatDay } from '../format';
+import { MealPhoto } from './mealParts';
 
 type Edit = (change: (plan: MealPlan) => MealPlan) => void;
 
@@ -119,31 +120,36 @@ const SlotCell = ({ plan, date, slotId, rule, isPast, moving, onEdit, onStartMov
         </span>
       </div>
 
-      {isTarget ? (
-        <button type="button" className="button button--primary cell__drop" onClick={() => onSwap(moving, ref)}>
-          Hierhin tauschen
-        </button>
-      ) : (
-        <select className="cell__select" value={valueOf(entry)} aria-label={`${slot?.name ?? ''} am ${formatDay(date)}`}
-          onChange={(e) => onEdit((p) => setEntry(p, date, slotId, contentOf(e.target.value)))}>
-          <option value="">– leer –</option>
-          <optgroup label="Gerichte">
-            {[...plan.meals].sort((a, b) => a.name.localeCompare(b.name, 'de')).map((m) => (
-              <option key={m.id} value={`meal:${m.id}`}>{m.name || '(ohne Name)'}{m.active ? '' : ' (pausiert)'}</option>
-            ))}
-          </optgroup>
-          <optgroup label="Anderes">
-            <option value="out">{ENTRY_KIND_LABELS.out}</option>
-            <option value="leftovers">{ENTRY_KIND_LABELS.leftovers}</option>
-          </optgroup>
-        </select>
-      )}
+      <div className="cell__body">
+        {meal && <MealPhoto meal={meal} className="cell__photo" />}
+        <div className="cell__main">
+          {isTarget ? (
+            <button type="button" className="button button--primary cell__drop" onClick={() => onSwap(moving, ref)}>
+              Hierhin tauschen
+            </button>
+          ) : (
+            <select className="cell__select" value={valueOf(entry)} aria-label={`${slot?.name ?? ''} am ${formatDay(date)}`}
+              onChange={(e) => onEdit((p) => setEntry(p, date, slotId, contentOf(e.target.value)))}>
+              <option value="">– leer –</option>
+              <optgroup label="Gerichte">
+                {[...plan.meals].sort((a, b) => a.name.localeCompare(b.name, 'de')).map((m) => (
+                  <option key={m.id} value={`meal:${m.id}`}>{m.name || '(ohne Name)'}{m.active ? '' : ' (pausiert)'}</option>
+                ))}
+              </optgroup>
+              <optgroup label="Anderes">
+                <option value="out">{ENTRY_KIND_LABELS.out}</option>
+                <option value="leftovers">{ENTRY_KIND_LABELS.leftovers}</option>
+              </optgroup>
+            </select>
+          )}
 
-      <span className="cell__meta">
-        {state === 'suggested' && <span className="tag tag--suggested">Vorschlag</span>}
-        {meal && <span>{EFFORT_LABELS[meal.effort]}</span>}
-        {tooMuchEffort && <span className="cell__warn">aufwändiger als vorgesehen</span>}
-      </span>
+          <span className="cell__meta">
+            {state === 'suggested' && <span className="tag tag--suggested">Vorschlag</span>}
+            {meal && <span>{EFFORT_LABELS[meal.effort]}</span>}
+            {tooMuchEffort && <span className="cell__warn">aufwändiger als vorgesehen</span>}
+          </span>
+        </div>
+      </div>
     </div>
   );
 };
