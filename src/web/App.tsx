@@ -6,6 +6,7 @@ import { HouseholdGate } from './components/HouseholdGate';
 import { LocalWorkspace } from './components/LocalWorkspace';
 import { StartScreen } from './components/StartScreen';
 import { clearAccess, clearKey, loadAccess, parseInvite, storeAccess, type DeviceAccess } from './device';
+import { parseRequest, type HouseholdRequest } from './householdRequest';
 import type { Session } from './useDocumentEditor';
 import { loadWorkingCopy } from './workingCopy';
 
@@ -19,7 +20,7 @@ type View =
   | { kind: 'start' }
   | { kind: 'local'; session: Session }
   | { kind: 'shared' }
-  | { kind: 'admin' };
+  | { kind: 'admin'; request?: HouseholdRequest };
 
 const LAST_MODE_KEY = 'meal-plan-app:last-mode';
 
@@ -34,9 +35,17 @@ const acceptInviteFromUrl = (): boolean => {
 
 const isAdminRoute = () => location.hash === '#admin';
 
+/** The admin area, for #admin or a household's request link. */
+const adminView = (): View | undefined => {
+  if (isAdminRoute()) return { kind: 'admin' };
+  const request = parseRequest(location.hash);
+  return request ? { kind: 'admin', request } : undefined;
+};
+
 /** Where the app opens: the admin area, a fresh invitation, the shared plan last used, or the start page. */
 const initialView = (): View => {
-  if (isAdminRoute()) return { kind: 'admin' };
+  const admin = adminView();
+  if (admin) return admin;
   if (acceptInviteFromUrl()) return { kind: 'shared' };
   return loadAccess() && localStorage.getItem(LAST_MODE_KEY) !== 'local' ? { kind: 'shared' } : { kind: 'start' };
 };
@@ -53,8 +62,9 @@ export const App = () => {
 
   useEffect(() => {
     const onHash = () => {
-      if (isAdminRoute()) {
-        setView({ kind: 'admin' });
+      const admin = adminView();
+      if (admin) {
+        setView(admin);
       } else if (acceptInviteFromUrl()) {
         setAccess(loadAccess());
         setView({ kind: 'shared' });
@@ -88,7 +98,14 @@ export const App = () => {
 
   switch (view.kind) {
     case 'admin':
-      return <AdminView onBack={() => { history.replaceState(null, '', location.pathname); toStart(); }} />;
+      return (
+        <AdminView request={view.request}
+          onRequestDone={() => {
+            history.replaceState(null, '', `${location.pathname}#admin`);
+            setView({ kind: 'admin' });
+          }}
+          onBack={() => { history.replaceState(null, '', location.pathname); toStart(); }} />
+      );
 
     case 'local':
       return <LocalWorkspace session={view.session} onClose={toStart} />;

@@ -145,6 +145,13 @@ meals-data (privates Repository)
 6. **Haushalt:** öffnet den Link, wählt eine Passphrase und kann weitere Personen unter «Mehr» mit
    demselben Link einladen.
 
+**Anfrage aus der App:** Auf der Startseite kann ein neuer Haushalt unter «Noch keine Einladung?»
+Namen und eine kurze Nachricht eingeben und «Anfrage teilen». Die App erzeugt daraus einen Link
+(`#request=…`, ohne Geheimnisse) und öffnet zum Senden das Teilen-Menü oder kopiert den Link.
+Öffnet der Admin den Link, zeigt der Admin-Bereich die Anfrage. Nach dem Anmelden genügen
+«Freischalten», das Eintragen des neuen Tokens und das Zurückschicken des Einladungslinks. Der Link
+beweist nicht, wer ihn geschickt hat: Freischalten nur, wenn er wirklich von diesem Haushalt kommt.
+
 Einen Haushalt entfernen: in `#admin` «Entfernen» und seinen Token auf GitHub löschen.
 Läuft ein Token ab: neuen Token erstellen und unter «Einladungslink» einen neuen Link erzeugen.
 

@@ -5,6 +5,7 @@ import { isPhotoDataUrl } from '../../storage/photos';
 import { parseInvite, type DeviceAccess } from '../device';
 import { canOverwriteFiles, pickFileToOpen, readChosenFile, type OpenedFile } from '../fileAccess';
 import { formatDateTime } from '../format';
+import { MAX_REQUEST_MESSAGE, MAX_REQUEST_NAME, requestLink } from '../householdRequest';
 import { cachePhotos } from '../photos';
 import type { Session } from '../useDocumentEditor';
 import { clearWorkingCopy, type WorkingCopy } from '../workingCopy';
@@ -188,6 +189,63 @@ const SharedCard = ({ sharedAccess, onOpenShared, onJoin }: Pick<StartScreenProp
   );
 };
 
+/** For a household without invitation: a request the admin can approve with one click. */
+const RequestCard = () => {
+  const [name, setName] = useState('');
+  const [message, setMessage] = useState('');
+  const [link, setLink] = useState<string>();
+  const [copied, setCopied] = useState(false);
+
+  const share = async (event: FormEvent) => {
+    event.preventDefault();
+    const url = requestLink({ name, message }, `${location.origin}${location.pathname}`);
+    setLink(url);
+    setCopied(false);
+    const text = `Anfrage für den Mahlzeitenplan: «${name.trim()}»`;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: 'Anfrage für den Mahlzeitenplan', text, url });
+        return;
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') return; // closed by the user; the link stays below
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+    } catch {
+      // the link is shown below to copy by hand
+    }
+  };
+
+  return (
+    <form className="card start-card" onSubmit={(e) => void share(e)}>
+      <h2>Noch keine Einladung?</h2>
+      <p className="muted">
+        Frag hier einen Zugang an. Du bekommst einen Link, den du der Person schickst, die die App betreut – z. B. per Signal
+        oder Mail. Sobald sie euren Haushalt freigeschaltet hat, schickt sie dir einen Einladungslink zurück.
+      </p>
+      <label className="field">
+        <span className="field__label">Name eures Haushalts</span>
+        <input value={name} maxLength={MAX_REQUEST_NAME} placeholder="z. B. WG Bern" onChange={(e) => { setName(e.target.value); setLink(undefined); }} />
+      </label>
+      <label className="field">
+        <span className="field__label">Nachricht (wer ihr seid)</span>
+        <textarea rows={2} value={message} maxLength={MAX_REQUEST_MESSAGE} placeholder="z. B. Hallo, hier sind Anna und Luca"
+          onChange={(e) => { setMessage(e.target.value); setLink(undefined); }} />
+      </label>
+      <button type="submit" className="button" disabled={name.trim() === ''}>Anfrage teilen</button>
+      {link && (
+        <div className="stack">
+          <p className="muted">{copied ? 'Der Link ist kopiert. Schick ihn jetzt an die Person, die die App betreut:' : 'Schick diesen Link an die Person, die die App betreut:'}</p>
+          <textarea className="invite-link" readOnly rows={3} value={link} onFocus={(e) => e.target.select()} />
+          <p className="muted">Der Link enthält nur den Namen und die Nachricht, nichts Geheimes.</p>
+        </div>
+      )}
+    </form>
+  );
+};
+
 export const StartScreen = ({ workingCopy, sharedAccess, onStartLocal, onCreateLocal, onOpenShared, onJoin }: StartScreenProps) => {
   const [resumable, setResumable] = useState(workingCopy);
 
@@ -205,6 +263,7 @@ export const StartScreen = ({ workingCopy, sharedAccess, onStartLocal, onCreateL
         </div>
         <div className="start-grid">
           <SharedCard sharedAccess={sharedAccess} onOpenShared={onOpenShared} onJoin={onJoin} />
+          {!sharedAccess && <RequestCard />}
         </div>
       </section>
 

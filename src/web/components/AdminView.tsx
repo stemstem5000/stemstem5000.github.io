@@ -15,6 +15,7 @@ import {
 import { ADMIN_PUBLIC_KEY, DATA_REPO, openDataStore } from '../config';
 import { inviteLink } from '../device';
 import { describeError } from '../errors';
+import { MAX_REQUEST_NAME, type HouseholdRequest } from '../householdRequest';
 import { formatDateTime } from '../format';
 
 /**
@@ -125,12 +126,66 @@ const InviteForm = ({ householdId }: { householdId: string }) => {
         <span className="field__label">Token dieses Haushalts</span>
         <input type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" placeholder="github_pat_…" />
       </label>
-      {token.trim() !== '' && <CopyField label="Einladungslink" value={inviteLink({ householdId, token: token.trim() }, appUrl())} />}
+      <p className="muted">
+        Noch keinen? <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Token auf GitHub erstellen</a>
+        {' '}(Fine-grained, nur Repository {DATA_REPO.repo}, «Contents: Read and write»).
+      </p>
+      {token.trim() !== '' && (
+        <>
+          <CopyField label="Einladungslink" value={inviteLink({ householdId, token: token.trim() }, appUrl())} />
+          {typeof navigator.share === 'function' && (
+            <button type="button" className="button"
+              onClick={() => void navigator.share({ title: 'Einladung zum Mahlzeitenplan', url: inviteLink({ householdId, token: token.trim() }, appUrl()) }).catch(() => undefined)}>
+              Einladungslink teilen …
+            </button>
+          )}
+          <p className="muted">Der Link enthält den Token: nur direkt an den Haushalt schicken (z. B. Signal), nicht in Gruppen oder öffentlich.</p>
+        </>
+      )}
     </div>
   );
 };
 
-const Households = ({ connection, onChange }: { connection: Connection; onChange: (connection: Connection) => void }) => {
+/** A request a household sent as link: check the name and approve it with one click. */
+const RequestPanel = ({ request, households, busy, onApprove, onDismiss }: {
+  request: HouseholdRequest;
+  households: RegistryEntry[];
+  busy: boolean;
+  onApprove: (label: string) => void;
+  onDismiss: () => void;
+}) => {
+  const [label, setLabel] = useState(request.name);
+  const duplicate = households.some((h) => h.label.trim().toLocaleLowerCase('de') === label.trim().toLocaleLowerCase('de'));
+  return (
+    <form className="request-panel stack" onSubmit={(e) => { e.preventDefault(); onApprove(label.trim()); }}>
+      <div>
+        <h3>Anfrage von «{request.name}»</h3>
+        {request.message
+          ? <p className="request-panel__message">{request.message}</p>
+          : <p className="muted">Ohne Nachricht.</p>}
+        <p className="muted">Prüfe, ob du die Anfrage wirklich von diesem Haushalt bekommen hast. Der Link selbst beweist nichts.</p>
+      </div>
+      <label className="field">
+        <span className="field__label">Name im Verzeichnis</span>
+        <input value={label} maxLength={MAX_REQUEST_NAME} onChange={(e) => setLabel(e.target.value)} />
+      </label>
+      {duplicate && <p className="banner">Es gibt schon einen Haushalt mit diesem Namen. Ist die Anfrage doppelt?</p>}
+      <div className="button-row">
+        <button type="submit" className="button button--primary" disabled={busy || label.trim() === ''}>Freischalten</button>
+        <button type="button" className="button button--ghost" onClick={onDismiss}>Verwerfen</button>
+      </div>
+    </form>
+  );
+};
+
+interface HouseholdsProps {
+  connection: Connection;
+  onChange: (connection: Connection) => void;
+  request?: HouseholdRequest;
+  onRequestDone: () => void;
+}
+
+const Households = ({ connection, onChange, request, onRequestDone }: HouseholdsProps) => {
   const [label, setLabel] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -159,13 +214,21 @@ const Households = ({ connection, onChange }: { connection: Connection; onChange
     }
   };
 
+  /** Adds a household; true if it worked. Its invitation is opened right away. */
+  const addHousehold = async (name: string) => {
+    const entry: RegistryEntry = { id: newHouseholdId(), label: name, createdAt: new Date().toISOString() };
+    if (!(await publish([...connection.households, entry]))) return false;
+    setInviteFor(entry.id);
+    return true;
+  };
+
   const add = async (event: FormEvent) => {
     event.preventDefault();
-    const entry: RegistryEntry = { id: newHouseholdId(), label: label.trim(), createdAt: new Date().toISOString() };
-    if (await publish([...connection.households, entry])) {
-      setLabel('');
-      setInviteFor(entry.id);
-    }
+    if (await addHousehold(label.trim())) setLabel('');
+  };
+
+  const approve = async (name: string) => {
+    if (await addHousehold(name)) onRequestDone();
   };
 
   const remove = (entry: RegistryEntry) => {
@@ -193,6 +256,10 @@ const Households = ({ connection, onChange }: { connection: Connection; onChange
           </p>
           <button type="button" className="button" disabled={busy} onClick={() => void publish(connection.households)}>Gültige Version wiederherstellen</button>
         </div>
+      )}
+      {request && (
+        <RequestPanel key={request.name} request={request} households={connection.households} busy={busy}
+          onApprove={(name) => void approve(name)} onDismiss={onRequestDone} />
       )}
       {connection.households.length === 0 && <p className="empty">Noch keine Haushalte.</p>}
       <ul className="households">
@@ -222,7 +289,15 @@ const Households = ({ connection, onChange }: { connection: Connection; onChange
   );
 };
 
-export const AdminView = ({ onBack }: { onBack: () => void }) => {
+interface AdminViewProps {
+  /** A household's request, opened from its link. */
+  request?: HouseholdRequest;
+  /** The request was approved or dismissed. */
+  onRequestDone: () => void;
+  onBack: () => void;
+}
+
+export const AdminView = ({ request, onRequestDone, onBack }: AdminViewProps) => {
   const [connection, setConnection] = useState<Connection>();
   return (
     <main className="app app--narrow">
@@ -233,9 +308,17 @@ export const AdminView = ({ onBack }: { onBack: () => void }) => {
         </div>
       </header>
       {ADMIN_PUBLIC_KEY === null ? <KeySetup /> : connection ? (
-        <Households connection={connection} onChange={setConnection} />
+        <Households connection={connection} onChange={setConnection} request={request} onRequestDone={onRequestDone} />
       ) : (
-        <ConnectForm onConnected={setConnection} />
+        <>
+          {request && (
+            <section className="card">
+              <h2>Anfrage von «{request.name}»</h2>
+              <p className="muted">Melde dich unten als Admin an, um sie zu prüfen und freizuschalten.</p>
+            </section>
+          )}
+          <ConnectForm onConnected={setConnection} />
+        </>
       )}
     </main>
   );
