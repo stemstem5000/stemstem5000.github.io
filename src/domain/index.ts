@@ -5,5 +5,6 @@ export * from './labels';
 export * from './mealPlan';
 export * from './merge';
 export * from './planEdits';
+export * from './recipeText';
 export * from './suggest';
 export * from './validation';

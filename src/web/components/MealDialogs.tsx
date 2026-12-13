@@ -4,6 +4,7 @@ import {
   EFFORTS,
   FREQUENCIES,
   FREQUENCY_LABELS,
+  MAX_INGREDIENTS_LENGTH,
   MAX_RECIPE_LENGTH,
   parseTags,
   removeMeal,
@@ -16,7 +17,7 @@ import {
 import { describeError } from '../errors';
 import { rememberPhoto, shrinkImage, usePhotoSource } from '../photos';
 import { usePublicRecipes } from '../publicRecipes';
-import { EFFORT_SHORT, FREQUENCY_SHORT, isDue, LinkedText, MealPhoto, statusText } from './mealParts';
+import { EFFORT_SHORT, FREQUENCY_SHORT, isDue, LinkedText, MealPhoto, RecipeView, statusText } from './mealParts';
 import { Modal } from './Modal';
 import { PublishPanel, SourceNote } from './PublicRecipes';
 
@@ -59,9 +60,8 @@ export const MealDetail = ({ plan, meal, status, onEdit, onChange, onClose }: De
         {statusText(status)}
         {status && status.timesEaten > 0 && ` · ${status.timesEaten}× im Plan`}
       </p>
-      {meal.recipe.trim()
-        ? <div className="recipe"><LinkedText text={meal.recipe} /></div>
-        : <p className="empty">{meal.source ? 'Ohne Rezepttext.' : 'Noch kein Rezept. Unter «Bearbeiten» kannst du eines erfassen.'}</p>}
+      <RecipeView ingredients={meal.ingredients} recipe={meal.recipe}
+        empty={meal.source ? 'Ohne Rezepttext.' : 'Noch kein Rezept. Unter «Bearbeiten» kannst du Zutaten und Zubereitung erfassen.'} />
       {meal.note.trim() && <p className="recipe-note"><LinkedText text={meal.note} /></p>}
       <SourceNote meal={meal} onEdit={onChange} />
       <PublishPanel meal={meal} onEdit={onChange} />
@@ -156,6 +156,7 @@ export const MealEditor = ({ plan, meal, index, issues, status, onEdit, onDone, 
   const uses = plan.entries.filter((e) => e.mealId === meal.id).length;
   const nameError = errorAt(issues, `meals.${index}.name`);
   const recipeError = errorAt(issues, `meals.${index}.recipe`);
+  const ingredientsError = errorAt(issues, `meals.${index}.ingredients`);
   const noteError = errorAt(issues, `meals.${index}.note`);
   const publicRecipes = usePublicRecipes();
   /** An imported recipe: only how it is planned can be changed here. */
@@ -244,12 +245,20 @@ export const MealEditor = ({ plan, meal, index, issues, status, onEdit, onDone, 
         )}
 
         {!imported && (
-          <label className={`field field--wide${recipeError ? ' field--invalid' : ''}`}>
-            <span className="field__label">Rezept</span>
-            <textarea className="recipe-input" value={meal.recipe} maxLength={MAX_RECIPE_LENGTH} rows={12}
-              placeholder={'Zutaten\n- …\n\nZubereitung\n1. …'} onChange={(e) => update({ recipe: e.target.value })} />
-            {recipeError && <span className="field__error">{recipeError}</span>}
-          </label>
+          <>
+            <label className={`field${ingredientsError ? ' field--invalid' : ''}`}>
+              <span className="field__label">Zutaten (eine pro Zeile)</span>
+              <textarea className="recipe-input" value={meal.ingredients} maxLength={MAX_INGREDIENTS_LENGTH} rows={12}
+                placeholder={'Für 4 Personen\n400 g Pasta\n1 Zwiebel\n\nFür die Sauce:\n…'} onChange={(e) => update({ ingredients: e.target.value })} />
+              {ingredientsError && <span className="field__error">{ingredientsError}</span>}
+            </label>
+            <label className={`field${recipeError ? ' field--invalid' : ''}`}>
+              <span className="field__label">Zubereitung</span>
+              <textarea className="recipe-input" value={meal.recipe} maxLength={MAX_RECIPE_LENGTH} rows={12}
+                placeholder={'1. …\n2. …'} onChange={(e) => update({ recipe: e.target.value })} />
+              {recipeError && <span className="field__error">{recipeError}</span>}
+            </label>
+          </>
         )}
 
         <label className={`field field--wide${noteError ? ' field--invalid' : ''}`}>

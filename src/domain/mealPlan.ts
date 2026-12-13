@@ -25,7 +25,9 @@ export interface Meal {
   /** When it was last cooked before it appears in the plan, so suggestions start from a sensible point. */
   lastCooked: IsoDate | null;
   note: string;
-  /** The recipe as plain text: ingredients, steps, links. */
+  /** The ingredients, one per line. */
+  ingredients: string;
+  /** The preparation as plain text: steps, links. */
   recipe: string;
   /** A photo of the dish, kept apart from the plan (see the photo stores); null if there is none. */
   photoId: string | null;
@@ -61,6 +63,7 @@ export interface SharedRecipe {
   name: string;
   effort: Effort;
   tags: string[];
+  ingredients: string;
   recipe: string;
   /** A public photo (see the public photo store); null if there is none. */
   photoId: string | null;

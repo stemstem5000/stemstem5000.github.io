@@ -10,6 +10,7 @@ const meal = (id: string, name: string, overrides: Partial<Meal> = {}): Meal => 
   slotIds: [],
   active: true,
   lastCooked: null,
+  ingredients: '',
   recipe: '',
   photoId: null,
   source: null,

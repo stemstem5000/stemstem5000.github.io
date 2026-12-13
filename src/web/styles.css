@@ -391,3 +391,17 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
   .savebar--sync .savebar__status { width: auto; flex: 1; min-width: 0; font-size: 0.82rem; }
   .savebar--sync .button { padding: 4px 8px; font-size: 0.82rem; }
 }
+
+/* Recipe: ingredients and preparation */
+.recipe-parts { display: grid; gap: 16px; }
+.recipe-section h3 { margin: 0 0 8px; font-size: 0.8rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-secondary); }
+.ingredients { list-style: none; margin: 0; padding: 12px 16px; background: var(--page); border-radius: 10px; columns: 2 200px; column-gap: 24px; font-size: 0.95rem; line-height: 1.5; }
+.ingredients li { break-inside: avoid; padding: 2px 0 2px 14px; position: relative; overflow-wrap: anywhere; }
+.ingredients li::before { content: ''; position: absolute; left: 0; top: 0.75em; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+.ingredients .ingredients__heading { padding-left: 0; margin-top: 6px; font-weight: 600; }
+.ingredients .ingredients__note { padding-left: 0; color: var(--text-secondary); font-size: 0.88rem; }
+.ingredients .ingredients__heading::before, .ingredients .ingredients__note::before { display: none; }
+@media (min-width: 720px) {
+  .recipe-parts:has(.ingredients):has(.recipe) { grid-template-columns: minmax(200px, 1fr) 2fr; align-items: start; }
+  .recipe-parts .ingredients { columns: 1; }
+}

@@ -1,3 +1,4 @@
+import { splitRecipe } from './recipeText';
 import type { Effort, Frequency, MealPlan } from './mealPlan';
 import { createEmptyPlan } from './planEdits';
 
@@ -65,7 +66,7 @@ export const createExamplePlan = (): MealPlan => ({
     active: true,
     lastCooked: null,
     note: '',
-    recipe: RECIPES[name] ?? '',
+    ...splitRecipe(RECIPES[name] ?? ''),
     photoId: null,
     source: null,
     published: null,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyRecipeUpdates, detachMeal, importRecipe, validateMealPlan, type Meal } from '../../src/domain';
-import { deriveKey, newKdfParams } from '../../src/storage/crypto';
+import { decryptText, deriveKey, newKdfParams } from '../../src/storage/crypto';
 import { memoryStore } from '../../src/storage/github';
 import {
   contentPhotoId,
@@ -14,6 +14,7 @@ import {
   publishRecipe,
   readPublicPhoto,
   recipePath,
+  signingSecretPath,
   withdrawRecipe,
 } from '../../src/storage/publicRecipes';
 import { InvalidPhotoError } from '../../src/storage/photos';
@@ -148,6 +149,37 @@ describe('published recipes', () => {
     const listed = await publishRecipe(store, A, await ensureSigningKey(store, a), meal, null, null, NOW);
     await withdrawRecipe(store, listed);
     expect((await listRecipes(store, await keysOf(store, [A]))).recipes).toEqual([]);
+  });
+});
+
+describe('recipes published before ingredients had their own field', () => {
+  it('are still accepted and split for showing', async () => {
+    const store = memoryStore();
+    const a = await household(A);
+    await ensureSigningKey(store, a);
+    // Sign a file in the old format (1) with A's key, as the app did before.
+    const file = JSON.parse((await store.read(signingSecretPath(A)))!.text) as { cipher: { iv: string }; data: string };
+    const secret = JSON.parse(await decryptText(a.key, { iv: file.cipher.iv, data: file.data }, `meal-plan-signing-secret:v1:${A}`)) as JsonWebKey;
+    const key = await crypto.subtle.importKey('jwk', { ...secret, key_ops: ['sign'] }, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+    const old = { householdId: A, recipeId: 'cccccccccccccccc', version: 5, publishedAt: NOW.toISOString(), name: 'Alt', effort: 'quick', tags: [],
+      recipe: 'Zutaten\n- Reis\n\nZubereitung\nKochen.', photoId: null };
+    const bytes = new TextEncoder().encode(JSON.stringify(['meal-plan-public-recipe', 1, old.householdId, old.recipeId, old.version, old.publishedAt, old.name, old.effort, old.tags, old.recipe, old.photoId]));
+    const signature = new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, bytes));
+    await store.write(recipePath(A, old.recipeId), JSON.stringify({ format: 'meal-plan-public-recipe', formatVersion: 1, ...old, signature: btoa(String.fromCharCode(...signature)) }), null, 'alt');
+
+    const { recipes, rejected } = await listRecipes(store, await keysOf(store, [A]));
+    expect(rejected).toBe(0);
+    expect(recipes[0]!.recipe).toMatchObject({ ingredients: '- Reis', recipe: 'Kochen.' });
+  });
+
+  it('are published with ingredients now', async () => {
+    const store = memoryStore();
+    const a = await household(A);
+    const listed = await publishRecipe(store, A, await ensureSigningKey(store, a), { ...meal, ingredients: '1 Zwiebel' }, null, null, NOW);
+    const text = (await store.read(recipePath(A, listed.recipe.recipeId)))!.text;
+    expect(JSON.parse(text)).toMatchObject({ formatVersion: 2, ingredients: '1 Zwiebel' });
+    const { recipes } = await listRecipes(store, await keysOf(store, [A]));
+    expect(recipes[0]!.recipe.ingredients).toBe('1 Zwiebel');
   });
 });
 

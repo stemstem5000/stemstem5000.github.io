@@ -60,6 +60,7 @@ export const createMeal = (plan: MealPlan, name = 'Neues Gericht'): Meal => ({
   active: true,
   lastCooked: null,
   note: '',
+  ingredients: '',
   recipe: '',
   photoId: null,
   source: null,
@@ -197,6 +198,7 @@ const recipeFields = (recipe: SharedRecipe) => ({
   name: recipe.name,
   effort: recipe.effort,
   tags: [...recipe.tags],
+  ingredients: recipe.ingredients,
   recipe: recipe.recipe,
   photoId: recipe.photoId,
 });
@@ -243,5 +245,6 @@ export const changedSincePublished = (meal: Meal, recipe: SharedRecipe): boolean
   meal.name.trim() !== recipe.name
   || meal.effort !== recipe.effort
   || meal.tags.join('\n') !== recipe.tags.join('\n')
+  || meal.ingredients !== recipe.ingredients
   || meal.recipe !== recipe.recipe
   || meal.photoId !== (meal.published?.photoId ?? null);

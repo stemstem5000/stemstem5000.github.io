@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { Effort, Frequency, Meal, MealStatus } from '../../domain';
+import { ingredientLines, type Effort, type Frequency, type Meal, type MealStatus } from '../../domain';
 import { formatAgo, formatDay } from '../format';
 import { usePhoto } from '../photos';
 
@@ -27,6 +27,12 @@ export const statusText = (status: MealStatus | undefined): string => {
 
 export const isDue = (status: MealStatus | undefined): boolean =>
   status !== undefined && status.nextPlanned === null && status.dueRatio !== null && status.dueRatio >= 1;
+
+/** What the card shows of a recipe: the ingredients if there are any, otherwise the start of the preparation. */
+export const cardExcerpt = ({ ingredients, recipe }: { ingredients: string; recipe: string }): string => {
+  const items = ingredientLines(ingredients).filter((l) => l.kind === 'item').map((l) => l.text);
+  return items.length > 0 ? recipeExcerpt(items.join('\n')) : recipeExcerpt(recipe);
+};
 
 /** The start of the recipe on one line, for the card; the card cuts it off after a few lines. */
 export const recipeExcerpt = (recipe: string, length = 260): string => {
@@ -69,3 +75,29 @@ export const LinkedText = ({ text }: { text: string }) => (
       : part))}
   </>
 );
+
+/** Ingredients as a list and the preparation as text, for reading a recipe. */
+export const RecipeView = ({ ingredients, recipe, empty }: { ingredients: string; recipe: string; empty: string }) => {
+  const lines = ingredientLines(ingredients);
+  if (lines.length === 0 && recipe.trim() === '') return <p className="empty">{empty}</p>;
+  return (
+    <div className="recipe-parts">
+      {lines.length > 0 && (
+        <section className="recipe-section">
+          <h3>Zutaten</h3>
+          <ul className="ingredients">
+            {lines.map((line, i) => (line.kind === 'item'
+              ? <li key={i}><LinkedText text={line.text} /></li>
+              : <li key={i} className={`ingredients__${line.kind}`}>{line.text}</li>))}
+          </ul>
+        </section>
+      )}
+      {recipe.trim() !== '' && (
+        <section className="recipe-section">
+          <h3>Zubereitung</h3>
+          <div className="recipe"><LinkedText text={recipe.trim()} /></div>
+        </section>
+      )}
+    </div>
+  );
+};

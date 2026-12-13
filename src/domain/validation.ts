@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { isIsoDate } from './dates';
 import type { MealPlan } from './mealPlan';
+import { MAX_INGREDIENTS_LENGTH, splitRecipe } from './recipeText';
 
 /**
  * Validation of user input. Every plan passes through here before it is
@@ -19,7 +20,7 @@ const name = z.string().trim().min(1, 'Name fehlt').max(100, 'Höchstens 100 Zei
 const isoDate = z.string().refine(isIsoDate, 'Datum ungültig');
 const effort = z.enum(['quick', 'normal', 'elaborate']);
 
-const mealSchema = z.object({
+const mealFields = z.object({
   id,
   name,
   frequency: z.enum(['often', 'regular', 'occasional', 'rare']),
@@ -30,6 +31,7 @@ const mealSchema = z.object({
   lastCooked: isoDate.nullable(),
   note: z.string().max(500, 'Höchstens 500 Zeichen'),
   // Added later: plans saved before have neither.
+  ingredients: z.string().max(MAX_INGREDIENTS_LENGTH, `Höchstens ${MAX_INGREDIENTS_LENGTH} Zeichen`).default(''),
   recipe: z.string().max(MAX_RECIPE_LENGTH, `Höchstens ${MAX_RECIPE_LENGTH} Zeichen`).default(''),
   photoId: z.string().regex(PHOTO_ID, 'Foto-ID ungültig').nullable().default(null),
   source: z.object({
@@ -42,6 +44,14 @@ const mealSchema = z.object({
     photoId: z.string().regex(PHOTO_ID).nullable(),
   }).nullable().default(null),
 });
+
+/** Meals saved before ingredients had their own field: split the recipe at its headings. */
+const mealSchema = z.preprocess((raw) => {
+  if (raw && typeof raw === 'object' && !('ingredients' in raw) && typeof (raw as { recipe?: unknown }).recipe === 'string') {
+    return { ...raw, ...splitRecipe((raw as { recipe: string }).recipe) };
+  }
+  return raw;
+}, mealFields);
 
 const slotSchema = z.object({ id, name });
 const slotRuleSchema = z.object({ slotId: id, maxEffort: effort });

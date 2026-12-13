@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { changedSincePublished, detachMeal, importedMeal, importRecipe, updateMeal, type Meal, type MealPlan } from '../../domain';
 import { describeError } from '../errors';
 import { usePublicRecipes, type PublicEntry } from '../publicRecipes';
-import { EFFORT_SHORT, LinkedText, MealPhoto, recipeExcerpt } from './mealParts';
+import { cardExcerpt, EFFORT_SHORT, MealPhoto, RecipeView } from './mealParts';
 import { Modal } from './Modal';
 
 type Edit = (change: (plan: MealPlan) => MealPlan) => void;
@@ -10,8 +10,8 @@ type Edit = (change: (plan: MealPlan) => MealPlan) => void;
 const matches = (entry: PublicEntry, query: string) => {
   const q = query.trim().toLocaleLowerCase('de');
   if (q === '') return true;
-  const { name, tags, recipe } = entry.recipe;
-  return [name, entry.author, ...tags, recipe].some((text) => text.toLocaleLowerCase('de').includes(q));
+  const { name, tags, ingredients, recipe } = entry.recipe;
+  return [name, entry.author, ...tags, ingredients, recipe].some((text) => text.toLocaleLowerCase('de').includes(q));
 };
 
 interface ListProps {
@@ -69,7 +69,7 @@ export const PublicRecipeList = ({ plan, onEdit, onTaken }: ListProps) => {
         <ul className="meal-grid">
           {shown.map((entry) => {
             const taken = importedMeal(plan, entry.recipe);
-            const excerpt = recipeExcerpt(entry.recipe.recipe);
+            const excerpt = cardExcerpt(entry.recipe);
             return (
               <li key={`${entry.recipe.householdId}/${entry.recipe.recipeId}`}>
                 <button type="button" className="meal-card" onClick={() => setOpen(entry.recipe)}>
@@ -137,9 +137,7 @@ const PublicRecipeDetail = ({ entry, imported, onImport, onCopy, onClose }: Deta
           <span>⏱ {EFFORT_SHORT[recipe.effort]}</span>
           {recipe.tags.map((t) => <span key={t} className="tag">{t}</span>)}
         </p>
-        {recipe.recipe.trim()
-          ? <div className="recipe"><LinkedText text={recipe.recipe} /></div>
-          : <p className="empty">Ohne Rezepttext.</p>}
+        <RecipeView ingredients={recipe.ingredients} recipe={recipe.recipe} empty="Ohne Rezepttext." />
         {entry.own ? (
           <p className="muted">Das ist euer Rezept. Ändern könnt ihr es unter «Eigene» beim Gericht.</p>
         ) : imported ? (

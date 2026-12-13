@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { createMeal, mealStatuses, type IsoDate, type Meal, type MealPlan, type MealStatus, type ValidationIssue } from '../../domain';
-import { EFFORT_SHORT, FREQUENCY_SHORT, isDue, MealPhoto, recipeExcerpt, statusText } from './mealParts';
+import { cardExcerpt, EFFORT_SHORT, FREQUENCY_SHORT, isDue, MealPhoto, statusText } from './mealParts';
 import { usePublicRecipes } from '../publicRecipes';
 import { useStepDone } from '../steps';
 import { MealDetail, MealEditor } from './MealDialogs';
@@ -22,11 +22,11 @@ type Open = { id: string; mode: 'view' | 'edit' } | null;
 const matches = (meal: Meal, query: string) => {
   const q = query.trim().toLocaleLowerCase('de');
   if (q === '') return true;
-  return [meal.name, ...meal.tags, meal.recipe, meal.note].some((text) => text.toLocaleLowerCase('de').includes(q));
+  return [meal.name, ...meal.tags, meal.ingredients, meal.recipe, meal.note].some((text) => text.toLocaleLowerCase('de').includes(q));
 };
 
 const MealCard = ({ meal, status, invalid, onOpen }: { meal: Meal; status: MealStatus | undefined; invalid: boolean; onOpen: () => void }) => {
-  const excerpt = recipeExcerpt(meal.recipe);
+  const excerpt = cardExcerpt(meal);
   const publicRecipes = usePublicRecipes();
   return (
     <li>

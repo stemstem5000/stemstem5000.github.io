@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MAX_RECIPE_LENGTH, PHOTO_ID, PUBLIC_ID, type Effort, type Meal, type SharedRecipe } from '../domain';
+import { MAX_INGREDIENTS_LENGTH, MAX_RECIPE_LENGTH, PHOTO_ID, PUBLIC_ID, splitRecipe, type Effort, type Meal, type SharedRecipe } from '../domain';
 import { decryptText, encryptText } from './crypto';
 import { base64ToBytes, bytesToBase64, randomHex, utf8 } from './encoding';
 import { ConflictError, type DataStore } from './github';
@@ -184,7 +184,8 @@ const effortSchema = z.enum(['quick', 'normal', 'elaborate']);
 
 const recipeFileSchema = z.object({
   format: z.literal(RECIPE_FORMAT),
-  formatVersion: z.literal(1),
+  // 1: one recipe text; 2: ingredients and preparation apart.
+  formatVersion: z.union([z.literal(1), z.literal(2)]),
   householdId: z.string().regex(PUBLIC_ID),
   recipeId: z.string().regex(PUBLIC_ID),
   version: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
@@ -192,6 +193,7 @@ const recipeFileSchema = z.object({
   name: z.string().trim().min(1).max(100),
   effort: effortSchema,
   tags: z.array(z.string().trim().min(1).max(30)).max(20),
+  ingredients: z.string().max(MAX_INGREDIENTS_LENGTH).optional(),
   recipe: z.string().max(MAX_RECIPE_LENGTH),
   photoId: z.string().regex(PHOTO_ID).nullable(),
   signature: z.string().min(1),
@@ -201,17 +203,21 @@ export interface PublicRecipe extends SharedRecipe {
   publishedAt: string;
 }
 
+const RECIPE_FORMAT_VERSION = 2;
+
 /** Exactly the bytes that are signed. Household and recipe id are part of it, so a recipe cannot be passed off as another one. */
-const canonical = (r: PublicRecipe): Uint8Array<ArrayBuffer> => utf8(JSON.stringify([
-  RECIPE_FORMAT, 1, r.householdId, r.recipeId, r.version, r.publishedAt, r.name, r.effort, r.tags, r.recipe, r.photoId,
-]));
+const canonical = (r: Omit<PublicRecipe, 'ingredients'> & { ingredients?: string | undefined }, formatVersion: 1 | 2): Uint8Array<ArrayBuffer> => utf8(JSON.stringify(
+  formatVersion === 1
+    ? [RECIPE_FORMAT, 1, r.householdId, r.recipeId, r.version, r.publishedAt, r.name, r.effort, r.tags, r.recipe, r.photoId]
+    : [RECIPE_FORMAT, 2, r.householdId, r.recipeId, r.version, r.publishedAt, r.name, r.effort, r.tags, r.ingredients ?? '', r.recipe, r.photoId],
+));
 
 export const signRecipe = async (signKey: CryptoKey, recipe: PublicRecipe): Promise<string> => {
-  const signature = await crypto.subtle.sign(SIGN, signKey, canonical(recipe));
-  const { householdId, recipeId, version, publishedAt, name, effort, tags, recipe: text, photoId } = recipe;
+  const signature = await crypto.subtle.sign(SIGN, signKey, canonical(recipe, RECIPE_FORMAT_VERSION));
+  const { householdId, recipeId, version, publishedAt, name, effort, tags, ingredients, recipe: text, photoId } = recipe;
   return `${JSON.stringify({
-    format: RECIPE_FORMAT, formatVersion: 1, householdId, recipeId, version, publishedAt, name, effort, tags, recipe: text, photoId,
-    signature: bytesToBase64(new Uint8Array(signature)),
+    format: RECIPE_FORMAT, formatVersion: RECIPE_FORMAT_VERSION, householdId, recipeId, version, publishedAt, name, effort, tags,
+    ingredients, recipe: text, photoId, signature: bytesToBase64(new Uint8Array(signature)),
   }, null, 2)}\n`;
 };
 
@@ -225,16 +231,18 @@ export const verifyRecipe = async (text: string, householdId: string, recipeId: 
   }
   const parsed = recipeFileSchema.safeParse(raw);
   if (!parsed.success) throw new InvalidRecipeError();
-  const { signature, format: _format, formatVersion: _version, ...recipe } = parsed.data;
-  if (recipe.householdId !== householdId || recipe.recipeId !== recipeId) throw new InvalidRecipeError();
+  const { signature, format: _format, formatVersion, ...signed } = parsed.data;
+  if (signed.householdId !== householdId || signed.recipeId !== recipeId) throw new InvalidRecipeError();
+  if (formatVersion === 2 && signed.ingredients === undefined) throw new InvalidRecipeError();
   let valid = false;
   try {
-    valid = await crypto.subtle.verify(SIGN, verifyKey, base64ToBytes(signature), canonical(recipe));
+    valid = await crypto.subtle.verify(SIGN, verifyKey, base64ToBytes(signature), canonical(signed, formatVersion));
   } catch {
     valid = false;
   }
   if (!valid) throw new InvalidRecipeError();
-  return recipe;
+  // Recipes published before ingredients had their own field are split for showing, like old meals.
+  return formatVersion === 1 ? { ...signed, ...splitRecipe(signed.recipe) } : { ...signed, ingredients: signed.ingredients ?? '' };
 };
 
 export interface ListedRecipe {
@@ -298,6 +306,7 @@ export const publishRecipe = async (
     name: meal.name.trim(),
     effort: meal.effort as Effort,
     tags: [...meal.tags],
+    ingredients: meal.ingredients,
     recipe: meal.recipe,
     photoId,
   };
