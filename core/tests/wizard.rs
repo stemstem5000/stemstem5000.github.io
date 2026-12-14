@@ -1,0 +1,80 @@
+use finanzapp_core::*;
+
+fn no_savings() -> SavingsAnswer {
+    SavingsAnswer { balance: 0.0, monthly_contribution: 0.0, expected_return: 0.0 }
+}
+
+fn answers() -> WizardAnswers {
+    WizardAnswers {
+        birth_year: 1995,
+        retirement_age: DEFAULT_RETIREMENT_AGE,
+        monthly_net_salary: 6000.0,
+        salary_payments_per_year: 12.0,
+        emergency_fund: no_savings(),
+        pillar3a: None,
+        investments: vec![],
+        withdrawal_rate: DEFAULT_WITHDRAWAL_RATE,
+        inflation: DEFAULT_INFLATION,
+        state_pension_replacement_rate: DEFAULT_STATE_PENSION_REPLACEMENT_RATE,
+        target_replacement_rate: DEFAULT_TARGET_REPLACEMENT_RATE,
+    }
+}
+
+#[test]
+fn derives_the_years_and_takes_over_income_and_assumptions() {
+    let plan = plan_from_wizard(&WizardAnswers { salary_payments_per_year: 13.0, ..answers() }, 2026);
+    assert_eq!(
+        plan.assumptions,
+        Assumptions {
+            current_year: 2026.0,
+            retirement_year: 2060.0,
+            monthly_net_salary: 6000.0,
+            salary_payments_per_year: 13.0,
+            withdrawal_rate: 0.04,
+            inflation: 0.02,
+            state_pension_replacement_rate: 0.6,
+            target_replacement_rate: 0.8,
+        }
+    );
+    assert!(plan.history.is_empty());
+    assert!(validate_plan(&plan).is_ok());
+}
+
+#[test]
+fn creates_assets_in_the_order_3a_investments_emergency_fund() {
+    let investment = |name: &str, balance, monthly, expected| InvestmentAnswer {
+        name: name.to_owned(),
+        savings: SavingsAnswer { balance, monthly_contribution: monthly, expected_return: expected },
+    };
+    let plan = plan_from_wizard(
+        &WizardAnswers {
+            pillar3a: Some(SavingsAnswer { balance: 10000.0, monthly_contribution: 588.0, expected_return: 0.04 }),
+            investments: vec![investment(" ETF ", 5000.0, 300.0, 0.06), investment("Bitcoin", 1000.0, 100.0, 0.1)],
+            emergency_fund: SavingsAnswer { balance: 12000.0, monthly_contribution: 0.0, expected_return: 0.005 },
+            ..answers()
+        },
+        2026,
+    );
+    let summary: Vec<_> = plan.assets.iter().map(|a| (a.id.as_str(), a.name.as_str(), a.category)).collect();
+    assert_eq!(
+        summary,
+        vec![
+            ("3a", "Säule 3a", AssetCategory::Pillar3a),
+            ("anlage-1", "ETF", AssetCategory::Free),
+            ("anlage-2", "Bitcoin", AssetCategory::Free),
+            ("notgroschen", "Notgroschen", AssetCategory::Cash),
+        ]
+    );
+    assert_eq!((plan.assets[3].balance, plan.assets[3].expected_return), (12000.0, 0.005));
+    assert!(validate_plan(&plan).is_ok());
+}
+
+#[test]
+fn leaves_out_an_empty_emergency_fund_and_a_missing_pillar_3a() {
+    assert!(plan_from_wizard(&answers(), 2026).assets.is_empty());
+}
+
+#[test]
+fn produces_a_plan_the_validator_rejects_when_retirement_is_not_in_the_future() {
+    assert!(validate_plan(&plan_from_wizard(&WizardAnswers { birth_year: 1950, ..answers() }, 2026)).is_err());
+}

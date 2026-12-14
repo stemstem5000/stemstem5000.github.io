@@ -1,0 +1,320 @@
+//! Inputs: assumptions, assets and the history of past years.
+//!
+//! Lists are keyed by asset id and year, so typing never re-creates an input
+//! (and the cursor stays where it is).
+
+use finanzapp_core::{
+    AssetCategory, AssumptionField, FinancialPlan, add_asset, add_past_year, asset_mut, close_year, next_past_year,
+    remove_asset, remove_snapshot, set_snapshot_balance, set_snapshot_contribution,
+};
+use leptos::prelude::*;
+
+use super::number_field::NumberField;
+use crate::editor::Editor;
+
+fn error_at(editor: Editor, path: String) -> Signal<Option<String>> {
+    Signal::derive(move || {
+        editor.issues.with(|issues| issues.iter().find(|i| i.path == path).map(|i| i.message.clone()))
+    })
+}
+
+struct AssumptionInput {
+    field: AssumptionField,
+    label: &'static str,
+    unit: Option<&'static str>,
+    percent: bool,
+}
+
+const fn input(
+    field: AssumptionField,
+    label: &'static str,
+    unit: Option<&'static str>,
+    percent: bool,
+) -> AssumptionInput {
+    AssumptionInput { field, label, unit, percent }
+}
+
+const ASSUMPTION_GROUPS: [(&str, &[AssumptionInput]); 3] = [
+    (
+        "Zeitraum",
+        &[
+            input(AssumptionField::CurrentYear, "Aktuelles Jahr", None, false),
+            input(AssumptionField::RetirementYear, "Pensionierungsjahr", None, false),
+        ],
+    ),
+    (
+        "Einkommen",
+        &[
+            input(AssumptionField::MonthlyNetSalary, "Lohn netto / Monat", Some("CHF"), false),
+            input(AssumptionField::SalaryPaymentsPerYear, "Monatslöhne pro Jahr", None, false),
+        ],
+    ),
+    (
+        "Pension",
+        &[
+            input(AssumptionField::WithdrawalRate, "Entnahmerate", None, true),
+            input(AssumptionField::Inflation, "Inflation", None, true),
+            input(AssumptionField::StatePensionReplacementRate, "AHV + PK (vom Lohn)", None, true),
+            input(AssumptionField::TargetReplacementRate, "Nötige Rente (vom Lohn)", None, true),
+        ],
+    ),
+];
+
+#[component]
+fn AssumptionsSection(editor: Editor) -> impl IntoView {
+    let draft = editor.draft;
+    view! {
+        <div class="form-groups">
+            {ASSUMPTION_GROUPS.iter().map(|(title, fields)| view! {
+                <fieldset class="form-group">
+                    <legend>{*title}</legend>
+                    {fields.iter().map(|f| {
+                        let field = f.field;
+                        view! {
+                            <NumberField
+                                label=f.label
+                                unit=f.unit.unwrap_or_default()
+                                percent=f.percent
+                                value=Signal::derive(move || Some(draft.with(|p| field.get(&p.assumptions))))
+                                error=error_at(editor, format!("assumptions.{}", field.key()))
+                                on_change={move |v: Option<f64>| draft.update(|p| field.set(&mut p.assumptions, v.unwrap_or(f64::NAN)))}
+                            />
+                        }
+                    }).collect_view()}
+                </fieldset>
+            }).collect_view()}
+        </div>
+    }
+}
+
+#[component]
+fn AssetRow(editor: Editor, id: String) -> impl IntoView {
+    let draft = editor.draft;
+    let index = {
+        let id = id.clone();
+        Memo::new(move |_| draft.with(|p| p.assets.iter().position(|a| a.id == id)))
+    };
+    let err = move |field: &'static str| {
+        Signal::derive(move || {
+            let path = format!("assets.{}.{field}", index.get()?);
+            editor.issues.with(|issues| issues.iter().find(|i| i.path == path).map(|i| i.message.clone()))
+        })
+    };
+    // Reads a field of this asset; None once the asset is gone.
+    let read = {
+        let id = id.clone();
+        move |get: fn(&finanzapp_core::Asset) -> Option<f64>| {
+            let id = id.clone();
+            Signal::derive(move || draft.with(|p| p.assets.iter().find(|a| a.id == id).and_then(get)))
+        }
+    };
+    let write = {
+        let id = id.clone();
+        move |set: fn(&mut finanzapp_core::Asset, Option<f64>)| {
+            let id = id.clone();
+            Callback::new(move |v: Option<f64>| {
+                draft.update(|p| {
+                    if let Some(a) = asset_mut(p, &id) {
+                        set(a, v)
+                    }
+                })
+            })
+        }
+    };
+    let name = {
+        let id = id.clone();
+        move || draft.with(|p| p.assets.iter().find(|a| a.id == id).map(|a| a.name.clone()).unwrap_or_default())
+    };
+    let category = {
+        let id = id.clone();
+        move || draft.with(|p| p.assets.iter().find(|a| a.id == id).map(|a| a.category))
+    };
+    let id_name = id.clone();
+    let id_category = id.clone();
+    let id_remove = id.clone();
+    let name_for_label = name.clone();
+
+    view! {
+        <fieldset class="asset-row">
+            <label class="field" class:field--invalid=move || err("name").get().is_some()>
+                <span class="field__label">"Name"</span>
+                <input
+                    prop:value=name
+                    on:input=move |ev| {
+                        let value = event_target_value(&ev);
+                        draft.update(|p| if let Some(a) = asset_mut(p, &id_name) { a.name = value });
+                    }
+                />
+            </label>
+            <label class="field">
+                <span class="field__label">"Kategorie"</span>
+                <select on:change=move |ev| {
+                    if let Some(c) = AssetCategory::from_key(&event_target_value(&ev)) {
+                        draft.update(|p| if let Some(a) = asset_mut(p, &id_category) { a.category = c });
+                    }
+                }>
+                    {AssetCategory::ALL.into_iter().map(|c| {
+                        let category = category.clone();
+                        view! { <option value=c.key() prop:selected=move || category() == Some(c)>{c.label()}</option> }
+                    }).collect_view()}
+                </select>
+            </label>
+            <NumberField label="Stand heute" unit="CHF" value=read(|a| Some(a.balance)) error=err("balance")
+                on_change=write(|a, v| a.balance = v.unwrap_or(f64::NAN)) />
+            <NumberField label="Sparen / Monat" unit="CHF" value=read(|a| Some(a.monthly_contribution)) error=err("monthlyContribution")
+                on_change=write(|a, v| a.monthly_contribution = v.unwrap_or(f64::NAN)) />
+            <NumberField label="Rendite p.a." percent=true value=read(|a| Some(a.expected_return)) error=err("expectedReturn")
+                on_change=write(|a, v| a.expected_return = v.unwrap_or(f64::NAN)) />
+            <NumberField label="Kurs (optional)" unit="CHF" optional=true value=read(|a| a.unit_price) error=err("unitPrice")
+                on_change=write(|a, v| a.unit_price = v) />
+            <button
+                type="button"
+                class="button button--ghost"
+                aria-label=move || format!("{} entfernen", name_for_label())
+                on:click=move |_| draft.update(|p| remove_asset(p, &id_remove))
+            >
+                "Entfernen"
+            </button>
+        </fieldset>
+    }
+}
+
+#[component]
+fn AssetsSection(editor: Editor) -> impl IntoView {
+    let draft = editor.draft;
+    view! {
+        <div class="asset-list">
+            <For
+                each=move || draft.with(|p| p.assets.iter().map(|a| a.id.clone()).collect::<Vec<_>>())
+                key=|id| id.clone()
+                children=move |id| view! { <AssetRow editor id /> }
+            />
+            <button type="button" class="button" on:click=move |_| draft.update(add_asset)>"+ Anlage hinzufügen"</button>
+        </div>
+    }
+}
+
+fn asset_ids(plan: &FinancialPlan) -> Vec<(String, String)> {
+    plan.assets.iter().map(|a| (a.id.clone(), a.name.clone())).collect()
+}
+
+#[component]
+fn HistoryCell(editor: Editor, year: i32, asset_id: String) -> impl IntoView {
+    let draft = editor.draft;
+    let index = Memo::new(move |_| draft.with(|p| p.history.iter().position(|s| s.year == year)));
+    let label = {
+        let asset_id = asset_id.clone();
+        move || draft.with(|p| p.assets.iter().find(|a| a.id == asset_id).map(|a| a.name.clone()).unwrap_or_default())
+    };
+    let field_error = {
+        let asset_id = asset_id.clone();
+        move |field: &'static str| {
+            let asset_id = asset_id.clone();
+            Signal::derive(move || {
+                let path = format!("history.{}.{field}.{asset_id}", index.get()?);
+                editor.issues.with(|issues| issues.iter().find(|i| i.path == path).map(|i| i.message.clone()))
+            })
+        }
+    };
+    let value_of = {
+        let asset_id = asset_id.clone();
+        move |balances: bool| {
+            let asset_id = asset_id.clone();
+            Signal::derive(move || {
+                draft.with(|p| {
+                    let snapshot = p.history.iter().find(|s| s.year == year)?;
+                    let amounts = if balances { &snapshot.balances } else { &snapshot.contributions };
+                    Some(amounts.get(&asset_id).copied().unwrap_or(0.0))
+                })
+            })
+        }
+    };
+    let id_balance = asset_id.clone();
+    let id_contribution = asset_id.clone();
+
+    view! {
+        <td attr:data-label=label>
+            <div class="history-cell">
+                <NumberField label="Stand Ende Jahr" unit="CHF" value=value_of(true) error=field_error("balances")
+                    on_change={move |v: Option<f64>| draft.update(|p| set_snapshot_balance(p, year, &id_balance, v.unwrap_or(f64::NAN)))} />
+                <NumberField label="Eingezahlt" unit="CHF" value=value_of(false) error=field_error("contributions")
+                    on_change={move |v: Option<f64>| draft.update(|p| set_snapshot_contribution(p, year, &id_contribution, v.unwrap_or(f64::NAN)))} />
+            </div>
+        </td>
+    }
+}
+
+#[component]
+fn HistorySection(editor: Editor) -> impl IntoView {
+    let draft = editor.draft;
+    let current_year = move || draft.with(|p| p.assumptions.current_year());
+    let past_year = move || draft.with(next_past_year);
+    let assets = move || draft.with(asset_ids);
+
+    view! {
+        <div>
+            <p class="muted">
+                "Tatsächliche Werte vergangener Jahre: Stand am Jahresende und im Jahr eingezahlter Betrag "
+                "(Entnahmen negativ). Daraus berechnet der Reiter «Rendite» die erzielte Rendite. "
+                "«Jahr abschliessen» übernimmt die aktuellen Stände und die geplanten Sparraten für " {current_year}
+                " und wechselt ins Folgejahr. Frühere Jahre fügst du mit «Jahr " {past_year} " hinzufügen» nachträglich ein."
+            </p>
+            <div class="table-scroll">
+                <table class="table history-table">
+                    <thead>
+                        <tr>
+                            <th>"Jahr"</th>
+                            <For each=assets key=|a| a.clone() children=|(_, name)| view! { <th>{name}</th> } />
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <For
+                            each=move || draft.with(|p| p.history.iter().map(|s| s.year).collect::<Vec<_>>())
+                            key=|year| *year
+                            children=move |year| view! {
+                                <tr>
+                                    <td class="history-table__year">{year}</td>
+                                    <For
+                                        each=move || draft.with(|p| p.assets.iter().map(|a| a.id.clone()).collect::<Vec<_>>())
+                                        key=|id| id.clone()
+                                        children=move |asset_id| view! { <HistoryCell editor year asset_id /> }
+                                    />
+                                    <td class="history-table__actions">
+                                        <button type="button" class="button button--ghost"
+                                            on:click=move |_| draft.update(|p| remove_snapshot(p, year))>
+                                            "Entfernen"
+                                        </button>
+                                    </td>
+                                </tr>
+                            }
+                        />
+                    </tbody>
+                </table>
+            </div>
+            <div class="button-row">
+                <button type="button" class="button" on:click=move |_| draft.update(add_past_year)>
+                    "+ Jahr " {past_year} " hinzufügen"
+                </button>
+                <button type="button" class="button" on:click=move |_| draft.update(close_year)>
+                    "Jahr " {current_year} " abschliessen"
+                </button>
+            </div>
+        </div>
+    }
+}
+
+#[component]
+pub fn PlanForm(editor: Editor) -> impl IntoView {
+    view! {
+        <section class="card">
+            <h2>"Eingaben"</h2>
+            <h3>"Annahmen"</h3>
+            <AssumptionsSection editor />
+            <h3>"Anlagen"</h3>
+            <AssetsSection editor />
+            <h3>"Historie"</h3>
+            <HistorySection editor />
+        </section>
+    }
+}

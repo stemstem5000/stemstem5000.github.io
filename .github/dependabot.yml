@@ -1,7 +1,7 @@
 # Weekly pull requests for dependency and security updates.
 version: 2
 updates:
-  - package-ecosystem: npm
+  - package-ecosystem: cargo
     directory: /
     schedule:
       interval: weekly
