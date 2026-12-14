@@ -1,0 +1,328 @@
+//! What all households published: importing keeps a recipe linked to its
+//! author, a copy is the household's own. Plus publishing the own meals.
+
+use leptos::prelude::*;
+use leptos::task::spawn_local;
+use mahlzeiten_core::recipe_text::card_excerpt;
+use mahlzeiten_core::{Meal, detach_meal, import_recipe, imported_meal, update_meal};
+
+use super::parts::{MealPhoto, Modal, PhotoOf, RecipeView};
+use crate::browser::{confirm, search_text};
+use crate::plan_ctx::use_plan;
+use crate::public_api::{ChangeStatus, PublicEntry, PublicRecipes, PublicState};
+
+fn matches(entry: &PublicEntry, query: &str) -> bool {
+    let q = search_text(query.trim());
+    if q.is_empty() {
+        return true;
+    }
+    let r = &entry.listed.public.recipe;
+    [&r.name, &entry.author, &r.ingredients, &r.recipe]
+        .into_iter()
+        .chain(r.tags.iter())
+        .any(|text| search_text(text).contains(&q))
+}
+
+/// The published recipes of all households.
+#[component]
+pub fn PublicRecipeList(#[prop(into)] on_taken: Callback<String>) -> impl IntoView {
+    let ctx = use_plan();
+    let api = expect_context::<PublicRecipes>();
+    let query = RwSignal::new(String::new());
+    let open = RwSignal::new(None::<(String, String)>);
+
+    let take = move |entry: PublicEntry, copy: bool| {
+        let recipe = entry.listed.public.recipe;
+        let mut meal_id = String::new();
+        ctx.edit_step(|p| meal_id = import_recipe(p, &recipe, copy));
+        open.set(None);
+        on_taken.run(meal_id);
+    };
+
+    let card = move |entry: PublicEntry| {
+        let recipe = entry.listed.public.recipe.clone();
+        let key = (recipe.household_id.clone(), recipe.recipe_id.clone());
+        let taken = {
+            let key = key.clone();
+            move || ctx.plan.with(|p| imported_meal(p, &key.0, &key.1).is_some())
+        };
+        let excerpt = card_excerpt(&recipe.ingredients, &recipe.recipe);
+        let tags = (!recipe.tags.is_empty()).then(|| {
+            let tags = recipe.tags.iter().map(|t| view! { <span class="tag">{t.clone()}</span> }).collect_view();
+            view! { <span class="meal-card__tags">{tags}</span> }
+        });
+        view! {
+            <li>
+                <button type="button" class="meal-card" on:click=move |_| open.set(Some(key.clone()))>
+                    <MealPhoto of=PhotoOf::from(&recipe) class="meal-card__photo">
+                        <span class="meal-card__badges">
+                            {entry.own.then(|| view! { <span class="badge">"eigenes"</span> })}
+                            <Show when=taken.clone()><span class="badge badge--due">"übernommen"</span></Show>
+                        </span>
+                    </MealPhoto>
+                    <span class="meal-card__body">
+                        <span class="meal-card__name">{recipe.name.clone()}</span>
+                        <span class="meal-card__meta">
+                            <span title="Von">"👤 " {entry.author.clone()}</span>
+                            <span title="Aufwand">"⏱ " {recipe.effort.short()}</span>
+                        </span>
+                        {tags}
+                        {if excerpt.is_empty() {
+                            view! { <span class="meal-card__recipe meal-card__recipe--empty">"Ohne Rezepttext"</span> }.into_any()
+                        } else {
+                            view! { <span class="meal-card__recipe">{excerpt}</span> }.into_any()
+                        }}
+                    </span>
+                </button>
+            </li>
+        }
+    };
+
+    let content = move || {
+        match api.state.get() {
+        PublicState::Loading => view! { <p class="muted">"Lade veröffentlichte Rezepte …"</p> }.into_any(),
+        PublicState::Error(message) => view! {
+            <div class="stack">
+                <p class="banner banner--error" role="alert">{message}</p>
+                <div><button type="button" class="button" on:click=move |_| api.reload()>"Erneut versuchen"</button></div>
+            </div>
+        }
+        .into_any(),
+        PublicState::Ready { entries, rejected } => {
+            let total = entries.len();
+            let shown: Vec<PublicEntry> = entries.into_iter().filter(|e| query.with(|q| matches(e, q))).collect();
+            let list = if total == 0 {
+                view! { <p class="empty">"Noch keine veröffentlichten Rezepte. Öffne eines eurer Gerichte und wähle «Veröffentlichen»."</p> }.into_any()
+            } else if shown.is_empty() {
+                view! { <p class="empty">"Kein Rezept passt zu «" {query.get_untracked()} "»."</p> }.into_any()
+            } else {
+                view! { <ul class="meal-grid">{shown.into_iter().map(card).collect_view()}</ul> }.into_any()
+            };
+            let rejected_note = (rejected > 0).then(|| {
+                let text = if rejected == 1 {
+                    "Eine Datei wird nicht angezeigt: Sie stammt nicht vom angegebenen Haushalt oder wurde danach von jemand anderem verändert.".to_owned()
+                } else {
+                    format!("{rejected} Dateien werden nicht angezeigt: Sie stammen nicht vom angegebenen Haushalt oder wurden danach von jemand anderem verändert.")
+                };
+                view! { <p class="muted">{text}</p> }
+            });
+            view! {
+                <div class="meal-toolbar">
+                    <p class="muted meal-toolbar__note">"Ändern kann ein Rezept nur der Haushalt, der es veröffentlicht hat."</p>
+                    <div class="meal-toolbar__filters">
+                        {(total > 1).then(|| view! {
+                            <input type="search" placeholder="Suchen" aria-label="Veröffentlichte Rezepte suchen"
+                                prop:value=move || query.get() on:input=move |ev| query.set(event_target_value(&ev)) />
+                        })}
+                        <button type="button" class="button button--ghost" on:click=move |_| api.reload()>"Aktualisieren"</button>
+                    </div>
+                </div>
+                {list}
+                {rejected_note}
+            }
+            .into_any()
+        }
+    }
+    };
+
+    let detail = move || {
+        let (household_id, recipe_id) = open.get()?;
+        let entry = api.find(&household_id, &recipe_id)?;
+        Some(view! { <PublicRecipeDetail entry take on_close=move || open.set(None) /> })
+    };
+
+    view! { {content} {detail} }
+}
+
+#[component]
+fn PublicRecipeDetail(
+    entry: PublicEntry,
+    take: impl Fn(PublicEntry, bool) + Copy + Send + Sync + 'static,
+    #[prop(into)] on_close: Callback<()>,
+) -> impl IntoView {
+    let ctx = use_plan();
+    let recipe = entry.listed.public.recipe.clone();
+    let imported =
+        ctx.plan.with_untracked(|p| imported_meal(p, &recipe.household_id, &recipe.recipe_id).map(|m| m.name.clone()));
+    let author = if entry.own { format!("{} (ihr)", entry.author) } else { entry.author.clone() };
+    let note = if entry.own {
+        "Das ist euer Rezept. Ändern könnt ihr es unter «Eigene» beim Gericht.".to_owned()
+    } else if let Some(name) = &imported {
+        format!("Ist in eurem Repertoire als «{name}». Neue Versionen kommen von selbst.")
+    } else {
+        format!(
+            "«Übernehmen» nimmt das Rezept in euer Repertoire. Ändern kann es nur {}; neue Versionen kommen von selbst. \
+             «Als Kopie» macht ein eigenes Gericht daraus, das ihr frei bearbeiten könnt.",
+            entry.author
+        )
+    };
+    let tags = recipe.tags.iter().map(|t| view! { <span class="tag">{t.clone()}</span> }).collect_view();
+    let (own, can_import) = (entry.own, !entry.own && imported.is_none());
+    let (import_entry, copy_entry) = (entry.clone(), entry.clone());
+    view! {
+        <Modal label=recipe.name.clone() on_close>
+            <MealPhoto of=PhotoOf::from(&recipe) class="meal-detail__photo" />
+            <div class="meal-detail">
+                <div class="meal-detail__head">
+                    <h2>{recipe.name.clone()}</h2>
+                    <button type="button" class="button button--ghost button--icon" aria-label="Schliessen" on:click=move |_| on_close.run(())>"✕"</button>
+                </div>
+                <p class="meal-detail__meta">
+                    <span>"👤 " {author}</span>
+                    <span>"⏱ " {recipe.effort.short()}</span>
+                    {tags}
+                </p>
+                <RecipeView ingredients=recipe.ingredients.clone() recipe=recipe.recipe.clone() empty="Ohne Rezepttext." />
+                <p class="muted">{note}</p>
+                <div class="modal__actions">
+                    {can_import.then(|| view! {
+                        <button type="button" class="button button--primary" on:click=move |_| take(import_entry.clone(), false)>"Übernehmen"</button>
+                    })}
+                    {(!own).then(|| view! {
+                        <button type="button" class="button" on:click=move |_| take(copy_entry.clone(), true)>"Als Kopie übernehmen"</button>
+                    })}
+                    <button type="button" class="button button--ghost" on:click=move |_| on_close.run(())>"Schliessen"</button>
+                </div>
+            </div>
+        </Modal>
+    }
+}
+
+/// For a meal imported from another household: where it comes from, and turning it into an own copy.
+#[component]
+pub fn SourceNote(#[prop(into)] meal: Signal<Option<Meal>>) -> impl IntoView {
+    let ctx = use_plan();
+    let api = use_context::<PublicRecipes>();
+    move || {
+        let meal = meal.get()?;
+        let source = meal.source.clone()?;
+        let author = api.map_or_else(|| "einem anderen Haushalt".to_owned(), |a| a.author_of(&source.household_id));
+        let gone = api.is_some_and(|a| a.is_ready() && a.find(&source.household_id, &source.recipe_id).is_none());
+        let text = if gone {
+            "Es ist nicht mehr veröffentlicht; ihr behaltet die letzte Version."
+        } else {
+            "Name, Foto, Aufwand, Stichworte und Rezept kann nur dieser Haushalt ändern. Wie oft und wann ihr es kocht, bestimmt ihr."
+        };
+        let copy = {
+            let author = author.clone();
+            move |_| {
+                let message = format!(
+                    "«{}» als eigene Kopie übernehmen? Ihr könnt es dann frei bearbeiten; Änderungen von {author} kommen nicht mehr an.",
+                    meal.name
+                );
+                if confirm(&message) {
+                    ctx.edit_step(|p| detach_meal(p, &meal.id));
+                }
+            }
+        };
+        Some(view! {
+            <div class="public-panel">
+                <p><strong>"Rezept von " {author} "."</strong> " " {text}</p>
+                <button type="button" class="button" on:click=copy>"Als eigene Kopie übernehmen"</button>
+            </div>
+        })
+    }
+}
+
+/// For an own meal in the shared mode: publishing it for the other households, updating or withdrawing it.
+#[component]
+pub fn PublishPanel(#[prop(into)] meal: Signal<Option<Meal>>) -> impl IntoView {
+    let ctx = use_plan();
+    let api = use_context::<PublicRecipes>();
+    let busy = RwSignal::new(false);
+    let error = RwSignal::new(None::<String>);
+    let Some(api) = api else { return ().into_any() };
+
+    let run = move |action: std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>>>>| {
+        busy.set(true);
+        error.set(None);
+        spawn_local(async move {
+            if let Err(message) = action.await {
+                error.set(Some(message));
+            }
+            busy.set(false);
+        });
+    };
+    let publish = move |_| {
+        let Some(meal) = meal.get_untracked() else { return };
+        run(Box::pin(async move {
+            let published = api.publish(meal.clone()).await?;
+            ctx.edit_step(|p| update_meal(p, &meal.id, |m| m.published = Some(published)));
+            Ok(())
+        }));
+    };
+    let withdraw = move |_| {
+        let Some(meal) = meal.get_untracked() else { return };
+        let message = format!(
+            "«{}» nicht mehr veröffentlichen? Haushalte, die es übernommen haben, behalten die letzte Version.",
+            meal.name
+        );
+        if !confirm(&message) {
+            return;
+        }
+        run(Box::pin(async move {
+            api.withdraw(meal.clone()).await?;
+            ctx.edit_step(|p| update_meal(p, &meal.id, |m| m.published = None));
+            Ok(())
+        }));
+    };
+
+    let view = move || {
+        let meal = meal.get().filter(|m| m.source.is_none())?;
+        let ready = api.is_ready();
+        let entry = meal.published.as_ref().and_then(|p| api.find(&api.household_id(), &p.recipe_id));
+        let status = api.change_status(&meal.id);
+        let can_publish = !meal.name.trim().is_empty() && ready && !busy.get();
+        let text = if meal.published.is_none() {
+            "Nur für euch. Veröffentlicht sehen es alle Haushalte und können es übernehmen; ändern könnt es nur ihr. Spätere Änderungen werden mit «Fertig» im Bearbeiten veröffentlicht.".to_owned()
+        } else if !ready {
+            "Veröffentlicht.".to_owned()
+        } else if entry.is_none() {
+            "Veröffentlicht, aber im Repository nicht mehr zu finden – vielleicht hat es jemand gelöscht.".to_owned()
+        } else {
+            match &status {
+                _ if busy.get() => "Veröffentlicht. Die Änderungen werden gerade veröffentlicht …".to_owned(),
+                Some(ChangeStatus::Publishing) => {
+                    "Veröffentlicht. Die Änderungen werden gerade veröffentlicht …".to_owned()
+                }
+                Some(ChangeStatus::Failed(message)) => {
+                    format!("Veröffentlicht, aber die Änderungen konnten nicht veröffentlicht werden: {message}")
+                }
+                Some(ChangeStatus::Pending) => {
+                    "Veröffentlicht. Seither geändert: die anderen sehen noch die alte Version.".to_owned()
+                }
+                None => "Veröffentlicht und aktuell. Änderungen werden mit «Fertig» im Bearbeiten veröffentlicht."
+                    .to_owned(),
+            }
+        };
+        let busy_label = move |label: &'static str| if busy.get() { "Wird veröffentlicht …" } else { label };
+        let first = meal.published.is_none().then(|| view! {
+            <button type="button" class="button" disabled=!can_publish on:click=publish>{busy_label("Veröffentlichen")}</button>
+        });
+        let again_label = if entry.is_none() {
+            "Erneut veröffentlichen"
+        } else if matches!(status, Some(ChangeStatus::Failed(_))) {
+            "Nochmals versuchen"
+        } else {
+            "Änderungen veröffentlichen"
+        };
+        let again = (meal.published.is_some()
+            && ready
+            && (entry.is_none() || matches!(status, Some(ChangeStatus::Pending | ChangeStatus::Failed(_)))))
+        .then(|| view! {
+            <button type="button" class="button" disabled=!can_publish on:click=publish>{busy_label(again_label)}</button>
+        });
+        let withdraw_button = meal.published.is_some().then(|| {
+            let disabled = busy.get() || !ready || status == Some(ChangeStatus::Publishing);
+            view! { <button type="button" class="button button--ghost" disabled=disabled on:click=withdraw>"Zurückziehen"</button> }
+        });
+        Some(view! {
+            <div class="public-panel">
+                <p><strong>"Für andere Haushalte:"</strong> " " {text}</p>
+                <div class="button-row">{first}{again}{withdraw_button}</div>
+                {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
+            </div>
+        })
+    };
+    view.into_any()
+}

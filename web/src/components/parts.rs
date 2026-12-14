@@ -1,0 +1,174 @@
+//! Small building blocks: dialog, meal photo, recipe text.
+
+use leptos::html;
+use leptos::prelude::*;
+use mahlzeiten_core::dish_emoji::{dish_emoji, placeholder_hue};
+use mahlzeiten_core::format::{format_ago, format_day};
+use mahlzeiten_core::recipe_text::{IngredientKind, TextPart, ingredient_lines, linked_text};
+use mahlzeiten_core::{Meal, MealPlan, MealStatus};
+use wasm_bindgen::JsCast;
+
+use crate::photos::{PhotoContext, PhotoState, photo_state};
+
+/// «zuletzt vor 3 Tagen · geplant Fr 18.12.»
+pub fn status_text(status: Option<&MealStatus>) -> String {
+    let Some(status) = status else { return String::new() };
+    let mut parts = vec![
+        status.days_since.map_or_else(|| "noch nie gegessen".to_owned(), |d| format!("zuletzt {}", format_ago(d))),
+    ];
+    if let Some(next) = &status.next_planned {
+        parts.push(format!("geplant {}", format_day(next)));
+    }
+    parts.join(" · ")
+}
+
+pub fn is_due(status: Option<&MealStatus>) -> bool {
+    status.is_some_and(MealStatus::is_due)
+}
+
+/// The slots a meal fits, by name.
+pub fn slot_names(plan: &MealPlan, meal: &Meal) -> String {
+    let slots = plan.settings.slots.iter();
+    let names: Vec<&str> = if meal.slot_ids.is_empty() {
+        slots.map(|s| s.name.as_str()).collect()
+    } else {
+        slots.filter(|s| meal.slot_ids.contains(&s.id)).map(|s| s.name.as_str()).collect()
+    };
+    names.join(", ")
+}
+
+/// A modal dialog: Escape or a click beside it closes it.
+#[component]
+pub fn Modal(#[prop(into)] label: String, #[prop(into)] on_close: Callback<()>, children: Children) -> impl IntoView {
+    let dialog = NodeRef::<html::Dialog>::new();
+    Effect::new(move |_| {
+        if let Some(dialog) = dialog.get()
+            && !dialog.open()
+        {
+            let _ = dialog.show_modal();
+        }
+    });
+    view! {
+        <dialog node_ref=dialog class="modal" aria-label=label
+            on:cancel=move |ev: web_sys::Event| { ev.prevent_default(); on_close.run(()); }
+            on:click=move |ev| {
+                let target = ev.target().and_then(|t| t.dyn_into::<web_sys::Element>().ok());
+                if target.is_some_and(|t| t.class_list().contains("modal")) { on_close.run(()); }
+            }>
+            <div class="modal__content">{children()}</div>
+        </dialog>
+    }
+}
+
+/// What a photo needs to know about its meal or recipe.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PhotoOf {
+    pub name: String,
+    pub photo_id: Option<String>,
+    pub tags: Vec<String>,
+}
+
+impl From<&Meal> for PhotoOf {
+    fn from(meal: &Meal) -> Self {
+        PhotoOf { name: meal.name.clone(), photo_id: meal.photo_id.clone(), tags: meal.tags.clone() }
+    }
+}
+
+impl From<&mahlzeiten_core::SharedRecipe> for PhotoOf {
+    fn from(recipe: &mahlzeiten_core::SharedRecipe) -> Self {
+        PhotoOf { name: recipe.name.clone(), photo_id: recipe.photo_id.clone(), tags: recipe.tags.clone() }
+    }
+}
+
+/// The photo of a dish, or a coloured placeholder with a symbol or its first letter.
+#[component]
+pub fn MealPhoto(
+    #[prop(into)] of: Signal<PhotoOf>,
+    class: &'static str,
+    #[prop(optional)] children: Option<Children>,
+) -> impl IntoView {
+    let source = expect_context::<PhotoContext>();
+    let state = move || {
+        of.with(|m| m.photo_id.clone()).map_or(PhotoState::None, |id| photo_state(&id, source.get_value()).get())
+    };
+    let style = move || match state() {
+        PhotoState::Ready(_) => String::new(),
+        _ => {
+            let hue = of.with(|m| placeholder_hue(&m.name));
+            format!("background: linear-gradient(135deg, hsl({hue} 55% 82%), hsl({} 60% 70%))", (hue + 40) % 360)
+        }
+    };
+    let content = move || match state() {
+        PhotoState::Ready(url) => view! { <img src=url alt="" loading="lazy" /> }.into_any(),
+        other => {
+            let (emoji, letter) = of.with(|m| {
+                let letter =
+                    m.name.trim().chars().next().map_or_else(|| "🍽".to_owned(), |c| c.to_uppercase().collect());
+                (dish_emoji(&m.name, &m.tags), letter)
+            });
+            let text = if other == PhotoState::Loading { String::new() } else { emoji.map_or(letter, str::to_owned) };
+            view! {
+                <span class="meal-photo__placeholder" class:meal-photo__placeholder--emoji=emoji.is_some() aria-hidden="true">
+                    {text}
+                </span>
+            }
+            .into_any()
+        }
+    };
+    view! {
+        <span class=format!("meal-photo {class}") style=style>
+            {content}
+            {children.map(|c| c())}
+        </span>
+    }
+}
+
+/// Plain text with web addresses as links; nothing else is interpreted.
+#[component]
+pub fn LinkedText(#[prop(into)] text: String) -> impl IntoView {
+    linked_text(&text)
+        .into_iter()
+        .map(|part| match part {
+            TextPart::Text(text) => text.into_any(),
+            TextPart::Link(url) => {
+                let href = url.clone();
+                view! { <a href=href target="_blank" rel="noopener noreferrer">{url}</a> }.into_any()
+            }
+        })
+        .collect_view()
+}
+
+/// Ingredients as a list and the preparation as text, for reading a recipe.
+#[component]
+pub fn RecipeView(ingredients: String, recipe: String, empty: &'static str) -> impl IntoView {
+    let lines = ingredient_lines(&ingredients);
+    let recipe = recipe.trim().to_owned();
+    if lines.is_empty() && recipe.is_empty() {
+        return view! { <p class="empty">{empty}</p> }.into_any();
+    }
+    let ingredients = (!lines.is_empty()).then(|| {
+        let items = lines
+            .into_iter()
+            .map(|line| match line.kind {
+                IngredientKind::Item => view! { <li><LinkedText text=line.text /></li> }.into_any(),
+                IngredientKind::Heading => view! { <li class="ingredients__heading">{line.text}</li> }.into_any(),
+                IngredientKind::Note => view! { <li class="ingredients__note">{line.text}</li> }.into_any(),
+            })
+            .collect_view();
+        view! {
+            <section class="recipe-section">
+                <h3>"Zutaten"</h3>
+                <ul class="ingredients">{items}</ul>
+            </section>
+        }
+    });
+    let preparation = (!recipe.is_empty()).then(|| {
+        view! {
+            <section class="recipe-section">
+                <h3>"Zubereitung"</h3>
+                <div class="recipe"><LinkedText text=recipe /></div>
+            </section>
+        }
+    });
+    view! { <div class="recipe-parts">{ingredients}{preparation}</div> }.into_any()
+}

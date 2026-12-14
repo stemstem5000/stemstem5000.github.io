@@ -1,0 +1,395 @@
+{
+  "meals": [
+    {
+      "id": "meal-1",
+      "name": "Spaghetti Bolognese",
+      "frequency": "often",
+      "effort": "normal",
+      "tags": [
+        "Pasta"
+      ],
+      "slotIds": [],
+      "active": true,
+      "lastCooked": null,
+      "note": "",
+      "ingredients": "",
+      "recipe": "",
+      "photoId": null,
+      "source": null,
+      "published": null
+    },
+    {
+      "id": "meal-2",
+      "name": "Gemüsecurry mit Reis",
+      "frequency": "often",
+      "effort": "quick",
+      "tags": [
+        "vegetarisch"
+      ],
+      "slotIds": [],
+      "active": true,
+      "lastCooked": null,
+      "note": "",
+      "ingredients": "Für 4 Personen\n- 1 Zwiebel, 2 Knoblauchzehen, 1 Stück Ingwer\n- 2 EL rote Currypaste\n- 400 ml Kokosmilch\n- 600 g Gemüse (z. B. Peperoni, Zucchetti, Blumenkohl)\n- 1 Handvoll Spinat, Limette, Koriander\n- 300 g Basmatireis",
+      "recipe": "1. Reis nach Packungsangabe kochen.\n2. Zwiebel, Knoblauch und Ingwer fein hacken und in Öl andünsten.\n3. Currypaste kurz mitrösten, mit Kokosmilch ablöschen.\n4. Gemüse dazugeben und 10–12 Minuten köcheln lassen.\n5. Spinat unterrühren, mit Limettensaft und Salz abschmecken, mit Koriander servieren.",
+      "photoId": null,
+      "source": null,
+      "published": null
+    },
+    {
+      "id": "meal-3",
+      "name": "Omelette mit Salat",
+      "frequency": "often",
+      "effort": "quick",
+      "tags": [
+        "vegetarisch"
+      ],
+      "slotIds": [],
+      "active": true,
+      "lastCooked": null,
+      "note": "",
+      "ingredients": "",
+      "recipe": "",
+      "photoId": null,
+      "source": null,
+      "published": null
+    },
+    {
+      "id": "meal-4",
+      "name": "Älplermagronen",
+      "frequency": "regular",
+      "effort": "normal",
+      "tags": [
+        "Pasta",
+        "vegetarisch"
+      ],
+      "slotIds": [],
+      "active": true,
+      "lastCooked": null,
+      "note": "",
+      "ingredients": "Für 4 Personen\n- 400 g Kartoffeln, in Würfeln\n- 300 g Hörnli\n- 2 Zwiebeln in Ringen\n- 2 dl Rahm, 1 dl Milch\n- 150 g Bergkäse, gerieben\n- Apfelmus dazu",
+      "recipe": "1. Kartoffeln in Salzwasser 5 Minuten kochen, Hörnli dazugeben und fertig kochen.\n2. Zwiebeln in Butter goldbraun braten.\n3. Rahm und Milch aufkochen, Käse darin schmelzen.\n4. Abgetropfte Hörnli und Kartoffeln untermischen, mit Zwiebeln belegen.\n5. Mit Apfelmus servieren.",
+      "photoId": null,
+      "source": null,
+      "published": null
+    },
+    {
+      "id": "meal-5",
+      "name": "Lachs mit Ofengemüse",
+      "frequency": "regular",
+      "effort": "normal",
+      "tags": [
+        "Fisch"
+      ],
+      "slotIds": [],
+      "active": true,
+      "lastCooked": null,
+      "note": "",
+      "ingredients": "",
+      "recipe": "",
+      "photoId": null,
+      "source": null,
+      "published": null
+    },
+    {
+      "id": "meal-6",
+      "name": "Pizza selbstgemacht",
+      "frequency": "regular",
+      "effort": "elaborate",
+      "tags": [
+        "vegetarisch"
+      ],
+      "slotIds": [],
+      "active": true,
+      "lastCooked": null,
+      "note": "",
+      "ingredients": "",
+      "recipe": "",
+      "photoId": null,
+      "source": null,
+      "published": null
+    },
+    {
+      "id": "meal-7",
+      "name": "Risotto",
+      "frequency": "regular",
+      "effort": "normal",
+      "tags": [
+        "vegetarisch"
+      ],
+      "slotIds": [],
+      "active": true,
+      "lastCooked": null,
+      "note": "",
+      "ingredients": "",
+      "recipe": "",
+      "photoId": null,
+      "source": null,
+      "published": null
+    },
+    {
+      "id": "meal-8",
+      "name": "Tacos",
+      "frequency": "regular",
+      "effort": "quick",
+      "tags": [],
+      "slotIds": [],
+      "active": true,
+      "lastCooked": null,
+      "note": "",
+      "ingredients": "",
+      "recipe": "",
+      "photoId": null,
+      "source": null,
+      "published": null
+    },
+    {
+      "id": "meal-9",
+      "name": "Raclette",
+      "frequency": "occasional",
+      "effort": "quick",
+      "tags": [
+        "vegetarisch"
+      ],
+      "slotIds": [],
+      "active": true,
+      "lastCooked": null,
+      "note": "",
+      "ingredients": "",
+      "recipe": "",
+      "photoId": null,
+      "source": null,
+      "published": null
+    },
+    {
+      "id": "meal-10",
+      "name": "Lasagne",
+      "frequency": "occasional",
+      "effort": "elaborate",
+      "tags": [
+        "Pasta"
+      ],
+      "slotIds": [],
+      "active": true,
+      "lastCooked": null,
+      "note": "",
+      "ingredients": "",
+      "recipe": "",
+      "photoId": null,
+      "source": null,
+      "published": null
+    },
+    {
+      "id": "meal-11",
+      "name": "Zürcher Geschnetzeltes mit Rösti",
+      "frequency": "occasional",
+      "effort": "elaborate",
+      "tags": [],
+      "slotIds": [],
+      "active": true,
+      "lastCooked": null,
+      "note": "",
+      "ingredients": "",
+      "recipe": "",
+      "photoId": null,
+      "source": null,
+      "published": null
+    },
+    {
+      "id": "meal-12",
+      "name": "Fondue chinoise",
+      "frequency": "rare",
+      "effort": "elaborate",
+      "tags": [],
+      "slotIds": [],
+      "active": true,
+      "lastCooked": null,
+      "note": "",
+      "ingredients": "",
+      "recipe": "",
+      "photoId": null,
+      "source": null,
+      "published": null
+    }
+  ],
+  "settings": {
+    "slots": [
+      {
+        "id": "slot-1",
+        "name": "Mittag"
+      },
+      {
+        "id": "slot-2",
+        "name": "Abend"
+      }
+    ],
+    "week": [
+      [
+        {
+          "slotId": "slot-2",
+          "maxEffort": "normal"
+        }
+      ],
+      [
+        {
+          "slotId": "slot-2",
+          "maxEffort": "normal"
+        }
+      ],
+      [
+        {
+          "slotId": "slot-2",
+          "maxEffort": "normal"
+        }
+      ],
+      [
+        {
+          "slotId": "slot-2",
+          "maxEffort": "normal"
+        }
+      ],
+      [
+        {
+          "slotId": "slot-2",
+          "maxEffort": "normal"
+        }
+      ],
+      [
+        {
+          "slotId": "slot-1",
+          "maxEffort": "quick"
+        },
+        {
+          "slotId": "slot-2",
+          "maxEffort": "elaborate"
+        }
+      ],
+      [
+        {
+          "slotId": "slot-1",
+          "maxEffort": "elaborate"
+        },
+        {
+          "slotId": "slot-2",
+          "maxEffort": "quick"
+        }
+      ]
+    ],
+    "horizonDays": 14,
+    "minRepeatDays": 5
+  },
+  "entries": [
+    {
+      "date": "2026-12-14",
+      "slotId": "slot-2",
+      "kind": "meal",
+      "mealId": "meal-5",
+      "pinned": false
+    },
+    {
+      "date": "2026-12-15",
+      "slotId": "slot-2",
+      "kind": "meal",
+      "mealId": "meal-9",
+      "pinned": false
+    },
+    {
+      "date": "2026-12-16",
+      "slotId": "slot-2",
+      "kind": "meal",
+      "mealId": "meal-1",
+      "pinned": false
+    },
+    {
+      "date": "2026-12-17",
+      "slotId": "slot-2",
+      "kind": "meal",
+      "mealId": "meal-8",
+      "pinned": false
+    },
+    {
+      "date": "2026-12-18",
+      "slotId": "slot-2",
+      "kind": "meal",
+      "mealId": "meal-2",
+      "pinned": false
+    },
+    {
+      "date": "2026-12-19",
+      "slotId": "slot-1",
+      "kind": "meal",
+      "mealId": "meal-3",
+      "pinned": false
+    },
+    {
+      "date": "2026-12-19",
+      "slotId": "slot-2",
+      "kind": "meal",
+      "mealId": "meal-11",
+      "pinned": false
+    },
+    {
+      "date": "2026-12-20",
+      "slotId": "slot-1",
+      "kind": "meal",
+      "mealId": "meal-12",
+      "pinned": false
+    },
+    {
+      "date": "2026-12-21",
+      "slotId": "slot-2",
+      "kind": "meal",
+      "mealId": "meal-7",
+      "pinned": false
+    },
+    {
+      "date": "2026-12-22",
+      "slotId": "slot-2",
+      "kind": "meal",
+      "mealId": "meal-4",
+      "pinned": false
+    },
+    {
+      "date": "2026-12-23",
+      "slotId": "slot-2",
+      "kind": "meal",
+      "mealId": "meal-1",
+      "pinned": false
+    },
+    {
+      "date": "2026-12-24",
+      "slotId": "slot-2",
+      "kind": "meal",
+      "mealId": "meal-2",
+      "pinned": false
+    },
+    {
+      "date": "2026-12-25",
+      "slotId": "slot-2",
+      "kind": "meal",
+      "mealId": "meal-3",
+      "pinned": false
+    },
+    {
+      "date": "2026-12-26",
+      "slotId": "slot-1",
+      "kind": "meal",
+      "mealId": "meal-8",
+      "pinned": false
+    },
+    {
+      "date": "2026-12-26",
+      "slotId": "slot-2",
+      "kind": "meal",
+      "mealId": "meal-10",
+      "pinned": false
+    },
+    {
+      "date": "2026-12-27",
+      "slotId": "slot-1",
+      "kind": "meal",
+      "mealId": "meal-6",
+      "pinned": false
+    }
+  ]
+}

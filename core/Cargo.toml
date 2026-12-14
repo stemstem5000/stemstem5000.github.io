@@ -1,0 +1,21 @@
+[package]
+name = "mahlzeiten-core"
+description = "Datenmodell, Vorschlag, Zusammenführen und Speicherformate des Mahlzeitenplans (ohne Oberfläche)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+serde_path_to_error = "0.1"
+base64 = "0.22"
+sha2 = "0.10"
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+
+[dev-dependencies]
+pollster = "0.4"
+aes-gcm = "0.10"
+pbkdf2 = "0.12"
+p256 = { version = "0.13", features = ["ecdsa"] }
