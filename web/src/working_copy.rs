@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::browser::{load_setting, remove_setting, store_setting};
 
 /// Separate from the TypeScript app, which may run on the same origin (GitHub Pages).
-const STORAGE_KEY: &str = "budget-rs:working-copy";
+const STORAGE_KEY: &str = "budget-app:working-copy";
 
 #[derive(Clone, Debug)]
 pub struct WorkingCopy {

@@ -41,7 +41,7 @@ const VIEWS: [ViewInfo; 2] = [
 ];
 
 /// Only a display preference, so it is kept in the browser rather than in the budget file.
-const STORAGE_KEY: &str = "budget-rs:chart-view";
+const STORAGE_KEY: &str = "budget-app:chart-view";
 
 #[component]
 pub fn BudgetChart(#[prop(into)] evaluation: Signal<BudgetEvaluation>) -> impl IntoView {

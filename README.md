@@ -1,10 +1,10 @@
-# Budget (Rust)
+# Budget
 
-Die [Budget-App](../budget) neu geschrieben in Rust: Monatsbudget mit Flussdiagramm,
+Die Budget-App in Rust: Monatsbudget mit Flussdiagramm,
 als WebAssembly direkt im Browser.
 
-Funktionen, Texte, Aussehen und Dateiformat entsprechen der TypeScript-Version.
-Eine Datei, die dort gespeichert wurde, lässt sich hier öffnen und umgekehrt.
+Sie ersetzt die frühere TypeScript-Version (in der Git-Historie dieses Repositorys).
+Funktionen, Texte, Aussehen und Dateiformat sind gleich geblieben: Alte Dateien lassen sich öffnen.
 Ein Test prüft, dass eine Datei der TypeScript-App Byte für Byte gleich
 zurückgeschrieben wird.
 
@@ -80,9 +80,8 @@ Unterschiede, die WebAssembly braucht:
 Deshalb startet `assets/boot.js` die App, und Trunks Live-Reload ist aus: Beide
 würden sonst ein Inline-Skript brauchen.
 
-Der Zwischenstand im Browser ist unverschlüsselt und hat einen eigenen Schlüssel
-(`budget-rs:working-copy`). So kommt er der TypeScript-Version auf derselben
-Domain nicht in die Quere. **Keine Budget-Dateien ins Repository committen.**
+Der Zwischenstand im Browser ist unverschlüsselt und liegt unter demselben Schlüssel
+wie in der TypeScript-Version (`budget-app:working-copy`), damit er beim Wechsel erhalten bleibt. **Keine Budget-Dateien ins Repository committen.**
 
 ## Veröffentlichen (GitHub Pages)
 
