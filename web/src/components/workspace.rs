@@ -1,0 +1,241 @@
+//! Everything for one budget file: overview, inputs and versions.
+
+use budget_core::storage::{Revision, latest_revision};
+use leptos::prelude::*;
+
+use super::budget_form::BudgetForm;
+use super::charts::BudgetChart;
+use super::overview::{CategoryTable, ChecksPanel, KpiTiles};
+use crate::browser::{confirm, format_date_time};
+use crate::editor::{Editor, SaveProblem, Session};
+use crate::working_copy::clear_working_copy;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tab {
+    Overview,
+    Inputs,
+    Revisions,
+}
+
+const TABS: [(Tab, &str); 3] = [(Tab::Overview, "Übersicht"), (Tab::Inputs, "Eingaben"), (Tab::Revisions, "Versionen")];
+
+fn file_status(editor: Editor) -> String {
+    let name = editor.file_name.get();
+    if !editor.saved_to_file.get() {
+        "nicht in Datei gespeichert".to_owned()
+    } else if editor.overwrites_in_place.get() {
+        format!("gespeichert in «{name}»")
+    } else {
+        format!("gespeichert als «{name}»")
+    }
+}
+
+#[component]
+fn ProblemBanner(editor: Editor) -> impl IntoView {
+    move || {
+        let problem = editor.problem.get()?;
+        let view = match problem {
+            SaveProblem::Conflict(on_disk) => {
+                let latest = latest_revision(&on_disk).clone();
+                let on_disk = *on_disk;
+                view! {
+                    <div class="banner banner--error" role="alert">
+                        <p>
+                            "«" {editor.file_name.get_untracked()} "» wurde inzwischen anderswo geändert (Version "
+                            {latest.version} " vom " {format_date_time(&latest.saved_at)} "). Deine Version wurde nicht geschrieben."
+                        </p>
+                        <div class="button-row">
+                            <button type="button" class="button" on:click=move |_| editor.reload_from_disk(on_disk.clone())>
+                                "Datei laden (eigene Änderungen verwerfen)"
+                            </button>
+                            <button type="button" class="button button--ghost" on:click=move |_| editor.overwrite_disk()>
+                                "Trotzdem überschreiben"
+                            </button>
+                        </div>
+                    </div>
+                }
+                .into_any()
+            }
+            other => {
+                let message = match other {
+                    SaveProblem::Error(message) => format!("Speichern fehlgeschlagen: {message}"),
+                    _ => "Speichern abgebrochen – die Version ist angelegt, aber noch nicht in einer Datei.".to_owned(),
+                };
+                view! {
+                    <div class="banner banner--error" role="alert">
+                        <p>{message}</p>
+                        <button type="button" class="button" on:click=move |_| editor.save_again()>"Erneut speichern"</button>
+                    </div>
+                }
+                .into_any()
+            }
+        };
+        Some(view)
+    }
+}
+
+#[component]
+fn SaveBar(editor: Editor) -> impl IntoView {
+    let note = RwSignal::new(String::new());
+    let is_valid = move || editor.validation.with(Result::is_ok);
+    let dirty = move || editor.is_dirty.get();
+    // A new budget, or one whose last save was cancelled, is written without changes.
+    let write_only = move || !dirty() && !editor.saved_to_file.get() && editor.problem.with(Option::is_none);
+    let save = move |_| {
+        editor.save(&note.get_untracked());
+        note.set(String::new());
+    };
+    let discard = move |_| {
+        editor.discard();
+        note.set(String::new());
+    };
+
+    view! {
+        <div class="savebar">
+            <span class="savebar__status">
+                "Version " {move || editor.latest.with(|l| l.version)} " · " {move || file_status(editor)}
+                {move || dirty().then_some(" · ungespeicherte Änderungen")}
+                {move || (!is_valid()).then_some(" · Eingaben ungültig")}
+            </span>
+            <input class="savebar__note" placeholder="Notiz zur Änderung (optional)" maxlength="200"
+                prop:value=move || note.get()
+                on:input=move |ev| note.set(event_target_value(&ev))
+                disabled=move || !dirty() />
+            <button type="button" class="button button--ghost" disabled=move || !dirty() || editor.busy.get()
+                on:click=discard>
+                "Verwerfen"
+            </button>
+            {move || if write_only() {
+                view! {
+                    <button type="button" class="button button--primary" disabled=move || editor.busy.get()
+                        on:click=move |_| editor.save_again()>
+                        "In Datei speichern"
+                    </button>
+                }.into_any()
+            } else {
+                view! {
+                    <button type="button" class="button button--primary"
+                        disabled=move || !dirty() || !is_valid() || editor.busy.get() on:click=save>
+                        "Speichern"
+                    </button>
+                }.into_any()
+            }}
+        </div>
+        <ProblemBanner editor />
+    }
+}
+
+#[component]
+fn RevisionList(editor: Editor) -> impl IntoView {
+    let disabled = move || editor.busy.get() || editor.is_dirty.get();
+    let row = move |r: Revision| {
+        let current = editor.latest.with_untracked(|l| l.version) == r.version;
+        let version = r.version;
+        view! {
+            <li class="revision">
+                <span class="revision__version">"v" {r.version}</span>
+                <span class="revision__meta">
+                    {format_date_time(&r.saved_at)}
+                    {(!r.note.is_empty()).then(|| view! { <span class="muted">" · " {r.note.clone()}</span> })}
+                </span>
+                {if current {
+                    view! { <span class="tag">"aktuell"</span> }.into_any()
+                } else {
+                    view! {
+                        <button type="button" class="button button--ghost" disabled=disabled on:click=move |_| editor.restore(version)>
+                            "Wiederherstellen"
+                        </button>
+                    }
+                    .into_any()
+                }}
+            </li>
+        }
+    };
+    view! {
+        <section class="card">
+            <h2>"Versionen"</h2>
+            <p class="muted">
+                "Jede Speicherung wird als neue Version in der Datei abgelegt – nichts wird überschrieben. "
+                "Wiederherstellen legt den alten Stand als neue Version an."
+            </p>
+            <button type="button" class="button" on:click=move |_| editor.download_copy()>"Kopie der Datei herunterladen"</button>
+            <ol class="revisions">
+                {move || editor.document.with(|d| d.revisions.iter().rev().cloned().map(row).collect_view())}
+            </ol>
+        </section>
+    }
+}
+
+#[component]
+pub fn DocumentWorkspace(session: Session, #[prop(into)] on_close: Callback<()>) -> impl IntoView {
+    // A brand-new, still empty budget starts with the inputs; everything else with the overview.
+    let is_empty_new = !session.saved_to_file
+        && session.document.revisions.len() == 1
+        && session.draft.as_ref().unwrap_or(&latest_revision(&session.document).budget).incomes.is_empty();
+    let editor = Editor::new(session);
+    let tab = RwSignal::new(if is_empty_new { Tab::Inputs } else { Tab::Overview });
+
+    let close = move |_| {
+        let message = "Es gibt Änderungen, die noch nicht in der Datei gespeichert sind. Trotzdem schliessen? \
+                       Sie bleiben als Zwischenstand in diesem Browser erhalten.";
+        if !editor.has_unsaved_work.get_untracked() {
+            clear_working_copy(); // everything is in the file; nothing to resume
+            on_close.run(());
+        } else if confirm(message) {
+            on_close.run(()); // the working copy keeps the unsaved changes
+        }
+    };
+
+    let has_issues = move || editor.issues.with(|i| !i.is_empty());
+    let evaluation: Signal<_> = editor.evaluation.into();
+    let summary = Signal::derive(move || editor.evaluation.with(|e| e.summary.clone()));
+    let checks = Signal::derive(move || editor.evaluation.with(|e| e.checks.clone()));
+    let issues: Signal<_> = editor.issues.into();
+
+    let content = move || match tab.get() {
+        Tab::Overview => view! {
+            <KpiTiles summary />
+            <BudgetChart evaluation />
+            <div class="grid-2">
+                <CategoryTable summary />
+                <ChecksPanel checks issues />
+            </div>
+        }
+        .into_any(),
+        Tab::Inputs => view! {
+            <div class="grid-2 grid-2--inputs">
+                <BudgetForm editor />
+                <div class="stack sticky-side">
+                    <KpiTiles summary compact=true />
+                    <ChecksPanel checks issues />
+                </div>
+            </div>
+        }
+        .into_any(),
+        Tab::Revisions => view! { <RevisionList editor /> }.into_any(),
+    };
+
+    view! {
+        <main class="app">
+            <header class="header">
+                <div class="header__title">
+                    <button type="button" class="button button--ghost" on:click=close>"← Schliessen"</button>
+                    <h1>{move || editor.document.with(|d| d.name.clone())}</h1>
+                </div>
+                <nav class="tabs" role="tablist">
+                    {TABS.into_iter().map(|(id, label)| view! {
+                        <button type="button" role="tab" aria-selected=move || (tab.get() == id).to_string()
+                            class="tab" class:tab--active=move || tab.get() == id on:click=move |_| tab.set(id)>
+                            {label}
+                        </button>
+                    }).collect_view()}
+                </nav>
+            </header>
+            <SaveBar editor />
+            <Show when=has_issues>
+                <p class="banner" role="status">"Eingaben ungültig – angezeigt werden die Zahlen des letzten gültigen Stands."</p>
+            </Show>
+            {content}
+        </main>
+    }
+}

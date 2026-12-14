@@ -1,0 +1,35 @@
+//! Budget: data model, evaluation, chart geometry and file format, without any user interface.
+//! Everything here is plain Rust and tested with `cargo test`.
+
+pub mod budget;
+pub mod checks;
+pub mod donut;
+pub mod edits;
+pub mod flow;
+pub mod format;
+pub mod math;
+pub mod sankey;
+pub mod storage;
+pub mod summary;
+pub mod validation;
+pub mod wizard;
+
+pub use budget::*;
+pub use checks::{CheckResult, run_checks};
+pub use edits::*;
+pub use flow::{Flow, FlowLink, FlowNode, FlowNodeKind, build_flow, without_items};
+pub use summary::{BudgetSummary, CategorySummary, ItemSummary, category_total, summarize_budget};
+pub use validation::{ValidationIssue, ValidationResult, validate_budget, validate_budget_value};
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct BudgetEvaluation {
+    pub summary: BudgetSummary,
+    pub flow: Flow,
+    pub checks: Vec<CheckResult>,
+}
+
+/// Computes all derived figures for a (validated) budget.
+pub fn evaluate_budget(budget: &Budget) -> BudgetEvaluation {
+    let summary = summarize_budget(budget);
+    BudgetEvaluation { flow: build_flow(budget, &summary), checks: run_checks(&summary), summary }
+}

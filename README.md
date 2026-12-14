@@ -1,0 +1,91 @@
+# Budget (Rust)
+
+Die [Budget-App](../budget) neu geschrieben in Rust: Monatsbudget mit Flussdiagramm,
+als WebAssembly direkt im Browser.
+
+Funktionen, Texte, Aussehen und Dateiformat entsprechen der TypeScript-Version.
+Eine Datei, die dort gespeichert wurde, lässt sich hier öffnen und umgekehrt.
+Ein Test prüft, dass eine Datei der TypeScript-App Byte für Byte gleich
+zurückgeschrieben wird.
+
+**Deine Daten bleiben bei dir.** Die Website hat keinen Server und keine Datenbank.
+Jedes Budget ist eine JSON-Datei auf deinem Gerät. Du öffnest sie, bearbeitest sie und
+speicherst sie wieder. Nichts davon wird hochgeladen.
+
+## Was die App kann
+
+- **Assistent für neue Budgets**: fragt Einkommen (ein 13. Monatslohn wird auf 12 Monate
+  verteilt) und Fixkosten ab, schlägt eine Aufteilung in drei Töpfe vor (50/30/20,
+  60/20/20 oder 50/20/30) und macht Vorschläge für Sparen, Rückstellungen und Freizeit.
+  Am Schluss zeigt er, ob das Budget aufgeht.
+- **Eingaben**: beliebig viele Einkommen und Kategorien. Eine Kategorie hat entweder einen
+  eigenen Betrag oder setzt sich aus Positionen zusammen. Alles lässt sich umsortieren.
+- **Auswertung**: Kennzahlen, Flussdiagramm (Sankey) Einkommen → Kategorien → Positionen
+  inkl. «Nicht verteilt» oder «Fehlbetrag», alternativ ein Ringdiagramm. Dazu eine Tabelle
+  mit Anteilen am Einkommen und Kontrollen.
+- **Verlässlichkeit**: Eingaben werden sofort geprüft. Jede Speicherung ist eine neue
+  Version. Wurde die Datei anderswo geändert, wird sie nicht stillschweigend
+  überschrieben (Chrome/Edge). Ein Zwischenstand bleibt im Browser erhalten.
+
+## Aufbau
+
+| Ordner | Inhalt |
+|---|---|
+| `core/` | Datenmodell, Validierung, Auswertung, Flussdiagramm-Daten, Geometrie von Sankey und Ring, Assistent, Dateiformat mit Versionen. Reines Rust ohne Browser, getestet mit `cargo test`. |
+| `core/tests/` | Tests mit fiktiven Daten (aus den Vitest-Tests übernommen und ergänzt) |
+| `web/` | Oberfläche mit [Leptos](https://leptos.dev) (CSR), Öffnen/Speichern von Dateien, Zwischenstand im Browser |
+| `assets/` | Stylesheet, Icons, Manifest und `boot.js`, das das WebAssembly startet |
+| `index.html`, `Trunk.toml` | Einstieg für [Trunk](https://trunkrs.dev), das die Website baut |
+
+Was aus der TypeScript-Version wohin kam:
+
+| TypeScript | Rust |
+|---|---|
+| zod | eigene Prüfung in `core/src/validation.rs`, serde für das JSON |
+| React | Leptos (feingranulare Signale statt Re-Render) |
+| Recharts `Sankey` | eigenes SVG, Layout wie Recharts in `core/src/sankey.rs` |
+| Recharts `PieChart` | eigenes SVG-Ringdiagramm (`core/src/donut.rs`) |
+| Vitest | `cargo test` |
+| `Intl.NumberFormat` | dasselbe, aus Rust über `js-sys` aufgerufen |
+| File System Access API | dieselbe, aus Rust über `js_sys::Reflect` aufgerufen |
+
+## Entwickeln
+
+Voraussetzungen: Rust (stable), das WebAssembly-Target und Trunk.
+
+```bash
+rustup target add wasm32-unknown-unknown
+brew install trunk          # oder: cargo install --locked trunk
+```
+
+```bash
+cargo test --workspace      # Tests
+trunk serve                 # http://localhost:8080 (nach Änderungen Seite neu laden)
+trunk build --release       # statische Website nach dist/
+```
+
+Die gebaute App ist etwa 750 KB gross (rund 300 KB komprimiert).
+
+## Sicherheit
+
+Die Seite enthält eine Content-Security-Policy. Sie verbietet Inline-Skripte,
+fremde Server und Formulare. Gegenüber der TypeScript-Version gibt es zwei
+Unterschiede, die WebAssembly braucht:
+
+- `script-src 'wasm-unsafe-eval'`: Damit darf der Browser das eigene WebAssembly
+  kompilieren.
+- `connect-src 'self'` statt `'none'`: Damit darf die Seite die `.wasm`-Datei von der
+  eigenen Adresse laden. Verbindungen zu anderen Servern bleiben verboten.
+
+Deshalb startet `assets/boot.js` die App, und Trunks Live-Reload ist aus: Beide
+würden sonst ein Inline-Skript brauchen.
+
+Der Zwischenstand im Browser ist unverschlüsselt und hat einen eigenen Schlüssel
+(`budget-rs:working-copy`). So kommt er der TypeScript-Version auf derselben
+Domain nicht in die Quere. **Keine Budget-Dateien ins Repository committen.**
+
+## Veröffentlichen (GitHub Pages)
+
+Bei jedem Push auf `main` testet und veröffentlicht
+[`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) die Website.
+Einmalig im Repository einstellen: **Settings → Pages → Source: GitHub Actions**.
