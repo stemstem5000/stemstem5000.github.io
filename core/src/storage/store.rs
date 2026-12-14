@@ -1,0 +1,156 @@
+//! Reading and writing files in the data repository. Every write is a commit;
+//! writing requires the version (sha) that was read, so changes made elsewhere
+//! are never overwritten.
+
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
+
+use super::Error;
+use crate::links::Commit;
+
+/// The most GitHub returns per page.
+pub const HISTORY_PAGE_SIZE: usize = 100;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemoteFile {
+    /// Git blob sha of the file: identifies the version that was read.
+    pub sha: String,
+    pub text: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EntryType {
+    File,
+    Dir,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DirEntry {
+    pub name: String,
+    pub kind: EntryType,
+}
+
+/// Where household files and the registry are kept. Implemented by GitHub; tests use [`MemoryStore`].
+#[allow(async_fn_in_trait)]
+pub trait DataStore {
+    async fn read(&self, path: &str) -> Result<Option<RemoteFile>, Error>;
+    /// `sha` None creates the file. Returns the new sha. `Error::Conflict` if the file changed meanwhile.
+    async fn write(&self, path: &str, text: &str, sha: Option<&str>, message: &str) -> Result<String, Error>;
+    /// Commits that changed the file, newest first, [`HISTORY_PAGE_SIZE`] per page (from 1); an empty page means there are no more.
+    async fn history(&self, path: &str, page: usize) -> Result<Vec<Commit>, Error>;
+    async fn read_at(&self, path: &str, commit_sha: &str) -> Result<Option<String>, Error>;
+    /// The files and folders directly in a folder; empty if it does not exist.
+    async fn list(&self, dir: &str) -> Result<Vec<DirEntry>, Error>;
+    /// Deletes the file. `Error::Conflict` if it changed meanwhile.
+    async fn remove(&self, path: &str, sha: &str, message: &str) -> Result<(), Error>;
+}
+
+/// A stored version; `deleted` marks the commit that removed the file.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct StoredVersion {
+    pub sha: String,
+    pub text: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub deleted: bool,
+    /// When it was written, ISO 8601; empty if unknown.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub date: String,
+}
+
+/// The current version of a file kept as a list of versions.
+pub fn live(versions: &[StoredVersion]) -> Option<RemoteFile> {
+    versions.last().filter(|v| !v.deleted).map(|v| RemoteFile { sha: v.sha.clone(), text: v.text.clone() })
+}
+
+/// The names directly in `dir`, from a list of file paths.
+pub fn list_of<'a>(paths: impl Iterator<Item = &'a str>, dir: &str) -> Vec<DirEntry> {
+    let prefix = format!("{}/", dir.trim_end_matches('/'));
+    let mut entries: BTreeMap<String, EntryType> = BTreeMap::new();
+    for path in paths {
+        let Some(rest) = path.strip_prefix(&prefix) else { continue };
+        let (name, more) = rest.split_once('/').map_or((rest, false), |(n, _)| (n, true));
+        if !name.is_empty() {
+            entries.insert(name.to_owned(), if more { EntryType::Dir } else { EntryType::File });
+        }
+    }
+    entries.into_iter().map(|(name, kind)| DirEntry { name, kind }).collect()
+}
+
+/// One page of the history, newest first.
+pub fn history_page(versions: &[StoredVersion], page: usize) -> Vec<Commit> {
+    versions
+        .iter()
+        .rev()
+        .skip(page.saturating_sub(1) * HISTORY_PAGE_SIZE)
+        .take(HISTORY_PAGE_SIZE)
+        .map(|v| Commit { sha: v.sha.clone(), date: v.date.clone() })
+        .collect()
+}
+
+pub fn read_version(versions: &[StoredVersion], commit_sha: &str) -> Option<String> {
+    versions.iter().find(|v| v.sha == commit_sha && !v.deleted).map(|v| v.text.clone())
+}
+
+/// In-memory store with the same behaviour as GitHub (versions, conflicts), for tests.
+#[derive(Default)]
+pub struct MemoryStore {
+    pub files: RefCell<BTreeMap<String, Vec<StoredVersion>>>,
+    counter: Cell<u64>,
+}
+
+impl MemoryStore {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn next_sha(&self) -> String {
+        self.counter.set(self.counter.get() + 1);
+        format!("sha-{}", self.counter.get())
+    }
+
+    /// Every version of a file, oldest first.
+    pub fn versions(&self, path: &str) -> Vec<StoredVersion> {
+        self.files.borrow().get(path).cloned().unwrap_or_default()
+    }
+}
+
+impl DataStore for MemoryStore {
+    async fn read(&self, path: &str) -> Result<Option<RemoteFile>, Error> {
+        Ok(live(&self.versions(path)))
+    }
+
+    async fn write(&self, path: &str, text: &str, sha: Option<&str>, _message: &str) -> Result<String, Error> {
+        let current = live(&self.versions(path));
+        if current.as_ref().map(|f| f.sha.as_str()) != sha {
+            return Err(Error::Conflict);
+        }
+        let sha = self.next_sha();
+        let version = StoredVersion { sha: sha.clone(), text: text.to_owned(), deleted: false, date: String::new() };
+        self.files.borrow_mut().entry(path.to_owned()).or_default().push(version);
+        Ok(sha)
+    }
+
+    async fn history(&self, path: &str, page: usize) -> Result<Vec<Commit>, Error> {
+        Ok(history_page(&self.versions(path), page))
+    }
+
+    async fn read_at(&self, path: &str, commit_sha: &str) -> Result<Option<String>, Error> {
+        Ok(read_version(&self.versions(path), commit_sha))
+    }
+
+    async fn list(&self, dir: &str) -> Result<Vec<DirEntry>, Error> {
+        let files = self.files.borrow();
+        let paths = files.iter().filter(|(_, v)| live(v).is_some()).map(|(p, _)| p.as_str());
+        Ok(list_of(paths, dir))
+    }
+
+    async fn remove(&self, path: &str, sha: &str, _message: &str) -> Result<(), Error> {
+        let Some(current) = live(&self.versions(path)) else { return Ok(()) };
+        if current.sha != sha {
+            return Err(Error::Conflict);
+        }
+        let version = StoredVersion { sha: self.next_sha(), text: String::new(), deleted: true, date: String::new() };
+        self.files.borrow_mut().entry(path.to_owned()).or_default().push(version);
+        Ok(())
+    }
+}

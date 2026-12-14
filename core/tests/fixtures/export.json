@@ -1,0 +1,215 @@
+{
+  "format": "meal-plan-export",
+  "exportedAt": "2026-11-28T12:00:00.000Z",
+  "name": "Wochenplan Müller",
+  "plan": {
+    "meals": [
+      {
+        "id": "meal-1",
+        "name": "Pasta",
+        "frequency": "often",
+        "effort": "normal",
+        "tags": [
+          "Pasta"
+        ],
+        "slotIds": [],
+        "active": true,
+        "lastCooked": null,
+        "note": "Für Gäste «gut» – 😀",
+        "ingredients": "",
+        "recipe": "",
+        "photoId": "aaaaaaaaaaaaaaaa",
+        "source": null,
+        "published": null
+      },
+      {
+        "id": "meal-2",
+        "name": "Curry",
+        "frequency": "often",
+        "effort": "quick",
+        "tags": [
+          "vegetarisch"
+        ],
+        "slotIds": [],
+        "active": true,
+        "lastCooked": null,
+        "note": "",
+        "ingredients": "",
+        "recipe": "",
+        "photoId": null,
+        "source": null,
+        "published": null
+      },
+      {
+        "id": "meal-3",
+        "name": "Risotto",
+        "frequency": "regular",
+        "effort": "normal",
+        "tags": [],
+        "slotIds": [],
+        "active": true,
+        "lastCooked": null,
+        "note": "",
+        "ingredients": "",
+        "recipe": "",
+        "photoId": null,
+        "source": null,
+        "published": null
+      },
+      {
+        "id": "meal-4",
+        "name": "Lasagne",
+        "frequency": "occasional",
+        "effort": "elaborate",
+        "tags": [
+          "Pasta"
+        ],
+        "slotIds": [],
+        "active": true,
+        "lastCooked": null,
+        "note": "",
+        "ingredients": "",
+        "recipe": "",
+        "photoId": null,
+        "source": null,
+        "published": null
+      },
+      {
+        "id": "meal-5",
+        "name": "Fondue",
+        "frequency": "rare",
+        "effort": "elaborate",
+        "tags": [],
+        "slotIds": [],
+        "active": true,
+        "lastCooked": "2026-11-20",
+        "note": "",
+        "ingredients": "",
+        "recipe": "",
+        "photoId": null,
+        "source": null,
+        "published": null
+      },
+      {
+        "id": "meal-6",
+        "name": "Omelette",
+        "frequency": "often",
+        "effort": "quick",
+        "tags": [],
+        "slotIds": [],
+        "active": true,
+        "lastCooked": null,
+        "note": "",
+        "ingredients": "",
+        "recipe": "",
+        "photoId": null,
+        "source": null,
+        "published": null
+      },
+      {
+        "id": "meal-7",
+        "name": "Tacos",
+        "frequency": "regular",
+        "effort": "quick",
+        "tags": [],
+        "slotIds": [],
+        "active": true,
+        "lastCooked": null,
+        "note": "",
+        "ingredients": "",
+        "recipe": "",
+        "photoId": null,
+        "source": null,
+        "published": null
+      },
+      {
+        "id": "meal-8",
+        "name": "Salat",
+        "frequency": "often",
+        "effort": "quick",
+        "tags": [],
+        "slotIds": [
+          "slot-1"
+        ],
+        "active": true,
+        "lastCooked": null,
+        "note": "",
+        "ingredients": "",
+        "recipe": "",
+        "photoId": null,
+        "source": null,
+        "published": null
+      }
+    ],
+    "settings": {
+      "slots": [
+        {
+          "id": "slot-1",
+          "name": "Mittag"
+        },
+        {
+          "id": "slot-2",
+          "name": "Abend"
+        }
+      ],
+      "week": [
+        [
+          {
+            "slotId": "slot-2",
+            "maxEffort": "normal"
+          }
+        ],
+        [
+          {
+            "slotId": "slot-2",
+            "maxEffort": "normal"
+          }
+        ],
+        [
+          {
+            "slotId": "slot-2",
+            "maxEffort": "normal"
+          }
+        ],
+        [
+          {
+            "slotId": "slot-2",
+            "maxEffort": "normal"
+          }
+        ],
+        [
+          {
+            "slotId": "slot-2",
+            "maxEffort": "normal"
+          }
+        ],
+        [
+          {
+            "slotId": "slot-1",
+            "maxEffort": "quick"
+          },
+          {
+            "slotId": "slot-2",
+            "maxEffort": "elaborate"
+          }
+        ],
+        [
+          {
+            "slotId": "slot-1",
+            "maxEffort": "elaborate"
+          },
+          {
+            "slotId": "slot-2",
+            "maxEffort": "quick"
+          }
+        ]
+      ],
+      "horizonDays": 14,
+      "minRepeatDays": 5
+    },
+    "entries": []
+  },
+  "photos": {
+    "aaaaaaaaaaaaaaaa": "data:image/jpeg;base64,/9j/4AAQSkZJRg=="
+  }
+}

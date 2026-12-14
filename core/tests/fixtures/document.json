@@ -1,0 +1,540 @@
+{
+  "format": "meal-plan-app",
+  "formatVersion": 1,
+  "name": "Wochenplan Müller",
+  "revisions": [
+    {
+      "version": 1,
+      "savedAt": "2026-11-28T10:00:00.000Z",
+      "note": "Neu",
+      "plan": {
+        "meals": [
+          {
+            "id": "meal-1",
+            "name": "Pasta",
+            "frequency": "often",
+            "effort": "normal",
+            "tags": [
+              "Pasta"
+            ],
+            "slotIds": [],
+            "active": true,
+            "lastCooked": null,
+            "note": "Für Gäste «gut» – 😀",
+            "ingredients": "",
+            "recipe": "",
+            "photoId": "aaaaaaaaaaaaaaaa",
+            "source": null,
+            "published": null
+          },
+          {
+            "id": "meal-2",
+            "name": "Curry",
+            "frequency": "often",
+            "effort": "quick",
+            "tags": [
+              "vegetarisch"
+            ],
+            "slotIds": [],
+            "active": true,
+            "lastCooked": null,
+            "note": "",
+            "ingredients": "",
+            "recipe": "",
+            "photoId": null,
+            "source": null,
+            "published": null
+          },
+          {
+            "id": "meal-3",
+            "name": "Risotto",
+            "frequency": "regular",
+            "effort": "normal",
+            "tags": [],
+            "slotIds": [],
+            "active": true,
+            "lastCooked": null,
+            "note": "",
+            "ingredients": "",
+            "recipe": "",
+            "photoId": null,
+            "source": null,
+            "published": null
+          },
+          {
+            "id": "meal-4",
+            "name": "Lasagne",
+            "frequency": "occasional",
+            "effort": "elaborate",
+            "tags": [
+              "Pasta"
+            ],
+            "slotIds": [],
+            "active": true,
+            "lastCooked": null,
+            "note": "",
+            "ingredients": "",
+            "recipe": "",
+            "photoId": null,
+            "source": null,
+            "published": null
+          },
+          {
+            "id": "meal-5",
+            "name": "Fondue",
+            "frequency": "rare",
+            "effort": "elaborate",
+            "tags": [],
+            "slotIds": [],
+            "active": true,
+            "lastCooked": "2026-11-20",
+            "note": "",
+            "ingredients": "",
+            "recipe": "",
+            "photoId": null,
+            "source": null,
+            "published": null
+          },
+          {
+            "id": "meal-6",
+            "name": "Omelette",
+            "frequency": "often",
+            "effort": "quick",
+            "tags": [],
+            "slotIds": [],
+            "active": true,
+            "lastCooked": null,
+            "note": "",
+            "ingredients": "",
+            "recipe": "",
+            "photoId": null,
+            "source": null,
+            "published": null
+          },
+          {
+            "id": "meal-7",
+            "name": "Tacos",
+            "frequency": "regular",
+            "effort": "quick",
+            "tags": [],
+            "slotIds": [],
+            "active": true,
+            "lastCooked": null,
+            "note": "",
+            "ingredients": "",
+            "recipe": "",
+            "photoId": null,
+            "source": null,
+            "published": null
+          },
+          {
+            "id": "meal-8",
+            "name": "Salat",
+            "frequency": "often",
+            "effort": "quick",
+            "tags": [],
+            "slotIds": [
+              "slot-1"
+            ],
+            "active": true,
+            "lastCooked": null,
+            "note": "",
+            "ingredients": "",
+            "recipe": "",
+            "photoId": null,
+            "source": null,
+            "published": null
+          }
+        ],
+        "settings": {
+          "slots": [
+            {
+              "id": "slot-1",
+              "name": "Mittag"
+            },
+            {
+              "id": "slot-2",
+              "name": "Abend"
+            }
+          ],
+          "week": [
+            [
+              {
+                "slotId": "slot-2",
+                "maxEffort": "normal"
+              }
+            ],
+            [
+              {
+                "slotId": "slot-2",
+                "maxEffort": "normal"
+              }
+            ],
+            [
+              {
+                "slotId": "slot-2",
+                "maxEffort": "normal"
+              }
+            ],
+            [
+              {
+                "slotId": "slot-2",
+                "maxEffort": "normal"
+              }
+            ],
+            [
+              {
+                "slotId": "slot-2",
+                "maxEffort": "normal"
+              }
+            ],
+            [
+              {
+                "slotId": "slot-1",
+                "maxEffort": "quick"
+              },
+              {
+                "slotId": "slot-2",
+                "maxEffort": "elaborate"
+              }
+            ],
+            [
+              {
+                "slotId": "slot-1",
+                "maxEffort": "elaborate"
+              },
+              {
+                "slotId": "slot-2",
+                "maxEffort": "quick"
+              }
+            ]
+          ],
+          "horizonDays": 14,
+          "minRepeatDays": 5
+        },
+        "entries": []
+      }
+    },
+    {
+      "version": 2,
+      "savedAt": "2026-11-28T11:00:00.123Z",
+      "note": "Vorschlag",
+      "plan": {
+        "meals": [
+          {
+            "id": "meal-1",
+            "name": "Pasta",
+            "frequency": "often",
+            "effort": "normal",
+            "tags": [
+              "Pasta"
+            ],
+            "slotIds": [],
+            "active": true,
+            "lastCooked": null,
+            "note": "Für Gäste «gut» – 😀",
+            "ingredients": "",
+            "recipe": "",
+            "photoId": "aaaaaaaaaaaaaaaa",
+            "source": null,
+            "published": null
+          },
+          {
+            "id": "meal-2",
+            "name": "Curry",
+            "frequency": "often",
+            "effort": "quick",
+            "tags": [
+              "vegetarisch"
+            ],
+            "slotIds": [],
+            "active": true,
+            "lastCooked": null,
+            "note": "",
+            "ingredients": "",
+            "recipe": "",
+            "photoId": null,
+            "source": null,
+            "published": null
+          },
+          {
+            "id": "meal-3",
+            "name": "Risotto",
+            "frequency": "regular",
+            "effort": "normal",
+            "tags": [],
+            "slotIds": [],
+            "active": true,
+            "lastCooked": null,
+            "note": "",
+            "ingredients": "",
+            "recipe": "",
+            "photoId": null,
+            "source": null,
+            "published": null
+          },
+          {
+            "id": "meal-4",
+            "name": "Lasagne",
+            "frequency": "occasional",
+            "effort": "elaborate",
+            "tags": [
+              "Pasta"
+            ],
+            "slotIds": [],
+            "active": true,
+            "lastCooked": null,
+            "note": "",
+            "ingredients": "",
+            "recipe": "",
+            "photoId": null,
+            "source": null,
+            "published": null
+          },
+          {
+            "id": "meal-5",
+            "name": "Fondue",
+            "frequency": "rare",
+            "effort": "elaborate",
+            "tags": [],
+            "slotIds": [],
+            "active": true,
+            "lastCooked": "2026-11-20",
+            "note": "",
+            "ingredients": "",
+            "recipe": "",
+            "photoId": null,
+            "source": null,
+            "published": null
+          },
+          {
+            "id": "meal-6",
+            "name": "Omelette",
+            "frequency": "often",
+            "effort": "quick",
+            "tags": [],
+            "slotIds": [],
+            "active": true,
+            "lastCooked": null,
+            "note": "",
+            "ingredients": "",
+            "recipe": "",
+            "photoId": null,
+            "source": null,
+            "published": null
+          },
+          {
+            "id": "meal-7",
+            "name": "Tacos",
+            "frequency": "regular",
+            "effort": "quick",
+            "tags": [],
+            "slotIds": [],
+            "active": true,
+            "lastCooked": null,
+            "note": "",
+            "ingredients": "",
+            "recipe": "",
+            "photoId": null,
+            "source": null,
+            "published": null
+          },
+          {
+            "id": "meal-8",
+            "name": "Salat",
+            "frequency": "often",
+            "effort": "quick",
+            "tags": [],
+            "slotIds": [
+              "slot-1"
+            ],
+            "active": true,
+            "lastCooked": null,
+            "note": "",
+            "ingredients": "",
+            "recipe": "",
+            "photoId": null,
+            "source": null,
+            "published": null
+          }
+        ],
+        "settings": {
+          "slots": [
+            {
+              "id": "slot-1",
+              "name": "Mittag"
+            },
+            {
+              "id": "slot-2",
+              "name": "Abend"
+            }
+          ],
+          "week": [
+            [
+              {
+                "slotId": "slot-2",
+                "maxEffort": "normal"
+              }
+            ],
+            [
+              {
+                "slotId": "slot-2",
+                "maxEffort": "normal"
+              }
+            ],
+            [
+              {
+                "slotId": "slot-2",
+                "maxEffort": "normal"
+              }
+            ],
+            [
+              {
+                "slotId": "slot-2",
+                "maxEffort": "normal"
+              }
+            ],
+            [
+              {
+                "slotId": "slot-2",
+                "maxEffort": "normal"
+              }
+            ],
+            [
+              {
+                "slotId": "slot-1",
+                "maxEffort": "quick"
+              },
+              {
+                "slotId": "slot-2",
+                "maxEffort": "elaborate"
+              }
+            ],
+            [
+              {
+                "slotId": "slot-1",
+                "maxEffort": "elaborate"
+              },
+              {
+                "slotId": "slot-2",
+                "maxEffort": "quick"
+              }
+            ]
+          ],
+          "horizonDays": 14,
+          "minRepeatDays": 5
+        },
+        "entries": [
+          {
+            "date": "2026-12-14",
+            "slotId": "slot-2",
+            "kind": "meal",
+            "mealId": "meal-6",
+            "pinned": false
+          },
+          {
+            "date": "2026-12-15",
+            "slotId": "slot-2",
+            "kind": "meal",
+            "mealId": "meal-3",
+            "pinned": false
+          },
+          {
+            "date": "2026-12-16",
+            "slotId": "slot-2",
+            "kind": "meal",
+            "mealId": "meal-1",
+            "pinned": false
+          },
+          {
+            "date": "2026-12-17",
+            "slotId": "slot-2",
+            "kind": "meal",
+            "mealId": "meal-7",
+            "pinned": false
+          },
+          {
+            "date": "2026-12-18",
+            "slotId": "slot-2",
+            "kind": "meal",
+            "mealId": "meal-2",
+            "pinned": false
+          },
+          {
+            "date": "2026-12-19",
+            "slotId": "slot-1",
+            "kind": "meal",
+            "mealId": "meal-8",
+            "pinned": false
+          },
+          {
+            "date": "2026-12-19",
+            "slotId": "slot-2",
+            "kind": "meal",
+            "mealId": "meal-4",
+            "pinned": false
+          },
+          {
+            "date": "2026-12-20",
+            "slotId": "slot-1",
+            "kind": "meal",
+            "mealId": "meal-6",
+            "pinned": false
+          },
+          {
+            "date": "2026-12-21",
+            "slotId": "slot-2",
+            "kind": "meal",
+            "mealId": "meal-1",
+            "pinned": false
+          },
+          {
+            "date": "2026-12-23",
+            "slotId": "slot-2",
+            "kind": "meal",
+            "mealId": "meal-2",
+            "pinned": false
+          },
+          {
+            "date": "2026-12-24",
+            "slotId": "slot-2",
+            "kind": "meal",
+            "mealId": "meal-3",
+            "pinned": false
+          },
+          {
+            "date": "2026-12-25",
+            "slotId": "slot-2",
+            "kind": "meal",
+            "mealId": "meal-6",
+            "pinned": false
+          },
+          {
+            "date": "2026-12-26",
+            "slotId": "slot-1",
+            "kind": "meal",
+            "mealId": "meal-8",
+            "pinned": false
+          },
+          {
+            "date": "2026-12-26",
+            "slotId": "slot-2",
+            "kind": "meal",
+            "mealId": "meal-1",
+            "pinned": false
+          },
+          {
+            "date": "2026-12-27",
+            "slotId": "slot-1",
+            "kind": "meal",
+            "mealId": "meal-7",
+            "pinned": false
+          }
+        ]
+      }
+    }
+  ],
+  "photos": {
+    "aaaaaaaaaaaaaaaa": "data:image/jpeg;base64,/9j/4AAQSkZJRg=="
+  }
+}
