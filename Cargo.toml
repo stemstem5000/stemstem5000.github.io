@@ -1,0 +1,19 @@
+[workspace]
+resolver = "3"
+members = ["core", "web"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "UNLICENSED"
+publish = false
+
+[workspace.dependencies]
+hub-core = { path = "core" }
+
+[profile.release]
+# Small download for the browser.
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
