@@ -1,0 +1,127 @@
+//! Small helpers around browser APIs: clock, number formatting, dialogs, storage.
+
+use std::cell::Cell;
+
+use js_sys::{Array, Date, Function, Intl, Object, Reflect};
+use wasm_bindgen::{JsCast, JsValue};
+
+pub fn window() -> web_sys::Window {
+    web_sys::window().expect("running in a browser")
+}
+
+/// The current moment as ISO 8601 in UTC, e.g. `2026-12-14T10:00:00.000Z`.
+pub fn now_iso() -> String {
+    Date::new_0().to_iso_string().into()
+}
+
+pub fn confirm(message: &str) -> bool {
+    window().confirm_with_message(message).unwrap_or(false)
+}
+
+pub fn scroll_to_top() {
+    window().scroll_to_with_x_and_y(0.0, 0.0);
+}
+
+/// A readable message for an error thrown by a browser API.
+pub fn describe_js_error(error: &JsValue) -> String {
+    if let Some(text) = error.as_string() {
+        return text;
+    }
+    let field = |key: &str| Reflect::get(error, &key.into()).ok().and_then(|v| v.as_string());
+    match (field("name"), field("message")) {
+        (Some(name), Some(message)) => format!("{name}: {message}"),
+        (_, Some(message)) => message,
+        _ => format!("{error:?}"),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Small preferences in the browser's local storage (not part of the budget file).
+
+fn local_storage() -> Option<web_sys::Storage> {
+    window().local_storage().ok().flatten()
+}
+
+pub fn load_setting(key: &str) -> Option<String> {
+    local_storage()?.get_item(key).ok()?
+}
+
+pub fn store_setting(key: &str, value: &str) {
+    if let Some(storage) = local_storage() {
+        let _ = storage.set_item(key, value); // not remembered; fine
+    }
+}
+
+pub fn remove_setting(key: &str) {
+    if let Some(storage) = local_storage() {
+        let _ = storage.remove_item(key);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Formatting with the browser's Intl, so numbers look like everywhere else in de-CH.
+
+fn options(pairs: &[(&str, JsValue)]) -> Object {
+    let object = Object::new();
+    for (key, value) in pairs {
+        Reflect::set(&object, &(*key).into(), value).expect("plain object");
+    }
+    object
+}
+
+fn locales() -> Array {
+    Array::of1(&"de-CH".into())
+}
+
+thread_local! {
+    static CHF: Function = Intl::NumberFormat::new(&locales(), &options(&[
+        ("style", "currency".into()), ("currency", "CHF".into()), ("maximumFractionDigits", 0.into()),
+    ])).format();
+    static PERCENT: Function = Intl::NumberFormat::new(&locales(), &options(&[
+        ("style", "percent".into()), ("maximumFractionDigits", 1.into()),
+    ])).format();
+    static DATE_TIME: Function = Intl::DateTimeFormat::new(&locales(), &options(&[
+        ("dateStyle", "medium".into()), ("timeStyle", "short".into()),
+    ])).format();
+}
+
+fn apply(format: &'static std::thread::LocalKey<Function>, value: JsValue) -> String {
+    format.with(|f| f.call1(&JsValue::NULL, &value).ok().and_then(|v| v.as_string()).unwrap_or_default())
+}
+
+pub fn format_chf(value: f64) -> String {
+    apply(&CHF, value.into())
+}
+
+pub fn format_percent(value: f64) -> String {
+    apply(&PERCENT, value.into())
+}
+
+pub fn format_date_time(iso: &str) -> String {
+    apply(&DATE_TIME, Date::new(&iso.into()).into())
+}
+
+// ---------------------------------------------------------------------------
+// Warning before leaving the page with unsaved work.
+
+thread_local! {
+    static UNSAVED_WORK: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Sets whether closing the tab should ask first.
+pub fn set_unsaved_work(unsaved: bool) {
+    UNSAVED_WORK.with(|flag| flag.set(unsaved));
+}
+
+/// Installs the one `beforeunload` handler of the page.
+pub fn install_unload_warning() {
+    let handler = wasm_bindgen::closure::Closure::<dyn Fn(web_sys::BeforeUnloadEvent)>::new(
+        |event: web_sys::BeforeUnloadEvent| {
+            if UNSAVED_WORK.with(Cell::get) {
+                event.prevent_default();
+            }
+        },
+    );
+    window().add_event_listener_with_callback("beforeunload", handler.as_ref().unchecked_ref()).expect("listener");
+    handler.forget(); // lives as long as the page
+}
