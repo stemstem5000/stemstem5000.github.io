@@ -29,7 +29,7 @@ trunk build --release  # fertige Seite in dist/
 | App        | Link                                       |
 | ---------- | ------------------------------------------ |
 | Budget     | https://stemstem5000.github.io/budget/     |
-| Finanzplan | https://stemstem5000.github.io/finanzapp/  |
+| Finanzplan | https://stemstem5000.github.io/finance/    |
 | Mahlzeitenplan | https://stemstem5000.github.io/meals/ |
 
 ## Neue App hinzufügen

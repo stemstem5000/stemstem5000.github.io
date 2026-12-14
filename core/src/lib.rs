@@ -26,7 +26,7 @@ pub const APPS: &[App] = &[
     App {
         name: "Finanzplan",
         hint: "Vermögen & Pension",
-        href: "https://stemstem5000.github.io/finanzapp/",
+        href: "https://stemstem5000.github.io/finance/",
         icon: "./icons/finanzplan.png",
     },
     App {
