@@ -1,9 +1,10 @@
-# Mahlzeitenplan (Rust)
+# Mahlzeitenplan
 
-Die [Mahlzeiten-App](../mahlzeiten) neu geschrieben in Rust: ein Essensplan aus eurem
+Die Mahlzeiten-App in Rust: ein Essensplan aus eurem
 Repertoire, als WebAssembly direkt im Browser.
 
-Funktionen, Texte, Aussehen und Dateiformate entsprechen der TypeScript-Version.
+Sie ersetzt die frühere TypeScript-Version (in der Git-Historie dieses Repositorys).
+Funktionen, Texte, Aussehen und Dateiformate sind gleich geblieben.
 Plan-Dateien, Kopien, Haushaltsdateien, das Haushaltsverzeichnis und veröffentlichte
 Rezepte sind dieselben: Beide Apps können dieselben Dateien und dasselbe
 Daten-Repository verwenden. Tests prüfen das mit Dateien, die die TypeScript-App
@@ -70,10 +71,9 @@ Die Content-Security-Policy verbietet Inline-Skripte, Formulare und fremde Serve
 ausser `https://api.github.com`. Für WebAssembly kommen `script-src 'wasm-unsafe-eval'`
 und `connect-src 'self'` dazu. Deshalb startet `assets/boot.js` die App.
 
-Daten im Browser haben eigene Schlüssel mit dem Präfix `mahlzeiten-rs:` (und eigene
-IndexedDB-Datenbanken), damit sie der TypeScript-Version auf derselben Domain nicht in
-die Quere kommen. Ein Gerät, das im TS-Haushalt angemeldet ist, muss sich hier also
-nochmals mit Einladungslink und Passphrase anmelden.
+Daten im Browser liegen unter denselben Schlüsseln (`meal-plan-app:…`) und in denselben
+IndexedDB-Datenbanken (`meal-plan-app`, `meal-plan-photos`) wie in der TypeScript-Version:
+Angemeldete Geräte bleiben beim Wechsel angemeldet.
 
 **Keine Plan-Dateien, Tokens oder privaten Schlüssel ins Repository committen.**
 

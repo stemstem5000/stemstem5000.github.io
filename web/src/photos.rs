@@ -64,7 +64,7 @@ fn draw(bitmap: &ImageBitmap) -> Result<String, String> {
 
 // Cache on this device (IndexedDB): photos open quickly and the local mode keeps its photos here while a file is open.
 
-const CACHE: KeyValueDb = KeyValueDb { name: "mahlzeiten-rs-photos", store: "photos" };
+const CACHE: KeyValueDb = KeyValueDb { name: "meal-plan-photos", store: "photos", key_path: None };
 
 pub async fn cached_photo(photo_id: &str) -> Option<String> {
     CACHE.get(photo_id).await.ok()?.as_string().filter(|v| is_photo_data_url(v))

@@ -38,8 +38,8 @@ fn published_admin_key() -> PublicJwk {
 /// instead of GitHub, and a public key can be set in local storage, so the
 /// whole flow can be tried without the real repository. Release builds drop it.
 const DEV_TOKEN: &str = "dev";
-const DEV_KEY_STORAGE: &str = "mahlzeiten-rs:dev-admin-public-key";
-const DEV_REPO_PREFIX: &str = "mahlzeiten-rs:dev-repo:";
+const DEV_KEY_STORAGE: &str = "meal-plan-app:dev-admin-public-key";
+const DEV_REPO_PREFIX: &str = "meal-plan-app:dev-repo:";
 
 pub fn admin_public_key() -> PublicJwk {
     if cfg!(debug_assertions)

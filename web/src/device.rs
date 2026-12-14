@@ -1,7 +1,7 @@
 //! What a device remembers: which household it belongs to, the token for the
 //! data repository (local storage) and the household key (IndexedDB, stored
-//! as a non-extractable CryptoKey: usable, but not readable). Separate from
-//! the TypeScript app, which may run on the same origin.
+//! as a non-extractable CryptoKey: usable, but not readable). Same keys and
+//! layout as the TypeScript app had, so devices stay logged in.
 
 use std::collections::BTreeMap;
 
@@ -16,10 +16,10 @@ use web_sys::CryptoKey;
 use crate::browser::{load_setting, remove_setting, store_setting};
 use crate::idb::KeyValueDb;
 
-const ACCESS_KEY: &str = "mahlzeiten-rs:access";
-const REVISION_PREFIX: &str = "mahlzeiten-rs:revision:";
-const REGISTRY_KEY: &str = "mahlzeiten-rs:registry";
-const SIGNING_KEYS: &str = "mahlzeiten-rs:signing-keys";
+const ACCESS_KEY: &str = "meal-plan-app:access";
+const REVISION_PREFIX: &str = "meal-plan-app:revision:";
+const REGISTRY_KEY: &str = "meal-plan-app:registry";
+const SIGNING_KEYS: &str = "meal-plan-app:signing-keys";
 
 pub fn load_access() -> Option<DeviceAccess> {
     let raw: Value = serde_json::from_str(&load_setting(ACCESS_KEY)?).ok()?;
@@ -67,8 +67,21 @@ pub fn store_cached_registry(text: &str) {
 
 // Signing keys of the households, as this device first saw them: a key file replaced later does not change them.
 
+/// Each pin is a JWK object, or its JSON text as the TypeScript app stored it.
 pub fn load_key_pins() -> BTreeMap<String, PublicJwk> {
-    load_setting(SIGNING_KEYS).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+    let Some(pins) = load_setting(SIGNING_KEYS).and_then(|t| serde_json::from_str::<BTreeMap<String, Value>>(&t).ok())
+    else {
+        return BTreeMap::new();
+    };
+    pins.into_iter()
+        .filter_map(|(household, pin)| {
+            let jwk = match pin {
+                Value::String(text) => serde_json::from_str(&text).ok()?,
+                other => serde_json::from_value(other).ok()?,
+            };
+            Some((household, jwk))
+        })
+        .collect()
 }
 
 pub fn store_key_pin(household_id: &str, key: &PublicJwk) {
@@ -82,7 +95,7 @@ pub fn store_key_pin(household_id: &str, key: &PublicJwk) {
 
 // Household keys in IndexedDB
 
-const KEYS: KeyValueDb = KeyValueDb { name: "mahlzeiten-rs", store: "keys" };
+const KEYS: KeyValueDb = KeyValueDb { name: "meal-plan-app", store: "keys", key_path: Some("householdId") };
 
 #[derive(Clone)]
 pub struct StoredKey {
@@ -94,6 +107,7 @@ pub struct StoredKey {
 /// Without IndexedDB the passphrase is asked each time.
 pub async fn store_key(household_id: &str, salt: &str, key: &CryptoKey) {
     let entry = Object::new();
+    let _ = Reflect::set(&entry, &"householdId".into(), &household_id.into());
     let _ = Reflect::set(&entry, &"salt".into(), &salt.into());
     let _ = Reflect::set(&entry, &"key".into(), key);
     let _ = KEYS.put(household_id, &entry).await;

@@ -39,7 +39,7 @@ enum View {
     Admin(Option<HouseholdRequest>),
 }
 
-const LAST_MODE_KEY: &str = "mahlzeiten-rs:last-mode";
+const LAST_MODE_KEY: &str = "meal-plan-app:last-mode";
 
 /// The address without hash and query… but with the path, for clearing secrets from the address bar.
 fn path_only() -> String {
