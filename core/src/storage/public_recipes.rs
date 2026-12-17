@@ -51,9 +51,11 @@ const PHOTO_FORMAT: &str = "meal-plan-public-photo";
 const RECIPE_FORMAT_VERSION: u64 = 2;
 
 pub const RECIPES_DIR: &str = "public/recipes";
+/// Public keys of the households that publish, one file per household.
+pub const KEYS_DIR: &str = "public/keys";
 
 pub fn public_key_path(household_id: &str) -> String {
-    format!("public/keys/{household_id}.json")
+    format!("{KEYS_DIR}/{household_id}.json")
 }
 
 pub fn signing_secret_path(household_id: &str) -> String {
@@ -336,6 +338,19 @@ pub struct RecipeListing {
 
 fn recipe_id_of(file_name: &str) -> Option<&str> {
     file_name.strip_suffix(".json").filter(|id| is_hex_id(id))
+}
+
+/// The households that have a public key, so their recipes can be checked.
+/// Anyone with access to the data repository may publish; whose key counts is
+/// settled by [`first_public_key`] (the first version, not later overwrites).
+pub async fn publishing_households(store: &impl DataStore) -> Result<Vec<String>, Error> {
+    Ok(store
+        .list(KEYS_DIR)
+        .await?
+        .into_iter()
+        .filter(|e| e.kind == EntryType::File)
+        .filter_map(|e| e.name.strip_suffix(".json").filter(|id| is_hex_id(id)).map(str::to_owned))
+        .collect())
 }
 
 /// All published recipes of the households whose keys are given.

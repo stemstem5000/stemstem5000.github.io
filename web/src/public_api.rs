@@ -1,4 +1,4 @@
-//! The recipes all households of the registry published, as the shared mode
+//! The recipes all households with a public key published, as the shared mode
 //! shows them, and publishing the household's own meals.
 
 use std::collections::HashMap;
@@ -9,25 +9,26 @@ use leptos::task::spawn_local;
 use mahlzeiten_core::storage::Crypto;
 use mahlzeiten_core::storage::REGISTRY_FORMAT;
 use mahlzeiten_core::storage::public_recipes::{
-    ListedRecipe, ensure_signing_key, first_public_key, list_recipes, publish_recipe, withdraw_recipe,
+    ListedRecipe, ensure_signing_key, first_public_key, list_recipes, publish_recipe, publishing_households,
+    withdraw_recipe,
 };
-use mahlzeiten_core::storage::registry::verify_registry;
 use mahlzeiten_core::{Meal, Publication, changed_since_published, update_meal};
 use spaces_core::Space as Household;
+use spaces_core::registry::load_registry;
 use web_sys::CryptoKey;
 
 use crate::browser::{compare_names, now_iso};
 use crate::device::{load_key_pins, store_key_pin};
 use crate::photos::PhotoSource;
 use crate::plan_ctx::PlanCtx;
-use spaces_web::device::load_cached_registry;
+use spaces_web::device::{load_cached_registry, store_cached_registry};
 use spaces_web::store::{Store, admin_public_key};
 use spaces_web::web_crypto::WebCrypto;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PublicEntry {
     pub listed: ListedRecipe,
-    /// The household's name from the registry.
+    /// The household's name, if known on this device or from the old registry.
     pub author: String,
     pub own: bool,
 }
@@ -62,9 +63,24 @@ pub struct PublicRecipes {
     busy: RwSignal<Option<String>>,
     /// A failed attempt per meal, shown until the meal changes again.
     failures: RwSignal<HashMap<String, (String, String)>>,
+    /// The spaces of this device, for the names of their recipes' authors.
+    spaces: Option<spaces_web::state::Spaces>,
 }
 
 /// Each household's key: the one this device saw first, otherwise the first one stored in the repository.
+/// Household names from the old signed registry (best effort; households made since are not in it).
+async fn registry_labels(store: &Store) -> HashMap<String, String> {
+    let Ok(key) = WebCrypto.import_verify_key(&admin_public_key()).await else { return HashMap::new() };
+    let cached = load_cached_registry();
+    match load_registry(store, &WebCrypto, &key, REGISTRY_FORMAT, cached.as_deref()).await {
+        Ok(Some(registry)) => {
+            store_cached_registry(&registry.text);
+            registry.spaces.into_iter().map(|h| (h.id, h.label)).collect()
+        }
+        _ => HashMap::new(),
+    }
+}
+
 async fn trusted_keys(store: &Store, household_ids: &[String]) -> HashMap<String, CryptoKey> {
     let pins = load_key_pins();
     let mut keys = HashMap::new();
@@ -108,6 +124,7 @@ impl PublicRecipes {
             plan,
             busy: RwSignal::new(None),
             failures: RwSignal::new(HashMap::new()),
+            spaces: use_context::<spaces_web::state::Spaces>(),
         };
         Effect::new(move |_| {
             api.round.track();
@@ -126,17 +143,22 @@ impl PublicRecipes {
         }
         let store = self.store.get_value();
         let own = self.household_id();
+        let device_labels: Vec<(String, String)> = self
+            .spaces
+            .map(|spaces| spaces.all().into_iter().filter(|k| !k.label.is_empty()).map(|k| (k.id, k.label)).collect())
+            .unwrap_or_default();
         spawn_local(async move {
-            // The households of the registry the gate checked a moment ago, for the names of the authors.
-            let key = WebCrypto.import_verify_key(&admin_public_key()).await.ok();
-            let households = match (key, load_cached_registry()) {
-                (Some(key), Some(text)) => {
-                    verify_registry(&WebCrypto, &key, REGISTRY_FORMAT, &text).await.unwrap_or_default()
+            // Every household with a public key may publish (everyone here got access from the admin).
+            let ids = match publishing_households(&*store).await {
+                Ok(ids) => ids,
+                Err(error) => {
+                    self.state.set(PublicState::Error(error.to_string()));
+                    return;
                 }
-                _ => Vec::new(),
             };
-            let labels: HashMap<String, String> = households.iter().map(|h| (h.id.clone(), h.label.clone())).collect();
-            let ids: Vec<String> = households.into_iter().map(|h| h.id).collect();
+            // Names of the authors: the households on this device, then the old signed registry.
+            let mut labels = registry_labels(&store).await;
+            labels.extend(device_labels);
             let keys = trusted_keys(&store, &ids).await;
             match list_recipes(&*store, &WebCrypto, &keys).await {
                 Ok(listing) => {

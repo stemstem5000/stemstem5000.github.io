@@ -18,7 +18,7 @@ use mahlzeiten_core::storage::plan_document::{
 use mahlzeiten_core::storage::public_recipes::key_taken;
 use mahlzeiten_core::storage::public_recipes::{
     content_photo_id, ensure_signing_key, first_public_key, list_recipes, public_key_path, public_photo_path,
-    publish_recipe, read_public_photo, recipe_path, signing_secret_path, withdraw_recipe,
+    publish_recipe, publishing_households, read_public_photo, recipe_path, signing_secret_path, withdraw_recipe,
 };
 use mahlzeiten_core::storage::{Crypto, DataStore, Error, KdfParams, MemoryStore, RemoteFile};
 use mahlzeiten_core::{
@@ -441,3 +441,19 @@ fn public_photos_must_match_their_id() {
 }
 
 // Registry
+
+#[test]
+fn every_household_with_a_public_key_publishes() {
+    let store = MemoryStore::new();
+    for path in [
+        "public/keys/0123456789abcdef.json",
+        "public/keys/fedcba9876543210.json",
+        "public/keys/notes.txt",
+        "public/keys/nicht-hex.json",
+    ] {
+        block_on(store.write(path, "{}", None, "")).unwrap();
+    }
+    let mut ids = block_on(publishing_households(&store)).unwrap();
+    ids.sort();
+    assert_eq!(ids, ["0123456789abcdef", "fedcba9876543210"]);
+}
