@@ -394,6 +394,7 @@ fn repair_form<D: Doc>(
     sha: Option<String>,
     on_retry: impl Fn() + Copy + 'static,
     on_unlock_instead: impl Fn() + Copy + 'static,
+    on_leave: Callback<()>,
 ) -> impl IntoView {
     // None while loading; Some(None) if this device has no key.
     let stored = RwSignal::new_local(None::<Option<StoredKey>>);
@@ -484,6 +485,12 @@ fn repair_form<D: Doc>(
                     </button>
                 })}
             </div>
+            {(damage == Damage::Deleted).then(|| view! {
+                <p class="muted">
+                    "Absichtlich gelöscht? Dann entferne den Eintrag von diesem Gerät. "
+                    <button type="button" class="link-button" on:click=move |_| on_leave.run(())>"Von diesem Gerät entfernen"</button>
+                </p>
+            })}
             <Show when=move || nothing_found.get()>
                 <div class="banner banner--error" role="alert">
                     <p>
@@ -580,7 +587,8 @@ pub fn space_gate<D: Doc, V: IntoView + 'static>(
                 });
             };
             let unlock_instead = StoredValue::new(unlock_instead);
-            repair_form(gate, entry, damage, sha, check, move || unlock_instead.with_value(|f| f())).into_any()
+            repair_form(gate, entry, damage, sha, check, move || unlock_instead.with_value(|f| f()), on_leave)
+                .into_any()
         }
         Phase::Ready(_) => ().into_any(),
     }
