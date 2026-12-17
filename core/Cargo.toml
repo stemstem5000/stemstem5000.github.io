@@ -1,0 +1,24 @@
+[package]
+name = "spaces-core"
+description = "Gemeinsame, verschlüsselte Bereiche im Daten-Repository: Format, Verschlüsselung, Verzeichnis, Zusammenführen, Links (ohne Oberfläche)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Pure-Rust implementations of the traits, for the tests of the apps.
+test-support = ["dep:sha2", "dep:aes-gcm", "dep:pbkdf2", "dep:p256", "dep:pollster"]
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+base64 = "0.22"
+sha2 = { version = "0.10", optional = true }
+aes-gcm = { version = "0.10", optional = true }
+pbkdf2 = { version = "0.12", optional = true }
+p256 = { version = "0.13", features = ["ecdsa"], optional = true }
+pollster = { version = "0.4", optional = true }
+
+[dev-dependencies]
+spaces-core = { path = ".", features = ["test-support"] }
