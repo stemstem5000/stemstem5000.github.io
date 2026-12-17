@@ -67,8 +67,13 @@ impl Draft {
         }
     }
 
+    /// The name if it is one word (a person's first name); a plan name like «Vorsorge Anna» is no greeting.
     fn first_name(&self) -> &str {
-        self.name.split_whitespace().next().unwrap_or("")
+        let mut words = self.name.split_whitespace();
+        match (words.next(), words.next()) {
+            (Some(first), None) => first,
+            _ => "",
+        }
     }
 
     /// Birth year and retirement age as whole numbers, if both are entered.
@@ -538,7 +543,7 @@ pub fn NewClientWizard(
             <header class="header">
                 <div class="header__title">
                     <button type="button" class="button button--ghost" on:click=move |_| on_cancel.run(())>"← Abbrechen"</button>
-                    <h1>"Neuer Mandant"</h1>
+                    <h1>"Neuer Finanzplan"</h1>
                 </div>
             </header>
             <section class="card wizard-card">

@@ -112,3 +112,17 @@ pub fn install_unload_warning() {
     window().add_event_listener_with_callback("beforeunload", handler.as_ref().unchecked_ref()).expect("listener");
     handler.forget(); // lives as long as the page
 }
+
+fn local_storage() -> Option<web_sys::Storage> {
+    window().local_storage().ok().flatten()
+}
+
+pub fn load_setting(key: &str) -> Option<String> {
+    local_storage()?.get_item(key).ok()?
+}
+
+pub fn store_setting(key: &str, value: &str) {
+    if let Some(storage) = local_storage() {
+        let _ = storage.set_item(key, value); // not remembered; fine
+    }
+}

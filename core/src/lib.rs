@@ -4,10 +4,12 @@
 pub mod chart;
 pub mod checks;
 pub mod math;
+pub mod merge;
 pub mod plan;
 pub mod plan_edits;
 pub mod projection;
 pub mod returns;
+pub mod shared;
 pub mod storage;
 pub mod summary;
 pub mod validation;

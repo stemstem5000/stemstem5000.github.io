@@ -6,6 +6,10 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use wasm_bindgen::JsValue;
 
+use spaces_web::components::gate::Starter;
+use spaces_web::components::start::online_cards;
+use spaces_web::state::Spaces;
+
 use crate::browser::{confirm, describe_js_error, format_date_time, now_iso, today};
 use crate::editor::Session;
 use crate::file_access::{OpenedFile, can_overwrite_files, pick_file_to_open, read_chosen_file};
@@ -57,7 +61,7 @@ fn OpenFileCard(on_start: Callback<Session>) -> impl IntoView {
     view! {
         <section class="card start-card">
             <h2>"Datei öffnen"</h2>
-            <p class="muted">"Öffne die JSON-Datei eines Mandanten von deinem Gerät. Die Datei verlässt dein Gerät nicht."</p>
+            <p class="muted">"Öffne eine Finanzplan-Datei (JSON) von deinem Gerät. Die Datei verlässt dein Gerät nicht."</p>
             {if can_overwrite_files() {
                 view! { <button type="button" class="button button--primary" on:click=picker>"Datei wählen …"</button> }.into_any()
             } else {
@@ -90,7 +94,7 @@ fn NewClientCard(
 
     view! {
         <form class="card start-card" on:submit=start_wizard>
-            <h2>"Neuer Mandant"</h2>
+            <h2>"Neuer Plan als Datei"</h2>
             <p class="muted">"Der Assistent fragt Schritt für Schritt alle Angaben ab. Beim ersten Speichern legst du die Datei an."</p>
             <label class="field">
                 <span class="field__label">"Name"</span>
@@ -146,11 +150,24 @@ pub fn StartScreen(
     #[prop(into)] on_start: Callback<Session>,
     #[prop(into)] on_create_empty: Callback<(String, FinancialPlan)>,
     #[prop(into)] on_start_wizard: Callback<String>,
+    spaces: Spaces,
+    starter: Starter<FinancialPlan>,
+    #[prop(into)] on_open_shared: Callback<String>,
 ) -> impl IntoView {
     let resumable = RwSignal::new(working_copy);
     view! {
         <main class="app">
             <header class="header"><h1>"Finanzplan"</h1></header>
+            <h2 class="start-heading">"Online"</h2>
+            <p class="muted start-intro">
+                "Verschlüsselt gespeichert und auf allen deinen Geräten – für dich allein oder mit anderen geteilt. "
+                "Ohne Passphrase kann ihn niemand lesen."
+            </p>
+            <div class="start-grid">{online_cards(spaces, starter, on_open_shared)}</div>
+            <h2 class="start-heading">"Datei auf diesem Gerät"</h2>
+            <p class="muted start-intro">
+                "Eine JSON-Datei, die du öffnest und speicherst. Sie verlässt dein Gerät nicht; ein Zwischenstand bleibt im Browser."
+            </p>
             <div class="start-grid">
                 {move || resumable.get().map(|working_copy| view! {
                     <ResumeCard working_copy on_start on_discard=Callback::new(move |_| resumable.set(None)) />
@@ -158,10 +175,6 @@ pub fn StartScreen(
                 <OpenFileCard on_start />
                 <NewClientCard on_create_empty on_start_wizard />
             </div>
-            <p class="muted privacy-note">
-                "Diese Website speichert nichts auf einem Server. Deine Daten liegen in der JSON-Datei, die du öffnest und speicherst, "
-                "und als Zwischenstand im Speicher dieses Browsers."
-            </p>
             <p class="muted privacy-note">
                 "Die Berechnungen sind vereinfachte Modellrechnungen auf Basis deiner Annahmen – keine Finanz-, Steuer- oder "
                 "Vorsorgeberatung. Tatsächliche Renditen, Renten und Inflation können stark abweichen."

@@ -9,13 +9,25 @@ Eine Datei, die dort gespeichert wurde, lässt sich hier öffnen und umgekehrt.
 Ein Test prüft, dass eine Datei der TypeScript-App Byte für Byte gleich
 zurückgeschrieben wird.
 
-**Deine Daten bleiben bei dir.** Die Website hat keinen Server und keine Datenbank.
-Jeder Plan ist eine JSON-Datei auf deinem Gerät. Du öffnest sie, bearbeitest sie und
-speicherst sie wieder. Nichts davon wird hochgeladen.
+Zwei Arten, einen Plan zu führen:
+
+- **Online**: verschlüsselt im privaten Repository `stemstem5000/app-data` (Ordner `finance/`),
+  für dich allein oder mit anderen geteilt. Die Passphrase verlässt das Gerät nie, GitHub
+  sieht nur Geheimtext, auch den Namen nicht. Änderungen werden automatisch gespeichert und
+  mit anderen Geräten abgeglichen; ändern zwei gleichzeitig, werden beide Änderungen
+  zusammengeführt (`core/src/merge.rs`). Ein neuer Online-Plan startet mit dem Assistenten
+  oder mit einer Datei. Auf einem neuen Gerät findet «Wiederfinden» die eigenen Pläne mit
+  der Passphrase.
+- **Datei auf diesem Gerät**: eine JSON-Datei. Du öffnest sie, bearbeitest sie und
+  speicherst sie wieder. Nichts davon wird hochgeladen.
+
+Für «Online» braucht es einen Zugangslink vom Admin (`#admin`); er gilt für alle Apps.
+Verschlüsselung, Synchronisation, Versionen, Zugang und Einladungen kommen aus
+[`spaces`](https://github.com/stemstem5000/spaces).
 
 ## Was die App kann
 
-- **Mandanten**: eine Datei pro Person. Ein Assistent fragt Schritt für Schritt
+- **Assistent**: Ein Assistent fragt Schritt für Schritt
   Person, Einkommen, Notgroschen, Säule 3a, weitere Anlagen und Annahmen ab und
   zeigt am Schluss, ob die Vorsorgelücke geschlossen ist.
 - **Eingaben**: Anlagen (Säule 3a, frei investiert, Liquidität) mit Stand, Sparrate,
@@ -37,7 +49,7 @@ speicherst sie wieder. Nichts davon wird hochgeladen.
 |---|---|
 | `core/` | Berechnungen, Validierung, Dateiformat mit Versionen und Migrationen, Geometrie des Diagramms. Reines Rust ohne Browser, getestet mit `cargo test`. |
 | `core/tests/` | Tests mit fiktiven Daten (aus den Vitest-Tests übernommen) |
-| `web/` | Oberfläche mit [Leptos](https://leptos.dev) (CSR), Öffnen/Speichern von Dateien, Zwischenstand im Browser |
+| `web/` | Oberfläche mit [Leptos](https://leptos.dev) (CSR), Öffnen/Speichern von Dateien, Zwischenstand im Browser, Online-Pläne über `spaces-web` |
 | `assets/` | Stylesheet, Icons, Manifest und `boot.js`, das das WebAssembly startet |
 | `index.html`, `Trunk.toml` | Einstieg für [Trunk](https://trunkrs.dev), das die Website baut |
 
@@ -78,8 +90,9 @@ Unterschiede, die WebAssembly braucht:
 
 - `script-src 'wasm-unsafe-eval'`: Damit darf der Browser das eigene WebAssembly
   kompilieren.
-- `connect-src 'self'` statt `'none'`: Damit darf die Seite die `.wasm`-Datei von der
-  eigenen Adresse laden. Verbindungen zu anderen Servern bleiben verboten.
+- `connect-src 'self' https://api.github.com` statt `'none'`: Damit darf die Seite die
+  `.wasm`-Datei von der eigenen Adresse laden und Online-Pläne (verschlüsselt) mit
+  GitHub abgleichen. Verbindungen zu anderen Servern bleiben verboten.
 
 Deshalb startet `assets/boot.js` die App, und Trunks Live-Reload ist aus: Beide
 würden sonst ein Inline-Skript brauchen.

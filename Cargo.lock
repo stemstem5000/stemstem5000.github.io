@@ -343,6 +343,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_path_to_error",
+ "spaces-core",
 ]
 
 [[package]]
@@ -355,6 +356,8 @@ dependencies = [
  "leptos",
  "serde",
  "serde_json",
+ "spaces-core",
+ "spaces-web",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
@@ -1360,6 +1363,31 @@ name = "smallvec"
 version = "1.16.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
+
+[[package]]
+name = "spaces-core"
+version = "0.1.0"
+source = "git+https://github.com/stemstem5000/spaces?rev=52925f7639f71062d7449bc46ee756d8784685fd#52925f7639f71062d7449bc46ee756d8784685fd"
+dependencies = [
+ "base64",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "spaces-web"
+version = "0.1.0"
+source = "git+https://github.com/stemstem5000/spaces?rev=52925f7639f71062d7449bc46ee756d8784685fd#52925f7639f71062d7449bc46ee756d8784685fd"
+dependencies = [
+ "js-sys",
+ "leptos",
+ "serde",
+ "serde_json",
+ "spaces-core",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
 
 [[package]]
 name = "stable_deref_trait"

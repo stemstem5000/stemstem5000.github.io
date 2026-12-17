@@ -10,9 +10,9 @@ use finanzapp_core::{
 use leptos::prelude::*;
 
 use super::number_field::NumberField;
-use crate::editor::Editor;
+use crate::draft::PlanDraft;
 
-fn error_at(editor: Editor, path: String) -> Signal<Option<String>> {
+fn error_at(editor: PlanDraft, path: String) -> Signal<Option<String>> {
     Signal::derive(move || {
         editor.issues.with(|issues| issues.iter().find(|i| i.path == path).map(|i| i.message.clone()))
     })
@@ -61,7 +61,7 @@ const ASSUMPTION_GROUPS: [(&str, &[AssumptionInput]); 3] = [
 ];
 
 #[component]
-fn AssumptionsSection(editor: Editor) -> impl IntoView {
+fn AssumptionsSection(editor: PlanDraft) -> impl IntoView {
     let draft = editor.draft;
     view! {
         <div class="form-groups">
@@ -88,7 +88,7 @@ fn AssumptionsSection(editor: Editor) -> impl IntoView {
 }
 
 #[component]
-fn AssetRow(editor: Editor, id: String) -> impl IntoView {
+fn AssetRow(editor: PlanDraft, id: String) -> impl IntoView {
     let draft = editor.draft;
     let index = {
         let id = id.clone();
@@ -180,7 +180,7 @@ fn AssetRow(editor: Editor, id: String) -> impl IntoView {
 }
 
 #[component]
-fn AssetsSection(editor: Editor) -> impl IntoView {
+fn AssetsSection(editor: PlanDraft) -> impl IntoView {
     let draft = editor.draft;
     view! {
         <div class="asset-list">
@@ -199,7 +199,7 @@ fn asset_ids(plan: &FinancialPlan) -> Vec<(String, String)> {
 }
 
 #[component]
-fn HistoryCell(editor: Editor, year: i32, asset_id: String) -> impl IntoView {
+fn HistoryCell(editor: PlanDraft, year: i32, asset_id: String) -> impl IntoView {
     let draft = editor.draft;
     let index = Memo::new(move |_| draft.with(|p| p.history.iter().position(|s| s.year == year)));
     let label = {
@@ -245,7 +245,7 @@ fn HistoryCell(editor: Editor, year: i32, asset_id: String) -> impl IntoView {
 }
 
 #[component]
-fn HistorySection(editor: Editor) -> impl IntoView {
+fn HistorySection(editor: PlanDraft) -> impl IntoView {
     let draft = editor.draft;
     let current_year = move || draft.with(|p| p.assumptions.current_year());
     let past_year = move || draft.with(next_past_year);
@@ -305,7 +305,7 @@ fn HistorySection(editor: Editor) -> impl IntoView {
 }
 
 #[component]
-pub fn PlanForm(editor: Editor) -> impl IntoView {
+pub fn PlanForm(editor: PlanDraft) -> impl IntoView {
     view! {
         <section class="card">
             <h2>"Eingaben"</h2>

@@ -115,6 +115,11 @@ impl Editor {
         editor
     }
 
+    /// The inputs and figures, as the plan form and the overview use them.
+    pub fn plan_draft(&self) -> crate::draft::PlanDraft {
+        crate::draft::PlanDraft { draft: self.draft, issues: self.issues, evaluated: self.evaluated }
+    }
+
     pub fn discard(&self) {
         self.draft.set(self.latest.get_untracked().plan);
     }

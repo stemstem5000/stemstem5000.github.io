@@ -7,25 +7,62 @@ use super::overview::{AssetSummaryTable, ChecksPanel, KpiTiles, ProjectionTable,
 use super::plan_form::PlanForm;
 use super::wealth_chart::WealthChart;
 use crate::browser::{confirm, format_date_time};
+use crate::draft::PlanDraft;
 use crate::editor::{Editor, SaveProblem, Session};
 use crate::working_copy::clear_working_copy;
 
+/// The views of a plan, the same for a file and an online plan.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Tab {
+pub enum PlanView {
     Overview,
     Inputs,
     Projection,
     Returns,
+}
+
+pub const PLAN_TABS: [(PlanView, &str); 4] = [
+    (PlanView::Overview, "Übersicht"),
+    (PlanView::Inputs, "Eingaben"),
+    (PlanView::Projection, "Projektion"),
+    (PlanView::Returns, "Rendite"),
+];
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tab {
+    Plan(PlanView),
     Revisions,
 }
 
-const TABS: [(Tab, &str); 5] = [
-    (Tab::Overview, "Übersicht"),
-    (Tab::Inputs, "Eingaben"),
-    (Tab::Projection, "Projektion"),
-    (Tab::Returns, "Rendite"),
-    (Tab::Revisions, "Versionen"),
-];
+/// Overview, inputs, projection or returns of the plan being edited.
+pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
+    let summary = Signal::derive(move || plan.evaluated.with(|(_, e)| e.summary.clone()));
+    let checks = Signal::derive(move || plan.evaluated.with(|(_, e)| e.checks.clone()));
+    let projection = Signal::derive(move || plan.evaluated.with(|(_, e)| e.projection.clone()));
+    let assets = Signal::derive(move || plan.evaluated.with(|(p, _)| p.assets.clone()));
+    let retirement_year = move || plan.evaluated.with(|(p, _)| p.assumptions.retirement_year());
+    let issues: Signal<_> = plan.issues.into();
+    match view {
+        PlanView::Overview => view! {
+            {move || view! { <KpiTiles summary=summary.get() retirement_year=retirement_year() /> }}
+            <WealthChart projection assets />
+            {move || view! { <AssetSummaryTable summary=summary.get() retirement_year=retirement_year() /> }}
+            <ChecksPanel checks issues />
+        }
+        .into_any(),
+        PlanView::Inputs => view! {
+            <PlanForm editor=plan />
+            <ChecksPanel checks issues />
+        }
+        .into_any(),
+        PlanView::Projection => {
+            (move || view! { <ProjectionTable projection=projection.get() assets=assets.get() /> }).into_any()
+        }
+        PlanView::Returns => {
+            (move || plan.evaluated.with(|(_, e)| view! { <ReturnsView performance=e.performance.clone() /> }))
+                .into_any()
+        }
+    }
+}
 
 fn file_status(editor: Editor) -> String {
     let name = editor.file_name.get();
@@ -168,7 +205,7 @@ fn RevisionList(editor: Editor) -> impl IntoView {
 #[component]
 pub fn DocumentWorkspace(session: Session, #[prop(into)] on_close: Callback<()>) -> impl IntoView {
     let editor = Editor::new(session);
-    let tab = RwSignal::new(Tab::Overview);
+    let tab = RwSignal::new(Tab::Plan(PlanView::Overview));
 
     let close = move |_| {
         let message = "Es gibt Änderungen, die noch nicht in der Datei gespeichert sind. Trotzdem schliessen? \
@@ -182,34 +219,10 @@ pub fn DocumentWorkspace(session: Session, #[prop(into)] on_close: Callback<()>)
     };
 
     let has_issues = move || editor.issues.with(|i| !i.is_empty());
-    let summary = Signal::derive(move || editor.evaluated.with(|(_, e)| e.summary.clone()));
-    let checks = Signal::derive(move || editor.evaluated.with(|(_, e)| e.checks.clone()));
-    let projection = Signal::derive(move || editor.evaluated.with(|(_, e)| e.projection.clone()));
-    let assets = Signal::derive(move || editor.evaluated.with(|(p, _)| p.assets.clone()));
-    let retirement_year = move || editor.evaluated.with(|(p, _)| p.assumptions.retirement_year());
-    let issues: Signal<_> = editor.issues.into();
-
+    let plan = editor.plan_draft();
     let content = move || match tab.get() {
-        Tab::Overview => view! {
-            {move || view! { <KpiTiles summary=summary.get() retirement_year=retirement_year() /> }}
-            <WealthChart projection assets />
-            {move || view! { <AssetSummaryTable summary=summary.get() retirement_year=retirement_year() /> }}
-            <ChecksPanel checks issues />
-        }
-        .into_any(),
-        Tab::Inputs => view! {
-            <PlanForm editor />
-            <ChecksPanel checks issues />
-        }
-        .into_any(),
-        Tab::Projection => {
-            (move || view! { <ProjectionTable projection=projection.get() assets=assets.get() /> }).into_any()
-        }
-        Tab::Returns => {
-            (move || editor.evaluated.with(|(_, e)| view! { <ReturnsView performance=e.performance.clone() /> }))
-                .into_any()
-        }
         Tab::Revisions => view! { <RevisionList editor /> }.into_any(),
+        Tab::Plan(view) => plan_view(plan, view),
     };
 
     view! {
@@ -220,7 +233,9 @@ pub fn DocumentWorkspace(session: Session, #[prop(into)] on_close: Callback<()>)
                     <h1>{move || editor.document.with(|d| d.name.clone())}</h1>
                 </div>
                 <nav class="tabs" role="tablist">
-                    {TABS.into_iter().map(|(id, label)| view! {
+                    {PLAN_TABS.into_iter().map(|(v, label)| (Tab::Plan(v), label))
+                        .chain([(Tab::Revisions, "Versionen")])
+                        .map(|(id, label)| view! {
                         <button type="button" role="tab" aria-selected=move || (tab.get() == id).to_string()
                             class="tab" class:tab--active=move || tab.get() == id on:click=move |_| tab.set(id)>
                             {label}
