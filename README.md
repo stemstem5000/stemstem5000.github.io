@@ -11,6 +11,10 @@ kennen und oben in der App zwischen ihnen wechseln.
 Daten-Repository (`#admin` in jeder App). Alle Apps laufen unter derselben Adresse und teilen
 sich den Token, ein Link reicht also für alle. Damit legt die Person selbst Bereiche an
 (Name, Passphrase) und lädt andere mit einem Einladungslink dazu ein.
+Auf einem neuen Gerät (oder ohne den alten Link) genügen ein Zugangslink und die
+Passphrase: «Wiederfinden» probiert sie an allen Bereichen der App aus. Bereiche öffnen sich
+immer mit dem aktuellen Zugang des Geräts, ein neuer Zugangslink bringt also alles wieder
+zum Laufen.
 
 Alle Apps teilen sich ein Daten-Repository; jede legt ihre Dateien in einem eigenen Ordner
 ab (`data_dir`, z. B. `meals/`, `budget/`).

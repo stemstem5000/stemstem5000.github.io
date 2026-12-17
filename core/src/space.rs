@@ -77,8 +77,11 @@ pub struct SpaceContent<D> {
     pub revision: u64,
 }
 
+/// Where the spaces' files are (the name comes from the meal planner).
+pub const SPACES_DIR: &str = "households";
+
 pub fn space_path(space_id: &str) -> String {
-    format!("households/{space_id}.json")
+    format!("{SPACES_DIR}/{space_id}.json")
 }
 
 fn invalid(path: &str, message: &str) -> Error {
@@ -423,4 +426,51 @@ pub async fn restore_space<C: Crypto, D: SpaceDocument>(
     let sha = store.write(&space_path(id), &restorable.text, current_sha, &message).await?;
     let file = parse_space_file::<D>(&restorable.text, id)?;
     open_space_file(crypto, &restorable.space, &file, &sha, 0).await
+}
+
+// Finding spaces again: a person who lost their device (or link) knows the
+// passphrase. Names are encrypted, so the only way is to try it on every space.
+
+/// A space that opens with the passphrase given to [`find_by_passphrase`].
+#[derive(Clone, Debug)]
+pub struct Found<K> {
+    pub space: Space<K>,
+    pub kdf: KdfParams,
+    /// Empty for files from before names were kept in them.
+    pub name: String,
+}
+
+/// The ids of all spaces of this app in the repository.
+pub async fn list_spaces(store: &impl DataStore) -> Result<Vec<String>, Error> {
+    let entries = store.list(SPACES_DIR).await?;
+    Ok(entries
+        .into_iter()
+        .filter(|e| e.kind == crate::store::EntryType::File)
+        .filter_map(|e| e.name.strip_suffix(".json").map(str::to_owned))
+        .filter(|id| is_hex_id(id))
+        .collect())
+}
+
+/// Tries the passphrase on every space of this app, except those in `skip`
+/// (already on this device). Each file has its own salt, so this costs one
+/// key derivation per space.
+pub async fn find_by_passphrase<C: Crypto, D: SpaceDocument>(
+    store: &impl DataStore,
+    crypto: &C,
+    passphrase: &str,
+    skip: &[String],
+) -> Result<Vec<Found<C::Key>>, Error> {
+    let mut found = Vec::new();
+    for id in list_spaces(store).await? {
+        if skip.contains(&id) {
+            continue;
+        }
+        // Files of other apps or damaged ones simply do not match.
+        let Ok(Some((file, _))) = read_space_file::<D>(store, &id).await else { continue };
+        let key = crypto.derive_key(passphrase, &file.kdf).await?;
+        if let Ok(content) = decrypt_space::<C, D>(crypto, &key, &file).await {
+            found.push(Found { space: Space { id, key }, kdf: file.kdf, name: content.name });
+        }
+    }
+    Ok(found)
 }

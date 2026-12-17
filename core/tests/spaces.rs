@@ -12,8 +12,8 @@ use spaces_core::links::{
 };
 use spaces_core::registry::{REGISTRY_PATH, RegistryEntry, keys_match, load_registry, sign_registry, verify_registry};
 use spaces_core::space::{
-    Cipher, SpaceContent, SpaceFile, create_space, encrypt_space, find_restorable, load_space, load_version,
-    restore_space, save_space, serialize_space_file, space_path,
+    Cipher, SpaceContent, SpaceFile, create_space, encrypt_space, find_by_passphrase, find_restorable, load_space,
+    load_version, restore_space, save_space, serialize_space_file, space_path,
 };
 use spaces_core::testing::{TestCrypto, block_on};
 use spaces_core::{
@@ -193,6 +193,23 @@ fn a_rename_survives_a_save_from_another_device() {
     let other = block_on(save_space(&store, &crypto, &space, &base, "Alt", Notes::of(&["a", "b"]), NOW)).unwrap();
     assert!(other.merged);
     assert_eq!(load(&store, &crypto, &space, 0).unwrap().name, "Neu");
+}
+
+#[test]
+fn finds_the_spaces_that_open_with_a_passphrase() {
+    let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
+    let (kdf, mine) = setup(&crypto, ID, "meine passphrase");
+    block_on(create_space(&store, &crypto, &mine, &kdf, "Meins", Notes::default(), NOW)).unwrap();
+    let (kdf, other) = setup(&crypto, OTHER, "andere passphrase");
+    block_on(create_space(&store, &crypto, &other, &kdf, "Anderes", Notes::default(), NOW)).unwrap();
+    overwrite(&store, "households/0123456789abcdef.signing.json", "{}");
+
+    let found = block_on(find_by_passphrase::<_, Notes>(&store, &crypto, "meine passphrase", &[])).unwrap();
+    assert_eq!(found.iter().map(|f| (f.space.id.as_str(), f.name.as_str())).collect::<Vec<_>>(), [(ID, "Meins")]);
+    let skipped = block_on(find_by_passphrase::<_, Notes>(&store, &crypto, "meine passphrase", &[ID.into()])).unwrap();
+    assert!(skipped.is_empty());
+    let none = block_on(find_by_passphrase::<_, Notes>(&store, &crypto, "falsch", &[])).unwrap();
+    assert!(none.is_empty());
 }
 
 #[test]

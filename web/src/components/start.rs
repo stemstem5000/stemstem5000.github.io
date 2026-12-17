@@ -10,7 +10,7 @@ use spaces_core::links::{
     DeviceAccess, MAX_REQUEST_MESSAGE, MAX_REQUEST_NAME, SpaceRequest, invite_name, parse_access, parse_invite,
     request_link,
 };
-use spaces_core::space::{MAX_NAME, create_space, new_space_id};
+use spaces_core::space::{MAX_NAME, create_space, find_by_passphrase, new_space_id};
 use spaces_core::{Crypto, Error};
 use wasm_bindgen::JsCast;
 
@@ -128,7 +128,8 @@ fn create_card<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callback<St
             <p class="muted">
                 "Für dich allein oder zum Teilen: Andere lädst du danach unter «Mehr» ein. Die Passphrase verschlüsselt "
                 {words.content} " auf deinem Gerät – ohne sie kann niemand die Daten lesen, auch nicht der Admin. "
-                "Lege sie in einem Passwortmanager ab; wer sie vergisst, kommt nicht mehr an die Daten."
+                "Lege sie in einem Passwortmanager ab; wer sie vergisst, kommt nicht mehr an die Daten. "
+                "Mit der Passphrase findest du es auf einem neuen Gerät wieder."
             </p>
             <label class="field">
                 <span class="field__label">"Name"</span>
@@ -198,6 +199,69 @@ fn paste_card(spaces: Spaces, has_access: bool, on_access: Callback<()>, on_open
             </label>
             <button type="submit" class="button button--primary" disabled=move || text.with(|t| t.trim().is_empty())>"Weiter"</button>
             {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
+        </form>
+    }
+}
+
+/// A person on a new device (or who lost the link) finds their spaces with the passphrase.
+fn recover_card<D: Doc>(spaces: Spaces, on_open: Callback<String>) -> impl IntoView {
+    let passphrase = RwSignal::new(String::new());
+    let busy = RwSignal::new(false);
+    let result = RwSignal::new(None::<Result<Vec<String>, String>>);
+    let words = app().words;
+    let submit = move |ev: leptos::ev::SubmitEvent| {
+        ev.prevent_default();
+        let Some(token) = load_access() else { return };
+        let phrase = passphrase.get_untracked();
+        busy.set(true);
+        result.set(None);
+        spawn_local(async move {
+            let store = open_data_store(&token);
+            let known: Vec<String> = spaces.all().into_iter().map(|k| k.id).collect();
+            let outcome = match find_by_passphrase::<_, D>(&*store, &WebCrypto, &phrase, &known).await {
+                Ok(found) => {
+                    let mut names = Vec::new();
+                    for f in &found {
+                        store_key(&f.space.id, &f.kdf.salt, &f.space.key).await;
+                        let access = DeviceAccess { space_id: f.space.id.clone(), token: token.clone() };
+                        spaces.add_created(&access, &f.name);
+                        names.push(space_name(&f.name, &f.space.id));
+                    }
+                    if let Some(first) = found.first() {
+                        on_open.run(first.space.id.clone());
+                    }
+                    Ok(names)
+                }
+                Err(e) => Err(e.to_string()),
+            };
+            busy.try_set(false);
+            result.try_set(Some(outcome));
+        });
+    };
+    view! {
+        <form class="card start-card" on:submit=submit>
+            <h2>"Wiederfinden"</h2>
+            <p class="muted">
+                "Neues Gerät oder Link verloren? Mit der Passphrase findet die App deine " {words.spaces}
+                " wieder und fügt sie diesem Gerät hinzu. Das dauert einen Moment."
+            </p>
+            <label class="field">
+                <span class="field__label">"Passphrase"</span>
+                <input type="password" autocomplete="current-password"
+                    prop:value=move || passphrase.get() on:input=move |ev| passphrase.set(event_target_value(&ev)) />
+            </label>
+            <button type="submit" class="button" disabled=move || busy.get() || passphrase.with(String::is_empty)>
+                {move || if busy.get() { "Suche …" } else { "Suchen" }}
+            </button>
+            {move || result.get().map(|r| match r {
+                Ok(names) if names.is_empty() => view! {
+                    <p class="banner" role="status">
+                        "Keine weiteren " {words.spaces} " mit dieser Passphrase gefunden."
+                    </p>
+                }.into_any(),
+                Ok(names) => view! { <p class="banner" role="status">"Gefunden: " {names.join(", ")}</p> }.into_any(),
+                Err(e) => view! { <p class="banner banner--error" role="alert">{e}</p> }.into_any(),
+            })}
         </form>
     }
 }
@@ -275,6 +339,7 @@ pub fn online_cards<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callba
                 {spaces_card(spaces.all(), on_open)}
                 {create_card(spaces, starter, on_open)}
                 {paste_card(spaces, true, on_access, on_open)}
+                {recover_card::<D>(spaces, on_open)}
             }
             .into_any()
         } else {

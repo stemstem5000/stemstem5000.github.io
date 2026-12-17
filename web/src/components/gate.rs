@@ -21,7 +21,8 @@ use super::switcher::space_name;
 use crate::browser::now_iso;
 use crate::config::app;
 use crate::device::{
-    StoredKey, clear_key, load_cached_registry, load_key, load_seen_revision, store_cached_registry, store_key,
+    StoredKey, clear_key, load_access, load_cached_registry, load_key, load_seen_revision, store_cached_registry,
+    store_key,
 };
 use crate::editor::{Doc, SpaceEditor};
 use crate::store::{Store, admin_public_key, open_data_store};
@@ -524,7 +525,8 @@ pub fn space_gate<D: Doc, V: IntoView + 'static>(
 ) -> impl IntoView {
     let gate: Gate<D> = Gate {
         phase: RwSignal::new_local(Phase::Loading),
-        store: StoredValue::new_local(open_data_store(&known.token)),
+        // The device's current access, so a new access link revives every space; else the invitation's token.
+        store: StoredValue::new_local(open_data_store(&load_access().unwrap_or_else(|| known.token.clone()))),
     };
     let known = StoredValue::new(known);
     let check = move || {

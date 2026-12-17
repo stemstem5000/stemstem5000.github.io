@@ -242,7 +242,8 @@ pub fn invite_section(access: DeviceAccess, name: String) -> impl IntoView {
                 "Schicke diesen Link an die Person, die mitmachen soll (z. B. per Signal oder Threema), nur direkt, "
                 "nicht in Gruppen. Er enthält deinen Zugang zu den Apps; die Passphrase sagst du ihr separat. "
                 "Auf dem iPhone in der App vom Home-Bildschirm: Link unter «Einladung einfügen» einfügen. "
-                "Für ein anderes eigenes Gerät gilt dasselbe."
+                "Für ein anderes eigenes Gerät gilt dasselbe – am besten legst du den Link mit der Passphrase im "
+                "Passwortmanager ab."
             </p>
             <div class="button-row">
                 <button type="button" class="button" on:click=copy>
