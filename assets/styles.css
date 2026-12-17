@@ -305,3 +305,7 @@ input:disabled { opacity: 0.5; }
 .space-list { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 @media (max-width: 640px) { .header__switcher { font-size: 1.05rem; } }
 .start-intro { margin: -4px 0 12px; }
+
+/* Rename an online space: field and button in one row. */
+.rename-row { display: flex; gap: 8px; max-width: 520px; }
+.rename-row input { flex: 1; min-width: 0; }
