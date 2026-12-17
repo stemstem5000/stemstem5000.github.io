@@ -278,7 +278,7 @@ pub fn name_section<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
     view! {
         <form class="stack" on:submit=submit>
             <h2>"Name"</h2>
-            <div class="add-meal">
+            <div class="rename-row">
                 <input maxlength=spaces_core::space::MAX_NAME.to_string() aria-label="Name"
                     prop:value=move || draft.get() on:input=move |ev| draft.set(event_target_value(&ev)) />
                 <button type="submit" class="button" disabled=move || !changed()>"Umbenennen"</button>
