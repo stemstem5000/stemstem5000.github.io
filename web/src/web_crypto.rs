@@ -1,11 +1,11 @@
 //! The core's [`Crypto`] with the browser's WebCrypto. Keys are `CryptoKey`s:
-//! the household key is not extractable, so once stored on a device it can be
+//! the key of a space is not extractable, so once stored on a device it can be
 //! used but not read out again.
 
 use js_sys::{Array, Object, Reflect, Uint8Array};
-use mahlzeiten_core::storage::Error;
-use mahlzeiten_core::storage::crypto::{Crypto, KdfParams, PublicJwk};
-use mahlzeiten_core::storage::encoding::base64_to_bytes;
+use spaces_core::Error;
+use spaces_core::crypto::{Crypto, KdfParams, PublicJwk};
+use spaces_core::encoding::base64_to_bytes;
 use serde_json::{Value, json};
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;

@@ -1,25 +1,26 @@
 //! The admin area (#admin): create the signing key once, then add or remove
-//! households and hand out invitations. Nothing entered here is stored.
+//! spaces and hand out invitations. Nothing entered here is stored.
 
 use std::rc::Rc;
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use mahlzeiten_core::links::{DeviceAccess, HouseholdRequest, MAX_REQUEST_NAME, invite_link};
-use mahlzeiten_core::storage::registry::{REGISTRY_PATH, RegistryEntry, keys_match, load_registry, sign_registry};
-use mahlzeiten_core::storage::{Crypto, DataStore, Error};
+use spaces_core::links::{DeviceAccess, MAX_REQUEST_NAME, SpaceRequest, invite_link};
+use spaces_core::registry::{REGISTRY_PATH, RegistryEntry, keys_match, load_registry, sign_registry};
+use spaces_core::{Crypto, DataStore, Error};
 use wasm_bindgen::JsCast;
 use web_sys::CryptoKey;
 
 use crate::browser::{app_url, can_share, confirm, copy_to_clipboard, format_date_time, now_iso, share};
-use crate::store::{REPO_NAME, REPO_OWNER, Store, admin_public_key, open_data_store, set_dev_admin_key};
+use crate::config::app;
+use crate::store::{Store, admin_public_key, open_data_store, set_dev_admin_key};
 use crate::web_crypto::WebCrypto;
 
 #[derive(Clone)]
 struct Connection {
     store: Rc<Store>,
     private_key: CryptoKey,
-    households: Vec<RegistryEntry>,
+    spaces: Vec<RegistryEntry>,
     /// sha of registry.json, None while it does not exist yet.
     sha: Option<String>,
     /// The newest registry was forged; the last valid one is shown and the next save repairs it.
@@ -74,7 +75,10 @@ fn KeySetup() -> impl IntoView {
     view! {
         <section class="card stack">
             <h2>"Admin-Schlüssel erzeugen"</h2>
-            <p class="muted">"Einmalig: Der Schlüssel signiert das Haushaltsverzeichnis. Nur damit lassen sich Haushalte hinzufügen."</p>
+            <p class="muted">
+                "Einmalig: Der Schlüssel signiert das Verzeichnis der " {app().words.spaces} ". Nur damit lassen sich "
+                {app().words.spaces} " hinzufügen. Derselbe Schlüssel kann für mehrere Apps gelten."
+            </p>
             {dev.then(|| view! {
                 <p class="muted">"Entwicklung: Ein hier erzeugter Schlüssel gilt sofort in diesem Browser (zusammen mit dem Token «dev»)."</p>
             })}
@@ -86,11 +90,11 @@ fn KeySetup() -> impl IntoView {
                 Some((private, public)) => view! {
                     <p class="banner">
                         <strong>"1."</strong> " Den privaten Schlüssel jetzt im Passwortmanager speichern – er wird nirgends abgelegt und lässt sich "
-                        "nicht wiederherstellen. " <strong>"2."</strong> " Den öffentlichen Schlüssel in " <code>"web/src/store.rs"</code>
-                        " als " <code>"ADMIN_PUBLIC_KEY"</code> " eintragen und veröffentlichen."
+                        "nicht wiederherstellen. " <strong>"2."</strong> " Die Koordinaten " <code>"x"</code> " und " <code>"y"</code> " des öffentlichen Schlüssels in der "
+                        "Konfiguration der App (" <code>"admin_key"</code> ") eintragen und veröffentlichen."
                     </p>
                     <CopyField label="Privater Schlüssel (geheim!)" value=private />
-                    <CopyField label="Öffentlicher Schlüssel (für store.rs)" value=public />
+                    <CopyField label="Öffentlicher Schlüssel (für die Konfiguration)" value=public />
                 }
                 .into_any(),
             }}
@@ -114,10 +118,10 @@ async fn connect(private_text: &str, token: &str) -> Result<Connection, String> 
 
 async fn reload(store: Rc<Store>, private_key: CryptoKey) -> Result<Connection, Error> {
     let admin = WebCrypto.import_verify_key(&admin_public_key()).await?;
-    let registry = load_registry(&*store, &WebCrypto, &admin, None).await?;
+    let registry = load_registry(&*store, &WebCrypto, &admin, app().registry_format, None).await?;
     Ok(match registry {
-        Some(r) => Connection { store, private_key, households: r.households, sha: Some(r.sha), tampered: r.tampered },
-        None => Connection { store, private_key, households: Vec::new(), sha: None, tampered: false },
+        Some(r) => Connection { store, private_key, spaces: r.spaces, sha: Some(r.sha), tampered: r.tampered },
+        None => Connection { store, private_key, spaces: Vec::new(), sha: None, tampered: false },
     })
 }
 
@@ -152,7 +156,7 @@ fn ConnectForm(connection: RwSignal<Option<Connection>, LocalStorage>) -> impl I
                     on:input=move |ev| private_text.set(event_target_value(&ev))></textarea>
             </label>
             <label class="field">
-                <span class="field__label">"GitHub-Token mit Schreibrecht auf " {REPO_OWNER} "/" {REPO_NAME}</span>
+                <span class="field__label">"GitHub-Token mit Schreibrecht auf " {app().repo_owner} "/" {app().repo_name}</span>
                 <input type="password" autocomplete="off" prop:value=move || token.get() on:input=move |ev| token.set(event_target_value(&ev)) />
             </label>
             <button type="submit" class="button button--primary"
@@ -165,45 +169,46 @@ fn ConnectForm(connection: RwSignal<Option<Connection>, LocalStorage>) -> impl I
 }
 
 #[component]
-fn InviteForm(household_id: String) -> impl IntoView {
+fn InviteForm(space_id: String) -> impl IntoView {
     let token = RwSignal::new(String::new());
     let link = Signal::derive(move || {
         invite_link(
-            &DeviceAccess { household_id: household_id.clone(), token: token.with(|t| t.trim().to_owned()) },
+            &DeviceAccess { space_id: space_id.clone(), token: token.with(|t| t.trim().to_owned()) },
             &app_url(),
         )
     });
     let share_link = move |_| {
         let url = link.get_untracked();
         spawn_local(async move {
-            let _ = share("Einladung zum Mahlzeitenplan", None, &url).await;
+            let _ = share(&format!("Einladung: {}", app().title), None, &url).await;
         });
     };
     view! {
         <div class="invite">
             <label class="field">
-                <span class="field__label">"Token dieses Haushalts"</span>
+                <span class="field__label">"Token für " {app().repo_name}</span>
                 <input type="password" autocomplete="off" placeholder="github_pat_…"
                     prop:value=move || token.get() on:input=move |ev| token.set(event_target_value(&ev)) />
             </label>
             <p class="muted">
                 "Noch keinen? "
                 <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">"Token auf GitHub erstellen"</a>
-                " (Fine-grained, nur Repository " {REPO_NAME} ", «Contents: Read and write»)."
+                " (Fine-grained, nur Repository " {app().repo_name} ", «Contents: Read and write»). Ein Token pro Person reicht für alle ihre "
+                {app().words.spaces} "."
             </p>
             <Show when=move || !token.with(|t| t.trim().is_empty())>
                 <CopyField label="Einladungslink" value=link />
                 {can_share().then(|| view! { <button type="button" class="button" on:click=share_link>"Einladungslink teilen …"</button> })}
-                <p class="muted">"Der Link enthält den Token: nur direkt an den Haushalt schicken (z. B. Signal), nicht in Gruppen oder öffentlich."</p>
+                <p class="muted">"Der Link enthält den Token: nur direkt an die Person schicken (z. B. Signal), nicht in Gruppen oder öffentlich."</p>
             </Show>
         </div>
     }
 }
 
-/// A request a household sent as link: check the name and approve it with one click.
+/// A request someone sent as link: check the name and approve it with one click.
 #[component]
 fn RequestPanel(
-    request: HouseholdRequest,
+    request: SpaceRequest,
     #[prop(into)] households: Signal<Vec<String>>,
     #[prop(into)] busy: Signal<bool>,
     #[prop(into)] on_approve: Callback<String>,
@@ -224,14 +229,14 @@ fn RequestPanel(
             <div>
                 <h3>"Anfrage von «" {request.name.clone()} "»"</h3>
                 {message}
-                <p class="muted">"Prüfe, ob du die Anfrage wirklich von diesem Haushalt bekommen hast. Der Link selbst beweist nichts."</p>
+                <p class="muted">"Prüfe, ob du die Anfrage wirklich von dieser Person bekommen hast. Der Link selbst beweist nichts."</p>
             </div>
             <label class="field">
                 <span class="field__label">"Name im Verzeichnis"</span>
                 <input maxlength=MAX_REQUEST_NAME.to_string() prop:value=move || label.get() on:input=move |ev| label.set(event_target_value(&ev)) />
             </label>
             <Show when=duplicate>
-                <p class="banner">"Es gibt schon einen Haushalt mit diesem Namen. Ist die Anfrage doppelt?"</p>
+                <p class="banner">"Es gibt schon einen Eintrag mit diesem Namen. Ist die Anfrage doppelt?"</p>
             </Show>
             <div class="button-row">
                 <button type="submit" class="button button--primary" disabled=move || busy.get() || label.with(|l| l.trim().is_empty())>"Freischalten"</button>
@@ -244,7 +249,7 @@ fn RequestPanel(
 #[component]
 fn Households(
     connection: RwSignal<Option<Connection>, LocalStorage>,
-    request: RwSignal<Option<HouseholdRequest>>,
+    request: RwSignal<Option<SpaceRequest>>,
     #[prop(into)] on_request_done: Callback<()>,
 ) -> impl IntoView {
     let label = RwSignal::new(String::new());
@@ -252,7 +257,7 @@ fn Households(
     let error = RwSignal::new(None::<String>);
     let invite_for = RwSignal::new(None::<String>);
     let households =
-        Memo::new(move |_| connection.with(|c| c.as_ref().map(|c| c.households.clone()).unwrap_or_default()));
+        Memo::new(move |_| connection.with(|c| c.as_ref().map(|c| c.spaces.clone()).unwrap_or_default()));
     let tampered = move || connection.with(|c| c.as_ref().is_some_and(|c| c.tampered));
 
     // Signs and writes the new list. On a conflict the latest list is loaded and nothing is written.
@@ -262,13 +267,13 @@ fn Households(
         error.set(None);
         spawn_local(async move {
             let result = async {
-                let text = sign_registry(&WebCrypto, &c.private_key, &list).await?;
-                c.store.write(REGISTRY_PATH, &text, c.sha.as_deref(), "Haushaltsverzeichnis aktualisiert").await
+                let text = sign_registry(&WebCrypto, &c.private_key, app().registry_format, &list).await?;
+                c.store.write(REGISTRY_PATH, &text, c.sha.as_deref(), "Verzeichnis aktualisiert").await
             }
             .await;
             match result {
                 Ok(sha) => {
-                    connection.set(Some(Connection { households: list, sha: Some(sha), tampered: false, ..c }));
+                    connection.set(Some(Connection { spaces: list, sha: Some(sha), tampered: false, ..c }));
                     if let Some(after) = after {
                         after();
                     }
@@ -287,7 +292,7 @@ fn Households(
         });
     };
 
-    // Adds a household; its invitation is opened right away.
+    // Adds a space; its invitation is opened right away.
     let add_household = move |name: String, after: Box<dyn FnOnce()>| {
         let entry = RegistryEntry { id: WebCrypto.random_hex(8), label: name, created_at: now_iso() };
         let id = entry.id.clone();
@@ -307,8 +312,8 @@ fn Households(
     };
     let remove = move |entry: RegistryEntry| {
         let message = format!(
-            "«{}» aus dem Verzeichnis entfernen? Der Haushalt kann die App danach nicht mehr öffnen. \
-             Seine verschlüsselte Datei bleibt im Repository; den Token des Haushalts auf GitHub löschen.",
+            "«{}» aus dem Verzeichnis entfernen? Niemand kann ihn danach mehr öffnen. Seine verschlüsselte Datei \
+             bleibt im Repository. Tokens, die nur dafür da waren, auf GitHub löschen.",
             entry.label
         );
         if confirm(&message) {
@@ -319,18 +324,19 @@ fn Households(
     view! {
         <section class="card stack">
             <div>
-                <h2>"Haushalte"</h2>
+                <h2>{app().words.spaces}</h2>
                 <p class="muted">
-                    "Für jeden Haushalt auf GitHub einen eigenen Token erstellen (Fine-grained, nur Repository " {REPO_NAME} ", "
-                    "Berechtigung «Contents: Read and write»). Mit dem Einladungslink richtet der Haushalt seine Passphrase ein."
+                    "Für jede Person auf GitHub einen Token erstellen (Fine-grained, nur Repository " {app().repo_name} ", "
+                    "Berechtigung «Contents: Read and write»). Mit dem Einladungslink richtet sie die Passphrase ein; wer später "
+                    "dazukommt, bekommt sie von ihr."
                 </p>
             </div>
             <Show when=tampered>
                 <div class="banner banner--error" role="alert">
                     <p>
-                        "Das Haushaltsverzeichnis wurde ohne deinen Schlüssel verändert – jemand mit einem Token hat es überschrieben. "
+                        "Das Verzeichnis wurde ohne deinen Schlüssel verändert – jemand mit einem Token hat es überschrieben. "
                         "Die Apps verwenden weiterhin die letzte gültige Version (unten). Alle Tokens laufen über deinen Account, darum "
-                        "zeigt GitHub bei den Commits nicht, welcher Haushalt es war. Anhaltspunkt: «Last used» in der Token-Übersicht. "
+                        "zeigt GitHub bei den Commits nicht, wer es war. Anhaltspunkt: «Last used» in der Token-Übersicht. "
                         "Im Zweifel alle Tokens ersetzen und neue Einladungslinks verschicken."
                     </p>
                     <button type="button" class="button" disabled=move || busy.get()
@@ -345,7 +351,7 @@ fn Households(
                     on_dismiss=on_request_done />
             })}
             <Show when=move || households.with(Vec::is_empty)>
-                <p class="empty">"Noch keine Haushalte."</p>
+                <p class="empty">"Noch keine " {app().words.spaces} "."</p>
             </Show>
             <ul class="households">
                 <For each=move || households.get() key=|e| e.id.clone() let:entry>
@@ -370,7 +376,7 @@ fn Households(
                                     </span>
                                 </div>
                                 <Show when=shown.clone()>
-                                    <InviteForm household_id=invite_id.clone() />
+                                    <InviteForm space_id=invite_id.clone() />
                                 </Show>
                             </li>
                         }
@@ -378,11 +384,11 @@ fn Households(
                 </For>
             </ul>
             <form class="add-meal" on:submit=add>
-                <input placeholder="Neuer Haushalt, z. B. WG Bern" maxlength="100" aria-label="Bezeichnung"
+                <input placeholder=format!("Neuer Eintrag, z. B. «{}»", app().words.example) maxlength="100" aria-label="Bezeichnung"
                     prop:value=move || label.get() on:input=move |ev| label.set(event_target_value(&ev)) />
                 <button type="submit" class="button button--primary" disabled=move || busy.get() || label.with(|l| l.trim().is_empty())>"Hinzufügen"</button>
             </form>
-            <p class="muted">"Die Bezeichnung sehen alle mit Zugriff auf das Repository; die Pläne selbst bleiben verschlüsselt."</p>
+            <p class="muted">"Die Bezeichnung sehen alle mit Zugriff auf das Repository; die Inhalte bleiben verschlüsselt."</p>
             {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
         </section>
     }
@@ -390,8 +396,8 @@ fn Households(
 
 #[component]
 pub fn AdminView(
-    /// A household's request, opened from its link.
-    request: Option<HouseholdRequest>,
+    /// A request for a space, opened from its link.
+    request: Option<SpaceRequest>,
     /// The request was approved or dismissed.
     #[prop(into)]
     on_request_done: Callback<()>,

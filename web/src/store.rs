@@ -4,56 +4,48 @@
 use std::rc::Rc;
 
 use js_sys::encode_uri_component;
-use mahlzeiten_core::links::Commit;
-use mahlzeiten_core::storage::crypto::PublicJwk;
-use mahlzeiten_core::storage::encoding::{base64_to_bytes, bytes_to_base64};
-use mahlzeiten_core::storage::store::{
-    EntryType, HISTORY_PAGE_SIZE, StoredVersion, history_page, list_of, live, read_version,
-};
-use mahlzeiten_core::storage::{DataStore, DirEntry, Error, RemoteFile};
+use spaces_core::PublicJwk;
+use spaces_core::encoding::{base64_to_bytes, bytes_to_base64};
+use spaces_core::links::Commit;
+use spaces_core::store::{EntryType, HISTORY_PAGE_SIZE, StoredVersion, history_page, list_of, live, read_version};
+use spaces_core::{DataStore, DirEntry, Error, RemoteFile};
 use serde_json::{Value, json};
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{Headers, RequestCache, RequestInit, Response};
 
 use crate::browser::{load_setting, now_iso, now_millis, setting_keys, store_setting, window};
+use crate::config::app;
 
-// Configuration: the same repository and admin key as the TypeScript app, so both open the same households.
-
-pub const REPO_OWNER: &str = "stemstem5000";
-pub const REPO_NAME: &str = "meals-data";
 const REPO_BRANCH: &str = "main";
-
-/// Public half of the admin key: only household lists signed with the matching private key are accepted.
-fn published_admin_key() -> PublicJwk {
-    PublicJwk {
-        kty: "EC".into(),
-        crv: "P-256".into(),
-        x: "2NmzGh9nMk8sJcW8bzJ69SrQqWL13Xv4eucPrsJll80".into(),
-        y: "TJVpRU0DTXWoOPvLSIJHVUKooGYolEmKEr0XS6eDZrc".into(),
-    }
-}
 
 /// Development only (`trunk serve`): the token «dev» uses local storage
 /// instead of GitHub, and a public key can be set in local storage, so the
 /// whole flow can be tried without the real repository. Release builds drop it.
 const DEV_TOKEN: &str = "dev";
-const DEV_KEY_STORAGE: &str = "meal-plan-app:dev-admin-public-key";
-const DEV_REPO_PREFIX: &str = "meal-plan-app:dev-repo:";
 
+fn dev_key_storage() -> String {
+    app().key("dev-admin-public-key")
+}
+
+fn dev_repo_prefix() -> String {
+    app().key("dev-repo:")
+}
+
+/// Public half of the admin key: only registries signed with the matching private key are accepted.
 pub fn admin_public_key() -> PublicJwk {
     if cfg!(debug_assertions)
-        && let Some(key) = load_setting(DEV_KEY_STORAGE).and_then(|text| serde_json::from_str(&text).ok())
+        && let Some(key) = load_setting(&dev_key_storage()).and_then(|text| serde_json::from_str(&text).ok())
     {
         return key;
     }
-    published_admin_key()
+    app().admin_public_key()
 }
 
 /// Development only: sets the public key the app accepts (see the admin area).
 pub fn set_dev_admin_key(key: &PublicJwk) {
     if cfg!(debug_assertions) {
-        store_setting(DEV_KEY_STORAGE, &serde_json::to_string(key).unwrap_or_default());
+        store_setting(&dev_key_storage(), &serde_json::to_string(key).unwrap_or_default());
     }
 }
 
@@ -82,7 +74,7 @@ fn encode(text: &str) -> String {
 }
 
 fn base_url() -> String {
-    format!("{API}/repos/{}/{}", encode(REPO_OWNER), encode(REPO_NAME))
+    format!("{API}/repos/{}/{}", encode(app().repo_owner), encode(app().repo_name))
 }
 
 fn contents_url(path: &str) -> String {
@@ -160,7 +152,7 @@ async fn read_ref(token: &str, path: &str, reference: &str) -> Result<Option<Rem
 // Development store in local storage.
 
 fn dev_key(path: &str) -> String {
-    format!("{DEV_REPO_PREFIX}{path}")
+    format!("{}{path}", dev_repo_prefix())
 }
 
 fn dev_versions(path: &str) -> Vec<StoredVersion> {
@@ -177,7 +169,8 @@ fn dev_sha() -> String {
 }
 
 fn dev_paths() -> Vec<String> {
-    setting_keys(DEV_REPO_PREFIX).into_iter().map(|k| k[DEV_REPO_PREFIX.len()..].to_owned()).collect()
+    let prefix = dev_repo_prefix();
+    setting_keys(&prefix).into_iter().map(|k| k[prefix.len()..].to_owned()).collect()
 }
 
 impl DataStore for Store {

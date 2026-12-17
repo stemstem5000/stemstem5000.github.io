@@ -30,6 +30,11 @@ pub trait SpaceDocument: Clone + PartialEq + Serialize + DeserializeOwned + 'sta
 
     /// Combines two people's changes made from the same `base` (three-way merge).
     fn merge(base: &Self, mine: &Self, theirs: &Self) -> Self;
+
+    /// Checks a document being edited; only valid documents are saved.
+    fn check(&self) -> Result<Self, Vec<ValidationIssue>> {
+        Self::validate(serde_json::to_value(self).expect("documents serialize"))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

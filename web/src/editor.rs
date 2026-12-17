@@ -1,4 +1,4 @@
-//! One household's plan, shared by several devices: edits are saved
+//! One space's document, shared by several devices: edits are saved
 //! automatically, changes from other devices are picked up regularly and
 //! merged if both sides changed something at the same time.
 
@@ -7,9 +7,8 @@ use std::time::Duration;
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use mahlzeiten_core::storage::Error;
-use mahlzeiten_core::storage::household::{Household, Synced, load_household, save_household};
-use mahlzeiten_core::{MealPlan, ValidationResult, merge_plans, validate_meal_plan};
+use spaces_core::space::{load_space, save_space};
+use spaces_core::{Error, Space, SpaceDocument, Synced, ValidationIssue};
 use web_sys::CryptoKey;
 
 use crate::browser::{is_visible, now_iso, set_unsaved_work};
@@ -37,11 +36,17 @@ pub enum SyncStatus {
     Error,
 }
 
-#[derive(Clone, Copy)]
-pub struct HouseholdEditor {
-    pub synced: RwSignal<Synced>,
-    pub draft: RwSignal<MealPlan>,
-    pub validation: Memo<ValidationResult>,
+/// Whether the draft can be saved, and what is wrong with it otherwise.
+pub type Checked<D> = Result<D, Vec<ValidationIssue>>;
+
+/// What the editors of all apps need: `Send + Sync` for signals.
+pub trait Doc: SpaceDocument + Send + Sync {}
+impl<D: SpaceDocument + Send + Sync> Doc for D {}
+
+pub struct SpaceEditor<D: Doc> {
+    pub synced: RwSignal<Synced<D>>,
+    pub draft: RwSignal<D>,
+    pub validation: Memo<Checked<D>>,
     pub status: Memo<SyncStatus>,
     pub error: RwSignal<Option<String>>,
     pub notice: RwSignal<Option<String>>,
@@ -50,17 +55,25 @@ pub struct HouseholdEditor {
     step_done: RwSignal<bool>,
     busy: StoredValue<bool>,
     pub store: StoredValue<Rc<Store>, LocalStorage>,
-    pub household: StoredValue<Household<CryptoKey>, LocalStorage>,
+    pub space: StoredValue<Space<CryptoKey>, LocalStorage>,
 }
 
-impl HouseholdEditor {
-    pub fn new(store: Rc<Store>, household: Household<CryptoKey>, initial: Synced) -> Self {
-        let draft = RwSignal::new(initial.plan.clone());
+impl<D: Doc> Clone for SpaceEditor<D> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<D: Doc> Copy for SpaceEditor<D> {}
+
+impl<D: Doc> SpaceEditor<D> {
+    pub fn new(store: Rc<Store>, space: Space<CryptoKey>, initial: Synced<D>) -> Self {
+        let draft = RwSignal::new(initial.document.clone());
         let synced = RwSignal::new(initial);
         let saving = RwSignal::new(false);
         let error = RwSignal::new(None::<String>);
-        let validation = Memo::new(move |_| draft.with(validate_meal_plan));
-        let dirty = Memo::new(move |_| draft.with(|d| synced.with(|s| *d != s.plan)));
+        let validation = Memo::new(move |_| draft.with(D::check));
+        let dirty = Memo::new(move |_| draft.with(|d| synced.with(|s| *d != s.document)));
         let status = Memo::new(move |_| {
             if saving.get() {
                 SyncStatus::Saving
@@ -74,7 +87,7 @@ impl HouseholdEditor {
                 SyncStatus::Invalid
             }
         });
-        let editor = HouseholdEditor {
+        let editor = SpaceEditor {
             synced,
             draft,
             validation,
@@ -85,12 +98,12 @@ impl HouseholdEditor {
             step_done: RwSignal::new(false),
             busy: StoredValue::new(false),
             store: StoredValue::new_local(store),
-            household: StoredValue::new_local(household),
+            space: StoredValue::new_local(space),
         };
 
         // Remember the newest revision seen, so an older file is noticed later, also after a restart.
         Effect::new(move |_| {
-            let id = editor.household.with_value(|h| h.id.clone());
+            let id = editor.space.with_value(|h| h.id.clone());
             synced.with(|s| store_seen_revision(&id, &s.kdf.salt, s.revision));
         });
 
@@ -150,9 +163,9 @@ impl HouseholdEditor {
         self.step_done.set(true);
     }
 
-    /// Makes an older version the current plan; it is saved right after.
-    pub fn replace(&self, plan: MealPlan) {
-        self.draft.set(plan);
+    /// Makes another document (an older version, an imported file) the current one; it is saved right after.
+    pub fn replace(&self, document: D) {
+        self.draft.set(document);
         self.step_done.set(true);
     }
 
@@ -167,26 +180,26 @@ impl HouseholdEditor {
     }
 
     async fn save(self) {
-        let Some(plan) = self.draft.try_get_untracked() else { return };
-        let Ok(valid) = validate_meal_plan(&plan) else { return };
+        let Some(document) = self.draft.try_get_untracked() else { return };
+        let Ok(valid) = document.check() else { return };
         let base = self.synced.get_untracked();
-        if self.busy.get_value() || plan == base.plan {
+        if self.busy.get_value() || document == base.document {
             return;
         }
         self.busy.set_value(true);
         self.saving.set(true);
         let store = self.store.get_value();
-        let household = self.household.get_value();
-        match save_household(&*store, &WebCrypto, &household, &base, valid, &now_iso()).await {
+        let space = self.space.get_value();
+        match save_space(&*store, &WebCrypto, &space, &base, valid, &now_iso()).await {
             Ok(result) => {
                 self.synced.set(result.synced.clone());
                 self.step_done.set(false);
                 // Keep edits made while saving: merge them onto what was saved.
                 self.draft.update(|current| {
-                    *current = if *current == plan {
-                        result.synced.plan.clone()
+                    *current = if *current == document {
+                        result.synced.document.clone()
                     } else {
-                        merge_plans(&plan, current, &result.synced.plan)
+                        D::merge(&document, current, &result.synced.document)
                     };
                 });
                 self.error.set(None);
@@ -203,23 +216,22 @@ impl HouseholdEditor {
 
     /// Loads changes made elsewhere, unless there is unsaved work (which is merged when it is saved).
     async fn load_latest(self) {
-        let unchanged = || self.draft.with_untracked(|d| self.synced.with_untracked(|s| *d == s.plan));
+        let unchanged = || self.draft.with_untracked(|d| self.synced.with_untracked(|s| *d == s.document));
         if self.busy.try_get_value() != Some(false) || !unchanged() {
             return;
         }
         self.busy.set_value(true);
         let store = self.store.get_value();
-        let household = self.household.get_value();
+        let space = self.space.get_value();
         let current = self.synced.get_untracked();
         // Rejects a file older than the one this device has: someone wrote an old version back.
-        let result = load_household(&*store, &WebCrypto, &household, current.revision).await;
-        match result.and_then(|latest| latest.ok_or(Error::MissingHousehold)) {
+        let result = load_space::<_, D>(&*store, &WebCrypto, &space, current.revision).await;
+        match result.and_then(|latest| latest.ok_or(Error::MissingSpace)) {
             Ok(latest) => {
                 if latest.sha != current.sha && unchanged() {
-                    self.draft.set(latest.plan.clone());
+                    self.draft.set(latest.document.clone());
                     self.synced.set(latest);
-                    self.notice
-                        .set(Some("Der Plan wurde auf einem anderen Gerät geändert und ist jetzt aktuell.".into()));
+                    self.notice.set(Some("Auf einem anderen Gerät wurde etwas geändert. Du siehst jetzt den neusten Stand.".into()));
                 }
                 self.error.set(None);
             }

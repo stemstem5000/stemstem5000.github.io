@@ -1,0 +1,70 @@
+[package]
+name = "spaces-web"
+description = "Gemeinsame, verschlüsselte Bereiche im Browser (Leptos): WebCrypto, GitHub, Gerät, Editor, Ansichten"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+spaces-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+leptos = { version = "0.8", features = ["csr"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+
+[dependencies.web-sys]
+version = "0.3"
+features = [
+  "AesGcmParams",
+  "Blob",
+  "BlobPropertyBag",
+  "BeforeUnloadEvent",
+  "CanvasRenderingContext2d",
+  "Clipboard",
+  "Crypto",
+  "CryptoKey",
+  "CryptoKeyPair",
+  "DataTransfer",
+  "Document",
+  "DomException",
+  "DragEvent",
+  "Event",
+  "EventTarget",
+  "File",
+  "FileList",
+  "FilePropertyBag",
+  "Headers",
+  "History",
+  "HtmlAnchorElement",
+  "HtmlCanvasElement",
+  "HtmlDialogElement",
+  "HtmlInputElement",
+  "HtmlSelectElement",
+  "HtmlTextAreaElement",
+  "IdbDatabase",
+  "IdbFactory",
+  "IdbObjectStore",
+  "IdbObjectStoreParameters",
+  "IdbOpenDbRequest",
+  "IdbRequest",
+  "IdbTransaction",
+  "IdbTransactionMode",
+  "IdbVersionChangeEvent",
+  "ImageBitmap",
+  "Location",
+  "MediaQueryList",
+  "Navigator",
+  "Request",
+  "RequestCache",
+  "RequestInit",
+  "Response",
+  "ScrollToOptions",
+  "Storage",
+  "SubtleCrypto",
+  "Url",
+  "VisibilityState",
+  "Window",
+]

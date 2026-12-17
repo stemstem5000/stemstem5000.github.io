@@ -1,38 +1,38 @@
-//! From the device's access to an open household: checks it against the signed
+//! From the device's access to an open space: checks it against the signed
 //! registry, then sets it up, unlocks it, repairs it or opens it.
 
+use std::marker::PhantomData;
 use std::rc::Rc;
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use mahlzeiten_core::links::DeviceAccess;
-use mahlzeiten_core::storage::crypto::{DEFAULT_ITERATIONS, new_kdf_params};
-use mahlzeiten_core::storage::household::{
-    Household, HouseholdFile, Synced, create_household, find_restorable, household_path, open_household_file,
-    parse_household_file, restore_household,
+use spaces_core::crypto::{DEFAULT_ITERATIONS, new_kdf_params};
+use spaces_core::device::KnownSpace;
+use spaces_core::registry::{RegistryEntry, load_registry};
+use spaces_core::space::{
+    SpaceFile, create_space, find_restorable, open_space_file, parse_space_file, restore_space, space_path,
 };
-use mahlzeiten_core::storage::registry::{RegistryEntry, load_registry};
-use mahlzeiten_core::storage::{Crypto, DataStore, Error, KdfParams};
-use mahlzeiten_core::{create_empty_plan, create_example_plan};
+use spaces_core::{Crypto, DataStore, Error, KdfParams, Space, Synced};
 use web_sys::CryptoKey;
 
-use super::shared_workspace::SharedWorkspace;
 use crate::browser::now_iso;
+use crate::config::app;
 use crate::device::{
     StoredKey, clear_key, load_cached_registry, load_key, load_seen_revision, store_cached_registry, store_key,
 };
+use crate::editor::Doc;
 use crate::store::{Store, admin_public_key, open_data_store};
 use crate::web_crypto::WebCrypto;
 
 pub const MIN_PASSPHRASE: usize = 10;
 
-/// What is wrong with the household's file. Anyone with a token for the data
+/// What is wrong with the space's file. Anyone with a token for the data
 /// repository can delete or overwrite it; the history still holds the real versions.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Damage {
     /// The file is gone.
     Deleted,
-    /// The file is not a household file.
+    /// The file is not a file of this app.
     Invalid,
     /// The file does not open with the key this device remembers.
     Foreign,
@@ -41,45 +41,87 @@ enum Damage {
 }
 
 impl Damage {
-    fn text(self) -> &'static str {
+    fn text(self) -> String {
+        let of = app().words.of_space;
         match self {
-            Damage::Deleted => "Die Datei eures Haushalts wurde aus dem Repository gelöscht.",
-            Damage::Invalid => "Die Datei eures Haushalts im Repository ist beschädigt.",
-            Damage::Foreign => {
-                "Die Datei eures Haushalts lässt sich mit dem auf diesem Gerät gespeicherten Schlüssel nicht mehr öffnen – sie wurde ersetzt."
-            }
-            Damage::Rollback => {
-                "Im Repository liegt eine ältere Version eures Plans als die, die dieses Gerät schon kannte – jemand hat sie zurückgesetzt."
-            }
+            Damage::Deleted => format!("Die Datei {of} wurde aus dem Repository gelöscht."),
+            Damage::Invalid => format!("Die Datei {of} im Repository ist beschädigt."),
+            Damage::Foreign => format!(
+                "Die Datei {of} lässt sich mit dem auf diesem Gerät gespeicherten Schlüssel nicht mehr öffnen – sie wurde ersetzt."
+            ),
+            Damage::Rollback => format!(
+                "Im Repository liegt eine ältere Version {of} als die, die dieses Gerät schon kannte – jemand hat sie zurückgesetzt."
+            ),
         }
     }
 }
 
-#[derive(Clone)]
-enum Phase {
+enum Phase<D> {
     Loading,
     Error { message: String, access_problem: bool },
     Setup(RegistryEntry),
-    Unlock { entry: RegistryEntry, file: HouseholdFile, sha: String },
+    Unlock { entry: RegistryEntry, file: SpaceFile, sha: String },
     Damaged { entry: RegistryEntry, damage: Damage, sha: Option<String> },
-    Ready { entry: RegistryEntry, household: Household<CryptoKey>, synced: Synced },
+    Ready(Opened<D>),
 }
 
-async fn resolve(store: &Store, access: &DeviceAccess) -> Result<Phase, Error> {
+impl<D: Clone> Clone for Phase<D> {
+    fn clone(&self) -> Self {
+        match self {
+            Phase::Loading => Phase::Loading,
+            Phase::Error { message, access_problem } => {
+                Phase::Error { message: message.clone(), access_problem: *access_problem }
+            }
+            Phase::Setup(entry) => Phase::Setup(entry.clone()),
+            Phase::Unlock { entry, file, sha } => {
+                Phase::Unlock { entry: entry.clone(), file: file.clone(), sha: sha.clone() }
+            }
+            Phase::Damaged { entry, damage, sha } => {
+                Phase::Damaged { entry: entry.clone(), damage: *damage, sha: sha.clone() }
+            }
+            Phase::Ready(opened) => Phase::Ready(opened.clone()),
+        }
+    }
+}
+
+/// An unlocked space, ready to be edited.
+pub struct Opened<D> {
+    pub store: Rc<Store>,
+    pub entry: RegistryEntry,
+    pub space: Space<CryptoKey>,
+    pub synced: Synced<D>,
+}
+
+impl<D: Clone> Clone for Opened<D> {
+    fn clone(&self) -> Self {
+        Opened {
+            store: self.store.clone(),
+            entry: self.entry.clone(),
+            space: self.space.clone(),
+            synced: self.synced.clone(),
+        }
+    }
+}
+
+async fn resolve<D: Doc>(store: &Rc<Store>, known: &KnownSpace) -> Result<Phase<D>, Error> {
     let admin = WebCrypto.import_verify_key(&admin_public_key()).await?;
     let cached = load_cached_registry();
-    let Some(registry) = load_registry(store, &WebCrypto, &admin, cached.as_deref()).await? else {
-        return Ok(Phase::Error { message: "Es gibt noch kein Haushaltsverzeichnis.".into(), access_problem: false });
+    let Some(registry) = load_registry(&**store, &WebCrypto, &admin, app().registry_format, cached.as_deref()).await?
+    else {
+        return Ok(Phase::Error { message: "Es gibt noch kein Verzeichnis im Daten-Repository.".into(), access_problem: false });
     };
     store_cached_registry(&registry.text);
-    let Some(entry) = registry.households.into_iter().find(|h| h.id == access.household_id) else {
+    let Some(entry) = registry.spaces.into_iter().find(|h| h.id == known.id) else {
         return Ok(Phase::Error {
-            message: "Dieser Haushalt ist nicht (mehr) freigegeben. Bitte um einen neuen Einladungslink.".into(),
+            message: format!(
+                "Dieser {} ist nicht (mehr) freigegeben. Bitte um einen neuen Einladungslink.",
+                app().words.space
+            ),
             access_problem: true,
         });
     };
 
-    let path = household_path(&entry.id);
+    let path = space_path(&entry.id);
     let Some(remote) = store.read(&path).await? else {
         let ever_existed = !store.history(&path, 1).await?.is_empty();
         return Ok(if ever_existed {
@@ -88,23 +130,23 @@ async fn resolve(store: &Store, access: &DeviceAccess) -> Result<Phase, Error> {
             Phase::Setup(entry)
         });
     };
-    let file = match parse_household_file(&remote.text, &entry.id) {
+    let file = match parse_space_file::<D>(&remote.text, &entry.id) {
         Ok(file) => file,
-        Err(Error::InvalidHouseholdFile(_)) => {
+        Err(Error::InvalidSpaceFile(_)) => {
             return Ok(Phase::Damaged { entry, damage: Damage::Invalid, sha: Some(remote.sha) });
         }
         Err(error) => return Err(error),
     };
 
     let Some(stored) = load_key(&entry.id).await else { return Ok(Phase::Unlock { entry, file, sha: remote.sha }) };
-    // This device opened the household before: the file must still open with the same key and must not be older.
+    // This device opened the space before: the file must still open with the same key and must not be older.
     if stored.salt != file.kdf.salt {
         return Ok(Phase::Damaged { entry, damage: Damage::Foreign, sha: Some(remote.sha) });
     }
-    let household = Household { id: entry.id.clone(), key: stored.key };
+    let space = Space { id: entry.id.clone(), key: stored.key };
     let seen = load_seen_revision(&entry.id, &file.kdf.salt);
-    match open_household_file(&WebCrypto, &household, &file, &remote.sha, seen).await {
-        Ok(synced) => Ok(Phase::Ready { entry, household, synced }),
+    match open_space_file(&WebCrypto, &space, &file, &remote.sha, seen).await {
+        Ok(synced) => Ok(Phase::Ready(Opened { store: store.clone(), entry, space, synced })),
         Err(Error::Decryption) => Ok(Phase::Damaged { entry, damage: Damage::Foreign, sha: Some(remote.sha) }),
         Err(Error::Rollback { .. }) => Ok(Phase::Damaged { entry, damage: Damage::Rollback, sha: Some(remote.sha) }),
         Err(error) => Err(error),
@@ -112,19 +154,32 @@ async fn resolve(store: &Store, access: &DeviceAccess) -> Result<Phase, Error> {
 }
 
 /// Without IndexedDB the passphrase is asked each time.
-async fn remember(household_id: &str, kdf: &KdfParams, key: &CryptoKey) {
-    store_key(household_id, &kdf.salt, key).await;
+async fn remember(space_id: &str, kdf: &KdfParams, key: &CryptoKey) {
+    store_key(space_id, &kdf.salt, key).await;
 }
 
-/// Household keys are not Send, so the phase is a local signal.
-#[derive(Clone, Copy)]
-struct Gate {
-    phase: RwSignal<Phase, LocalStorage>,
+/// Keys of a space are not Send, so the phase is a local signal.
+struct Gate<D: Doc> {
+    phase: RwSignal<Phase<D>, LocalStorage>,
     store: StoredValue<Rc<Store>, LocalStorage>,
 }
 
-#[component]
-fn UnlockForm(gate: Gate, entry: RegistryEntry, file: HouseholdFile, sha: String) -> impl IntoView {
+impl<D: Doc> Clone for Gate<D> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<D: Doc> Copy for Gate<D> {}
+
+impl<D: Doc> Gate<D> {
+    fn ready(self, entry: RegistryEntry, space: Space<CryptoKey>, synced: Synced<D>) {
+        let store = self.store.get_value();
+        self.phase.set(Phase::Ready(Opened { store, entry, space, synced }));
+    }
+}
+
+fn unlock_form<D: Doc>(gate: Gate<D>, entry: RegistryEntry, file: SpaceFile, sha: String) -> impl IntoView {
     let failed = RwSignal::new(false);
     let passphrase = RwSignal::new(String::new());
     let busy = RwSignal::new(false);
@@ -141,12 +196,12 @@ fn UnlockForm(gate: Gate, entry: RegistryEntry, file: HouseholdFile, sha: String
         spawn_local(async move {
             let result = async {
                 let key = WebCrypto.derive_key(&phrase, &file.kdf).await?;
-                let household = Household { id: entry.id.clone(), key: key.clone() };
+                let space = Space { id: entry.id.clone(), key: key.clone() };
                 let seen = load_seen_revision(&entry.id, &file.kdf.salt);
-                match open_household_file(&WebCrypto, &household, &file, &sha, seen).await {
+                match open_space_file::<_, D>(&WebCrypto, &space, &file, &sha, seen).await {
                     Ok(synced) => {
                         remember(&entry.id, &file.kdf, &key).await;
-                        gate.phase.set(Phase::Ready { entry: entry.clone(), household, synced });
+                        gate.ready(entry.clone(), space, synced);
                         Ok(())
                     }
                     Err(Error::Rollback { .. }) => {
@@ -184,7 +239,7 @@ fn UnlockForm(gate: Gate, entry: RegistryEntry, file: HouseholdFile, sha: String
     view! {
         <form class="card start-card" on:submit=submit>
             <h2>{title}</h2>
-            <p class="muted">"Gib die Passphrase eures Haushalts ein. Dieses Gerät merkt sie sich danach."</p>
+            <p class="muted">"Gib die Passphrase " {app().words.of_space} " ein. Dieses Gerät merkt sie sich danach."</p>
             <label class="field">
                 <span class="field__label">"Passphrase"</span>
                 <input type="password" autocomplete="current-password" autofocus
@@ -204,17 +259,38 @@ fn UnlockForm(gate: Gate, entry: RegistryEntry, file: HouseholdFile, sha: String
     }
 }
 
-#[component]
-fn SetupForm(gate: Gate, entry: RegistryEntry, #[prop(into)] on_exists: Callback<()>) -> impl IntoView {
+/// How a new space starts: the app's choice (e.g. «Mit Beispielgerichten starten») or always empty.
+pub struct Starter<D> {
+    /// Label of a checkbox, checked at first; None for no choice.
+    pub option: Option<&'static str>,
+    /// The first document, given whether the option is checked.
+    pub document: fn(bool) -> D,
+}
+
+impl<D> Clone for Starter<D> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<D> Copy for Starter<D> {}
+
+fn setup_form<D: Doc>(
+    gate: Gate<D>,
+    entry: RegistryEntry,
+    starter: Starter<D>,
+    on_exists: impl Fn() + Copy + 'static,
+) -> impl IntoView {
     let passphrase = RwSignal::new(String::new());
     let repeat = RwSignal::new(String::new());
-    let examples = RwSignal::new(true);
+    let option = RwSignal::new(true);
     let busy = RwSignal::new(false);
     let error = RwSignal::new(None::<String>);
     let too_short = move || passphrase.with(|p| p.chars().count() < MIN_PASSPHRASE);
     let mismatch = move || repeat.with(|r| !r.is_empty() && *r != passphrase.get());
     let title = format!("{} einrichten", entry.label);
     let entry = StoredValue::new(entry);
+    let words = app().words;
 
     let submit = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
@@ -224,22 +300,22 @@ fn SetupForm(gate: Gate, entry: RegistryEntry, #[prop(into)] on_exists: Callback
         busy.set(true);
         error.set(None);
         let entry = entry.get_value();
-        let (phrase, with_examples) = (passphrase.get_untracked(), examples.get_untracked());
+        let (phrase, with_option) = (passphrase.get_untracked(), option.get_untracked());
         let store = gate.store.get_value();
         spawn_local(async move {
             let result = async {
                 let kdf = new_kdf_params(&WebCrypto, DEFAULT_ITERATIONS);
                 let key = WebCrypto.derive_key(&phrase, &kdf).await?;
-                let household = Household { id: entry.id.clone(), key: key.clone() };
-                let plan = if with_examples { create_example_plan() } else { create_empty_plan() };
-                let synced = create_household(&*store, &WebCrypto, &household, &kdf, plan, &now_iso()).await?;
+                let space = Space { id: entry.id.clone(), key: key.clone() };
+                let document = (starter.document)(starter.option.is_some() && with_option);
+                let synced = create_space(&*store, &WebCrypto, &space, &kdf, document, &now_iso()).await?;
                 remember(&entry.id, &kdf, &key).await;
-                gate.phase.set(Phase::Ready { entry: entry.clone(), household, synced });
+                gate.ready(entry.clone(), space, synced);
                 Ok::<_, Error>(())
             }
             .await;
             match result {
-                Err(Error::Conflict) => on_exists.run(()), // someone else set it up meanwhile: unlock instead
+                Err(Error::Conflict) => on_exists(), // someone else set it up meanwhile: unlock instead
                 Err(e) => {
                     error.try_set(Some(e.to_string()));
                 }
@@ -253,9 +329,9 @@ fn SetupForm(gate: Gate, entry: RegistryEntry, #[prop(into)] on_exists: Callback
         <form class="card start-card setup" on:submit=submit>
             <h2>{title}</h2>
             <p class="muted">
-                "Wählt eine Passphrase für euren Haushalt. Damit wird euer Plan verschlüsselt, bevor er gespeichert wird – "
-                "ohne sie kann ihn niemand lesen, auch nicht der Admin. Wer sie vergisst, kommt nicht mehr an die Daten: "
-                "Legt sie in einem Passwortmanager ab."
+                "Wähle eine Passphrase. Damit wird " {words.content} " verschlüsselt, bevor es gespeichert wird – "
+                "ohne sie kann es niemand lesen, auch nicht der Admin. Wer sie vergisst, kommt nicht mehr an die Daten: "
+                "Lege sie in einem Passwortmanager ab und gib sie allen, die du einlädst."
             </p>
             <label class="field" class:field--invalid=move || !passphrase.with(String::is_empty) && too_short()>
                 <span class="field__label">"Passphrase (mindestens " {MIN_PASSPHRASE} " Zeichen, z. B. vier Wörter)"</span>
@@ -268,13 +344,15 @@ fn SetupForm(gate: Gate, entry: RegistryEntry, #[prop(into)] on_exists: Callback
                     prop:value=move || repeat.get() on:input=move |ev| repeat.set(event_target_value(&ev)) />
                 <Show when=mismatch><span class="field__error">"Stimmt nicht überein"</span></Show>
             </label>
-            <label class="checkbox">
-                <input type="checkbox" prop:checked=move || examples.get() on:change=move |ev| examples.set(event_target_checked(&ev)) />
-                "Mit Beispielgerichten starten"
-            </label>
+            {starter.option.map(|label| view! {
+                <label class="checkbox">
+                    <input type="checkbox" prop:checked=move || option.get() on:change=move |ev| option.set(event_target_checked(&ev)) />
+                    {label}
+                </label>
+            })}
             <button type="submit" class="button button--primary"
                 disabled=move || busy.get() || too_short() || passphrase.get() != repeat.get()>
-                {move || if busy.get() { "Richte ein …" } else { "Haushalt einrichten" }}
+                {move || if busy.get() { "Richte ein …".to_owned() } else { format!("{} einrichten", words.space) }}
             </button>
             {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
         </form>
@@ -282,14 +360,13 @@ fn SetupForm(gate: Gate, entry: RegistryEntry, #[prop(into)] on_exists: Callback
 }
 
 /// Brings back the newest genuine version from the repository's history.
-#[component]
-fn RepairForm(
-    gate: Gate,
+fn repair_form<D: Doc>(
+    gate: Gate<D>,
     entry: RegistryEntry,
     damage: Damage,
     sha: Option<String>,
-    #[prop(into)] on_retry: Callback<()>,
-    #[prop(into)] on_unlock_instead: Callback<()>,
+    on_retry: impl Fn() + Copy + 'static,
+    on_unlock_instead: impl Fn() + Copy + 'static,
 ) -> impl IntoView {
     // None while loading; Some(None) if this device has no key.
     let stored = RwSignal::new_local(None::<Option<StoredKey>>);
@@ -299,6 +376,7 @@ fn RepairForm(
     let nothing_found = RwSignal::new(false);
     let title = format!("{}: Daten wiederherstellen", entry.label);
     let data = StoredValue::new((entry, sha));
+    let words = app().words;
     {
         let id = data.with_value(|(e, _)| e.id.clone());
         spawn_local(async move {
@@ -330,18 +408,18 @@ fn RepairForm(
                 }
             };
             let result = async {
-                let Some(found) = find_restorable(&*store, &WebCrypto, &entry.id, key_for).await? else {
+                let Some(found) = find_restorable::<_, D, _, _>(&*store, &WebCrypto, &entry.id, key_for).await? else {
                     nothing_found.try_set(true);
                     return Ok(());
                 };
-                let synced = restore_household(&*store, &WebCrypto, &found, sha.as_deref()).await?;
-                remember(&entry.id, &found.kdf, &found.household.key).await;
-                gate.phase.set(Phase::Ready { entry: entry.clone(), household: found.household, synced });
+                let synced = restore_space::<_, D>(&*store, &WebCrypto, &found, sha.as_deref()).await?;
+                remember(&entry.id, &found.kdf, &found.space.key).await;
+                gate.ready(entry.clone(), found.space, synced);
                 Ok::<_, Error>(())
             }
             .await;
             match result {
-                Err(Error::Conflict) => on_retry.run(()), // changed meanwhile: look again
+                Err(Error::Conflict) => on_retry(), // changed meanwhile: look again
                 Err(e) => {
                     error.try_set(Some(e.to_string()));
                 }
@@ -357,13 +435,13 @@ fn RepairForm(
             <h2>{title}</h2>
             <p class="banner banner--error" role="alert">{damage.text()}</p>
             <p class="muted">
-                "Jemand mit Zugang zum Daten-Repository hat das getan – lesen konnte er euren Plan nicht. Jede gespeicherte "
+                "Jemand mit Zugang zum Daten-Repository hat das getan – lesen konnte er die Daten nicht. Jede gespeicherte "
                 "Version ist im Verlauf erhalten: Die App sucht die neuste, die sich mit eurem Schlüssel öffnen lässt, und "
                 "macht sie wieder zur aktuellen. Sag dem Admin Bescheid."
             </p>
             <Show when=needs_passphrase>
                 <label class="field">
-                    <span class="field__label">"Passphrase eures Haushalts"</span>
+                    <span class="field__label">"Passphrase " {words.of_space}</span>
                     <input type="password" autocomplete="current-password" autofocus
                         prop:value=move || passphrase.get() on:input=move |ev| passphrase.set(event_target_value(&ev)) />
                 </label>
@@ -374,7 +452,7 @@ fn RepairForm(
                     {move || if busy.get() { "Suche im Verlauf …" } else { "Neuste gültige Version wiederherstellen" }}
                 </button>
                 {(damage == Damage::Foreign).then(|| view! {
-                    <button type="button" class="button button--ghost" on:click=move |_| on_unlock_instead.run(())>
+                    <button type="button" class="button button--ghost" on:click=move |_| on_unlock_instead()>
                         "Mit Passphrase entsperren"
                     </button>
                 })}
@@ -387,7 +465,7 @@ fn RepairForm(
                         " öffnen lässt."
                     </p>
                     {(damage == Damage::Deleted).then(|| view! {
-                        <button type="button" class="button" on:click=setup_instead>"Haushalt neu einrichten"</button>
+                        <button type="button" class="button" on:click=setup_instead>{format!("{} neu einrichten", words.space)}</button>
                     })}
                 </div>
             </Show>
@@ -396,27 +474,31 @@ fn RepairForm(
     }
 }
 
-#[component]
-pub fn HouseholdGate(
-    access: DeviceAccess,
-    /// Log out on this device.
-    #[prop(into)]
+/// Opens the space `known`: checks it, then asks for what is missing, and
+/// shows `workspace` once it is open. Build it anew (e.g. keyed by the
+/// space's id) to open another space.
+pub fn space_gate<D: Doc, V: IntoView + 'static>(
+    known: KnownSpace,
+    starter: Starter<D>,
+    // The registry's name of the space, once known (for the device's list).
+    on_label: impl Fn(String) + 'static,
+    // Log out of this space on this device.
     on_leave: Callback<()>,
-    /// Back to the start page, staying logged in.
-    #[prop(into)]
-    on_home: Callback<()>,
+    // Header shown while the space is not open yet.
+    header: impl Fn() -> AnyView + Send + Sync + 'static,
+    workspace: impl Fn(Opened<D>) -> V + Send + Sync + 'static,
 ) -> impl IntoView {
-    let gate = Gate {
+    let gate: Gate<D> = Gate {
         phase: RwSignal::new_local(Phase::Loading),
-        store: StoredValue::new_local(open_data_store(&access.token)),
+        store: StoredValue::new_local(open_data_store(&known.token)),
     };
-    let access = StoredValue::new(access);
+    let known = StoredValue::new(known);
     let check = move || {
         gate.phase.set(Phase::Loading);
         let store = gate.store.get_value();
-        let access = access.get_value();
+        let known = known.get_value();
         spawn_local(async move {
-            let phase = resolve(&store, &access).await.unwrap_or_else(|error| Phase::Error {
+            let phase = resolve::<D>(&store, &known).await.unwrap_or_else(|error| Phase::Error {
                 access_problem: matches!(error, Error::Access),
                 message: error.to_string(),
             });
@@ -425,8 +507,22 @@ pub fn HouseholdGate(
     };
     check();
 
-    let content = move || {
-        match gate.phase.get() {
+    // Remember the name for the switcher.
+    let on_label = StoredValue::new_local(on_label);
+    Effect::new(move |_| {
+        let label = gate.phase.with(|p| match p {
+            Phase::Setup(entry)
+            | Phase::Unlock { entry, .. }
+            | Phase::Damaged { entry, .. }
+            | Phase::Ready(Opened { entry, .. }) => Some(entry.label.clone()),
+            _ => None,
+        });
+        if let Some(label) = label {
+            on_label.with_value(|f| f(label));
+        }
+    });
+
+    let content = move || match gate.phase.get() {
         Phase::Loading => view! { <p class="muted">"Lade …"</p> }.into_any(),
         Phase::Error { message, access_problem } => view! {
             <section class="card start-card">
@@ -435,58 +531,45 @@ pub fn HouseholdGate(
                 <div class="button-row">
                     <button type="button" class="button button--primary" on:click=move |_| check()>"Erneut versuchen"</button>
                     <button type="button" class="button button--ghost" on:click=move |_| on_leave.run(())>
-                        {if access_problem { "Anderen Einladungslink verwenden" } else { "Zurück" }}
+                        {if access_problem { "Von diesem Gerät entfernen" } else { "Zurück" }}
                     </button>
                 </div>
             </section>
         }
         .into_any(),
-        Phase::Setup(entry) => view! { <SetupForm gate entry on_exists=move || check() /> }.into_any(),
-        Phase::Unlock { entry, file, sha } => view! { <UnlockForm gate entry file sha /> }.into_any(),
+        Phase::Setup(entry) => setup_form(gate, entry, starter, check).into_any(),
+        Phase::Unlock { entry, file, sha } => unlock_form(gate, entry, file, sha).into_any(),
         Phase::Damaged { entry, damage, sha } => {
             let id = entry.id.clone();
+            let unlock_instead = move || {
+                // The file was replaced but the user knows its passphrase: forget this device's key and ask for it.
+                let id = id.clone();
+                spawn_local(async move {
+                    clear_key(&id).await;
+                    check();
+                });
+            };
+            let unlock_instead = StoredValue::new(unlock_instead);
+            repair_form(gate, entry, damage, sha, check, move || unlock_instead.with_value(|f| f())).into_any()
+        }
+        Phase::Ready(_) => ().into_any(),
+    };
+
+    // The workspace is only built once per opened space, not on every phase change.
+    let ready = Memo::new(move |_| gate.phase.with(|p| matches!(p, Phase::Ready(_))));
+    let _marker: PhantomData<D> = PhantomData;
+    move || {
+        if ready.get() {
+            let Phase::Ready(opened) = gate.phase.get_untracked() else { return ().into_any() };
+            workspace(opened).into_any()
+        } else {
             view! {
-                <RepairForm gate entry damage sha on_retry=move || check()
-                    on_unlock_instead=move || {
-                        // The file was replaced but the user knows its passphrase: forget this device's key and ask for it.
-                        let id = id.clone();
-                        spawn_local(async move {
-                            clear_key(&id).await;
-                            check();
-                        });
-                    } />
+                <main class="app app--narrow">
+                    {header()}
+                    {content}
+                </main>
             }
             .into_any()
         }
-        Phase::Ready { .. } => ().into_any(),
-    }
-    };
-
-    // The workspace is only built once per opened household, not on every phase change.
-    let ready = move || match gate.phase.get() {
-        Phase::Ready { entry, household, synced } => Some((entry, household, synced)),
-        _ => None,
-    };
-
-    move || {
-        match ready() {
-        Some((entry, household, synced)) => view! {
-            <SharedWorkspace store=gate.store.get_value() access=access.get_value() label=entry.label household initial=synced
-                on_leave on_home />
-        }
-        .into_any(),
-        None => view! {
-            <main class="app app--narrow">
-                <header class="header">
-                    <div class="header__title">
-                        <button type="button" class="button button--ghost" on:click=move |_| on_home.run(())>"← Start"</button>
-                        <h1>"Mahlzeitenplan"</h1>
-                    </div>
-                </header>
-                {content}
-            </main>
-        }
-        .into_any(),
-    }
     }
 }

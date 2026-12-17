@@ -1,7 +1,7 @@
 //! A tiny key-value store on IndexedDB: one database with one object store each.
 //!
 //! Database names and layouts are those the TypeScript app used, so a device
-//! keeps its household key and photo cache.
+//! keeps its keys (and the meal planner its photo cache).
 
 use js_sys::Promise;
 use wasm_bindgen::closure::Closure;
