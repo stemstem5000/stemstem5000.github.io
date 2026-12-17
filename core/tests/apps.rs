@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use hub_core::{APPS, FOOTER};
+use hub_core::{APPS, FOOTER, INSTALL};
 
 #[test]
 fn names_and_links_are_unique() {
@@ -34,4 +34,11 @@ fn texts_are_not_empty() {
     for app in APPS {
         assert!(!app.name.is_empty() && !app.hint.is_empty());
     }
+}
+
+#[test]
+fn install_guides_cover_iphone_and_android() {
+    assert!(INSTALL.iter().any(|g| g.platform.contains("iPhone")));
+    assert!(INSTALL.iter().any(|g| g.platform.contains("Android")));
+    assert!(INSTALL.iter().all(|g| !g.steps.is_empty()));
 }

@@ -116,9 +116,67 @@ body {
   outline-offset: 2px;
 }
 
+.install {
+  margin: 3rem auto 0;
+  width: 100%;
+  max-width: 34rem;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}
+
+.install summary {
+  padding: 0.75rem 1rem;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--text-primary);
+  text-align: center;
+}
+
+.install summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 14px;
+}
+
+.install__guides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.5rem 1.5rem;
+  padding: 0 1rem;
+}
+
+.install h2 {
+  margin: 0.25rem 0 0.25rem;
+  font-size: 0.85rem;
+  color: var(--text-primary);
+}
+
+.install ol {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+.install li + li {
+  margin-top: 0.2rem;
+}
+
+.install__note {
+  margin: 0.75rem 1rem 1rem;
+}
+
+/* Already on the home screen: nothing to explain. */
+@media (display-mode: standalone) {
+  .install {
+    display: none;
+  }
+}
+
 .dock {
   margin-top: auto;
-  padding-top: 3rem;
+  padding-top: 1.5rem;
 }
 
 .dock p {

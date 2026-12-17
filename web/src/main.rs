@@ -1,6 +1,6 @@
 //! Home screen in the browser: a Leptos view of the apps in `hub-core`.
 
-use hub_core::{APPS, FOOTER};
+use hub_core::{APPS, FOOTER, INSTALL, INSTALL_NOTE, INSTALL_TITLE};
 use leptos::prelude::*;
 
 fn main() {
@@ -26,6 +26,23 @@ fn Home() -> impl IntoView {
                     })
                     .collect_view()}
             </nav>
+            <details class="install">
+                <summary>{INSTALL_TITLE}</summary>
+                <div class="install__guides">
+                    {INSTALL
+                        .iter()
+                        .map(|guide| {
+                            view! {
+                                <section>
+                                    <h2>{guide.platform}</h2>
+                                    <ol>{guide.steps.iter().map(|step| view! { <li>{*step}</li> }).collect_view()}</ol>
+                                </section>
+                            }
+                        })
+                        .collect_view()}
+                </div>
+                <p class="install__note">{INSTALL_NOTE}</p>
+            </details>
             <footer class="dock">
                 <p>{FOOTER}</p>
             </footer>
