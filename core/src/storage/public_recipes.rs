@@ -48,7 +48,10 @@ const KEY_FORMAT: &str = "meal-plan-signing-key";
 const SECRET_FORMAT: &str = "meal-plan-signing-secret";
 const RECIPE_FORMAT: &str = "meal-plan-public-recipe";
 const PHOTO_FORMAT: &str = "meal-plan-public-photo";
-const RECIPE_FORMAT_VERSION: u64 = 2;
+/// 3 adds the household's name (`author`), signed with the rest.
+const RECIPE_FORMAT_VERSION: u64 = 3;
+/// Longest household name, as in the spaces.
+const MAX_AUTHOR: usize = 100;
 
 pub const RECIPES_DIR: &str = "public/recipes";
 /// Public keys of the households that publish, one file per household.
@@ -205,11 +208,13 @@ pub async fn ensure_signing_key<C: Crypto>(
 pub struct PublicRecipe {
     pub recipe: SharedRecipe,
     pub published_at: String,
+    /// The publishing household's name; empty in files before format version 3.
+    pub author: String,
 }
 
 /// Exactly the bytes that are signed. Household and recipe id are part of it,
 /// so a recipe cannot be passed off as another one.
-fn canonical(r: &SharedRecipe, published_at: &str, format_version: u64) -> Vec<u8> {
+fn canonical(r: &SharedRecipe, published_at: &str, author: &str, format_version: u64) -> Vec<u8> {
     let value = if format_version == 1 {
         json!([
             RECIPE_FORMAT,
@@ -224,7 +229,7 @@ fn canonical(r: &SharedRecipe, published_at: &str, format_version: u64) -> Vec<u
             r.recipe,
             r.photo_id
         ])
-    } else {
+    } else if format_version == 2 {
         json!([
             RECIPE_FORMAT,
             2,
@@ -239,18 +244,35 @@ fn canonical(r: &SharedRecipe, published_at: &str, format_version: u64) -> Vec<u
             r.recipe,
             r.photo_id
         ])
+    } else {
+        json!([
+            RECIPE_FORMAT,
+            3,
+            r.household_id,
+            r.recipe_id,
+            r.version,
+            published_at,
+            r.name,
+            r.effort,
+            r.tags,
+            r.ingredients,
+            r.recipe,
+            r.photo_id,
+            author
+        ])
     };
     value.to_string().into_bytes()
 }
 
 pub async fn sign_recipe<C: Crypto>(crypto: &C, key: &C::SignKey, recipe: &PublicRecipe) -> Result<String, Error> {
     let r = &recipe.recipe;
-    let signature = crypto.sign(key, &canonical(r, &recipe.published_at, RECIPE_FORMAT_VERSION)).await?;
+    let signature =
+        crypto.sign(key, &canonical(r, &recipe.published_at, &recipe.author, RECIPE_FORMAT_VERSION)).await?;
     let file = json!({
         "format": RECIPE_FORMAT, "formatVersion": RECIPE_FORMAT_VERSION, "householdId": r.household_id,
         "recipeId": r.recipe_id, "version": r.version, "publishedAt": recipe.published_at, "name": r.name,
         "effort": r.effort, "tags": r.tags, "ingredients": r.ingredients, "recipe": r.recipe, "photoId": r.photo_id,
-        "signature": bytes_to_base64(&signature),
+        "author": recipe.author, "signature": bytes_to_base64(&signature),
     });
     Ok(format!("{}\n", serde_json::to_string_pretty(&file).expect("values serialize")))
 }
@@ -259,7 +281,7 @@ pub async fn sign_recipe<C: Crypto>(crypto: &C, key: &C::SignKey, recipe: &Publi
 fn parse_recipe_file(text: &str) -> Option<(u64, PublicRecipe, Vec<u8>)> {
     let raw: Value = serde_json::from_str(text).ok()?;
     let string = |k: &str| raw.get(k).and_then(Value::as_str);
-    let format_version = raw.get("formatVersion").and_then(Value::as_u64).filter(|v| matches!(v, 1 | 2))?;
+    let format_version = raw.get("formatVersion").and_then(Value::as_u64).filter(|v| matches!(v, 1..=3))?;
     let version = raw.get("version").and_then(Value::as_u64).filter(|v| (1..=9_007_199_254_740_991).contains(v))?;
     let published_at = string("publishedAt").filter(|t| is_iso_datetime(t))?;
     let name = string("name").filter(|n| !n.trim().is_empty() && js_length(n.trim()) <= 100)?;
@@ -273,6 +295,11 @@ fn parse_recipe_file(text: &str) -> Option<(u64, PublicRecipe, Vec<u8>)> {
     let photo_id = match raw.get("photoId")? {
         Value::Null => None,
         v => Some(v.as_str().filter(|id| is_hex_id(id))?.to_owned()),
+    };
+    let author = match (format_version, raw.get("author")) {
+        (3, Some(v)) => v.as_str().filter(|a| js_length(a.trim()) <= MAX_AUTHOR)?.trim().to_owned(),
+        (3, None) => return None,
+        _ => String::new(),
     };
     let signature = base64_to_bytes(string("signature").filter(|s| !s.is_empty())?)?;
     let valid = string("format") == Some(RECIPE_FORMAT)
@@ -296,7 +323,7 @@ fn parse_recipe_file(text: &str) -> Option<(u64, PublicRecipe, Vec<u8>)> {
         recipe: recipe.to_owned(),
         photo_id,
     };
-    Some((format_version, PublicRecipe { recipe, published_at: published_at.to_owned() }, signature))
+    Some((format_version, PublicRecipe { recipe, published_at: published_at.to_owned(), author }, signature))
 }
 
 /// Checks format, place and signature; `Error::InvalidContent` if anything is off.
@@ -311,7 +338,7 @@ pub async fn verify_recipe<C: Crypto>(
     if public.recipe.household_id != household_id || public.recipe.recipe_id != recipe_id {
         return Err(invalid_recipe());
     }
-    let signed = canonical(&public.recipe, &public.published_at, format_version);
+    let signed = canonical(&public.recipe, &public.published_at, &public.author, format_version);
     if !crypto.verify(key, &signature, &signed).await {
         return Err(invalid_recipe());
     }
@@ -407,6 +434,7 @@ pub async fn publish_recipe<C: Crypto>(
     meal: &Meal,
     photo: Option<&str>,
     previous: Option<&ListedRecipe>,
+    author: &str,
     now: &str,
 ) -> Result<ListedRecipe, Error> {
     let photo_id = match photo {
@@ -429,7 +457,7 @@ pub async fn publish_recipe<C: Crypto>(
         recipe: meal.recipe.clone(),
         photo_id,
     };
-    let public = PublicRecipe { recipe, published_at: now.to_owned() };
+    let public = PublicRecipe { recipe, published_at: now.to_owned(), author: author.trim().to_owned() };
     let path = recipe_path(household_id, &public.recipe.recipe_id);
     let sha = match previous {
         Some(p) => Some(p.sha.clone()),
@@ -438,6 +466,27 @@ pub async fn publish_recipe<C: Crypto>(
     let text = sign_recipe(crypto, key, &public).await?;
     let message = format!("Rezept «{}» veröffentlicht", public.recipe.name);
     let sha = store.write(&path, &text, sha.as_deref(), &message).await?;
+    Ok(ListedRecipe { public, sha })
+}
+
+/// Publishes the same recipe again under the household's new name (after a rename).
+pub async fn rename_author<C: Crypto>(
+    store: &impl DataStore,
+    crypto: &C,
+    key: &C::SignKey,
+    listed: &ListedRecipe,
+    author: &str,
+    now: &str,
+) -> Result<ListedRecipe, Error> {
+    let now_ms = iso_datetime_millis(now).unwrap_or(0).max(0) as u64;
+    let mut public = listed.public.clone();
+    public.recipe.version = now_ms.max(public.recipe.version + 1);
+    public.published_at = now.to_owned();
+    public.author = author.trim().to_owned();
+    let path = recipe_path(&public.recipe.household_id, &public.recipe.recipe_id);
+    let text = sign_recipe(crypto, key, &public).await?;
+    let message = format!("Rezept «{}»: Name des Haushalts", public.recipe.name);
+    let sha = store.write(&path, &text, Some(&listed.sha), &message).await?;
     Ok(ListedRecipe { public, sha })
 }
 

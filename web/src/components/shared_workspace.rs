@@ -46,7 +46,7 @@ pub fn SharedWorkspace(
     let today = today_signal();
     let ctx = PlanCtx::new(editor.draft, editor.validation, today, Some(Callback::new(move |()| editor.step_done())));
     let photos = PhotoSource::Shared { store: store.clone(), household: household.clone() };
-    let api = PublicRecipes::new(store, household, photos.clone(), ctx);
+    let api = PublicRecipes::new(store, household, photos.clone(), ctx, editor.name);
     provide_context(api);
 
     // Imported recipes follow the newest version their household published.

@@ -10,7 +10,7 @@ use mahlzeiten_core::storage::Crypto;
 use mahlzeiten_core::storage::REGISTRY_FORMAT;
 use mahlzeiten_core::storage::public_recipes::{
     ListedRecipe, ensure_signing_key, first_public_key, list_recipes, publish_recipe, publishing_households,
-    withdraw_recipe,
+    rename_author, withdraw_recipe,
 };
 use mahlzeiten_core::{Meal, Publication, changed_since_published, update_meal};
 use spaces_core::Space as Household;
@@ -65,6 +65,10 @@ pub struct PublicRecipes {
     failures: RwSignal<HashMap<String, (String, String)>>,
     /// The spaces of this device, for the names of their recipes' authors.
     spaces: Option<spaces_web::state::Spaces>,
+    /// The household's current name, signed into its recipes.
+    name: RwSignal<String>,
+    /// Recipes are being published again under a new name.
+    renaming: StoredValue<bool>,
 }
 
 /// Each household's key: the one this device saw first, otherwise the first one stored in the repository.
@@ -111,7 +115,13 @@ fn content_key(meal: &Meal) -> String {
 }
 
 impl PublicRecipes {
-    pub fn new(store: Rc<Store>, household: Household<CryptoKey>, photos: PhotoSource, plan: PlanCtx) -> Self {
+    pub fn new(
+        store: Rc<Store>,
+        household: Household<CryptoKey>,
+        photos: PhotoSource,
+        plan: PlanCtx,
+        name: RwSignal<String>,
+    ) -> Self {
         let api = PublicRecipes {
             household_id: StoredValue::new(household.id.clone()),
             state: RwSignal::new(PublicState::Loading),
@@ -125,12 +135,60 @@ impl PublicRecipes {
             busy: RwSignal::new(None),
             failures: RwSignal::new(HashMap::new()),
             spaces: use_context::<spaces_web::state::Spaces>(),
+            name,
+            renaming: StoredValue::new(false),
         };
         Effect::new(move |_| {
             api.round.track();
             api.load();
         });
+        // Own recipes follow the household's name: published before names were signed in, or renamed since.
+        Effect::new(move |_| {
+            let name = api.name.get().trim().to_owned();
+            let stale: Vec<ListedRecipe> = match &*api.state.read() {
+                PublicState::Ready { entries, .. } => entries
+                    .iter()
+                    .filter(|e| e.own && e.listed.public.author != name)
+                    .map(|e| e.listed.clone())
+                    .collect(),
+                _ => return,
+            };
+            if name.is_empty() || stale.is_empty() || api.renaming.get_value() {
+                return;
+            }
+            api.renaming.set_value(true);
+            spawn_local(async move {
+                let renamed = async {
+                    let key = api.sign_key().await?;
+                    let store = api.store.get_value();
+                    for listed in &stale {
+                        rename_author(&*store, &WebCrypto, &key, listed, &name, &now_iso())
+                            .await
+                            .map_err(|e| e.to_string())?;
+                    }
+                    Ok::<_, String>(())
+                }
+                .await;
+                api.renaming.set_value(false);
+                // On failure, the next load (or rename) tries again.
+                if renamed.is_ok() {
+                    api.reload();
+                }
+            });
+        });
         api
+    }
+
+    /// The household's signing key, created on first use.
+    async fn sign_key(self) -> Result<CryptoKey, String> {
+        if let Some(key) = self.sign_key.get_value() {
+            return Ok(key);
+        }
+        let store = self.store.get_value();
+        let household = self.household.get_value();
+        let key = ensure_signing_key(&*store, &WebCrypto, &household).await.map_err(|e| e.to_string())?;
+        self.sign_key.set_value(Some(key.clone()));
+        Ok(key)
     }
 
     pub fn household_id(&self) -> String {
@@ -167,8 +225,13 @@ impl PublicRecipes {
                         .into_iter()
                         .map(|listed| {
                             let id = &listed.public.recipe.household_id;
+                            let signed = &listed.public.author;
                             PublicEntry {
-                                author: labels.get(id).cloned().unwrap_or_else(|| "einem anderen Haushalt".into()),
+                                author: if signed.is_empty() {
+                                    labels.get(id).cloned().unwrap_or_else(|| "einem anderen Haushalt".into())
+                                } else {
+                                    signed.clone()
+                                },
                                 own: *id == own,
                                 listed,
                             }
@@ -187,8 +250,18 @@ impl PublicRecipes {
         self.round.update(|r| *r += 1);
     }
 
+    /// The household's name: as signed in its recipes, else as known on this device or from the registry.
     pub fn author_of(&self, household_id: &str) -> String {
-        self.labels.with(|l| l.get(household_id).cloned()).unwrap_or_else(|| "einem anderen Haushalt".into())
+        let signed = self.state.with(|s| match s {
+            PublicState::Ready { entries, .. } => entries
+                .iter()
+                .find(|e| e.listed.public.recipe.household_id == household_id && !e.listed.public.author.is_empty())
+                .map(|e| e.listed.public.author.clone()),
+            _ => None,
+        });
+        signed
+            .or_else(|| self.labels.with(|l| l.get(household_id).cloned()))
+            .unwrap_or_else(|| "einem anderen Haushalt".into())
     }
 
     pub fn is_ready(&self) -> bool {
@@ -219,14 +292,7 @@ impl PublicRecipes {
         }
         let store = self.store.get_value();
         let household = self.household.get_value();
-        let key = match self.sign_key.get_value() {
-            Some(key) => key,
-            None => {
-                let key = ensure_signing_key(&*store, &WebCrypto, &household).await.map_err(|e| e.to_string())?;
-                self.sign_key.set_value(Some(key.clone()));
-                key
-            }
-        };
+        let key = self.sign_key().await?;
         let photo = match &meal.photo_id {
             Some(id) => Some(self.photos.get_value().load(id).await?.ok_or_else(|| {
                 "Das Foto des Gerichts konnte nicht geladen werden. Versuche es nochmals.".to_owned()
@@ -242,16 +308,14 @@ impl PublicRecipes {
             &meal,
             photo.as_deref(),
             previous.as_ref().map(|p| &p.listed),
+            &self.name.get_untracked(),
             &now_iso(),
         )
         .await
         .map_err(|e| e.to_string())?;
         // Shown at once, so the meal does not count as changed until the list is loaded again.
         let recipe_id = listed.public.recipe.recipe_id.clone();
-        let author = self
-            .labels
-            .with_untracked(|l| l.get(&household.id).cloned())
-            .unwrap_or_else(|| "einem anderen Haushalt".into());
+        let author = listed.public.author.clone();
         let entry = PublicEntry { author, own: true, listed };
         self.state.update(|s| {
             if let PublicState::Ready { entries, .. } = s {
