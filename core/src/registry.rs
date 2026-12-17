@@ -14,9 +14,9 @@ use serde_json::{Value, json};
 
 use crate::Error;
 use crate::crypto::{Crypto, PublicJwk};
+use crate::dates::is_iso_datetime;
 use crate::encoding::{base64_to_bytes, bytes_to_base64};
 use crate::store::DataStore;
-use crate::dates::is_iso_datetime;
 use crate::validation::{is_hex_id, js_length};
 
 pub const REGISTRY_PATH: &str = "registry.json";
@@ -59,8 +59,7 @@ pub async fn verify_registry<C: Crypto>(
     format: &str,
     text: &str,
 ) -> Result<Vec<RegistryEntry>, Error> {
-    let raw: Value =
-        serde_json::from_str(text).map_err(|_| invalid("Das Verzeichnis ist kein gültiges JSON."))?;
+    let raw: Value = serde_json::from_str(text).map_err(|_| invalid("Das Verzeichnis ist kein gültiges JSON."))?;
     let format_error = || invalid("Das Verzeichnis hat ein ungültiges Format.");
     let households: Vec<RegistryEntry> =
         serde_json::from_value(raw.get("households").cloned().ok_or_else(format_error)?).map_err(|_| format_error())?;
@@ -79,9 +78,7 @@ pub async fn verify_registry<C: Crypto>(
         households.into_iter().map(|h| RegistryEntry { label: h.label.trim().to_owned(), ..h }).collect();
     let signature = base64_to_bytes(signature).unwrap_or_default();
     if !crypto.verify(key, &signature, &canonical(format, &households)).await {
-        return Err(invalid(
-            "Die Signatur des Verzeichnisses stimmt nicht – es wurde ohne Admin-Schlüssel verändert.",
-        ));
+        return Err(invalid("Die Signatur des Verzeichnisses stimmt nicht – es wurde ohne Admin-Schlüssel verändert."));
     }
     Ok(households)
 }
@@ -153,9 +150,12 @@ pub async fn load_registry<C: Crypto>(
     if let Some(cached) = cached
         && let Some(households) = valid(cached).await?
     {
-        return Ok(Some(LoadedRegistry { spaces: households, sha: latest.sha, tampered: true, text: cached.to_owned() }));
+        return Ok(Some(LoadedRegistry {
+            spaces: households,
+            sha: latest.sha,
+            tampered: true,
+            text: cached.to_owned(),
+        }));
     }
-    Err(invalid(
-        "Das Verzeichnis wurde ohne Admin-Schlüssel verändert, und es gibt keine gültige frühere Version.",
-    ))
+    Err(invalid("Das Verzeichnis wurde ohne Admin-Schlüssel verändert, und es gibt keine gültige frühere Version."))
 }

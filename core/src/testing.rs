@@ -2,11 +2,11 @@
 
 use std::cell::Cell;
 
-use aes_gcm::aead::{Aead, KeyInit, Payload};
-use aes_gcm::{Aes256Gcm, Nonce};
+use crate::Error;
 use crate::crypto::{Crypto, KdfParams, PublicJwk};
 use crate::encoding::{base64_to_bytes, base64_url_to_bytes, bytes_to_base64_url};
-use crate::Error;
+use aes_gcm::aead::{Aead, KeyInit, Payload};
+use aes_gcm::{Aes256Gcm, Nonce};
 use p256::EncodedPoint;
 use p256::ecdsa::signature::{Signer, Verifier};
 use p256::ecdsa::{Signature, SigningKey, VerifyingKey};

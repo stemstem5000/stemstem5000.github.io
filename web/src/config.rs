@@ -41,12 +41,7 @@ impl SpaceApp {
     }
 
     pub fn admin_public_key(&self) -> PublicJwk {
-        PublicJwk {
-            kty: "EC".into(),
-            crv: "P-256".into(),
-            x: self.admin_key.0.into(),
-            y: self.admin_key.1.into(),
-        }
+        PublicJwk { kty: "EC".into(), crv: "P-256".into(), x: self.admin_key.0.into(), y: self.admin_key.1.into() }
     }
 }
 

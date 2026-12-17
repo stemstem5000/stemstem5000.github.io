@@ -4,12 +4,12 @@
 use std::rc::Rc;
 
 use js_sys::encode_uri_component;
+use serde_json::{Value, json};
 use spaces_core::PublicJwk;
 use spaces_core::encoding::{base64_to_bytes, bytes_to_base64};
 use spaces_core::links::Commit;
 use spaces_core::store::{EntryType, HISTORY_PAGE_SIZE, StoredVersion, history_page, list_of, live, read_version};
 use spaces_core::{DataStore, DirEntry, Error, RemoteFile};
-use serde_json::{Value, json};
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{Headers, RequestCache, RequestInit, Response};

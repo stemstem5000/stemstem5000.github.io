@@ -108,7 +108,10 @@ async fn resolve<D: Doc>(store: &Rc<Store>, known: &KnownSpace) -> Result<Phase<
     let cached = load_cached_registry();
     let Some(registry) = load_registry(&**store, &WebCrypto, &admin, app().registry_format, cached.as_deref()).await?
     else {
-        return Ok(Phase::Error { message: "Es gibt noch kein Verzeichnis im Daten-Repository.".into(), access_problem: false });
+        return Ok(Phase::Error {
+            message: "Es gibt noch kein Verzeichnis im Daten-Repository.".into(),
+            access_problem: false,
+        });
     };
     store_cached_registry(&registry.text);
     let Some(entry) = registry.spaces.into_iter().find(|h| h.id == known.id) else {
@@ -522,7 +525,8 @@ pub fn space_gate<D: Doc, V: IntoView + 'static>(
         }
     });
 
-    let content = move || match gate.phase.get() {
+    let content = move || {
+        match gate.phase.get() {
         Phase::Loading => view! { <p class="muted">"Lade …"</p> }.into_any(),
         Phase::Error { message, access_problem } => view! {
             <section class="card start-card">
@@ -553,6 +557,7 @@ pub fn space_gate<D: Doc, V: IntoView + 'static>(
             repair_form(gate, entry, damage, sha, check, move || unlock_instead.with_value(|f| f())).into_any()
         }
         Phase::Ready(_) => ().into_any(),
+    }
     };
 
     // The workspace is only built once per opened space, not on every phase change.

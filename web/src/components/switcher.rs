@@ -35,7 +35,8 @@ pub fn SpaceSwitcher() -> impl IntoView {
         let value = event_target_value(&ev);
         if value == ADD {
             // Back to the open space in the menu; the app shows where to add one.
-            if let Some(select) = ev.target().and_then(|t| wasm_bindgen::JsCast::dyn_into::<web_sys::HtmlSelectElement>(t).ok())
+            if let Some(select) =
+                ev.target().and_then(|t| wasm_bindgen::JsCast::dyn_into::<web_sys::HtmlSelectElement>(t).ok())
             {
                 select.set_value(&active());
             }

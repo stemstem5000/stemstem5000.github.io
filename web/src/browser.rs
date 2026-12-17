@@ -24,8 +24,6 @@ pub fn now_millis() -> f64 {
     Date::now()
 }
 
-
-
 pub fn confirm(message: &str) -> bool {
     window().confirm_with_message(message).unwrap_or(false)
 }
@@ -165,8 +163,6 @@ pub fn format_date_time(iso: &str) -> String {
     let value: JsValue = Date::new(&iso.into()).into();
     DATE_TIME.with(|f| f.call1(&JsValue::NULL, &value).ok().and_then(|v| v.as_string()).unwrap_or_default())
 }
-
-
 
 // ---------------------------------------------------------------------------
 // Warning before leaving the page with unsaved work.

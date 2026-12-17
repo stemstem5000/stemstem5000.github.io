@@ -266,9 +266,8 @@ pub async fn save_space<C: Crypto, D: SpaceDocument>(
             }
             Err(Error::Conflict) if attempt < MAX_ATTEMPTS => {
                 // An old version written back must not be merged into the document.
-                let latest = load_space::<C, D>(store, crypto, space, current.revision)
-                    .await?
-                    .ok_or(Error::MissingSpace)?;
+                let latest =
+                    load_space::<C, D>(store, crypto, space, current.revision).await?.ok_or(Error::MissingSpace)?;
                 next = D::merge(&current.document, &next, &latest.document);
                 current = latest;
                 merged = true;

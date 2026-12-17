@@ -3,10 +3,10 @@
 //! used but not read out again.
 
 use js_sys::{Array, Object, Reflect, Uint8Array};
+use serde_json::{Value, json};
 use spaces_core::Error;
 use spaces_core::crypto::{Crypto, KdfParams, PublicJwk};
 use spaces_core::encoding::base64_to_bytes;
-use serde_json::{Value, json};
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{CryptoKey, SubtleCrypto};

@@ -487,10 +487,7 @@ fn requests_travel_as_links() {
     assert_eq!(parse_request("https://example.org/app/#join=abc"), None);
     assert_eq!(parse_request("#request=kaputt"), None);
     assert_eq!(parse_request(&request_link(&SpaceRequest { name: "   ".into(), message: String::new() }, "")), None);
-    assert_eq!(
-        parse_request(&request_link(&SpaceRequest { name: "x".repeat(101), message: String::new() }, "")),
-        None
-    );
+    assert_eq!(parse_request(&request_link(&SpaceRequest { name: "x".repeat(101), message: String::new() }, "")), None);
 }
 
 #[test]

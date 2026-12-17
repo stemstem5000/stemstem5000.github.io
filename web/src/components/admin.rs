@@ -256,8 +256,7 @@ fn Households(
     let busy = RwSignal::new(false);
     let error = RwSignal::new(None::<String>);
     let invite_for = RwSignal::new(None::<String>);
-    let households =
-        Memo::new(move |_| connection.with(|c| c.as_ref().map(|c| c.spaces.clone()).unwrap_or_default()));
+    let households = Memo::new(move |_| connection.with(|c| c.as_ref().map(|c| c.spaces.clone()).unwrap_or_default()));
     let tampered = move || connection.with(|c| c.as_ref().is_some_and(|c| c.tampered));
 
     // Signs and writes the new list. On a conflict the latest list is loaded and nothing is written.

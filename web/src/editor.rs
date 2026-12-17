@@ -231,7 +231,9 @@ impl<D: Doc> SpaceEditor<D> {
                 if latest.sha != current.sha && unchanged() {
                     self.draft.set(latest.document.clone());
                     self.synced.set(latest);
-                    self.notice.set(Some("Auf einem anderen Gerät wurde etwas geändert. Du siehst jetzt den neusten Stand.".into()));
+                    self.notice.set(Some(
+                        "Auf einem anderen Gerät wurde etwas geändert. Du siehst jetzt den neusten Stand.".into(),
+                    ));
                 }
                 self.error.set(None);
             }
