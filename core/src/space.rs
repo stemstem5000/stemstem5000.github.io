@@ -14,9 +14,16 @@ use crate::Error;
 use crate::crypto::{Crypto, KdfParams, decrypt_text, encrypt_text};
 use crate::encoding::is_base64;
 use crate::store::DataStore;
-use crate::validation::{ValidationIssue, is_hex_id};
+use crate::validation::{ValidationIssue, is_hex_id, js_length};
 
 pub const SPACE_FORMAT_VERSION: u32 = 1;
+/// Longest name of a space, in characters as JavaScript counts them.
+pub const MAX_NAME: usize = 100;
+
+/// A fresh id for a new space: 16 hex digits.
+pub fn new_space_id(crypto: &impl Crypto) -> String {
+    crypto.random_hex(8)
+}
 
 /// What an app keeps in a space.
 pub trait SpaceDocument: Clone + PartialEq + Serialize + DeserializeOwned + 'static {
@@ -60,6 +67,9 @@ pub struct SpaceFile {
 #[derive(Clone, Debug, PartialEq)]
 pub struct SpaceContent<D> {
     pub document: D,
+    /// The space's name, chosen by its people. Empty in files from before
+    /// names were kept here (their name was in the registry).
+    pub name: String,
     pub saved_at: String,
     /// Counts up with every save. It is encrypted with the document, so nobody
     /// without the passphrase can forge it: a device that has seen revision n
@@ -120,6 +130,9 @@ pub async fn encrypt_space<C: Crypto, D: SpaceDocument>(
 ) -> Result<SpaceFile, Error> {
     let mut fields = Map::new();
     fields.insert(D::CONTENT_KEY.into(), serde_json::to_value(&content.document).expect("documents serialize"));
+    if !content.name.is_empty() {
+        fields.insert("name".into(), content.name.clone().into());
+    }
     fields.insert("savedAt".into(), content.saved_at.clone().into());
     fields.insert("revision".into(), content.revision.into());
     let text = Value::Object(fields).to_string();
@@ -150,7 +163,9 @@ pub async fn decrypt_space<C: Crypto, D: SpaceDocument>(
         .filter(|r| r.fract() == 0.0 && *r >= 0.0 && *r <= 9_007_199_254_740_991.0)
         .map_or(0, |r| r as u64);
     let saved_at = raw.get("savedAt").and_then(Value::as_str).unwrap_or("").to_owned();
-    Ok(SpaceContent { document, saved_at, revision })
+    let name = raw.get("name").and_then(Value::as_str).map(str::trim).unwrap_or("");
+    let name = if js_length(name) <= MAX_NAME { name.to_owned() } else { String::new() };
+    Ok(SpaceContent { document, name, saved_at, revision })
 }
 
 // Loading and saving. Saving never overwrites a change made elsewhere: on a
@@ -168,6 +183,8 @@ pub struct Space<K> {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Synced<D> {
     pub document: D,
+    /// Empty if the file has none yet.
+    pub name: String,
     pub sha: String,
     pub saved_at: String,
     pub kdf: KdfParams,
@@ -198,6 +215,7 @@ pub async fn open_space_file<C: Crypto, D: SpaceDocument>(
     }
     Ok(Synced {
         document: content.document,
+        name: content.name,
         sha: sha.to_owned(),
         saved_at: content.saved_at,
         kdf: file.kdf.clone(),
@@ -221,14 +239,22 @@ pub async fn create_space<C: Crypto, D: SpaceDocument>(
     crypto: &C,
     space: &Space<C::Key>,
     kdf: &KdfParams,
+    name: &str,
     document: D,
     now: &str,
 ) -> Result<Synced<D>, Error> {
-    let content = SpaceContent { document, saved_at: now.to_owned(), revision: 1 };
+    let content = SpaceContent { document, name: name.trim().to_owned(), saved_at: now.to_owned(), revision: 1 };
     let file = encrypt_space(crypto, &space.key, kdf, &space.id, &content).await?;
     let message = format!("Bereich {} eingerichtet", space.id);
     let sha = store.write(&space_path(&space.id), &serialize_space_file(&file), None, &message).await?;
-    Ok(Synced { document: content.document, sha, saved_at: content.saved_at, kdf: kdf.clone(), revision: 1 })
+    Ok(Synced {
+        document: content.document,
+        name: content.name,
+        sha,
+        saved_at: content.saved_at,
+        kdf: kdf.clone(),
+        revision: 1,
+    })
 }
 
 pub struct SaveResult<D> {
@@ -237,26 +263,36 @@ pub struct SaveResult<D> {
     pub merged: bool,
 }
 
+/// Saves `document` under `name` on top of `base`. Changed elsewhere in the
+/// meantime: both changes are merged; the name only if it was changed here.
 pub async fn save_space<C: Crypto, D: SpaceDocument>(
     store: &impl DataStore,
     crypto: &C,
     space: &Space<C::Key>,
     base: &Synced<D>,
+    name: &str,
     document: D,
     now: &str,
 ) -> Result<SaveResult<D>, Error> {
     let mut current = base.clone();
     let mut next = document;
+    let mut name = name.trim().to_owned();
     let mut merged = false;
     let path = space_path(&space.id);
     let message = format!("Bereich {} aktualisiert", space.id);
     for attempt in 1.. {
-        let content = SpaceContent { document: next.clone(), saved_at: now.to_owned(), revision: current.revision + 1 };
+        let content = SpaceContent {
+            document: next.clone(),
+            name: name.clone(),
+            saved_at: now.to_owned(),
+            revision: current.revision + 1,
+        };
         let file = encrypt_space(crypto, &space.key, &current.kdf, &space.id, &content).await?;
         match store.write(&path, &serialize_space_file(&file), Some(&current.sha), &message).await {
             Ok(sha) => {
                 let synced = Synced {
                     document: next,
+                    name,
                     sha,
                     saved_at: content.saved_at,
                     kdf: current.kdf,
@@ -269,6 +305,9 @@ pub async fn save_space<C: Crypto, D: SpaceDocument>(
                 let latest =
                     load_space::<C, D>(store, crypto, space, current.revision).await?.ok_or(Error::MissingSpace)?;
                 next = D::merge(&current.document, &next, &latest.document);
+                if name == current.name {
+                    name = latest.name.clone();
+                }
                 current = latest;
                 merged = true;
             }

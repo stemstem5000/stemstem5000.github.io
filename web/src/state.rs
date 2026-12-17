@@ -4,11 +4,11 @@
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use spaces_core::device::{KnownSpace, SpaceList};
-use spaces_core::links::{DeviceAccess, parse_invite};
+use spaces_core::links::{DeviceAccess, invite_name, parse_access, parse_invite};
 
 use crate::browser::{location_hash, replace_url, window};
 use crate::components::gate::{Opened, Starter, space_gate};
-use crate::device::{clear_key, load_spaces, store_spaces};
+use crate::device::{clear_key, load_access, load_spaces, store_access, store_spaces};
 use crate::editor::Doc;
 
 /// The list of spaces, kept in local storage on every change.
@@ -18,8 +18,11 @@ pub struct Spaces {
 }
 
 impl Spaces {
+    /// Loads the list and provides it as context (the editor keeps names up to date through it).
     pub fn load() -> Self {
-        Spaces { list: RwSignal::new(load_spaces()) }
+        let spaces = Spaces { list: RwSignal::new(load_spaces()) };
+        provide_context(spaces);
+        spaces
     }
 
     fn change(&self, change: impl FnOnce(&mut SpaceList)) {
@@ -27,9 +30,31 @@ impl Spaces {
         store_spaces(&self.list.get_untracked());
     }
 
-    /// Adds the space of an invitation and opens it.
+    /// Adds the space of an invitation and opens it. Its token also gives
+    /// this device access, if it had none.
     pub fn join(&self, access: &DeviceAccess) {
+        if load_access().is_none() {
+            store_access(&access.token);
+        }
         self.change(|l| l.add(access));
+    }
+
+    /// Like [`Spaces::join`], with the name the invitation gave, until the space tells its own.
+    pub fn join_named(&self, access: &DeviceAccess, name: Option<&str>) {
+        self.join(access);
+        if let Some(name) = name
+            && self.list.with_untracked(|l| l.get(&access.space_id).is_some_and(|k| k.label.is_empty()))
+        {
+            self.set_label(&access.space_id, name);
+        }
+    }
+
+    /// Adds a space this device just created, under its name, and opens it.
+    pub fn add_created(&self, access: &DeviceAccess, name: &str) {
+        self.change(|l| {
+            l.add(access);
+            l.set_label(&access.space_id, name);
+        });
     }
 
     pub fn activate(&self, id: &str) {
@@ -66,11 +91,27 @@ pub fn path_only() -> String {
     format!("{}{}", location.pathname().unwrap_or_default(), location.search().unwrap_or_default())
 }
 
-/// An invite link opened in the browser: removes the secret from the address bar and returns it.
-pub fn take_invite_from_url() -> Option<DeviceAccess> {
-    let access = parse_invite(&location_hash())?;
+/// What a link opened in the browser brought.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Arrival {
+    /// An invitation: the space was added and is the open one now.
+    Invite,
+    /// Access for this person: they can create spaces now.
+    Access,
+}
+
+/// Takes an invite or access link from the address bar (removing the secret from it).
+pub fn take_link_from_url(spaces: Spaces) -> Option<Arrival> {
+    let hash = location_hash();
+    let arrival = if let Some(access) = parse_invite(&hash) {
+        spaces.join_named(&access, invite_name(&hash).as_deref());
+        Arrival::Invite
+    } else {
+        store_access(&parse_access(&hash)?);
+        Arrival::Access
+    };
     replace_url(&path_only());
-    Some(access)
+    Some(arrival)
 }
 
 /// The open space of `spaces`: its gate, then its workspace. Built anew when

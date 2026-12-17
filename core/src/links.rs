@@ -1,5 +1,6 @@
 //! Links that carry data in their fragment (never sent to any server):
-//! invitations with space and token, and requests for a new space.
+//! access for a person (a token for all apps), invitations to a space, and
+//! requests for access.
 
 use serde_json::{Value, json};
 
@@ -17,8 +18,24 @@ const JOIN_PREFIX: &str = "#join=";
 
 /// `base` is the address of the app, e.g. `https://example.org/app/`.
 pub fn invite_link(access: &DeviceAccess, base: &str) -> String {
-    let data = json!({ "h": access.space_id, "t": access.token }).to_string();
-    format!("{base}{JOIN_PREFIX}{}", to_base64_url(&data))
+    named_invite_link(access, "", base)
+}
+
+/// An invitation that also carries the space's name, so it shows before the
+/// space is unlocked. The link goes only to the person invited.
+pub fn named_invite_link(access: &DeviceAccess, name: &str, base: &str) -> String {
+    let mut data = json!({ "h": access.space_id, "t": access.token });
+    if !name.trim().is_empty() {
+        data["n"] = name.trim().into();
+    }
+    format!("{base}{JOIN_PREFIX}{}", to_base64_url(&data.to_string()))
+}
+
+/// The name in an invitation, if it has one.
+pub fn invite_name(text: &str) -> Option<String> {
+    let raw = payload(text, JOIN_PREFIX)?;
+    let name = raw.get("n")?.as_str()?.trim();
+    (!name.is_empty() && js_length(name) <= 100).then(|| name.to_owned())
 }
 
 fn payload(text: &str, prefix: &str) -> Option<Value> {
@@ -36,14 +53,30 @@ pub fn parse_invite(text: &str) -> Option<DeviceAccess> {
         .then(|| DeviceAccess { space_id: space_id.to_owned(), token: token.to_owned() })
 }
 
-/// A request for a new space. Whoever asks has no token yet and
-/// cannot write to the data repository, so the request travels as a link the
-/// person sends to the admin. It holds no secret; the admin decides.
+const ACCESS_PREFIX: &str = "#access=";
+
+/// Access for a person: the token for the data repository, valid in every app
+/// that uses it. With it, the person creates spaces and invites others.
+pub fn access_link(token: &str, base: &str) -> String {
+    let data = json!({ "t": token.trim() }).to_string();
+    format!("{base}{ACCESS_PREFIX}{}", to_base64_url(&data))
+}
+
+/// Reads an access link or just its fragment: its token; None if it is none.
+pub fn parse_access(text: &str) -> Option<String> {
+    let raw = payload(text, ACCESS_PREFIX)?;
+    let token = raw.get("t")?.as_str()?.trim();
+    (!token.is_empty()).then(|| token.to_owned())
+}
+
+/// A request for access. Whoever asks has no token yet and cannot write to
+/// the data repository, so the request travels as a link the person sends to
+/// the admin. It holds no secret; the admin decides.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SpaceRequest {
-    /// Becomes the space's name in the registry.
+    /// Who is asking.
     pub name: String,
-    /// Who is asking, so the admin knows them.
+    /// A message to the admin.
     pub message: String,
 }
 

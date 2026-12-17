@@ -7,8 +7,8 @@ use spaces_core::crypto::{encrypt_text, new_kdf_params};
 use spaces_core::device::{KnownSpace, SpaceList};
 use spaces_core::encoding::{from_base64_url, to_base64_url};
 use spaces_core::links::{
-    Commit, DeviceAccess, SESSION_GAP_MS, SpaceRequest, group_commits, invite_link, parse_invite, parse_request,
-    request_link,
+    Commit, DeviceAccess, SESSION_GAP_MS, SpaceRequest, access_link, group_commits, invite_link, invite_name,
+    named_invite_link, parse_access, parse_invite, parse_request, request_link,
 };
 use spaces_core::registry::{REGISTRY_PATH, RegistryEntry, keys_match, load_registry, sign_registry, verify_registry};
 use spaces_core::space::{
@@ -107,7 +107,7 @@ fn load(store: &impl DataStore, crypto: &TestCrypto, space: &Space<Key>, min: u6
 fn stores_the_document_encrypted_and_reads_it_back() {
     let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
     let (kdf, space) = setup(&crypto, ID, "geheim");
-    block_on(create_space(&store, &crypto, &space, &kdf, Notes::of(&["Einkaufen"]), NOW)).unwrap();
+    block_on(create_space(&store, &crypto, &space, &kdf, "Notizen", Notes::of(&["Einkaufen"]), NOW)).unwrap();
     let text = read(&store, &space_path(ID)).text;
     assert!(!text.contains("Einkaufen"));
     assert!(text.contains("\"householdId\": \"0123456789abcdef\""), "the field name of the meal planner stays");
@@ -118,7 +118,7 @@ fn stores_the_document_encrypted_and_reads_it_back() {
 fn cannot_be_read_with_a_wrong_passphrase() {
     let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
     let (kdf, space) = setup(&crypto, ID, "geheim");
-    block_on(create_space(&store, &crypto, &space, &kdf, Notes::default(), NOW)).unwrap();
+    block_on(create_space(&store, &crypto, &space, &kdf, "Notizen", Notes::default(), NOW)).unwrap();
     let wrong = Space { id: ID.into(), key: block_on(crypto.derive_key("falsch", &kdf)).unwrap() };
     assert_eq!(load(&store, &crypto, &wrong, 0).unwrap_err(), Error::Decryption);
 }
@@ -127,7 +127,7 @@ fn cannot_be_read_with_a_wrong_passphrase() {
 fn rejects_a_file_copied_from_another_space() {
     let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
     let (kdf, space) = setup(&crypto, ID, "geheim");
-    block_on(create_space(&store, &crypto, &space, &kdf, Notes::default(), NOW)).unwrap();
+    block_on(create_space(&store, &crypto, &space, &kdf, "Notizen", Notes::default(), NOW)).unwrap();
     let copied = read(&store, &space_path(ID)).text;
     overwrite(&store, &space_path(OTHER), &copied);
     let other = Space { id: OTHER.into(), key: space.key };
@@ -155,7 +155,7 @@ impl SpaceDocument for OtherApp {
 fn rejects_the_file_of_another_app() {
     let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
     let (kdf, space) = setup(&crypto, ID, "geheim");
-    block_on(create_space(&store, &crypto, &space, &kdf, Notes::default(), NOW)).unwrap();
+    block_on(create_space(&store, &crypto, &space, &kdf, "Notizen", Notes::default(), NOW)).unwrap();
     let opened = block_on(load_space::<_, OtherApp>(&store, &crypto, &space, 0));
     assert!(matches!(opened, Err(Error::InvalidSpaceFile(_))));
     let text = read(&store, &space_path(ID)).text.replace("notes-space", "other-space");
@@ -165,11 +165,42 @@ fn rejects_the_file_of_another_app() {
 }
 
 #[test]
+fn keeps_the_name_encrypted_in_the_file() {
+    let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
+    let (kdf, space) = setup(&crypto, ID, "geheim");
+    block_on(create_space(&store, &crypto, &space, &kdf, " Haushalt Bern ", Notes::default(), NOW)).unwrap();
+    assert!(!read(&store, &space_path(ID)).text.contains("Bern"));
+    assert_eq!(load(&store, &crypto, &space, 0).unwrap().name, "Haushalt Bern");
+}
+
+#[test]
+fn reads_files_without_a_name() {
+    let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
+    let (kdf, space) = setup(&crypto, ID, "geheim");
+    let content = SpaceContent { document: Notes::default(), name: String::new(), saved_at: NOW.into(), revision: 1 };
+    let file = block_on(encrypt_space(&crypto, &space.key, &kdf, ID, &content)).unwrap();
+    overwrite(&store, &space_path(ID), &serialize_space_file(&file));
+    assert_eq!(load(&store, &crypto, &space, 0).unwrap().name, "");
+}
+
+#[test]
+fn a_rename_survives_a_save_from_another_device() {
+    let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
+    let (kdf, space) = setup(&crypto, ID, "geheim");
+    let base = block_on(create_space(&store, &crypto, &space, &kdf, "Alt", Notes::of(&["a"]), NOW)).unwrap();
+    block_on(save_space(&store, &crypto, &space, &base, "Neu", base.document.clone(), NOW)).unwrap();
+    // The other device did not rename: it keeps the new name while merging its change.
+    let other = block_on(save_space(&store, &crypto, &space, &base, "Alt", Notes::of(&["a", "b"]), NOW)).unwrap();
+    assert!(other.merged);
+    assert_eq!(load(&store, &crypto, &space, 0).unwrap().name, "Neu");
+}
+
+#[test]
 fn does_not_create_a_space_twice() {
     let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
     let (kdf, space) = setup(&crypto, ID, "geheim");
-    block_on(create_space(&store, &crypto, &space, &kdf, Notes::default(), NOW)).unwrap();
-    let again = block_on(create_space(&store, &crypto, &space, &kdf, Notes::default(), NOW));
+    block_on(create_space(&store, &crypto, &space, &kdf, "Notizen", Notes::default(), NOW)).unwrap();
+    let again = block_on(create_space(&store, &crypto, &space, &kdf, "Notizen", Notes::default(), NOW));
     assert_eq!(again.unwrap_err(), Error::Conflict);
 }
 
@@ -177,12 +208,12 @@ fn does_not_create_a_space_twice() {
 fn merges_changes_made_on_two_devices_at_the_same_time() {
     let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
     let (kdf, space) = setup(&crypto, ID, "geheim");
-    let base = block_on(create_space(&store, &crypto, &space, &kdf, Notes::of(&["a", "b"]), NOW)).unwrap();
+    let base = block_on(create_space(&store, &crypto, &space, &kdf, "Notizen", Notes::of(&["a", "b"]), NOW)).unwrap();
 
     let first = base.document.clone().with("n0", "A");
-    block_on(save_space(&store, &crypto, &space, &base, first, NOW)).unwrap();
+    block_on(save_space(&store, &crypto, &space, &base, "Notizen", first, NOW)).unwrap();
     let second = base.document.clone().with("n1", "B").with("n9", "neu");
-    let result = block_on(save_space(&store, &crypto, &space, &base, second, NOW)).unwrap();
+    let result = block_on(save_space(&store, &crypto, &space, &base, "Notizen", second, NOW)).unwrap();
 
     assert!(result.merged);
     let latest = load(&store, &crypto, &space, 0).unwrap().document;
@@ -194,8 +225,8 @@ fn merges_changes_made_on_two_devices_at_the_same_time() {
 fn keeps_every_version_readable() {
     let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
     let (kdf, space) = setup(&crypto, ID, "geheim");
-    let first = block_on(create_space(&store, &crypto, &space, &kdf, Notes::of(&["a"]), NOW)).unwrap();
-    block_on(save_space(&store, &crypto, &space, &first, Notes::of(&["a", "b"]), NOW)).unwrap();
+    let first = block_on(create_space(&store, &crypto, &space, &kdf, "Notizen", Notes::of(&["a"]), NOW)).unwrap();
+    block_on(save_space(&store, &crypto, &space, &first, "Notizen", Notes::of(&["a", "b"]), NOW)).unwrap();
     let history: Vec<Commit> = block_on(store.history(&space_path(ID), 1)).unwrap();
     let (newest, oldest) = (&history[0], &history[1]);
     let old = block_on(load_version::<_, Notes>(&store, &crypto, &space, &oldest.sha)).unwrap().unwrap();
@@ -219,9 +250,10 @@ struct ThreeVersions {
 fn three_versions() -> ThreeVersions {
     let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
     let (kdf, space) = setup(&crypto, ID, "geheim");
-    let v1 = block_on(create_space(&store, &crypto, &space, &kdf, Notes::of(&["a"]), NOW)).unwrap();
-    let v2 = block_on(save_space(&store, &crypto, &space, &v1, Notes::of(&["a", "b"]), NOW)).unwrap().synced;
-    let v3 = block_on(save_space(&store, &crypto, &space, &v2, Notes::of(&["a", "b", "c"]), NOW)).unwrap().synced;
+    let v1 = block_on(create_space(&store, &crypto, &space, &kdf, "Notizen", Notes::of(&["a"]), NOW)).unwrap();
+    let v2 = block_on(save_space(&store, &crypto, &space, &v1, "Notizen", Notes::of(&["a", "b"]), NOW)).unwrap().synced;
+    let v3 =
+        block_on(save_space(&store, &crypto, &space, &v2, "Notizen", Notes::of(&["a", "b", "c"]), NOW)).unwrap().synced;
     let texts = store.versions(&space_path(ID)).into_iter().map(|v| v.text).collect();
     ThreeVersions { crypto, store, kdf, space, versions: [v1, v2, v3], texts }
 }
@@ -252,7 +284,7 @@ fn does_not_merge_an_old_version_written_back_while_saving() {
     let t = three_versions();
     overwrite(&t.store, &space_path(ID), &t.texts[0]);
     let next = t.versions[2].document.clone().with("n9", "neu");
-    let saved = block_on(save_space(&t.store, &t.crypto, &t.space, &t.versions[2], next, NOW));
+    let saved = block_on(save_space(&t.store, &t.crypto, &t.space, &t.versions[2], "Notizen", next, NOW));
     assert!(matches!(saved, Err(Error::Rollback { .. })));
 }
 
@@ -293,7 +325,8 @@ fn ignores_files_made_with_another_passphrase_and_broken_files() {
     let t = three_versions();
     let path = space_path(ID);
     let (intruder_kdf, intruder) = setup(&t.crypto, ID, "fremd");
-    let content = SpaceContent { document: Notes::default(), saved_at: String::new(), revision: 99 };
+    let content =
+        SpaceContent { document: Notes::default(), name: String::new(), saved_at: String::new(), revision: 99 };
     let forged = block_on(encrypt_space(&t.crypto, &intruder.key, &intruder_kdf, ID, &content)).unwrap();
     overwrite(&t.store, &path, &serialize_space_file(&forged));
     overwrite(&t.store, &path, "{ kaputt");
@@ -485,6 +518,26 @@ fn requests_travel_as_links() {
         Some(SpaceRequest { name: "WG Bern".into(), message: "Hallo, hier ist Anna 👋".into() })
     );
     assert_eq!(parse_request("https://example.org/app/#join=abc"), None);
+}
+
+#[test]
+fn access_links_carry_only_the_token() {
+    let link = access_link("github_pat_123", "https://example.org/budget/");
+    assert!(link.starts_with("https://example.org/budget/#access="));
+    assert_eq!(parse_access(&link).as_deref(), Some("github_pat_123"));
+    assert_eq!(parse_access(&link["https://example.org/budget/".len()..]).as_deref(), Some("github_pat_123"));
+    assert_eq!(parse_access("https://example.org/#join=abc"), None);
+    let invite = invite_link(&DeviceAccess { space_id: ID.into(), token: "t".into() }, "https://example.org/");
+    assert_eq!(parse_access(&invite), None);
+}
+
+#[test]
+fn invitations_may_carry_the_name() {
+    let access = DeviceAccess { space_id: ID.into(), token: "t".into() };
+    let named = named_invite_link(&access, " Ferien ", "https://example.org/");
+    assert_eq!(parse_invite(&named), Some(access.clone()));
+    assert_eq!(invite_name(&named).as_deref(), Some("Ferien"));
+    assert_eq!(invite_name(&invite_link(&access, "https://example.org/")), None);
     assert_eq!(parse_request("#request=kaputt"), None);
     assert_eq!(parse_request(&request_link(&SpaceRequest { name: "   ".into(), message: String::new() }, "")), None);
     assert_eq!(parse_request(&request_link(&SpaceRequest { name: "x".repeat(101), message: String::new() }, "")), None);

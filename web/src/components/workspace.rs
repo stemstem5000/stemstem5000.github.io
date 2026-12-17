@@ -7,7 +7,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use spaces_core::DataStore;
 use spaces_core::Space;
-use spaces_core::links::{Commit, DeviceAccess, SESSION_GAP_MS, group_commits, invite_link};
+use spaces_core::links::{Commit, DeviceAccess, SESSION_GAP_MS, group_commits, named_invite_link};
 use spaces_core::space::{load_version, space_path};
 use spaces_core::store::HISTORY_PAGE_SIZE;
 use web_sys::CryptoKey;
@@ -218,10 +218,10 @@ pub fn version_list<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
 }
 
 /// Invite someone else (or another own device) to this space.
-pub fn invite_section(access: DeviceAccess) -> impl IntoView {
+pub fn invite_section(access: DeviceAccess, name: String) -> impl IntoView {
     let show_link = RwSignal::new(false);
     let copied = RwSignal::new(false);
-    let link = invite_link(&access, &app_url());
+    let link = named_invite_link(&access, &name, &app_url());
     let copy = {
         let link = link.clone();
         move |_| {
@@ -239,9 +239,10 @@ pub fn invite_section(access: DeviceAccess) -> impl IntoView {
         <div>
             <h2>"Jemanden einladen"</h2>
             <p class="muted">
-                "Schicke diesen Link an die Person, die mitmachen soll (z. B. per Signal oder Threema). Er enthält den "
-                "Zugangsschlüssel; die Passphrase sagst du ihr separat. Auf dem iPhone in der App vom Home-Bildschirm: "
-                "Link unter «Einladung einfügen» einfügen. Für ein anderes eigenes Gerät gilt dasselbe."
+                "Schicke diesen Link an die Person, die mitmachen soll (z. B. per Signal oder Threema), nur direkt, "
+                "nicht in Gruppen. Er enthält deinen Zugang zu den Apps; die Passphrase sagst du ihr separat. "
+                "Auf dem iPhone in der App vom Home-Bildschirm: Link unter «Einladung einfügen» einfügen. "
+                "Für ein anderes eigenes Gerät gilt dasselbe."
             </p>
             <div class="button-row">
                 <button type="button" class="button" on:click=copy>
@@ -259,6 +260,30 @@ pub fn invite_section(access: DeviceAccess) -> impl IntoView {
                     }></textarea>
             </Show>
         </div>
+    }
+}
+
+/// The space's name, for everyone in it.
+pub fn name_section<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
+    let draft = RwSignal::new(editor.name.get_untracked());
+    Effect::new(move |_| draft.set(editor.name.get()));
+    let changed = move || draft.with(|d| editor.name.with(|n| !d.trim().is_empty() && d.trim() != n.trim()));
+    let submit = move |ev: leptos::ev::SubmitEvent| {
+        ev.prevent_default();
+        if changed() {
+            editor.rename(&draft.get_untracked());
+        }
+    };
+    view! {
+        <form class="stack" on:submit=submit>
+            <h2>"Name"</h2>
+            <div class="add-meal">
+                <input maxlength=spaces_core::space::MAX_NAME.to_string() aria-label="Name"
+                    prop:value=move || draft.get() on:input=move |ev| draft.set(event_target_value(&ev)) />
+                <button type="submit" class="button" disabled=move || !changed()>"Umbenennen"</button>
+            </div>
+            <p class="muted">"Der Name ist verschlüsselt gespeichert: Nur wer die Passphrase kennt, sieht ihn."</p>
+        </form>
     }
 }
 

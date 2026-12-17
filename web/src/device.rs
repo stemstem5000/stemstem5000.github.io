@@ -29,6 +29,26 @@ pub fn store_spaces(list: &SpaceList) {
     store_setting(&app().key("spaces"), &list.to_json());
 }
 
+// Access: the person's token for the data repository. All apps run on the
+// same site, so they share it: one access link sets up every app.
+
+const ACCESS_KEY: &str = "spaces:access";
+
+/// The token of this device: from an access link, or else from an invitation to one of its spaces.
+pub fn load_access() -> Option<String> {
+    load_setting(ACCESS_KEY)
+        .filter(|t| !t.trim().is_empty())
+        .or_else(|| load_spaces().spaces.into_iter().map(|s| s.token).find(|t| !t.is_empty()))
+}
+
+pub fn store_access(token: &str) {
+    store_setting(ACCESS_KEY, token.trim());
+}
+
+pub fn clear_access() {
+    remove_setting(ACCESS_KEY);
+}
+
 // What this device has seen, to notice files that were reset or forged later.
 
 fn revision_key(space_id: &str) -> String {

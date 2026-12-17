@@ -1,17 +1,28 @@
-//! Cards for an app's start page: the spaces of this device, pasting an
-//! invitation, and asking the admin for a new space.
+//! The online part of an app's start page. With access (a token from an
+//! access link): the spaces of this device, creating a new one, pasting an
+//! invitation. Without: pasting an access link, or asking for one.
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use spaces_core::crypto::{DEFAULT_ITERATIONS, new_kdf_params};
 use spaces_core::device::KnownSpace;
 use spaces_core::links::{
-    DeviceAccess, MAX_REQUEST_MESSAGE, MAX_REQUEST_NAME, SpaceRequest, parse_invite, request_link,
+    DeviceAccess, MAX_REQUEST_MESSAGE, MAX_REQUEST_NAME, SpaceRequest, invite_name, parse_access, parse_invite,
+    request_link,
 };
+use spaces_core::space::{MAX_NAME, create_space, new_space_id};
+use spaces_core::{Crypto, Error};
 use wasm_bindgen::JsCast;
 
+use super::gate::{MIN_PASSPHRASE, Starter};
 use super::switcher::space_name;
-use crate::browser::{app_url, can_share, copy_to_clipboard, share};
+use crate::browser::{app_url, can_share, copy_to_clipboard, now_iso, share};
 use crate::config::app;
+use crate::device::{load_access, store_access, store_key};
+use crate::editor::Doc;
+use crate::state::Spaces;
+use crate::store::open_data_store;
+use crate::web_crypto::WebCrypto;
 
 fn select_on_focus(ev: leptos::ev::FocusEvent) {
     if let Some(t) = ev.target().and_then(|t| t.dyn_into::<web_sys::HtmlTextAreaElement>().ok()) {
@@ -19,8 +30,8 @@ fn select_on_focus(ev: leptos::ev::FocusEvent) {
     }
 }
 
-/// The spaces this device is logged in to; None without any.
-pub fn spaces_card(spaces: Vec<KnownSpace>, on_open: Callback<String>) -> Option<impl IntoView> {
+/// The spaces this device knows; None without any.
+fn spaces_card(spaces: Vec<KnownSpace>, on_open: Callback<String>) -> Option<impl IntoView> {
     if spaces.is_empty() {
         return None;
     }
@@ -40,37 +51,148 @@ pub fn spaces_card(spaces: Vec<KnownSpace>, on_open: Callback<String>) -> Option
     let words = app().words;
     Some(view! {
         <section class="card start-card start-card--resume">
-            <h2>{words.spaces}</h2>
-            <p class="muted">
-                "Dieses Gerät ist bei diesen " {words.spaces} " angemeldet. Oben in der App wechselst du zwischen ihnen."
-            </p>
+            <h2>"Deine " {words.spaces}</h2>
+            <p class="muted">"Auf diesem Gerät. Oben in der App wechselst du zwischen ihnen."</p>
             <ul class="space-list">{rows}</ul>
         </section>
     })
 }
 
-/// Paste an invitation link (e.g. in the app on the home screen, where links do not open the app).
-pub fn invite_card(has_spaces: bool, on_join: Callback<DeviceAccess>) -> impl IntoView {
+fn capitalize(text: &str) -> String {
+    let mut chars = text.chars();
+    chars.next().map(|c| c.to_uppercase().chain(chars).collect()).unwrap_or_default()
+}
+
+/// Creates a space: its name, a passphrase, and the app's start option.
+fn create_card<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callback<String>) -> impl IntoView {
+    let name = RwSignal::new(String::new());
+    let passphrase = RwSignal::new(String::new());
+    let repeat = RwSignal::new(String::new());
+    let option = RwSignal::new(true);
+    let busy = RwSignal::new(false);
+    let error = RwSignal::new(None::<String>);
+    let too_short = move || passphrase.with(|p| p.chars().count() < MIN_PASSPHRASE);
+    let mismatch = move || repeat.with(|r| !r.is_empty() && *r != passphrase.get());
+    let ready = move || !name.with(|n| n.trim().is_empty()) && !too_short() && passphrase.get() == repeat.get();
+    let words = app().words;
+
+    let submit = move |ev: leptos::ev::SubmitEvent| {
+        ev.prevent_default();
+        if !ready() {
+            return;
+        }
+        let Some(token) = load_access() else { return };
+        busy.set(true);
+        error.set(None);
+        let (label, phrase) = (name.get_untracked().trim().to_owned(), passphrase.get_untracked());
+        let document = (starter.document)(starter.option.is_some() && option.get_untracked());
+        spawn_local(async move {
+            let store = open_data_store(&token);
+            let result = async {
+                let kdf = new_kdf_params(&WebCrypto, DEFAULT_ITERATIONS);
+                let key = WebCrypto.derive_key(&phrase, &kdf).await?;
+                // A new id is free, unless chance strikes: then another one.
+                for _ in 0..3 {
+                    let space = spaces_core::Space { id: new_space_id(&WebCrypto), key: key.clone() };
+                    match create_space(&*store, &WebCrypto, &space, &kdf, &label, document.clone(), &now_iso()).await {
+                        Ok(_) => {
+                            store_key(&space.id, &kdf.salt, &key).await;
+                            return Ok(space.id);
+                        }
+                        Err(Error::Conflict) => continue,
+                        Err(e) => return Err(e),
+                    }
+                }
+                Err(Error::Conflict)
+            }
+            .await;
+            busy.try_set(false);
+            match result {
+                Ok(id) => {
+                    spaces.add_created(&DeviceAccess { space_id: id.clone(), token }, &label);
+                    on_open.run(id);
+                }
+                Err(Error::Access) => {
+                    error.try_set(Some("Der Zugang gilt nicht (mehr). Bitte um einen neuen Zugangslink.".into()));
+                }
+                Err(e) => {
+                    error.try_set(Some(e.to_string()));
+                }
+            }
+        });
+    };
+
+    view! {
+        <form class="card start-card setup" on:submit=submit>
+            <h2>{format!("{} anlegen", capitalize(words.a_new_space))}</h2>
+            <p class="muted">
+                "Für dich allein oder zum Teilen: Andere lädst du danach unter «Mehr» ein. Die Passphrase verschlüsselt "
+                {words.content} " auf deinem Gerät – ohne sie kann niemand die Daten lesen, auch nicht der Admin. "
+                "Lege sie in einem Passwortmanager ab; wer sie vergisst, kommt nicht mehr an die Daten."
+            </p>
+            <label class="field">
+                <span class="field__label">"Name"</span>
+                <input maxlength=MAX_NAME.to_string() placeholder=format!("z. B. {}", words.example)
+                    prop:value=move || name.get() on:input=move |ev| name.set(event_target_value(&ev)) />
+            </label>
+            <label class="field" class:field--invalid=move || !passphrase.with(String::is_empty) && too_short()>
+                <span class="field__label">"Passphrase (mindestens " {MIN_PASSPHRASE} " Zeichen, z. B. vier Wörter)"</span>
+                <input type="password" autocomplete="new-password"
+                    prop:value=move || passphrase.get() on:input=move |ev| passphrase.set(event_target_value(&ev)) />
+            </label>
+            <label class="field" class:field--invalid=mismatch>
+                <span class="field__label">"Passphrase wiederholen"</span>
+                <input type="password" autocomplete="new-password"
+                    prop:value=move || repeat.get() on:input=move |ev| repeat.set(event_target_value(&ev)) />
+                <Show when=mismatch><span class="field__error">"Stimmt nicht überein"</span></Show>
+            </label>
+            {starter.option.map(|label| view! {
+                <label class="checkbox">
+                    <input type="checkbox" prop:checked=move || option.get() on:change=move |ev| option.set(event_target_checked(&ev)) />
+                    {label}
+                </label>
+            })}
+            <button type="submit" class="button button--primary" disabled=move || busy.get() || !ready()>
+                {move || if busy.get() { "Lege an …" } else { "Anlegen" }}
+            </button>
+            {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
+        </form>
+    }
+}
+
+/// Paste a link: an invitation to a space, or an access link.
+fn paste_card(spaces: Spaces, has_access: bool, on_access: Callback<()>, on_open: Callback<String>) -> impl IntoView {
     let text = RwSignal::new(String::new());
     let error = RwSignal::new(None::<String>);
     let submit = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
-        match parse_invite(&text.get_untracked()) {
-            Some(access) => on_join.run(access),
-            None => error.set(Some("Das ist kein gültiger Einladungslink.".into())),
+        let pasted = text.get_untracked();
+        if let Some(access) = parse_invite(&pasted) {
+            spaces.join_named(&access, invite_name(&pasted).as_deref());
+            on_open.run(access.space_id);
+        } else if let Some(token) = parse_access(&pasted) {
+            store_access(&token);
+            text.set(String::new());
+            on_access.run(());
+        } else {
+            error.set(Some("Das ist kein gültiger Link.".into()));
         }
     };
     let words = app().words;
+    let (title, intro) = if has_access {
+        ("Einladung einfügen", format!("Hat dich jemand zu {} eingeladen? ", words.a_space))
+    } else {
+        ("Zugang", format!("Für {} online brauchst du einen Zugangslink oder eine Einladung. ", words.spaces))
+    };
     view! {
         <form class="card start-card" on:submit=submit>
-            <h2>{if has_spaces { format!("{} hinzufügen", words.another_space) } else { "Einladung einfügen".to_owned() }}</h2>
+            <h2>{title}</h2>
             <p class="muted">
-                "Gemeinsame " {words.spaces} " gibt es nur mit Einladung. Öffne den Link, den du bekommen hast, oder füge ihn "
-                "hier ein – z. B. in der App auf dem Home-Bildschirm."
-                {has_spaces.then(|| format!(" Die {}, die du schon hast, bleiben erhalten.", words.spaces))}
+                {intro}
+                "Öffne den Link, den du bekommen hast, oder füge ihn hier ein – z. B. in der App auf dem Home-Bildschirm."
             </p>
             <label class="field">
-                <span class="field__label">"Einladungslink"</span>
+                <span class="field__label">"Link"</span>
                 <textarea rows="3" spellcheck="false" prop:value=move || text.get()
                     on:input=move |ev| { text.set(event_target_value(&ev)); error.set(None); }></textarea>
             </label>
@@ -80,23 +202,23 @@ pub fn invite_card(has_spaces: bool, on_join: Callback<DeviceAccess>) -> impl In
     }
 }
 
-/// Without an invitation: a request the admin approves with one click.
-pub fn request_card() -> impl IntoView {
+/// Without access: a request the admin answers with an access link.
+fn request_card() -> impl IntoView {
     let name = RwSignal::new(String::new());
     let message = RwSignal::new(String::new());
     let link = RwSignal::new(None::<String>);
     let copied = RwSignal::new(false);
-    let (title, words) = (app().title, app().words);
+    let title = app().title;
     let submit = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
         let request = SpaceRequest { name: name.get_untracked(), message: message.get_untracked() };
         let url = request_link(&request, &app_url());
         link.set(Some(url.clone()));
         copied.set(false);
-        let text = format!("Anfrage für {title}: «{}»", request.name.trim());
+        let text = format!("Zugang für {title}: {}", request.name.trim());
         spawn_local(async move {
             if can_share() {
-                match share(&format!("Anfrage für {title}"), Some(&text), &url).await {
+                match share("Zugang anfragen", Some(&text), &url).await {
                     Ok(()) | Err(true) => return, // shared, or closed by the user; the link stays below
                     Err(false) => {}
                 }
@@ -108,20 +230,20 @@ pub fn request_card() -> impl IntoView {
     };
     view! {
         <form class="card start-card" on:submit=submit>
-            <h2>"Noch keine Einladung?"</h2>
+            <h2>"Zugang anfragen"</h2>
             <p class="muted">
-                "Frag hier " {words.a_new_space} " an. Du bekommst einen Link, den du der Person schickst, die die App "
-                "betreut – z. B. per Signal oder Mail. Sobald sie ihn freigeschaltet hat, schickt sie dir einen Einladungslink zurück."
+                "Du bekommst einen Link, den du der Person schickst, die die Apps betreut – z. B. per Signal oder Mail. "
+                "Sie schickt dir einen Zugangslink zurück; er gilt für alle Apps."
             </p>
             <label class="field">
-                <span class="field__label">"Name"</span>
-                <input maxlength=MAX_REQUEST_NAME.to_string() placeholder=format!("z. B. {}", words.example)
+                <span class="field__label">"Dein Name"</span>
+                <input maxlength=MAX_REQUEST_NAME.to_string() placeholder="z. B. Anna"
                     prop:value=move || name.get()
                     on:input=move |ev| { name.set(event_target_value(&ev)); link.set(None); } />
             </label>
             <label class="field">
-                <span class="field__label">"Nachricht (wer du bist)"</span>
-                <textarea rows="2" maxlength=MAX_REQUEST_MESSAGE.to_string() placeholder="z. B. Hallo, hier ist Anna"
+                <span class="field__label">"Nachricht (optional)"</span>
+                <textarea rows="2" maxlength=MAX_REQUEST_MESSAGE.to_string()
                     prop:value=move || message.get()
                     on:input=move |ev| { message.set(event_target_value(&ev)); link.set(None); }></textarea>
             </label>
@@ -130,15 +252,37 @@ pub fn request_card() -> impl IntoView {
                 <div class="stack">
                     <p class="muted">
                         {move || if copied.get() {
-                            "Der Link ist kopiert. Schick ihn jetzt an die Person, die die App betreut:"
+                            "Der Link ist kopiert. Schick ihn jetzt an die Person, die die Apps betreut:"
                         } else {
-                            "Schick diesen Link an die Person, die die App betreut:"
+                            "Schick diesen Link an die Person, die die Apps betreut:"
                         }}
                     </p>
                     <textarea class="invite-link" readonly rows="3" prop:value=url on:focus=select_on_focus></textarea>
-                    <p class="muted">"Der Link enthält nur den Namen und die Nachricht, nichts Geheimes."</p>
+                    <p class="muted">"Der Link enthält nur deinen Namen und die Nachricht, nichts Geheimes."</p>
                 </div>
             })}
         </form>
+    }
+}
+
+/// Everything online on the start page. `on_open` opens the space with this id.
+pub fn online_cards<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callback<String>) -> impl IntoView {
+    let has_access = RwSignal::new(load_access().is_some());
+    let on_access = Callback::new(move |()| has_access.set(true));
+    move || {
+        if has_access.get() {
+            view! {
+                {spaces_card(spaces.all(), on_open)}
+                {create_card(spaces, starter, on_open)}
+                {paste_card(spaces, true, on_access, on_open)}
+            }
+            .into_any()
+        } else {
+            view! {
+                {paste_card(spaces, false, on_access, on_open)}
+                {request_card()}
+            }
+            .into_any()
+        }
     }
 }

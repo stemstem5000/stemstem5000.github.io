@@ -46,6 +46,8 @@ impl<D: SpaceDocument + Send + Sync> Doc for D {}
 pub struct SpaceEditor<D: Doc> {
     pub synced: RwSignal<Synced<D>>,
     pub draft: RwSignal<D>,
+    /// The space's name; a change is saved like an edit of the document.
+    pub name: RwSignal<String>,
     pub validation: Memo<Checked<D>>,
     pub status: Memo<SyncStatus>,
     pub error: RwSignal<Option<String>>,
@@ -69,11 +71,13 @@ impl<D: Doc> Copy for SpaceEditor<D> {}
 impl<D: Doc> SpaceEditor<D> {
     pub fn new(store: Rc<Store>, space: Space<CryptoKey>, initial: Synced<D>) -> Self {
         let draft = RwSignal::new(initial.document.clone());
+        let name = RwSignal::new(initial.name.clone());
         let synced = RwSignal::new(initial);
         let saving = RwSignal::new(false);
         let error = RwSignal::new(None::<String>);
         let validation = Memo::new(move |_| draft.with(D::check));
-        let dirty = Memo::new(move |_| draft.with(|d| synced.with(|s| *d != s.document)));
+        let dirty =
+            Memo::new(move |_| synced.with(|s| draft.with(|d| *d != s.document) || name.with(|n| n.trim() != s.name)));
         let status = Memo::new(move |_| {
             if saving.get() {
                 SyncStatus::Saving
@@ -90,6 +94,7 @@ impl<D: Doc> SpaceEditor<D> {
         let editor = SpaceEditor {
             synced,
             draft,
+            name,
             validation,
             status,
             error,
@@ -107,9 +112,21 @@ impl<D: Doc> SpaceEditor<D> {
             synced.with(|s| store_seen_revision(&id, &s.kdf.salt, s.revision));
         });
 
+        // The switcher shows the name the space has now.
+        if let Some(spaces) = use_context::<crate::state::Spaces>() {
+            Effect::new(move |_| {
+                let id = editor.space.with_value(|s| s.id.clone());
+                let saved = synced.with(|s| s.name.clone());
+                if !saved.is_empty() {
+                    spaces.set_label(&id, &saved);
+                }
+            });
+        }
+
         // Save automatically: soon after a finished step, otherwise once the edits have rested a while.
         Effect::new(move |_| {
             draft.track();
+            name.track();
             if !dirty.get() || validation.with(Result::is_err) || saving.get() {
                 return;
             }
@@ -179,20 +196,31 @@ impl<D: Doc> SpaceEditor<D> {
         spawn_local(async move { editor.load_latest().await });
     }
 
+    /// Renames the space; saved soon after.
+    pub fn rename(&self, name: &str) {
+        self.name.set(name.trim().to_owned());
+        self.step_done.set(true);
+    }
+
     async fn save(self) {
         let Some(document) = self.draft.try_get_untracked() else { return };
         let Ok(valid) = document.check() else { return };
+        let name = self.name.get_untracked().trim().to_owned();
         let base = self.synced.get_untracked();
-        if self.busy.get_value() || document == base.document {
+        if self.busy.get_value() || (document == base.document && name == base.name) {
             return;
         }
         self.busy.set_value(true);
         self.saving.set(true);
         let store = self.store.get_value();
         let space = self.space.get_value();
-        match save_space(&*store, &WebCrypto, &space, &base, valid, &now_iso()).await {
+        match save_space(&*store, &WebCrypto, &space, &base, &name, valid, &now_iso()).await {
             Ok(result) => {
                 self.synced.set(result.synced.clone());
+                // A rename typed while saving stays; otherwise take the saved name (maybe from another device).
+                if self.name.get_untracked().trim() == name {
+                    self.name.set(result.synced.name.clone());
+                }
                 self.step_done.set(false);
                 // Keep edits made while saving: merge them onto what was saved.
                 self.draft.update(|current| {
@@ -216,7 +244,11 @@ impl<D: Doc> SpaceEditor<D> {
 
     /// Loads changes made elsewhere, unless there is unsaved work (which is merged when it is saved).
     async fn load_latest(self) {
-        let unchanged = || self.draft.with_untracked(|d| self.synced.with_untracked(|s| *d == s.document));
+        let unchanged = || {
+            self.synced.with_untracked(|s| {
+                self.draft.with_untracked(|d| *d == s.document) && self.name.with_untracked(|n| n.trim() == s.name)
+            })
+        };
         if self.busy.try_get_value() != Some(false) || !unchanged() {
             return;
         }
@@ -230,6 +262,7 @@ impl<D: Doc> SpaceEditor<D> {
             Ok(latest) => {
                 if latest.sha != current.sha && unchanged() {
                     self.draft.set(latest.document.clone());
+                    self.name.set(latest.name.clone());
                     self.synced.set(latest);
                     self.notice.set(Some(
                         "Auf einem anderen Gerät wurde etwas geändert. Du siehst jetzt den neusten Stand.".into(),

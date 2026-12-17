@@ -4,12 +4,16 @@ Gemeinsame, verschlüsselte Bereiche für die Web-Apps (Mahlzeitenplan, Budget, 
 in Rust, als WebAssembly im Browser.
 
 Ein **Bereich** ist eine verschlüsselte Datei mit eigener Passphrase in einem privaten
-Daten-Repository auf GitHub. Ob ihn eine Person nutzt oder ein ganzer Haushalt, hängt nur
-davon ab, wer eingeladen ist. Ein Gerät kann mehrere Bereiche kennen und zwischen ihnen
-wechseln.
+Daten-Repository auf GitHub, für eine Person oder mehrere. Ein Gerät kann mehrere Bereiche
+kennen und oben in der App zwischen ihnen wechseln.
+
+**Zugang:** Der Admin gibt einer Person einen Zugangslink mit ihrem Token für das
+Daten-Repository (`#admin` in jeder App). Alle Apps laufen unter derselben Adresse und teilen
+sich den Token, ein Link reicht also für alle. Damit legt die Person selbst Bereiche an
+(Name, Passphrase) und lädt andere mit einem Einladungslink dazu ein.
 
 Alle Apps teilen sich ein Daten-Repository; jede legt ihre Dateien in einem eigenen Ordner
-ab (`data_dir`, z. B. `meals/`, `budget/`). So reicht ein Token pro Person für alle Apps.
+ab (`data_dir`, z. B. `meals/`, `budget/`).
 
 Der Code stammt aus dem Mahlzeitenplan. Dateiformat, Verzeichnis und Speicherschlüssel
 im Browser sind dieselben geblieben, so bleiben Geräte angemeldet und Dateien lesbar.
@@ -23,14 +27,16 @@ im Browser sind dieselben geblieben, so bleiben Geräte angemeldet und Dateien l
   inzwischen gespeichert, werden beide Änderungen zusammengeführt (Dreiweg-Merge der App).
 - **Schutz vor Manipulation**: Ein Zähler im Geheimtext erkennt alte, zurückgeschriebene
   Dateien. Die neuste echte Version lässt sich aus dem Verlauf wiederherstellen.
-- **Verzeichnis**: Liste der Bereiche, vom Admin signiert (ECDSA P-256). Der Formatname
-  der App ist mitsigniert, so nimmt keine App das Verzeichnis einer anderen an.
-- **Links**: Einladungen (Bereich und Token im Fragment, nie an einen Server) und
-  Anfragen für neue Bereiche.
+- **Name**: steht verschlüsselt in der Datei; ändern zwei Geräte gleichzeitig, gewinnt
+  die Umbenennung. Bereiche aus der Zeit des signierten Verzeichnisses übernehmen ihren
+  Namen von dort beim nächsten Speichern.
+- **Links** (alles im Fragment, nie an einen Server): Zugang (Token), Einladungen
+  (Bereich, Token, Name) und Anfragen für einen Zugang.
 - **Gerät**: Liste der Bereiche mit Token und Namen, offener Bereich. Den einzelnen Zugang
   früherer Versionen übernimmt sie automatisch.
 - **Oberfläche** (`spaces-web`): automatisch speichernder Editor, Entsperren, Einrichten,
-  Reparieren, Versionen, Einladen, Abmelden, Umschalter, Admin-Bereich.
+  Reparieren, Versionen, Einladen, Umbenennen, Abmelden, Umschalter, Startkarten
+  (Bereiche, neu anlegen, Link einfügen, Zugang anfragen), Admin-Bereich (Zugangslinks).
 
 ## Aufbau
 

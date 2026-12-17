@@ -1,5 +1,7 @@
-//! From the device's access to an open space: checks it against the signed
-//! registry, then sets it up, unlocks it, repairs it or opens it.
+//! From the device's access to an open space: reads its file, then unlocks
+//! it, repairs it or opens it. Spaces are created by their people (see
+//! `start::create_card`); the signed registry of earlier versions only still
+//! gives older spaces their name.
 
 use std::marker::PhantomData;
 use std::rc::Rc;
@@ -8,19 +10,20 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use spaces_core::crypto::{DEFAULT_ITERATIONS, new_kdf_params};
 use spaces_core::device::KnownSpace;
-use spaces_core::registry::{RegistryEntry, load_registry};
+use spaces_core::registry::load_registry;
 use spaces_core::space::{
     SpaceFile, create_space, find_restorable, open_space_file, parse_space_file, restore_space, space_path,
 };
 use spaces_core::{Crypto, DataStore, Error, KdfParams, Space, Synced};
 use web_sys::CryptoKey;
 
+use super::switcher::space_name;
 use crate::browser::now_iso;
 use crate::config::app;
 use crate::device::{
     StoredKey, clear_key, load_cached_registry, load_key, load_seen_revision, store_cached_registry, store_key,
 };
-use crate::editor::Doc;
+use crate::editor::{Doc, SpaceEditor};
 use crate::store::{Store, admin_public_key, open_data_store};
 use crate::web_crypto::WebCrypto;
 
@@ -59,9 +62,9 @@ impl Damage {
 enum Phase<D> {
     Loading,
     Error { message: String, access_problem: bool },
-    Setup(RegistryEntry),
-    Unlock { entry: RegistryEntry, file: SpaceFile, sha: String },
-    Damaged { entry: RegistryEntry, damage: Damage, sha: Option<String> },
+    Setup(SpaceEntry),
+    Unlock { entry: SpaceEntry, file: SpaceFile, sha: String },
+    Damaged { entry: SpaceEntry, damage: Damage, sha: Option<String> },
     Ready(Opened<D>),
 }
 
@@ -84,10 +87,17 @@ impl<D: Clone> Clone for Phase<D> {
     }
 }
 
+/// The space being opened: its id and its name as far as known.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SpaceEntry {
+    pub id: String,
+    pub label: String,
+}
+
 /// An unlocked space, ready to be edited.
 pub struct Opened<D> {
     pub store: Rc<Store>,
-    pub entry: RegistryEntry,
+    pub entry: SpaceEntry,
     pub space: Space<CryptoKey>,
     pub synced: Synced<D>,
 }
@@ -103,36 +113,49 @@ impl<D: Clone> Clone for Opened<D> {
     }
 }
 
-async fn resolve<D: Doc>(store: &Rc<Store>, known: &KnownSpace) -> Result<Phase<D>, Error> {
-    let admin = WebCrypto.import_verify_key(&admin_public_key()).await?;
+impl<D: Doc> Opened<D> {
+    /// The editor of the opened space. A space from before names were kept in
+    /// its file gets the name it had, saved with the next change.
+    pub fn editor(&self) -> SpaceEditor<D> {
+        let editor = SpaceEditor::new(self.store.clone(), self.space.clone(), self.synced.clone());
+        if self.synced.name.is_empty() && !self.entry.label.is_empty() {
+            editor.name.set(self.entry.label.clone());
+        }
+        editor
+    }
+}
+
+/// The space in the signed registry of earlier versions, if it is listed there; None on any failure.
+async fn listed_entry(store: &Store, id: &str) -> Option<SpaceEntry> {
+    let admin = WebCrypto.import_verify_key(&admin_public_key()).await.ok()?;
     let cached = load_cached_registry();
-    let Some(registry) = load_registry(&**store, &WebCrypto, &admin, app().registry_format, cached.as_deref()).await?
-    else {
-        return Ok(Phase::Error {
-            message: "Es gibt noch kein Verzeichnis im Daten-Repository.".into(),
-            access_problem: false,
-        });
-    };
+    let registry =
+        load_registry(store, &WebCrypto, &admin, app().registry_format, cached.as_deref()).await.ok().flatten()?;
     store_cached_registry(&registry.text);
-    let Some(entry) = registry.spaces.into_iter().find(|h| h.id == known.id) else {
+    registry.spaces.into_iter().find(|h| h.id == id).map(|h| SpaceEntry { id: h.id, label: h.label })
+}
+
+async fn resolve<D: Doc>(store: &Rc<Store>, known: &KnownSpace) -> Result<Phase<D>, Error> {
+    let mut entry = SpaceEntry { id: known.id.clone(), label: known.label.clone() };
+    let path = space_path(&entry.id);
+    let Some(remote) = store.read(&path).await? else {
+        if !store.history(&path, 1).await?.is_empty() {
+            return Ok(Phase::Damaged { entry, damage: Damage::Deleted, sha: None });
+        }
+        // Listed by the admin in earlier versions, but never set up.
+        if let Some(listed) = listed_entry(store, &entry.id).await {
+            return Ok(Phase::Setup(listed));
+        }
         return Ok(Phase::Error {
-            message: format!(
-                "{} ist nicht (mehr) freigegeben. Bitte um einen neuen Einladungslink.",
-                app().words.this_space
-            ),
+            message: format!("{} gibt es nicht (mehr). Bitte um einen neuen Einladungslink.", app().words.this_space),
             access_problem: true,
         });
     };
-
-    let path = space_path(&entry.id);
-    let Some(remote) = store.read(&path).await? else {
-        let ever_existed = !store.history(&path, 1).await?.is_empty();
-        return Ok(if ever_existed {
-            Phase::Damaged { entry, damage: Damage::Deleted, sha: None }
-        } else {
-            Phase::Setup(entry)
-        });
-    };
+    if entry.label.is_empty()
+        && let Some(listed) = listed_entry(store, &entry.id).await
+    {
+        entry.label = listed.label;
+    }
     let file = match parse_space_file::<D>(&remote.text, &entry.id) {
         Ok(file) => file,
         Err(Error::InvalidSpaceFile(_)) => {
@@ -176,18 +199,18 @@ impl<D: Doc> Clone for Gate<D> {
 impl<D: Doc> Copy for Gate<D> {}
 
 impl<D: Doc> Gate<D> {
-    fn ready(self, entry: RegistryEntry, space: Space<CryptoKey>, synced: Synced<D>) {
+    fn ready(self, entry: SpaceEntry, space: Space<CryptoKey>, synced: Synced<D>) {
         let store = self.store.get_value();
         self.phase.set(Phase::Ready(Opened { store, entry, space, synced }));
     }
 }
 
-fn unlock_form<D: Doc>(gate: Gate<D>, entry: RegistryEntry, file: SpaceFile, sha: String) -> impl IntoView {
+fn unlock_form<D: Doc>(gate: Gate<D>, entry: SpaceEntry, file: SpaceFile, sha: String) -> impl IntoView {
     let failed = RwSignal::new(false);
     let passphrase = RwSignal::new(String::new());
     let busy = RwSignal::new(false);
     let error = RwSignal::new(None::<String>);
-    let title = format!("{} entsperren", entry.label);
+    let title = format!("{} entsperren", space_name(&entry.label, &entry.id));
     let data = StoredValue::new((entry, file, sha));
 
     let submit = move |ev: leptos::ev::SubmitEvent| {
@@ -280,7 +303,7 @@ impl<D> Copy for Starter<D> {}
 
 fn setup_form<D: Doc>(
     gate: Gate<D>,
-    entry: RegistryEntry,
+    entry: SpaceEntry,
     starter: Starter<D>,
     on_exists: impl Fn() + Copy + 'static,
 ) -> impl IntoView {
@@ -291,7 +314,7 @@ fn setup_form<D: Doc>(
     let error = RwSignal::new(None::<String>);
     let too_short = move || passphrase.with(|p| p.chars().count() < MIN_PASSPHRASE);
     let mismatch = move || repeat.with(|r| !r.is_empty() && *r != passphrase.get());
-    let title = format!("{} einrichten", entry.label);
+    let title = format!("{} einrichten", space_name(&entry.label, &entry.id));
     let entry = StoredValue::new(entry);
     let words = app().words;
 
@@ -311,7 +334,8 @@ fn setup_form<D: Doc>(
                 let key = WebCrypto.derive_key(&phrase, &kdf).await?;
                 let space = Space { id: entry.id.clone(), key: key.clone() };
                 let document = (starter.document)(starter.option.is_some() && with_option);
-                let synced = create_space(&*store, &WebCrypto, &space, &kdf, document, &now_iso()).await?;
+                let synced =
+                    create_space(&*store, &WebCrypto, &space, &kdf, &entry.label, document, &now_iso()).await?;
                 remember(&entry.id, &kdf, &key).await;
                 gate.ready(entry.clone(), space, synced);
                 Ok::<_, Error>(())
@@ -365,7 +389,7 @@ fn setup_form<D: Doc>(
 /// Brings back the newest genuine version from the repository's history.
 fn repair_form<D: Doc>(
     gate: Gate<D>,
-    entry: RegistryEntry,
+    entry: SpaceEntry,
     damage: Damage,
     sha: Option<String>,
     on_retry: impl Fn() + Copy + 'static,
@@ -377,7 +401,7 @@ fn repair_form<D: Doc>(
     let busy = RwSignal::new(false);
     let error = RwSignal::new(None::<String>);
     let nothing_found = RwSignal::new(false);
-    let title = format!("{}: Daten wiederherstellen", entry.label);
+    let title = format!("{}: Daten wiederherstellen", space_name(&entry.label, &entry.id));
     let data = StoredValue::new((entry, sha));
     let words = app().words;
     {
@@ -483,7 +507,7 @@ fn repair_form<D: Doc>(
 pub fn space_gate<D: Doc, V: IntoView + 'static>(
     known: KnownSpace,
     starter: Starter<D>,
-    // The registry's name of the space, once known (for the device's list).
+    // The name of the space, once known (for the device's list).
     on_label: impl Fn(String) + 'static,
     // Log out of this space on this device.
     on_leave: Callback<()>,
@@ -514,13 +538,15 @@ pub fn space_gate<D: Doc, V: IntoView + 'static>(
     let on_label = StoredValue::new_local(on_label);
     Effect::new(move |_| {
         let label = gate.phase.with(|p| match p {
-            Phase::Setup(entry)
-            | Phase::Unlock { entry, .. }
-            | Phase::Damaged { entry, .. }
-            | Phase::Ready(Opened { entry, .. }) => Some(entry.label.clone()),
+            Phase::Setup(entry) | Phase::Unlock { entry, .. } | Phase::Damaged { entry, .. } => {
+                Some(entry.label.clone())
+            }
+            Phase::Ready(Opened { entry, synced, .. }) => {
+                Some(if synced.name.is_empty() { entry.label.clone() } else { synced.name.clone() })
+            }
             _ => None,
         });
-        if let Some(label) = label {
+        if let Some(label) = label.filter(|l| !l.is_empty()) {
             on_label.with_value(|f| f(label));
         }
     });
