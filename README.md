@@ -12,7 +12,7 @@ Ein Budget liegt auf zwei Arten:
 
 - **Eigene Datei**: eine JSON-Datei auf deinem Gerät. Du öffnest sie, bearbeitest sie und
   speicherst sie wieder. Nichts davon wird hochgeladen.
-- **Gemeinsames Budget**: verschlüsselt im privaten Repository `stemstem5000/budget-data`,
+- **Gemeinsames Budget**: verschlüsselt im privaten Repository `stemstem5000/app-data` (Ordner `budget/`),
   für dich allein oder für mehrere Personen (z. B. ein eigenes und ein Haushaltsbudget).
   Die Passphrase verlässt das Gerät nie, GitHub sieht nur Geheimtext. Änderungen werden
   automatisch gespeichert und mit anderen Geräten abgeglichen; ändern zwei gleichzeitig,

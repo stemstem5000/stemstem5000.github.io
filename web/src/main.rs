@@ -36,7 +36,8 @@ static APP: SpaceApp = SpaceApp {
     title: "Budget",
     storage_prefix: "budget-app",
     repo_owner: "stemstem5000",
-    repo_name: "budget-data",
+    repo_name: "app-data",
+    data_dir: "budget",
     registry_format: REGISTRY_FORMAT,
     admin_key: ("2NmzGh9nMk8sJcW8bzJ69SrQqWL13Xv4eucPrsJll80", "TJVpRU0DTXWoOPvLSIJHVUKooGYolEmKEr0XS6eDZrc"),
     words: Words {
