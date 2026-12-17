@@ -1,9 +1,9 @@
 //! Mahlzeitenplan in the browser: Leptos user interface on top of `mahlzeiten-core`.
 //!
-//! Two ways to keep a plan: locally in a file (like the budget app) or shared
-//! through the encrypted GitHub data repository (crate `spaces-web`). A device
-//! can be logged in to several households and switches between them in the
-//! header; the start page offers both modes.
+//! Two ways to keep a plan: online, encrypted in the data repository (crate
+//! `spaces-web`), one per household; or in a file on this device. A device can
+//! know several households and switches between them in the header; the start
+//! page offers both modes.
 
 mod browser;
 mod components;
@@ -16,18 +16,17 @@ mod public_api;
 mod working_copy;
 
 use leptos::prelude::*;
-use leptos::task::spawn_local;
-use mahlzeiten_core::links::{DeviceAccess, SpaceRequest, parse_invite, parse_request};
+use mahlzeiten_core::links::{SpaceRequest, parse_request};
 use mahlzeiten_core::storage::REGISTRY_FORMAT;
 use mahlzeiten_core::storage::plan_document::{create_document, file_name_for};
 use mahlzeiten_core::{MealPlan, create_empty_plan, create_example_plan};
-use spaces_core::device::SpaceList;
 use spaces_web::components::admin::AdminView;
-use spaces_web::components::gate::{Starter, space_gate};
-use spaces_web::components::switcher::{SpaceNav, provide_space_nav};
+use spaces_web::components::gate::Starter;
+use spaces_web::components::switcher::{SpaceNav, SpaceSwitcher, provide_space_nav};
+use spaces_web::state::{Arrival, Spaces, active_space, path_only, take_link_from_url};
 use spaces_web::{SpaceApp, Words};
 
-use browser::{load_setting, location_hash, now_iso, replace_url, store_setting, window};
+use browser::{load_setting, location_hash, now_iso, replace_url, store_setting};
 use components::local_workspace::LocalWorkspace;
 use components::shared_workspace::SharedWorkspace;
 use components::start_screen::StartScreen;
@@ -50,7 +49,7 @@ static APP: SpaceApp = SpaceApp {
         example: "WG Bern",
         this_space: "Dieser Haushalt",
         a_new_space: "einen neuen Haushalt",
-        another_space: "Weiteren Haushalt",
+        a_space: "einem Haushalt",
     },
 };
 
@@ -69,25 +68,7 @@ enum View {
 
 const LAST_MODE_KEY: &str = "meal-plan-app:last-mode";
 
-/// The address without hash and query… but with the path, for clearing secrets from the address bar.
-fn path_only() -> String {
-    let location = window().location();
-    format!("{}{}", location.pathname().unwrap_or_default(), location.search().unwrap_or_default())
-}
-
-/// An invite link opened in the browser: add the household and remove the secret from the address bar.
-fn accept_invite_from_url() -> Option<DeviceAccess> {
-    let access = parse_invite(&location_hash())?;
-    replace_url(&path_only());
-    Some(access)
-}
-
-fn join(spaces: RwSignal<SpaceList>, access: &DeviceAccess) {
-    spaces.update(|list| list.add(access));
-    spaces_web::device::store_spaces(&spaces.get_untracked());
-}
-
-/// The admin area, for #admin or a household's request link.
+/// The admin area, for #admin or a request link.
 fn admin_view() -> Option<View> {
     let hash = location_hash();
     if hash == "#admin" {
@@ -97,15 +78,16 @@ fn admin_view() -> Option<View> {
 }
 
 /// Where the app opens: the admin area, a fresh invitation, the shared plan last used, or the start page.
-fn initial_view(spaces: RwSignal<SpaceList>) -> View {
+fn initial_view(spaces: Spaces) -> View {
     if let Some(admin) = admin_view() {
         return admin;
     }
-    if let Some(access) = accept_invite_from_url() {
-        join(spaces, &access);
-        return View::Shared;
+    match take_link_from_url(spaces) {
+        Some(Arrival::Invite) => return View::Shared,
+        Some(Arrival::Access) => return View::Start,
+        None => {}
     }
-    if spaces.with_untracked(|l| l.active().is_some()) && load_setting(LAST_MODE_KEY).as_deref() != Some("local") {
+    if spaces.active().is_some() && load_setting(LAST_MODE_KEY).as_deref() != Some("local") {
         View::Shared
     } else {
         View::Start
@@ -121,16 +103,14 @@ fn new_session(name: &str, plan: MealPlan) -> Session {
 
 #[component]
 fn App() -> impl IntoView {
-    let spaces = RwSignal::new(spaces_web::device::load_spaces());
+    let spaces = Spaces::load();
     let view = RwSignal::new_local(initial_view(spaces));
-    let save_spaces = move || spaces_web::device::store_spaces(&spaces.get_untracked());
 
     let on_hash = window_event_listener_untyped("hashchange", move |_| {
         if let Some(admin) = admin_view() {
             view.set(admin);
-        } else if let Some(access) = accept_invite_from_url() {
-            join(spaces, &access);
-            view.set(View::Shared);
+        } else if let Some(arrival) = take_link_from_url(spaces) {
+            view.set(if arrival == Arrival::Invite { View::Shared } else { View::Start });
         }
     });
     on_cleanup(move || on_hash.remove());
@@ -147,15 +127,13 @@ fn App() -> impl IntoView {
     });
 
     let to_start = move || view.set(View::Start);
+    let open_shared = move |id: String| {
+        spaces.activate(&id);
+        view.set(View::Shared);
+    };
     provide_space_nav(SpaceNav {
-        list: spaces.into(),
-        select: Callback::new(move |id: String| {
-            spaces.update(|l| {
-                l.activate(&id);
-            });
-            save_spaces();
-            view.set(View::Shared);
-        }),
+        list: spaces.list.into(),
+        select: Callback::new(open_shared),
         add: Callback::new(move |()| to_start()),
     });
 
@@ -163,60 +141,29 @@ fn App() -> impl IntoView {
         view! {
             <StartScreen
                 working_copy=working_copy::load_working_copy()
-                spaces=spaces.with_untracked(|l| l.spaces.clone())
+                spaces
+                starter=STARTER
                 on_start_local=move |session: Session| view.set(View::Local(Box::new(session)))
                 on_create_local=move |(name, plan): (String, MealPlan)| view.set(View::Local(Box::new(new_session(&name, plan))))
-                on_open_shared=move |id: String| {
-                    spaces.update(|l| { l.activate(&id); });
-                    save_spaces();
-                    view.set(View::Shared);
-                }
-                on_join=move |next: DeviceAccess| {
-                    join(spaces, &next);
-                    view.set(View::Shared);
-                } />
+                on_open_shared=open_shared />
         }
         .into_any()
     };
-
-    // The open household; the gate is built anew when another one is opened.
-    let active = Memo::new(move |_| spaces.with(|l| l.active().cloned()));
-    let active_id = Memo::new(move |_| active.with(|a| a.as_ref().map(|k| k.id.clone())));
+    let header = move || {
+        view! {
+            <header class="header">
+                <div class="header__title">
+                    <button type="button" class="button button--ghost" on:click=move |_| to_start()>"← Start"</button>
+                    <h1 class="header__switcher"><SpaceSwitcher /></h1>
+                </div>
+            </header>
+        }
+        .into_any()
+    };
     let shared = move || {
-        active_id.track();
-        let Some(known) = active.get_untracked() else { return start_screen() };
-        let id = known.id.clone();
-        let leave = Callback::new(move |()| {
-            spaces.update(|l| l.remove(&id));
-            let id = id.clone();
-            spawn_local(async move { spaces_web::device::clear_key(&id).await });
-            save_spaces();
-            if spaces.with_untracked(|l| l.active().is_none()) {
-                to_start();
-            }
-        });
-        let label_id = known.id.clone();
-        let on_label = move |label: String| {
-            let changed = spaces.try_update(|l| l.set_label(&label_id, &label)).unwrap_or(false);
-            if changed {
-                save_spaces();
-            }
-        };
-        let header = move || {
-            view! {
-                <header class="header">
-                    <div class="header__title">
-                        <button type="button" class="button button--ghost" on:click=move |_| to_start()>"← Start"</button>
-                        <h1 class="header__switcher"><spaces_web::components::switcher::SpaceSwitcher /></h1>
-                    </div>
-                </header>
-            }
-            .into_any()
-        };
-        space_gate(known, STARTER, on_label, leave, header, move |opened| {
+        active_space(spaces, STARTER, start_screen, header, move |opened, leave| {
             view! { <SharedWorkspace opened on_leave=leave on_home=move || to_start() /> }
         })
-        .into_any()
     };
 
     move || match view.get() {

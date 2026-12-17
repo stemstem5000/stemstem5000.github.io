@@ -55,19 +55,19 @@ fn overwrite(store: &MemoryStore, path: &str, text: &str) -> String {
 fn merges_changes_to_the_plan_made_on_two_devices_at_the_same_time() {
     let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
     let (kdf, household) = setup(&crypto, ID, "geheim");
-    let base = block_on(create_space(&store, &crypto, &household, &kdf, test_plan(), NOW)).unwrap();
+    let base = block_on(create_space(&store, &crypto, &household, &kdf, "WG", test_plan(), NOW)).unwrap();
     assert!(!read(&store, &space_path(ID)).text.contains("Lasagne"));
 
     // Device A plans Monday and saves first.
     let mut plan_a = base.document.clone();
     set_entry(&mut plan_a, MONDAY, "slot-2", Some(EntryContent::Meal("meal-1".into())), false);
-    block_on(save_space(&store, &crypto, &household, &base, plan_a, NOW)).unwrap();
+    block_on(save_space(&store, &crypto, &household, &base, "WG", plan_a, NOW)).unwrap();
 
     // Device B, still on the old state, adds a meal and renames another.
     let mut plan_b = base.document.clone();
     add_meal(&mut plan_b, "Suppe");
     update_meal(&mut plan_b, "meal-2", |m| m.name = "Thai-Curry".into());
-    let result = block_on(save_space(&store, &crypto, &household, &base, plan_b, NOW)).unwrap();
+    let result = block_on(save_space(&store, &crypto, &household, &base, "WG", plan_b, NOW)).unwrap();
 
     assert!(result.merged);
     let latest =

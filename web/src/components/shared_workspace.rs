@@ -5,8 +5,7 @@ use leptos::prelude::*;
 use mahlzeiten_core::links::DeviceAccess;
 use mahlzeiten_core::{MealPlan, SharedRecipe, apply_recipe_updates};
 use spaces_web::components::gate::Opened;
-use spaces_web::components::workspace::{invite_section, leave_section, sync_bar, version_list};
-use spaces_web::editor::SpaceEditor;
+use spaces_web::components::workspace::{invite_section, leave_section, name_section, sync_bar, version_list};
 use spaces_web::store::Store;
 
 use super::plan_editor::{PlanEditor, download_plan_copy, today_signal};
@@ -29,7 +28,7 @@ fn BackupCopy(label: String, plan: RwSignal<MealPlan>, photos: PhotoSource) -> i
     view! {
         <div>
             <h2>"Sicherungskopie"</h2>
-            <p class="muted">"Lädt den aktuellen Plan als unverschlüsselte JSON-Datei herunter. Sie lässt sich auf der Startseite als lokaler Plan öffnen."</p>
+            <p class="muted">"Lädt den aktuellen Plan als unverschlüsselte JSON-Datei herunter. Sie lässt sich auf der Startseite unter «Datei auf diesem Gerät» öffnen."</p>
             <button type="button" class="button" on:click=download>"Kopie herunterladen"</button>
         </div>
     }
@@ -41,10 +40,9 @@ pub fn SharedWorkspace(
     #[prop(into)] on_leave: Callback<()>,
     #[prop(into)] on_home: Callback<()>,
 ) -> impl IntoView {
-    let Opened { store, entry, space: household, synced } = opened;
+    let editor = opened.editor();
+    let Opened { store, space: household, .. } = opened;
     let access = DeviceAccess { space_id: household.id.clone(), token: open_token(&store) };
-    let label = entry.label;
-    let editor = SpaceEditor::new(store.clone(), household.clone(), synced);
     let today = today_signal();
     let ctx = PlanCtx::new(editor.draft, editor.validation, today, Some(Callback::new(move |()| editor.step_done())));
     let photos = PhotoSource::Shared { store: store.clone(), household: household.clone() };
@@ -65,16 +63,17 @@ pub fn SharedWorkspace(
     });
 
     let more_photos = StoredValue::new_local(photos.clone());
-    let title = Signal::stored(label.clone());
+    let title = Signal::derive(move || editor.name.get());
     view! {
-        <PlanEditor title mode_label="Gemeinsam" switcher=true ctx photos
+        <PlanEditor title mode_label="Online" switcher=true ctx photos
             invalid_note="Gespeichert wird erst, wenn alle Eingaben gültig sind:" on_close=on_home
             bar=move || sync_bar(editor)
             more=move || view! {
                 <section class="card stack">
-                    {invite_section(access.clone())}
-                    <BackupCopy label=label.clone() plan=editor.draft photos=more_photos.get_value() />
-                    {leave_section(label.clone(), on_leave)}
+                    {invite_section(access.clone(), editor.name.get_untracked())}
+                    {name_section(editor)}
+                    <BackupCopy label=editor.name.get_untracked() plan=editor.draft photos=more_photos.get_value() />
+                    {leave_section(editor.name.get_untracked(), on_leave)}
                 </section>
                 {version_list(editor)}
             } />

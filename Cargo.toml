@@ -10,8 +10,8 @@ publish = false
 
 [workspace.dependencies]
 mahlzeiten-core = { path = "core" }
-spaces-core = { git = "https://github.com/stemstem5000/spaces", rev = "580336858b751609d8c8441a6321a637069d3fc5" }
-spaces-web = { git = "https://github.com/stemstem5000/spaces", rev = "580336858b751609d8c8441a6321a637069d3fc5" }
+spaces-core = { git = "https://github.com/stemstem5000/spaces", rev = "5fd133eb1c9239acab7fbf1318706c963689d0e4" }
+spaces-web = { git = "https://github.com/stemstem5000/spaces", rev = "5fd133eb1c9239acab7fbf1318706c963689d0e4" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 

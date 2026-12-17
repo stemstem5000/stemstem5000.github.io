@@ -182,7 +182,7 @@ pub fn LocalWorkspace(session: Session, #[prop(into)] on_close: Callback<()>) ->
     };
 
     view! {
-        <PlanEditor title mode_label="Lokal" ctx photos=PhotoSource::Local
+        <PlanEditor title mode_label="Datei" ctx photos=PhotoSource::Local
             invalid_note="Speichern geht erst, wenn alle Eingaben gültig sind:" on_close=close
             bar=move || view! { <SaveBar editor /> }
             more=move || view! {

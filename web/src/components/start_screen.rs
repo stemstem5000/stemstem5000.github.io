@@ -1,21 +1,17 @@
-//! Entry point with both modes: a local plan in a file on this device (like
-//! the budget app), or a shared, encrypted plan in the GitHub data repository.
+//! Entry point with both modes: online, an encrypted household plan in the
+//! data repository (cards from `spaces-web`), or a plan in a file on this device.
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use mahlzeiten_core::links::{
-    DeviceAccess, MAX_REQUEST_MESSAGE, MAX_REQUEST_NAME, SpaceRequest, parse_invite, request_link,
-};
 use mahlzeiten_core::storage::Error;
 use mahlzeiten_core::storage::plan_document::{OpenedPlan, latest_revision, read_plan_file};
 use mahlzeiten_core::{MealPlan, create_empty_plan, create_example_plan};
-use spaces_core::device::KnownSpace;
-use spaces_web::components::switcher::space_name;
+use spaces_web::components::gate::Starter;
+use spaces_web::components::start::online_cards;
+use spaces_web::state::Spaces;
 use wasm_bindgen::JsCast;
 
-use crate::browser::{
-    app_url, can_share, confirm, copy_to_clipboard, describe_js_error, format_date_time, now_iso, share,
-};
+use crate::browser::{confirm, describe_js_error, format_date_time, now_iso};
 use crate::doc_editor::Session;
 use crate::file_access::{OpenedFile, can_overwrite_files, pick_file_to_open, read_chosen_file};
 use crate::photos::cache_photos;
@@ -33,12 +29,6 @@ fn describe_error(error: &Error) -> String {
                 .join("; ")
         ),
         other => format!("Die Datei konnte nicht geöffnet werden: {other}"),
-    }
-}
-
-fn select_on_focus(ev: leptos::ev::FocusEvent) {
-    if let Some(t) = ev.target().and_then(|t| t.dyn_into::<web_sys::HtmlTextAreaElement>().ok()) {
-        t.select();
     }
 }
 
@@ -117,7 +107,7 @@ fn NewPlanCard(#[prop(into)] on_create: Callback<(String, MealPlan)>) -> impl In
     };
     view! {
         <form class="card start-card" on:submit=with_examples>
-            <h2>"Neuer lokaler Plan"</h2>
+            <h2>"Neuer Plan als Datei"</h2>
             <p class="muted">"Beim ersten Speichern legst du die Datei an."</p>
             <label class="field">
                 <span class="field__label">"Name"</span>
@@ -184,130 +174,13 @@ fn ResumeCard(
 
 /// The households this device is logged in to.
 #[component]
-fn SpacesCard(spaces: Vec<KnownSpace>, #[prop(into)] on_open_shared: Callback<String>) -> impl IntoView {
-    let rows = spaces
-        .into_iter()
-        .map(|known| {
-            let name = space_name(&known.label, &known.id);
-            view! {
-                <li>
-                    <button type="button" class="button button--primary" on:click=move |_| on_open_shared.run(known.id.clone())>
-                        {name}
-                    </button>
-                </li>
-            }
-        })
-        .collect_view();
-    view! {
-        <section class="card start-card start-card--resume">
-            <h2>"Gemeinsame Pläne"</h2>
-            <p class="muted">"Dieses Gerät ist bei diesen Haushalten angemeldet. Oben in der App wechselst du zwischen ihnen."</p>
-            <ul class="space-list">{rows}</ul>
-        </section>
-    }
-}
-
-#[component]
-fn InviteCard(has_spaces: bool, #[prop(into)] on_join: Callback<DeviceAccess>) -> impl IntoView {
-    let text = RwSignal::new(String::new());
-    let error = RwSignal::new(None::<String>);
-    let submit = move |ev: leptos::ev::SubmitEvent| {
-        ev.prevent_default();
-        match parse_invite(&text.get_untracked()) {
-            Some(access) => on_join.run(access),
-            None => error.set(Some("Das ist kein gültiger Einladungslink.".into())),
-        }
-    };
-    view! {
-        <form class="card start-card" on:submit=submit>
-            <h2>{if has_spaces { "Weiteren Haushalt hinzufügen" } else { "Einladung einfügen" }}</h2>
-            <p class="muted">
-                "Gemeinsame Pläne gibt es nur mit Einladung. Öffne den Link, den du bekommen hast, oder füge ihn hier ein – "
-                "z. B. in der App auf dem Home-Bildschirm."
-                {has_spaces.then_some(" Die Haushalte, bei denen du schon angemeldet bist, bleiben erhalten.")}
-            </p>
-            <label class="field">
-                <span class="field__label">"Einladungslink"</span>
-                <textarea rows="3" spellcheck="false" prop:value=move || text.get()
-                    on:input=move |ev| { text.set(event_target_value(&ev)); error.set(None); }></textarea>
-            </label>
-            <button type="submit" class="button button--primary" disabled=move || text.with(|t| t.trim().is_empty())>"Weiter"</button>
-            {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
-        </form>
-    }
-}
-
-/// For a household without invitation: a request the admin can approve with one click.
-#[component]
-fn RequestCard() -> impl IntoView {
-    let name = RwSignal::new(String::new());
-    let message = RwSignal::new(String::new());
-    let link = RwSignal::new(None::<String>);
-    let copied = RwSignal::new(false);
-    let submit = move |ev: leptos::ev::SubmitEvent| {
-        ev.prevent_default();
-        let request = SpaceRequest { name: name.get_untracked(), message: message.get_untracked() };
-        let url = request_link(&request, &app_url());
-        link.set(Some(url.clone()));
-        copied.set(false);
-        let text = format!("Anfrage für den Mahlzeitenplan: «{}»", request.name.trim());
-        spawn_local(async move {
-            if can_share() {
-                match share("Anfrage für den Mahlzeitenplan", Some(&text), &url).await {
-                    Ok(()) | Err(true) => return, // shared, or closed by the user; the link stays below
-                    Err(false) => {}
-                }
-            }
-            if copy_to_clipboard(&url).await {
-                copied.try_set(true);
-            }
-        });
-    };
-    view! {
-        <form class="card start-card" on:submit=submit>
-            <h2>"Noch keine Einladung?"</h2>
-            <p class="muted">
-                "Frag hier einen Zugang an. Du bekommst einen Link, den du der Person schickst, die die App betreut – z. B. per Signal "
-                "oder Mail. Sobald sie euren Haushalt freigeschaltet hat, schickt sie dir einen Einladungslink zurück."
-            </p>
-            <label class="field">
-                <span class="field__label">"Name eures Haushalts"</span>
-                <input maxlength=MAX_REQUEST_NAME.to_string() placeholder="z. B. WG Bern" prop:value=move || name.get()
-                    on:input=move |ev| { name.set(event_target_value(&ev)); link.set(None); } />
-            </label>
-            <label class="field">
-                <span class="field__label">"Nachricht (wer ihr seid)"</span>
-                <textarea rows="2" maxlength=MAX_REQUEST_MESSAGE.to_string() placeholder="z. B. Hallo, hier sind Anna und Luca"
-                    prop:value=move || message.get()
-                    on:input=move |ev| { message.set(event_target_value(&ev)); link.set(None); }></textarea>
-            </label>
-            <button type="submit" class="button" disabled=move || name.with(|n| n.trim().is_empty())>"Anfrage teilen"</button>
-            {move || link.get().map(|url| view! {
-                <div class="stack">
-                    <p class="muted">
-                        {move || if copied.get() {
-                            "Der Link ist kopiert. Schick ihn jetzt an die Person, die die App betreut:"
-                        } else {
-                            "Schick diesen Link an die Person, die die App betreut:"
-                        }}
-                    </p>
-                    <textarea class="invite-link" readonly rows="3" prop:value=url on:focus=select_on_focus></textarea>
-                    <p class="muted">"Der Link enthält nur den Namen und die Nachricht, nichts Geheimes."</p>
-                </div>
-            })}
-        </form>
-    }
-}
-
-#[component]
 pub fn StartScreen(
     working_copy: Option<WorkingCopy>,
-    /// The shared households this device is logged in to.
-    spaces: Vec<KnownSpace>,
+    spaces: Spaces,
+    starter: Starter<MealPlan>,
     #[prop(into)] on_start_local: Callback<Session, ()>,
     #[prop(into)] on_create_local: Callback<(String, MealPlan)>,
     #[prop(into)] on_open_shared: Callback<String>,
-    #[prop(into)] on_join: Callback<DeviceAccess>,
 ) -> impl IntoView {
     let resumable = RwSignal::new(working_copy);
     view! {
@@ -316,22 +189,18 @@ pub fn StartScreen(
 
             <section class="mode">
                 <div class="mode__intro">
-                    <h2>"Gemeinsam"</h2>
+                    <h2>"Online"</h2>
                     <p class="muted">
-                        "Ein Plan für alle Geräte eines Haushalts, automatisch abgeglichen. Verschlüsselt mit eurer Passphrase und "
-                        "gespeichert im privaten Daten-Repository."
+                        "Ein Plan pro Haushalt, auf allen Geräten und für alle im Haushalt, automatisch abgeglichen. "
+                        "Verschlüsselt mit eurer Passphrase – ohne sie kann ihn niemand lesen."
                     </p>
                 </div>
-                <div class="start-grid">
-                    {(!spaces.is_empty()).then(|| view! { <SpacesCard spaces=spaces.clone() on_open_shared /> })}
-                    <InviteCard has_spaces=!spaces.is_empty() on_join />
-                    <RequestCard />
-                </div>
+                <div class="start-grid">{online_cards(spaces, starter, on_open_shared)}</div>
             </section>
 
             <section class="mode">
                 <div class="mode__intro">
-                    <h2>"Lokal"</h2>
+                    <h2>"Datei auf diesem Gerät"</h2>
                     <p class="muted">
                         "Ein Plan als JSON-Datei auf deinem Gerät, ohne Konto und ohne Server – du öffnest und speicherst die Datei selbst."
                     </p>

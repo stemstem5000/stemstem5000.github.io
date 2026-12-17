@@ -13,27 +13,27 @@ erzeugt hat (`core/tests/compat.rs`).
 ## Was die App kann
 
 - **Zwei Arten, einen Plan zu führen**
-  - *Lokal*: der Plan ist eine JSON-Datei auf deinem Gerät, ohne Konto und ohne Server.
-    Jede Speicherung ist eine neue Version in der Datei.
-  - *Gemeinsam*: ein Plan für alle Geräte eines Haushalts, mit eurer Passphrase
+  - *Online*: ein Plan für alle Geräte eines Haushalts, mit eurer Passphrase
     verschlüsselt (PBKDF2 + AES-GCM) und im privaten Repository
     `stemstem5000/app-data` (Ordner `meals/`) gespeichert. Änderungen werden automatisch gespeichert
     und mit anderen Geräten abgeglichen. Ein Gerät kann bei mehreren Haushalten
-    angemeldet sein und oben in der App zwischen ihnen wechseln.
+    angemeldet sein und oben in der App zwischen ihnen wechseln. Mit einem Zugangslink
+    (gilt für alle Apps) legt man Haushalte selbst an und lädt andere ein.
+  - *Datei auf diesem Gerät*: der Plan ist eine JSON-Datei, ohne Konto und ohne Server.
+    Jede Speicherung ist eine neue Version in der Datei.
 - **Gerichte**: wie oft, Aufwand, Stichworte, Zutaten, Zubereitung, Foto, Notiz.
 - **Plan**: schlägt Gerichte vor, die wieder dran sind. Aufwand pro Wochentag,
   Abstand zwischen Wiederholungen und Stichworte an Nachbartagen werden beachtet.
   Fixieren, neu würfeln, verschieben (ziehen oder antippen), Verlauf der letzten 14 Tage.
 - **Veröffentlichte Rezepte**: Haushalte können Rezepte signiert veröffentlichen. Andere
   übernehmen sie (bleiben verknüpft) oder machen eine eigene Kopie daraus.
-- **Admin** (`#admin`): signiertes Haushaltsverzeichnis, Einladungslinks, Anfragen
-  von Haushalten mit einem Klick freischalten.
+- **Admin** (`#admin`): Zugangslinks für Personen erstellen, auch als Antwort auf eine Anfrage.
 
 ## Aufbau
 
 | Ordner | Inhalt |
 |---|---|
-| `core/` | Datenmodell, Validierung, Vorschläge, Bearbeitungen, Dateiformate, Fotos und veröffentlichte Rezepte. Reines Rust ohne Browser. Verschlüsselung, Haushaltsdateien, Verzeichnis und Links kommen aus [`spaces-core`](https://github.com/stemstem5000/spaces). |
+| `core/` | Datenmodell, Validierung, Vorschläge, Bearbeitungen, Dateiformate, Fotos und veröffentlichte Rezepte. Reines Rust ohne Browser. Verschlüsselung, Haushaltsdateien, Zugang und Links kommen aus [`spaces-core`](https://github.com/stemstem5000/spaces). |
 | `core/tests/` | Tests aus den Vitest-Tests übernommen, dazu Kompatibilitätstests mit Dateien der TypeScript-App (`core/tests/fixtures/`, fiktive Daten) |
 | `web/` | Oberfläche mit [Leptos](https://leptos.dev) (CSR). Entsperren, Speichern, Versionen, Einladen, Umschalter und Admin kommen aus [`spaces-web`](https://github.com/stemstem5000/spaces); hier bleiben Plan, Gerichte, Fotos und Rezepte. |
 | `assets/` | Stylesheet, Icons, Manifest und `boot.js`, das das WebAssembly startet |
@@ -60,9 +60,8 @@ trunk build --release       # statische Website nach dist/
 ```
 
 Im Entwicklungs-Build (ohne `--release`) gibt es einen Speicher im Browser statt GitHub:
-Unter `#admin` einen Schlüssel erzeugen (er gilt dann in diesem Browser), mit dem
-Token `dev` anmelden, einen Haushalt anlegen und dessen Einladungslink mit dem Token
-`dev` öffnen. Im Release-Build gibt es das nicht.
+Unter `#admin` mit dem Token `dev` einen Zugangslink erstellen und öffnen, dann auf der
+Startseite einen Haushalt anlegen. Im Release-Build gibt es das nicht.
 
 Die gebaute App ist etwa 1,4 MB gross (rund 550 KB komprimiert).
 
