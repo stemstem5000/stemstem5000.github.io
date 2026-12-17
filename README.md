@@ -17,7 +17,7 @@ immer mit dem aktuellen Zugang des Geräts, ein neuer Zugangslink bringt also al
 zum Laufen.
 
 Alle Apps teilen sich ein Daten-Repository; jede legt ihre Dateien in einem eigenen Ordner
-ab (`data_dir`, z. B. `meals/`, `budget/`).
+ab (`data_dir`: `meals/`, `budget/`, `finance/`).
 
 Der Code stammt aus dem Mahlzeitenplan. Dateiformat, Verzeichnis und Speicherschlüssel
 im Browser sind dieselben geblieben, so bleiben Geräte angemeldet und Dateien lesbar.
