@@ -38,5 +38,5 @@ pub const APPS: &[App] = &[
 ];
 
 /// Note at the bottom of the screen.
-pub const FOOTER: &str = "Budget und Mahlzeitenplan speichern online und verschlüsselt – allein oder geteilt, \
-     ohne Passphrase liest niemand mit. Oder als Datei auf deinem Gerät. Der Finanzplan läuft nur lokal.";
+pub const FOOTER: &str = "Alle Apps speichern online und verschlüsselt – allein oder geteilt, \
+     ohne Passphrase liest niemand mit. Oder als Datei auf deinem Gerät. Ein Zugangslink gilt für alle Apps.";
