@@ -19,7 +19,7 @@ use leptos::prelude::*;
 use mahlzeiten_core::links::{SpaceRequest, parse_request};
 use mahlzeiten_core::storage::REGISTRY_FORMAT;
 use mahlzeiten_core::storage::plan_document::{create_document, file_name_for};
-use mahlzeiten_core::{MealPlan, create_empty_plan, create_example_plan};
+use mahlzeiten_core::{MealPlan, create_empty_plan};
 use spaces_web::components::admin::AdminView;
 use spaces_web::components::gate::Starter;
 use spaces_web::components::switcher::{SpaceNav, SpaceSwitcher, provide_space_nav};
@@ -53,10 +53,8 @@ static APP: SpaceApp = SpaceApp {
     },
 };
 
-const STARTER: Starter<MealPlan> = Starter {
-    option: Some("Mit Beispielgerichten starten"),
-    document: |examples| if examples { create_example_plan() } else { create_empty_plan() },
-};
+/// Online households start empty; the example dishes are only offered for a plan in a file.
+const STARTER: Starter<MealPlan> = Starter { option: None, document: |_| create_empty_plan() };
 
 #[derive(Clone)]
 enum View {
