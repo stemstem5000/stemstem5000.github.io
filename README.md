@@ -17,7 +17,7 @@ erzeugt hat (`core/tests/compat.rs`).
     Jede Speicherung ist eine neue Version in der Datei.
   - *Gemeinsam*: ein Plan für alle Geräte eines Haushalts, mit eurer Passphrase
     verschlüsselt (PBKDF2 + AES-GCM) und im privaten Repository
-    `stemstem5000/meals-data` gespeichert. Änderungen werden automatisch gespeichert
+    `stemstem5000/app-data` (Ordner `meals/`) gespeichert. Änderungen werden automatisch gespeichert
     und mit anderen Geräten abgeglichen. Ein Gerät kann bei mehreren Haushalten
     angemeldet sein und oben in der App zwischen ihnen wechseln.
 - **Gerichte**: wie oft, Aufwand, Stichworte, Zutaten, Zubereitung, Foto, Notiz.
