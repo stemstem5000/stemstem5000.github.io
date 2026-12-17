@@ -21,7 +21,9 @@ Ein Budget liegt auf zwei Arten:
   speicherst sie wieder. Nichts davon wird hochgeladen.
 
 Für «Online» braucht es einen Zugangslink vom Admin (`#admin`); er gilt für alle Apps. Damit
-legt man Budgets selbst an und lädt andere mit einem Einladungslink dazu ein.
+legt man Budgets selbst an und lädt andere mit einem Einladungslink dazu ein. Ein neues Online-Budget
+startet wahlweise mit dem Assistenten oder mit einer Datei. Auf einem neuen Gerät findet
+«Wiederfinden» die eigenen Budgets mit der Passphrase.
 Verschlüsselung, Synchronisation, Versionen, Zugang und Einladungen kommen aus
 [`spaces`](https://github.com/stemstem5000/spaces).
 
