@@ -334,3 +334,51 @@ input:disabled { opacity: 0.5; }
 .pie__svg { display: block; width: 100%; }
 .pie__slice { transition: opacity 0.15s; cursor: default; }
 .pie__slice--dimmed { opacity: 0.45; }
+
+/* Shared budgets (spaces-web): switcher, sync bar, gate, invitations, versions, admin */
+.start-heading { margin: 24px 0 10px; font-size: 1.1rem; }
+.checkbox-group { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.checkbox { display: flex; align-items: center; gap: 6px; font-size: 0.9rem; }
+.checkbox input { accent-color: var(--accent); }
+.row-actions { display: flex; }
+.app--narrow { max-width: 720px; }
+.savebar__dot { width: 9px; height: 9px; border-radius: 50%; background: var(--good); flex: none; }
+.savebar--pending .savebar__dot, .savebar--saving .savebar__dot { background: var(--accent); }
+.savebar--invalid .savebar__dot, .savebar--error .savebar__dot { background: var(--critical); }
+.invite-link { margin-top: 10px; font-size: 0.8rem; word-break: break-all; }
+.copy-button { align-self: flex-start; margin-top: 4px; }
+.households { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; }
+.household { border-bottom: 1px solid var(--grid); padding: 10px 0; }
+.household__head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.household__head .muted { margin: 0; font-size: 0.8rem; }
+.household__head .row-actions { margin-left: auto; }
+.household__name { font-weight: 600; }
+.invite { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; margin-top: 8px; border-radius: 10px; background: var(--page); }
+.setup .checkbox { align-self: flex-start; }
+.request-panel { padding: 14px; border: 1px solid var(--accent); border-radius: 12px; }
+.request-panel h3 { margin: 0 0 6px; }
+.request-panel__message { white-space: pre-wrap; margin: 0 0 6px; }
+.revision--group { display: block; }
+.revision__row { display: flex; align-items: center; gap: 12px; }
+.revision__count { display: block; margin-top: 2px; font-size: 0.82rem; color: var(--text-secondary); text-decoration: none; }
+.revisions--nested { margin: 6px 0 0 14px; }
+.revisions--nested .revision:last-child { border-bottom: 0; }
+
+/* The shared mode's status bar stays one line on phones: it is sticky and must not hide the content. */
+@media (max-width: 640px) {
+  .savebar--sync { flex-wrap: nowrap; padding: 6px 6px 6px 12px; }
+  .savebar--sync .savebar__status { width: auto; flex: 1; min-width: 0; font-size: 0.82rem; }
+  .savebar--sync .button { padding: 4px 8px; font-size: 0.82rem; }
+}
+.header__switcher { margin: 0; font-size: 1.5rem; min-width: 0; }
+.space-switcher { display: inline-flex; max-width: 100%; }
+.space-switcher__select {
+  font: inherit; font-weight: 700; color: var(--text-primary); background: transparent; border: 1px solid transparent;
+  border-radius: 10px; padding: 2px 28px 2px 6px; margin-left: -6px; max-width: 100%; text-overflow: ellipsis; cursor: pointer;
+  appearance: none; -webkit-appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: right 12px center, right 7px center; background-size: 5px 5px; background-repeat: no-repeat;
+}
+.space-switcher__select:hover, .space-switcher__select:focus-visible { border-color: var(--border); background-color: var(--surface-1); }
+.space-list { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 640px) { .header__switcher { font-size: 1.2rem; } }

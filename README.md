@@ -8,9 +8,22 @@ Funktionen, Texte, Aussehen und Dateiformat sind gleich geblieben: Alte Dateien 
 Ein Test prüft, dass eine Datei der TypeScript-App Byte für Byte gleich
 zurückgeschrieben wird.
 
-**Deine Daten bleiben bei dir.** Die Website hat keinen Server und keine Datenbank.
-Jedes Budget ist eine JSON-Datei auf deinem Gerät. Du öffnest sie, bearbeitest sie und
-speicherst sie wieder. Nichts davon wird hochgeladen.
+Ein Budget liegt auf zwei Arten:
+
+- **Eigene Datei**: eine JSON-Datei auf deinem Gerät. Du öffnest sie, bearbeitest sie und
+  speicherst sie wieder. Nichts davon wird hochgeladen.
+- **Gemeinsames Budget**: verschlüsselt im privaten Repository `stemstem5000/budget-data`,
+  für dich allein oder für mehrere Personen (z. B. ein eigenes und ein Haushaltsbudget).
+  Die Passphrase verlässt das Gerät nie, GitHub sieht nur Geheimtext. Änderungen werden
+  automatisch gespeichert und mit anderen Geräten abgeglichen; ändern zwei gleichzeitig,
+  werden beide Änderungen zusammengeführt. Ein Gerät kann mehrere gemeinsame Budgets kennen
+  und oben in der App zwischen ihnen wechseln. Ein gemeinsames Budget lässt sich als Datei
+  herunterladen, und eine Datei lässt sich in ein gemeinsames Budget übernehmen.
+
+Gemeinsame Budgets gibt es nur mit Einladung: Der Admin schaltet sie unter `#admin` frei
+(signiertes Verzeichnis, derselbe Admin-Schlüssel wie im Mahlzeitenplan). Verschlüsselung,
+Synchronisation, Versionen und Einladungen kommen aus
+[`spaces`](https://github.com/stemstem5000/spaces).
 
 ## Was die App kann
 
@@ -31,9 +44,9 @@ speicherst sie wieder. Nichts davon wird hochgeladen.
 
 | Ordner | Inhalt |
 |---|---|
-| `core/` | Datenmodell, Validierung, Auswertung, Flussdiagramm-Daten, Geometrie von Sankey und Ring, Assistent, Dateiformat mit Versionen. Reines Rust ohne Browser, getestet mit `cargo test`. |
+| `core/` | Datenmodell, Validierung, Auswertung, Flussdiagramm-Daten, Geometrie von Sankey und Ring, Assistent, Dateiformat mit Versionen, Zusammenführen gleichzeitiger Änderungen (`merge.rs`) und das Budget als Inhalt eines gemeinsamen Bereichs (`shared.rs`). Reines Rust ohne Browser, getestet mit `cargo test`. |
 | `core/tests/` | Tests mit fiktiven Daten (aus den Vitest-Tests übernommen und ergänzt) |
-| `web/` | Oberfläche mit [Leptos](https://leptos.dev) (CSR), Öffnen/Speichern von Dateien, Zwischenstand im Browser |
+| `web/` | Oberfläche mit [Leptos](https://leptos.dev) (CSR), Öffnen/Speichern von Dateien, Zwischenstand im Browser, gemeinsame Budgets über `spaces-web` |
 | `assets/` | Stylesheet, Icons, Manifest und `boot.js`, das das WebAssembly startet |
 | `index.html`, `Trunk.toml` | Einstieg für [Trunk](https://trunkrs.dev), das die Website baut |
 
@@ -69,13 +82,14 @@ Die gebaute App ist etwa 750 KB gross (rund 300 KB komprimiert).
 ## Sicherheit
 
 Die Seite enthält eine Content-Security-Policy. Sie verbietet Inline-Skripte,
-fremde Server und Formulare. Gegenüber der TypeScript-Version gibt es zwei
-Unterschiede, die WebAssembly braucht:
+fremde Server (ausser der GitHub-API für gemeinsame Budgets) und Formulare.
+Gegenüber der TypeScript-Version gibt es zwei Unterschiede, die WebAssembly braucht:
 
 - `script-src 'wasm-unsafe-eval'`: Damit darf der Browser das eigene WebAssembly
   kompilieren.
 - `connect-src 'self'` statt `'none'`: Damit darf die Seite die `.wasm`-Datei von der
-  eigenen Adresse laden. Verbindungen zu anderen Servern bleiben verboten.
+  eigenen Adresse laden. Dazu kommt `https://api.github.com` für gemeinsame Budgets;
+  andere Server bleiben verboten.
 
 Deshalb startet `assets/boot.js` die App, und Trunks Live-Reload ist aus: Beide
 würden sonst ein Inline-Skript brauchen.

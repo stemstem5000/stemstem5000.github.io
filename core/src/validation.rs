@@ -11,18 +11,8 @@ use crate::format::format_amount;
 
 pub const MAX_AMOUNT: f64 = 100_000_000.0;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ValidationIssue {
-    /// Dotted path to the field, e.g. `categories.0.items.1.amount`.
-    pub path: String,
-    pub message: String,
-}
-
-impl ValidationIssue {
-    pub fn new(path: impl Into<String>, message: impl Into<String>) -> Self {
-        Self { path: path.into(), message: message.into() }
-    }
-}
+/// A problem at a dotted path, e.g. `categories.0.items.1.amount` (shared with `spaces-core`).
+pub use spaces_core::ValidationIssue;
 
 /// A valid, normalized budget (ids and names trimmed), or everything that is wrong with it.
 pub type ValidationResult = Result<Budget, Vec<ValidationIssue>>;

@@ -7,6 +7,7 @@ use super::budget_form::BudgetForm;
 use super::charts::BudgetChart;
 use super::overview::{CategoryTable, ChecksPanel, KpiTiles};
 use crate::browser::{confirm, format_date_time};
+use crate::draft::BudgetDraft;
 use crate::editor::{Editor, SaveProblem, Session};
 use crate::working_copy::clear_working_copy;
 
@@ -166,6 +167,38 @@ fn RevisionList(editor: Editor) -> impl IntoView {
     }
 }
 
+/// Figures, chart, categories and checks of the budget.
+pub fn overview_tab(inputs: BudgetDraft) -> impl IntoView {
+    let evaluation: Signal<_> = inputs.evaluation.into();
+    let summary = Signal::derive(move || inputs.evaluation.with(|e| e.summary.clone()));
+    let checks = Signal::derive(move || inputs.evaluation.with(|e| e.checks.clone()));
+    let issues: Signal<_> = inputs.issues.into();
+    view! {
+        <KpiTiles summary />
+        <BudgetChart evaluation />
+        <div class="grid-2">
+            <CategoryTable summary />
+            <ChecksPanel checks issues />
+        </div>
+    }
+}
+
+/// The inputs, with the key figures beside them.
+pub fn inputs_tab(inputs: BudgetDraft) -> impl IntoView {
+    let summary = Signal::derive(move || inputs.evaluation.with(|e| e.summary.clone()));
+    let checks = Signal::derive(move || inputs.evaluation.with(|e| e.checks.clone()));
+    let issues: Signal<_> = inputs.issues.into();
+    view! {
+        <div class="grid-2 grid-2--inputs">
+            <BudgetForm editor=inputs />
+            <div class="stack sticky-side">
+                <KpiTiles summary compact=true />
+                <ChecksPanel checks issues />
+            </div>
+        </div>
+    }
+}
+
 #[component]
 pub fn DocumentWorkspace(session: Session, #[prop(into)] on_close: Callback<()>) -> impl IntoView {
     // A brand-new, still empty budget starts with the inputs; everything else with the overview.
@@ -187,31 +220,9 @@ pub fn DocumentWorkspace(session: Session, #[prop(into)] on_close: Callback<()>)
     };
 
     let has_issues = move || editor.issues.with(|i| !i.is_empty());
-    let evaluation: Signal<_> = editor.evaluation.into();
-    let summary = Signal::derive(move || editor.evaluation.with(|e| e.summary.clone()));
-    let checks = Signal::derive(move || editor.evaluation.with(|e| e.checks.clone()));
-    let issues: Signal<_> = editor.issues.into();
-
     let content = move || match tab.get() {
-        Tab::Overview => view! {
-            <KpiTiles summary />
-            <BudgetChart evaluation />
-            <div class="grid-2">
-                <CategoryTable summary />
-                <ChecksPanel checks issues />
-            </div>
-        }
-        .into_any(),
-        Tab::Inputs => view! {
-            <div class="grid-2 grid-2--inputs">
-                <BudgetForm editor />
-                <div class="stack sticky-side">
-                    <KpiTiles summary compact=true />
-                    <ChecksPanel checks issues />
-                </div>
-            </div>
-        }
-        .into_any(),
+        Tab::Overview => overview_tab(editor.inputs).into_any(),
+        Tab::Inputs => inputs_tab(editor.inputs).into_any(),
         Tab::Revisions => view! { <RevisionList editor /> }.into_any(),
     };
 

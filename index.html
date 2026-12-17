@@ -3,17 +3,18 @@
   <head>
     <meta charset="UTF-8" />
     <!--
-      Content-Security-Policy: no inline scripts, no third-party hosts, no forms.
+      Content-Security-Policy: no inline scripts, no third-party hosts except the
+      GitHub API (shared budgets), no forms.
       'wasm-unsafe-eval' lets the browser compile the app's own WebAssembly;
       connect-src 'self' is needed to load that .wasm file from this site.
     -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; connect-src 'self'; form-action 'none'; object-src 'none'; worker-src 'none'; base-uri 'none'"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; connect-src 'self' https://api.github.com; form-action 'none'; object-src 'none'; worker-src 'none'; base-uri 'none'"
     />
     <meta name="referrer" content="no-referrer" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="description" content="Monatsbudget mit Flussdiagramm. Deine Daten bleiben in deiner Datei." />
+    <meta name="description" content="Monatsbudget mit Flussdiagramm – in deiner eigenen Datei oder verschlüsselt mit anderen geteilt." />
     <meta name="theme-color" content="#1baf7a" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Budget" />

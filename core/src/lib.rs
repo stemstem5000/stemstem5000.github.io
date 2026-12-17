@@ -8,7 +8,9 @@ pub mod edits;
 pub mod flow;
 pub mod format;
 pub mod math;
+pub mod merge;
 pub mod sankey;
+pub mod shared;
 pub mod storage;
 pub mod summary;
 pub mod validation;
@@ -18,6 +20,7 @@ pub use budget::*;
 pub use checks::{CheckResult, run_checks};
 pub use edits::*;
 pub use flow::{Flow, FlowLink, FlowNode, FlowNodeKind, build_flow, without_items};
+pub use merge::merge_budgets;
 pub use summary::{BudgetSummary, CategorySummary, ItemSummary, category_total, summarize_budget};
 pub use validation::{ValidationIssue, ValidationResult, validate_budget, validate_budget_value};
 

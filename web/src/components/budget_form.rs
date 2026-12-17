@@ -12,7 +12,7 @@ use leptos::prelude::*;
 use super::number_field::NumberField;
 use super::overview::category_color;
 use crate::browser::{confirm, format_chf, format_percent};
-use crate::editor::Editor;
+use crate::draft::BudgetDraft;
 
 /// Where an entry sits in the budget, for the paths of validation issues.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -33,7 +33,7 @@ impl Position {
 }
 
 /// Error message for a field of the entry at `position`, if any.
-fn error_of(editor: Editor, position: Memo<Option<Position>>, field: &'static str) -> Signal<Option<String>> {
+fn error_of(editor: BudgetDraft, position: Memo<Option<Position>>, field: &'static str) -> Signal<Option<String>> {
     Signal::derive(move || {
         let path = position.get()?.path(field);
         editor.issues.with(|issues| issues.iter().find(|i| i.path == path).map(|i| i.message.clone()))
@@ -75,12 +75,12 @@ fn IconButton(
 }
 
 /// Text of the entry, or empty once it is gone.
-fn text_of(editor: Editor, read: impl Fn(&Budget) -> Option<String> + Send + Sync + 'static) -> Signal<String> {
+fn text_of(editor: BudgetDraft, read: impl Fn(&Budget) -> Option<String> + Send + Sync + 'static) -> Signal<String> {
     Signal::derive(move || editor.draft.with(|b| read(b).unwrap_or_default()))
 }
 
 #[component]
-fn IncomeRow(editor: Editor, id: String) -> impl IntoView {
+fn IncomeRow(editor: BudgetDraft, id: String) -> impl IntoView {
     let draft = editor.draft;
     let position = {
         let id = id.clone();
@@ -92,7 +92,7 @@ fn IncomeRow(editor: Editor, id: String) -> impl IntoView {
 
     let set_name = move |text: String| editor.edit(|b| set_income_name(b, &id3, text));
     let set_amount = move |v: Option<f64>| editor.edit(|b| set_income_amount(b, &id4, v));
-    let remove = move |_| editor.edit(|b| remove_income(b, &id5));
+    let remove = move |_| editor.step(|b| remove_income(b, &id5));
     let remove_label = Signal::derive(move || format!("{} entfernen", name.get()));
 
     view! {
@@ -142,7 +142,7 @@ fn set_category_amount(b: &mut Budget, id: &str, value: Option<f64>) {
 }
 
 #[component]
-fn ItemRow(editor: Editor, category_id: String, id: String) -> impl IntoView {
+fn ItemRow(editor: BudgetDraft, category_id: String, id: String) -> impl IntoView {
     let draft = editor.draft;
     let position = {
         let (category_id, id) = (category_id.clone(), id.clone());
@@ -175,9 +175,9 @@ fn ItemRow(editor: Editor, category_id: String, id: String) -> impl IntoView {
     let (ids1, ids2, ids3, ids4, ids5) = (ids.clone(), ids.clone(), ids.clone(), ids.clone(), ids);
     let set_name = move |text: String| editor.edit(|b| set_item_name(b, &ids1, text));
     let set_amount = move |v: Option<f64>| editor.edit(|b| set_item_amount(b, &ids2, v));
-    let move_up = move |_| editor.edit(|b| move_item(b, &ids3.0, &ids3.1, -1));
-    let move_down = move |_| editor.edit(|b| move_item(b, &ids4.0, &ids4.1, 1));
-    let remove = move |_| editor.edit(|b| remove_item(b, &ids5.0, &ids5.1));
+    let move_up = move |_| editor.step(|b| move_item(b, &ids3.0, &ids3.1, -1));
+    let move_down = move |_| editor.step(|b| move_item(b, &ids4.0, &ids4.1, 1));
+    let remove = move |_| editor.step(|b| remove_item(b, &ids5.0, &ids5.1));
     let amount_label = Signal::derive(move || format!("{} Betrag", name.get()));
     let remove_label = Signal::derive(move || format!("{} entfernen", name.get()));
     let first = Signal::derive(move || index() == 0);
@@ -198,7 +198,7 @@ fn ItemRow(editor: Editor, category_id: String, id: String) -> impl IntoView {
 }
 
 #[component]
-fn CategoryCard(editor: Editor, id: String) -> impl IntoView {
+fn CategoryCard(editor: BudgetDraft, id: String) -> impl IntoView {
     let draft = editor.draft;
     let position = {
         let id = id.clone();
@@ -248,7 +248,7 @@ fn CategoryCard(editor: Editor, id: String) -> impl IntoView {
         if items > 0 && !confirm(&message) {
             return;
         }
-        editor.edit(|b| remove_category(b, &id5));
+        editor.step(|b| remove_category(b, &id5));
     };
 
     let set_name = move |text: String| editor.edit(|b| set_category_name(b, &id1, text));
@@ -260,8 +260,8 @@ fn CategoryCard(editor: Editor, id: String) -> impl IntoView {
                 on_change=set_amount />
         }
     };
-    let move_up = move |_| editor.edit(|b| move_category(b, &id3, -1));
-    let move_down = move |_| editor.edit(|b| move_category(b, &id4, 1));
+    let move_up = move |_| editor.step(|b| move_category(b, &id3, -1));
+    let move_down = move |_| editor.step(|b| move_category(b, &id4, 1));
     let remove_label = Signal::derive(move || format!("{} entfernen", name.get()));
     let first = Signal::derive(move || index() == 0);
     let last = Signal::derive(move || index() + 1 >= count.get());
@@ -293,7 +293,7 @@ fn CategoryCard(editor: Editor, id: String) -> impl IntoView {
                     </For>
                 </div>
             </Show>
-            <button type="button" class="button button--ghost button--add" on:click=move |_| editor.edit(|b| add_item(b, &id7))>
+            <button type="button" class="button button--ghost button--add" on:click=move |_| editor.step(|b| add_item(b, &id7))>
                 {move || if has_items() { "+ Position" } else { "+ In Positionen aufteilen" }}
             </button>
         </fieldset>
@@ -301,7 +301,7 @@ fn CategoryCard(editor: Editor, id: String) -> impl IntoView {
 }
 
 #[component]
-pub fn BudgetForm(editor: Editor) -> impl IntoView {
+pub fn BudgetForm(editor: BudgetDraft) -> impl IntoView {
     let draft = editor.draft;
     let income_ids = Memo::new(move |_| draft.with(|b| b.incomes.iter().map(|i| i.id.clone()).collect::<Vec<_>>()));
     let category_ids =
@@ -317,14 +317,14 @@ pub fn BudgetForm(editor: Editor) -> impl IntoView {
                 <For each=move || income_ids.get() key=|id| id.clone() let:id>
                     <IncomeRow editor id />
                 </For>
-                <button type="button" class="button" on:click=move |_| editor.edit(add_income)>"+ Einkommen hinzufügen"</button>
+                <button type="button" class="button" on:click=move |_| editor.step(add_income)>"+ Einkommen hinzufügen"</button>
             </div>
             <h3>"Ausgaben & Sparen"</h3>
             <div class="categories">
                 <For each=move || category_ids.get() key=|id| id.clone() let:id>
                     <CategoryCard editor id />
                 </For>
-                <button type="button" class="button" on:click=move |_| editor.edit(add_category)>"+ Kategorie hinzufügen"</button>
+                <button type="button" class="button" on:click=move |_| editor.step(add_category)>"+ Kategorie hinzufügen"</button>
             </div>
         </section>
     }

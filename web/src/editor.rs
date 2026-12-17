@@ -6,12 +6,13 @@ use budget_core::storage::{
     BudgetDocument, Revision, append_revision, file_name_for, is_changed_elsewhere, latest_revision, parse_document,
     restore_revision, serialize_document,
 };
-use budget_core::{Budget, BudgetEvaluation, ValidationIssue, ValidationResult, evaluate_budget, validate_budget};
+use budget_core::{Budget, ValidationIssue, ValidationResult, validate_budget};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use wasm_bindgen::JsValue;
 
 use crate::browser::{describe_js_error, now_iso, set_unsaved_work};
+use crate::draft::BudgetDraft;
 use crate::file_access::{FileTarget, choose_save_target, deliver_file, is_abort_error};
 use crate::working_copy::store_working_copy;
 
@@ -51,10 +52,10 @@ pub struct Editor {
     pub latest: Memo<Revision>,
     pub validation: Memo<ValidationResult>,
     pub issues: Memo<Vec<ValidationIssue>>,
-    /// While the draft is invalid, the figures of the last valid state.
-    pub evaluation: Memo<BudgetEvaluation>,
     pub is_dirty: Memo<bool>,
     pub has_unsaved_work: Memo<bool>,
+    /// What the inputs and the overview work with.
+    pub inputs: BudgetDraft,
     target: StoredValue<Option<FileTarget>, LocalStorage>,
     /// The state last read from or written to the file, for conflict detection.
     baseline: StoredValue<Option<BudgetDocument>>,
@@ -72,11 +73,7 @@ impl Editor {
 
         let latest = Memo::new(move |_| document.with(|d| latest_revision(d).clone()));
         let validation = Memo::new(move |_| draft.with(validate_budget));
-        let issues = Memo::new(move |_| validation.with(|r| r.as_ref().err().cloned().unwrap_or_default()));
-        let evaluation = Memo::new(move |previous: Option<&BudgetEvaluation>| match validation.get() {
-            Ok(budget) => evaluate_budget(&budget),
-            Err(_) => previous.cloned().unwrap_or_else(|| evaluate_budget(&fallback)),
-        });
+        let inputs = BudgetDraft::new(draft, validation, fallback, None);
         let is_dirty = Memo::new(move |_| draft.with(|budget| latest.with(|l| *budget != l.budget)));
         let has_unsaved_work = Memo::new(move |_| is_dirty.get() || !saved_to_file.get());
 
@@ -90,10 +87,10 @@ impl Editor {
             busy: RwSignal::new(false),
             latest,
             validation,
-            issues,
-            evaluation,
+            issues: inputs.issues,
             is_dirty,
             has_unsaved_work,
+            inputs,
             target: StoredValue::new_local(session.target),
             baseline,
         };
@@ -104,10 +101,6 @@ impl Editor {
         Effect::new(move |_| set_unsaved_work(has_unsaved_work.get()));
         on_cleanup(|| set_unsaved_work(false));
         editor
-    }
-
-    pub fn edit(&self, change: impl FnOnce(&mut Budget)) {
-        self.draft.update(change);
     }
 
     pub fn discard(&self) {
