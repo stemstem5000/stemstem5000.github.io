@@ -117,8 +117,8 @@ async fn resolve<D: Doc>(store: &Rc<Store>, known: &KnownSpace) -> Result<Phase<
     let Some(entry) = registry.spaces.into_iter().find(|h| h.id == known.id) else {
         return Ok(Phase::Error {
             message: format!(
-                "Dieser {} ist nicht (mehr) freigegeben. Bitte um einen neuen Einladungslink.",
-                app().words.space
+                "{} ist nicht (mehr) freigegeben. Bitte um einen neuen Einladungslink.",
+                app().words.this_space
             ),
             access_problem: true,
         });

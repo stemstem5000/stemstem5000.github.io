@@ -10,6 +10,7 @@ pub mod config;
 pub mod device;
 pub mod editor;
 pub mod idb;
+pub mod state;
 pub mod store;
 pub mod web_crypto;
 

@@ -18,6 +18,12 @@ pub struct Words {
     pub content: &'static str,
     /// A name for a new space, as an example: «WG Bern», «Budget Familie»
     pub example: &'static str,
+    /// Demonstrative, nominative: «Dieser Haushalt», «Dieses Budget»
+    pub this_space: &'static str,
+    /// Accusative, for «… anfragen»: «einen neuen Haushalt», «ein neues Budget»
+    pub a_new_space: &'static str,
+    /// Accusative, for a heading: «Weiteren Haushalt», «Weiteres Budget»
+    pub another_space: &'static str,
 }
 
 #[derive(Clone, Copy, Debug)]
