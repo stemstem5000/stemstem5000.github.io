@@ -33,7 +33,10 @@ pub struct SpaceApp {
     /// Prefix of every key in local storage and name of the IndexedDB database, e.g. `meal-plan-app`.
     pub storage_prefix: &'static str,
     pub repo_owner: &'static str,
+    /// One data repository for all apps; each keeps its files in its own folder (e.g. `meals`).
     pub repo_name: &'static str,
+    /// The app's folder in the data repository, without slashes.
+    pub data_dir: &'static str,
     /// Signed with the registry, so one app never accepts another's (e.g. `meal-plan-registry`).
     pub registry_format: &'static str,
     /// Public half of the admin key (JWK coordinates `x`, `y`).

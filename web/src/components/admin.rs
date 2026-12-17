@@ -194,7 +194,7 @@ fn InviteForm(space_id: String) -> impl IntoView {
                 "Noch keinen? "
                 <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">"Token auf GitHub erstellen"</a>
                 " (Fine-grained, nur Repository " {app().repo_name} ", «Contents: Read and write»). Ein Token pro Person reicht für alle ihre "
-                {app().words.spaces} "."
+                {app().words.spaces} " und für alle Apps, die dieses Repository nutzen."
             </p>
             <Show when=move || !token.with(|t| t.trim().is_empty())>
                 <CopyField label="Einladungslink" value=link />

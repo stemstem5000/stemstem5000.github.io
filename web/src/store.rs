@@ -77,7 +77,14 @@ fn base_url() -> String {
     format!("{API}/repos/{}/{}", encode(app().repo_owner), encode(app().repo_name))
 }
 
+/// The path in the repository: inside the app's folder.
+fn repo_path(path: &str) -> String {
+    let dir = app().data_dir;
+    if dir.is_empty() { path.to_owned() } else { format!("{dir}/{path}") }
+}
+
 fn contents_url(path: &str) -> String {
+    let path = repo_path(path);
     let encoded: Vec<String> = path.split('/').map(encode).collect();
     format!("{}/contents/{}", base_url(), encoded.join("/"))
 }
@@ -229,7 +236,7 @@ impl DataStore for Store {
             Store::Github { token } => {
                 let query = format!(
                     "path={}&sha={}&per_page={HISTORY_PAGE_SIZE}&page={page}",
-                    encode(path),
+                    encode(&repo_path(path)),
                     encode(REPO_BRANCH)
                 );
                 let response = call(token, &format!("{}/commits?{query}", base_url()), "GET", None).await?;

@@ -8,6 +8,9 @@ Daten-Repository auf GitHub. Ob ihn eine Person nutzt oder ein ganzer Haushalt, 
 davon ab, wer eingeladen ist. Ein Gerät kann mehrere Bereiche kennen und zwischen ihnen
 wechseln.
 
+Alle Apps teilen sich ein Daten-Repository; jede legt ihre Dateien in einem eigenen Ordner
+ab (`data_dir`, z. B. `meals/`, `budget/`). So reicht ein Token pro Person für alle Apps.
+
 Der Code stammt aus dem Mahlzeitenplan. Dateiformat, Verzeichnis und Speicherschlüssel
 im Browser sind dieselben geblieben, so bleiben Geräte angemeldet und Dateien lesbar.
 
@@ -50,7 +53,7 @@ im Browser sind dieselben geblieben, so bleiben Geräte angemeldet und Dateien l
    ```
 
 2. Beim Start einmal `spaces_web::configure(&APP)` mit Namen, Speicherpräfix,
-   Daten-Repository, Format des Verzeichnisses und öffentlichem Admin-Schlüssel.
+   Daten-Repository und Ordner darin, Format des Verzeichnisses und öffentlichem Admin-Schlüssel.
 3. `space_gate` öffnet den aktiven Bereich, `SpaceEditor` speichert, `SpaceSwitcher` wechselt.
 
 Abhängigkeit mit fester Version:
