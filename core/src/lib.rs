@@ -39,5 +39,4 @@ pub const APPS: &[App] = &[
 
 /// Note at the bottom of the screen.
 pub const FOOTER: &str = "Budget und Mahlzeitenplan speichern online und verschlüsselt – allein oder geteilt, \
-     ohne Passphrase liest niemand mit. Oder als Datei auf deinem Gerät. Der Finanzplan läuft nur lokal."; ohne eure Passphrase kann niemand mitlesen. Ein Zugangslink gilt für alle Apps. \
-     Wer lieber nichts online hat, speichert als Datei auf dem eigenen Gerät. Der Finanzplan läuft nur lokal.";
+     ohne Passphrase liest niemand mit. Oder als Datei auf deinem Gerät. Der Finanzplan läuft nur lokal.";
