@@ -6,9 +6,9 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use wasm_bindgen::JsValue;
 
-use spaces_core::device::KnownSpace;
-use spaces_core::links::DeviceAccess;
-use spaces_web::components::start::{invite_card, request_card, spaces_card};
+use spaces_web::components::gate::Starter;
+use spaces_web::components::start::online_cards;
+use spaces_web::state::Spaces;
 
 use crate::browser::{confirm, describe_js_error, format_date_time};
 use crate::editor::Session;
@@ -150,16 +150,24 @@ pub fn StartScreen(
     #[prop(into)] on_start: Callback<Session>,
     #[prop(into)] on_create_empty: Callback<(String, Budget)>,
     #[prop(into)] on_start_wizard: Callback<String>,
-    spaces: Vec<KnownSpace>,
+    spaces: Spaces,
+    starter: Starter<Budget>,
     #[prop(into)] on_open_shared: Callback<String>,
-    #[prop(into)] on_join: Callback<DeviceAccess>,
 ) -> impl IntoView {
     let resumable = RwSignal::new(working_copy);
-    let has_spaces = !spaces.is_empty();
     view! {
         <main class="app">
             <header class="header"><h1>"Budget"</h1></header>
-            <h2 class="start-heading">"Eigene Datei"</h2>
+            <h2 class="start-heading">"Online"</h2>
+            <p class="muted start-intro">
+                "Verschlüsselt gespeichert und auf allen deinen Geräten – für dich allein oder mit anderen geteilt. "
+                "Ohne Passphrase kann es niemand lesen."
+            </p>
+            <div class="start-grid">{online_cards(spaces, starter, on_open_shared)}</div>
+            <h2 class="start-heading">"Datei auf diesem Gerät"</h2>
+            <p class="muted start-intro">
+                "Eine JSON-Datei, die du öffnest und speicherst. Sie verlässt dein Gerät nicht; ein Zwischenstand bleibt im Browser."
+            </p>
             <div class="start-grid">
                 {move || resumable.get().map(|working_copy| view! {
                     <ResumeCard working_copy on_start on_discard=Callback::new(move |_| resumable.set(None)) />
@@ -167,21 +175,6 @@ pub fn StartScreen(
                 <OpenFileCard on_start />
                 <NewBudgetCard on_create_empty on_start_wizard />
             </div>
-            <p class="muted privacy-note">
-                "Eine eigene Datei bleibt auf deinem Gerät: in der JSON-Datei, die du öffnest und speicherst, "
-                "und als Zwischenstand im Speicher dieses Browsers."
-            </p>
-            <h2 class="start-heading">"Gemeinsames Budget"</h2>
-            <div class="start-grid">
-                {spaces_card(spaces, on_open_shared)}
-                {invite_card(has_spaces, on_join)}
-                {request_card()}
-            </div>
-            <p class="muted privacy-note">
-                "Ein gemeinsames Budget ist für dich allein oder für mehrere Personen. Es wird auf deinem Gerät mit eurer "
-                "Passphrase verschlüsselt und so auf GitHub gespeichert; ohne Passphrase kann es niemand lesen. "
-                "Änderungen werden automatisch gespeichert und auf allen Geräten abgeglichen."
-            </p>
         </main>
     }
 }

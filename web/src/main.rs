@@ -1,9 +1,9 @@
 //! Budget in the browser: Leptos user interface on top of `budget-core`.
 //!
-//! Two ways to keep a budget: in a file of your own (opened and saved on this
-//! device) or in a shared, encrypted space on GitHub (crate `spaces-web`),
-//! for one person or several. A device can know several shared budgets, e.g.
-//! a personal and a household one, and switches between them in the header.
+//! Two ways to keep a budget: online, encrypted in the data repository (crate
+//! `spaces-web`), for one person or shared with others; or in a file on this
+//! device. A device can know several online budgets, e.g. a personal and a
+//! household one, and switches between them in the header.
 
 mod browser;
 mod components;
@@ -16,12 +16,12 @@ use budget_core::shared::REGISTRY_FORMAT;
 use budget_core::storage::{create_document, file_name_for};
 use budget_core::{Budget, create_empty_budget};
 use leptos::prelude::*;
-use spaces_core::links::{DeviceAccess, SpaceRequest, parse_request};
+use spaces_core::links::{SpaceRequest, parse_request};
 use spaces_web::browser::{location_hash, replace_url};
 use spaces_web::components::admin::AdminView;
 use spaces_web::components::gate::Starter;
 use spaces_web::components::switcher::{SpaceNav, provide_space_nav};
-use spaces_web::state::{Spaces, active_space, path_only, take_invite_from_url};
+use spaces_web::state::{Arrival, Spaces, active_space, path_only, take_link_from_url};
 use spaces_web::{SpaceApp, Words};
 
 use browser::{load_setting, store_setting};
@@ -48,7 +48,7 @@ static APP: SpaceApp = SpaceApp {
         example: "Haushalt Bern",
         this_space: "Dieses Budget",
         a_new_space: "ein neues Budget",
-        another_space: "Weiteres Budget",
+        a_space: "einem Budget",
     },
 };
 
@@ -80,14 +80,15 @@ fn admin_view() -> Option<View> {
     parse_request(&hash).map(|request| View::Admin(Some(request)))
 }
 
-/// Where the app opens: the admin area, a fresh invitation, the shared budget last used, or the start page.
+/// Where the app opens: the admin area, a fresh invitation, the online budget last used, or the start page.
 fn initial_view(spaces: Spaces) -> View {
     if let Some(admin) = admin_view() {
         return admin;
     }
-    if let Some(access) = take_invite_from_url() {
-        spaces.join(&access);
-        return View::Shared;
+    match take_link_from_url(spaces) {
+        Some(Arrival::Invite) => return View::Shared,
+        Some(Arrival::Access) => return View::Start,
+        None => {}
     }
     if spaces.active().is_some() && load_setting(LAST_MODE_KEY).as_deref() == Some("shared") {
         View::Shared
@@ -114,9 +115,8 @@ fn App() -> impl IntoView {
     let on_hash = window_event_listener_untyped("hashchange", move |_| {
         if let Some(admin) = admin_view() {
             view.set(admin);
-        } else if let Some(access) = take_invite_from_url() {
-            spaces.join(&access);
-            view.set(View::Shared);
+        } else if let Some(arrival) = take_link_from_url(spaces) {
+            view.set(if arrival == Arrival::Invite { View::Shared } else { View::Start });
         }
     });
     on_cleanup(move || on_hash.remove());
@@ -146,12 +146,9 @@ fn App() -> impl IntoView {
                 on_start=open
                 on_create_empty=create_empty
                 on_start_wizard=move |name| view.set(View::Wizard(name))
-                spaces=spaces.all()
-                on_open_shared=open_shared
-                on_join=move |access: DeviceAccess| {
-                    spaces.join(&access);
-                    view.set(View::Shared);
-                } />
+                spaces
+                starter=STARTER
+                on_open_shared=open_shared />
         }
         .into_any()
     };

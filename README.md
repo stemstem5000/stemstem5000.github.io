@@ -10,19 +10,19 @@ zurückgeschrieben wird.
 
 Ein Budget liegt auf zwei Arten:
 
-- **Eigene Datei**: eine JSON-Datei auf deinem Gerät. Du öffnest sie, bearbeitest sie und
+- **Online**: verschlüsselt im privaten Repository `stemstem5000/app-data` (Ordner `budget/`),
+  für dich allein oder mit anderen geteilt (z. B. ein eigenes und ein Haushaltsbudget).
+  Die Passphrase verlässt das Gerät nie, GitHub sieht nur Geheimtext, auch den Namen nicht.
+  Änderungen werden automatisch gespeichert und mit anderen Geräten abgeglichen; ändern zwei
+  gleichzeitig, werden beide Änderungen zusammengeführt. Ein Gerät kann mehrere Budgets kennen
+  und oben in der App zwischen ihnen wechseln. Ein Budget lässt sich als Datei herunterladen,
+  und eine Datei lässt sich übernehmen.
+- **Datei auf diesem Gerät**: eine JSON-Datei. Du öffnest sie, bearbeitest sie und
   speicherst sie wieder. Nichts davon wird hochgeladen.
-- **Gemeinsames Budget**: verschlüsselt im privaten Repository `stemstem5000/app-data` (Ordner `budget/`),
-  für dich allein oder für mehrere Personen (z. B. ein eigenes und ein Haushaltsbudget).
-  Die Passphrase verlässt das Gerät nie, GitHub sieht nur Geheimtext. Änderungen werden
-  automatisch gespeichert und mit anderen Geräten abgeglichen; ändern zwei gleichzeitig,
-  werden beide Änderungen zusammengeführt. Ein Gerät kann mehrere gemeinsame Budgets kennen
-  und oben in der App zwischen ihnen wechseln. Ein gemeinsames Budget lässt sich als Datei
-  herunterladen, und eine Datei lässt sich in ein gemeinsames Budget übernehmen.
 
-Gemeinsame Budgets gibt es nur mit Einladung: Der Admin schaltet sie unter `#admin` frei
-(signiertes Verzeichnis, derselbe Admin-Schlüssel wie im Mahlzeitenplan). Verschlüsselung,
-Synchronisation, Versionen und Einladungen kommen aus
+Für «Online» braucht es einen Zugangslink vom Admin (`#admin`); er gilt für alle Apps. Damit
+legt man Budgets selbst an und lädt andere mit einem Einladungslink dazu ein.
+Verschlüsselung, Synchronisation, Versionen, Zugang und Einladungen kommen aus
 [`spaces`](https://github.com/stemstem5000/spaces).
 
 ## Was die App kann

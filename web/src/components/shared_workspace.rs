@@ -1,4 +1,4 @@
-//! A budget in a shared, encrypted space: overview, inputs, and «Mehr» with
+//! An online budget (an encrypted space): overview, inputs, and «Mehr» with
 //! invitation, file copy, import, logout and versions. Saving, versions and
 //! invitations come from `spaces-web`.
 
@@ -9,7 +9,7 @@ use leptos::task::spawn_local;
 use spaces_core::links::DeviceAccess;
 use spaces_web::components::gate::Opened;
 use spaces_web::components::switcher::SpaceSwitcher;
-use spaces_web::components::workspace::{invite_section, leave_section, sync_bar, version_list};
+use spaces_web::components::workspace::{invite_section, leave_section, name_section, sync_bar, version_list};
 use spaces_web::editor::SpaceEditor;
 use spaces_web::store::Store;
 
@@ -44,18 +44,15 @@ fn download_copy(name: String, budget: Budget) {
 }
 
 #[component]
-fn FileCopy(name: String, editor: SpaceEditor<Budget>) -> impl IntoView {
+fn FileCopy(editor: SpaceEditor<Budget>) -> impl IntoView {
     let error = RwSignal::new(None::<String>);
-    let download = {
-        let name = name.clone();
-        move |_| download_copy(name.clone(), editor.draft.get_untracked())
-    };
+    let download = move |_| download_copy(editor.name.get_untracked(), editor.draft.get_untracked());
     let chosen = move |ev: leptos::ev::Event| {
         let input: web_sys::HtmlInputElement = event_target(&ev);
         let file = input.files().and_then(|files| files.get(0));
         input.set_value("");
         let Some(file) = file else { return };
-        let name = name.clone();
+        let name = editor.name.get_untracked();
         spawn_local(async move {
             let content = match read_chosen_file(file).await {
                 Ok(opened) => opened.content,
@@ -85,7 +82,7 @@ fn FileCopy(name: String, editor: SpaceEditor<Budget>) -> impl IntoView {
             <h2>"Datei"</h2>
             <p class="muted">
                 "Lädt das Budget als unverschlüsselte Budget-Datei herunter. Sie lässt sich auf der Startseite "
-                "als eigenes Budget öffnen. Umgekehrt übernimmt «Datei übernehmen» ein Budget aus einer Datei hierher."
+                "unter «Datei auf diesem Gerät» öffnen. Umgekehrt übernimmt «Datei übernehmen» ein Budget aus einer Datei hierher."
             </p>
             <div class="button-row">
                 <button type="button" class="button" on:click=download>"Als Datei herunterladen"</button>
@@ -105,12 +102,10 @@ pub fn SharedWorkspace(
     #[prop(into)] on_leave: Callback<()>,
     #[prop(into)] on_home: Callback<()>,
 ) -> impl IntoView {
-    let Opened { store, entry, space, synced } = opened;
-    let access = DeviceAccess { space_id: space.id.clone(), token: open_token(&store) };
-    let name = entry.label;
-    let fallback = synced.document.clone();
-    let starts_empty = synced.document.incomes.is_empty();
-    let editor = SpaceEditor::new(store, space, synced);
+    let editor = opened.editor();
+    let access = DeviceAccess { space_id: opened.space.id.clone(), token: open_token(&opened.store) };
+    let fallback = opened.synced.document.clone();
+    let starts_empty = fallback.incomes.is_empty();
     let inputs =
         BudgetDraft::new(editor.draft, editor.validation, fallback, Some(Callback::new(move |()| editor.step_done())));
     let tab = RwSignal::new(if starts_empty { Tab::Inputs } else { Tab::Overview });
@@ -121,9 +116,10 @@ pub fn SharedWorkspace(
         Tab::Inputs => inputs_tab(inputs).into_any(),
         Tab::More => view! {
             <section class="card stack">
-                {invite_section(access.clone())}
-                <FileCopy name=name.clone() editor />
-                {leave_section(name.clone(), on_leave)}
+                {invite_section(access.clone(), editor.name.get_untracked())}
+                {name_section(editor)}
+                <FileCopy editor />
+                {leave_section(editor.name.get_untracked(), on_leave)}
             </section>
             {version_list(editor)}
         }
