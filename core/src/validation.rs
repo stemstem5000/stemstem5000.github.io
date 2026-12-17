@@ -15,31 +15,10 @@ pub const MAX_REPEAT_DAYS: i64 = 60;
 pub const MAX_RECIPE_LENGTH: usize = 20_000;
 pub const MAX_NOTE_LENGTH: usize = 500;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ValidationIssue {
-    /// Dotted path to the field, e.g. `meals.3.name`.
-    pub path: String,
-    pub message: String,
-}
-
-impl ValidationIssue {
-    pub fn new(path: impl Into<String>, message: impl Into<String>) -> Self {
-        Self { path: path.into(), message: message.into() }
-    }
-}
+pub use spaces_core::{ValidationIssue, is_hex_id, js_length};
 
 /// A valid, normalized plan (ids, names and tags trimmed), or everything that is wrong with it.
 pub type ValidationResult = Result<MealPlan, Vec<ValidationIssue>>;
-
-/// Length as JavaScript counts it (UTF-16 code units), so limits match the TypeScript app.
-pub fn js_length(text: &str) -> usize {
-    text.encode_utf16().count()
-}
-
-/// 16 lower-case hex digits: ids of photos, households and published recipes.
-pub fn is_hex_id(value: &str) -> bool {
-    value.len() == 16 && value.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-}
 
 #[derive(Default)]
 pub(crate) struct Issues(pub(crate) Vec<ValidationIssue>);

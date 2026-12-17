@@ -4,21 +4,25 @@
 mod common;
 
 use common::{MONDAY, TestCrypto, block_on, large_plan, test_plan};
+use mahlzeiten_core::storage::REGISTRY_FORMAT;
 use mahlzeiten_core::storage::crypto::{PublicJwk, decrypt_text};
-use mahlzeiten_core::storage::household::{
-    decrypt_household, encrypt_household, parse_household_file, serialize_household_file,
-};
+use mahlzeiten_core::storage::household::SpaceFile;
+use mahlzeiten_core::storage::household::{SpaceContent, decrypt_space, encrypt_space, serialize_space_file};
 use mahlzeiten_core::storage::photos::decrypt_photo;
 use mahlzeiten_core::storage::plan_document::{export_plan, parse_document, serialize_document};
 use mahlzeiten_core::storage::public_recipes::{
     content_photo_id, parse_key_file, public_photo_path, read_public_photo, verify_recipe,
 };
 use mahlzeiten_core::storage::registry::{sign_registry, verify_registry};
-use mahlzeiten_core::storage::{Crypto, DataStore, MemoryStore};
+use mahlzeiten_core::storage::{Crypto, DataStore, Error, MemoryStore};
 use mahlzeiten_core::{MealPlan, create_example_plan, suggest_plan};
 use serde_json::Value;
 
 const ID: &str = "0123456789abcdef";
+
+fn parse_household_file(text: &str, id: &str) -> Result<SpaceFile, Error> {
+    mahlzeiten_core::storage::household::parse_space_file::<MealPlan>(text, id)
+}
 const PHOTO: &str = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
 
 fn fixture(name: &str) -> String {
@@ -66,18 +70,18 @@ fn household_files_open_and_are_written_the_same_way() {
     let crypto = TestCrypto::new();
     let text = fixture("household.json");
     let file = parse_household_file(&text, ID).unwrap();
-    assert_eq!(serialize_household_file(&file), text);
+    assert_eq!(serialize_space_file(&file), text);
     let key = block_on(crypto.derive_key("geheim", &file.kdf)).unwrap();
-    let content = block_on(decrypt_household(&crypto, &key, &file)).unwrap();
+    let content: SpaceContent<MealPlan> = block_on(decrypt_space(&crypto, &key, &file)).unwrap();
     assert_eq!(
-        (content.plan.clone(), content.revision, content.saved_at.as_str()),
+        (content.document.clone(), content.revision, content.saved_at.as_str()),
         (fixture_plan(), 1, "2026-12-13T10:00:00.000Z")
     );
 
     // The encrypted text is the same as the one TypeScript writes.
     let context = format!("meal-plan-household:v1:{ID}");
     let plain = block_on(decrypt_text(&crypto, &key, &file.cipher.iv, &file.data, &context)).unwrap();
-    let ours = block_on(encrypt_household(&crypto, &key, &file.kdf, ID, &content)).unwrap();
+    let ours = block_on(encrypt_space(&crypto, &key, &file.kdf, ID, &content)).unwrap();
     let our_plain = block_on(decrypt_text(&crypto, &key, &ours.cipher.iv, &ours.data, &context)).unwrap();
     assert_eq!(our_plain, plain);
 }
@@ -97,13 +101,18 @@ fn signed_registries_are_accepted_and_signed_the_same_way() {
     let public: PublicJwk = serde_json::from_str(&fixture("admin-public.json")).unwrap();
     let key = block_on(crypto.import_verify_key(&public)).unwrap();
     let text = fixture("registry.json");
-    let households = block_on(verify_registry(&crypto, &key, &text)).unwrap();
+    let households = block_on(verify_registry(&crypto, &key, REGISTRY_FORMAT, &text)).unwrap();
     assert_eq!(households[0].label, "Familie Müller");
 
     // Signatures are random, so compare everything but the signature.
     let (private, _) = block_on(crypto.generate_signing_key()).unwrap();
-    let ours =
-        block_on(sign_registry(&crypto, &block_on(crypto.import_sign_key(&private)).unwrap(), &households)).unwrap();
+    let ours = block_on(sign_registry(
+        &crypto,
+        &block_on(crypto.import_sign_key(&private)).unwrap(),
+        REGISTRY_FORMAT,
+        &households,
+    ))
+    .unwrap();
     let without_signature = |t: &str| t.lines().filter(|l| !l.contains("\"signature\"")).collect::<Vec<_>>().join("\n");
     assert_eq!(without_signature(&ours), without_signature(&text));
 }

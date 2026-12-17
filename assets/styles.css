@@ -417,3 +417,17 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .meal-detail__photo .meal-photo__placeholder--emoji { font-size: 5.5rem; }
 .photo-field__preview .meal-photo__placeholder--emoji { font-size: 2.2rem; }
 .cell__photo .meal-photo__placeholder--emoji { font-size: 1.9rem; }
+
+/* Several households on one device (spaces-web) */
+.header__switcher { margin: 0; font-size: 1.5rem; min-width: 0; }
+.space-switcher { display: inline-flex; max-width: 100%; }
+.space-switcher__select {
+  font: inherit; font-weight: 700; color: var(--text-primary); background: transparent; border: 1px solid transparent;
+  border-radius: 10px; padding: 2px 28px 2px 6px; margin-left: -6px; max-width: 100%; text-overflow: ellipsis; cursor: pointer;
+  appearance: none; -webkit-appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: right 12px center, right 7px center; background-size: 5px 5px; background-repeat: no-repeat;
+}
+.space-switcher__select:hover, .space-switcher__select:focus-visible { border-color: var(--border); background-color: var(--surface-1); }
+.space-list { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 640px) { .header__switcher { font-size: 1.2rem; } }

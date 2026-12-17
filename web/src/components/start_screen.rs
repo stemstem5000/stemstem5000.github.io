@@ -4,11 +4,13 @@
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use mahlzeiten_core::links::{
-    DeviceAccess, HouseholdRequest, MAX_REQUEST_MESSAGE, MAX_REQUEST_NAME, parse_invite, request_link,
+    DeviceAccess, MAX_REQUEST_MESSAGE, MAX_REQUEST_NAME, SpaceRequest, parse_invite, request_link,
 };
 use mahlzeiten_core::storage::Error;
 use mahlzeiten_core::storage::plan_document::{OpenedPlan, latest_revision, read_plan_file};
 use mahlzeiten_core::{MealPlan, create_empty_plan, create_example_plan};
+use spaces_core::device::KnownSpace;
+use spaces_web::components::switcher::space_name;
 use wasm_bindgen::JsCast;
 
 use crate::browser::{
@@ -180,24 +182,35 @@ fn ResumeCard(
     }
 }
 
+/// The households this device is logged in to.
 #[component]
-fn SharedCard(
-    logged_in: bool,
-    #[prop(into)] on_open_shared: Callback<()>,
-    #[prop(into)] on_join: Callback<DeviceAccess>,
-) -> impl IntoView {
+fn SpacesCard(spaces: Vec<KnownSpace>, #[prop(into)] on_open_shared: Callback<String>) -> impl IntoView {
+    let rows = spaces
+        .into_iter()
+        .map(|known| {
+            let name = space_name(&known.label, &known.id);
+            view! {
+                <li>
+                    <button type="button" class="button button--primary" on:click=move |_| on_open_shared.run(known.id.clone())>
+                        {name}
+                    </button>
+                </li>
+            }
+        })
+        .collect_view();
+    view! {
+        <section class="card start-card start-card--resume">
+            <h2>"Gemeinsame Pläne"</h2>
+            <p class="muted">"Dieses Gerät ist bei diesen Haushalten angemeldet. Oben in der App wechselst du zwischen ihnen."</p>
+            <ul class="space-list">{rows}</ul>
+        </section>
+    }
+}
+
+#[component]
+fn InviteCard(has_spaces: bool, #[prop(into)] on_join: Callback<DeviceAccess>) -> impl IntoView {
     let text = RwSignal::new(String::new());
     let error = RwSignal::new(None::<String>);
-    if logged_in {
-        return view! {
-            <section class="card start-card start-card--resume">
-                <h2>"Gemeinsamer Plan"</h2>
-                <p class="muted">"Dieses Gerät ist bei einem gemeinsamen Haushalt angemeldet."</p>
-                <button type="button" class="button button--primary" on:click=move |_| on_open_shared.run(())>"Öffnen"</button>
-            </section>
-        }
-        .into_any();
-    }
     let submit = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
         match parse_invite(&text.get_untracked()) {
@@ -207,10 +220,11 @@ fn SharedCard(
     };
     view! {
         <form class="card start-card" on:submit=submit>
-            <h2>"Einladung einfügen"</h2>
+            <h2>{if has_spaces { "Weiteren Haushalt hinzufügen" } else { "Einladung einfügen" }}</h2>
             <p class="muted">
                 "Gemeinsame Pläne gibt es nur mit Einladung. Öffne den Link, den du bekommen hast, oder füge ihn hier ein – "
                 "z. B. in der App auf dem Home-Bildschirm."
+                {has_spaces.then_some(" Die Haushalte, bei denen du schon angemeldet bist, bleiben erhalten.")}
             </p>
             <label class="field">
                 <span class="field__label">"Einladungslink"</span>
@@ -221,7 +235,6 @@ fn SharedCard(
             {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
         </form>
     }
-    .into_any()
 }
 
 /// For a household without invitation: a request the admin can approve with one click.
@@ -233,7 +246,7 @@ fn RequestCard() -> impl IntoView {
     let copied = RwSignal::new(false);
     let submit = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
-        let request = HouseholdRequest { name: name.get_untracked(), message: message.get_untracked() };
+        let request = SpaceRequest { name: name.get_untracked(), message: message.get_untracked() };
         let url = request_link(&request, &app_url());
         link.set(Some(url.clone()));
         copied.set(false);
@@ -289,11 +302,11 @@ fn RequestCard() -> impl IntoView {
 #[component]
 pub fn StartScreen(
     working_copy: Option<WorkingCopy>,
-    /// Whether this device is logged in to a shared household.
-    logged_in: bool,
+    /// The shared households this device is logged in to.
+    spaces: Vec<KnownSpace>,
     #[prop(into)] on_start_local: Callback<Session, ()>,
     #[prop(into)] on_create_local: Callback<(String, MealPlan)>,
-    #[prop(into)] on_open_shared: Callback<()>,
+    #[prop(into)] on_open_shared: Callback<String>,
     #[prop(into)] on_join: Callback<DeviceAccess>,
 ) -> impl IntoView {
     let resumable = RwSignal::new(working_copy);
@@ -310,8 +323,9 @@ pub fn StartScreen(
                     </p>
                 </div>
                 <div class="start-grid">
-                    <SharedCard logged_in on_open_shared on_join />
-                    {(!logged_in).then(|| view! { <RequestCard /> })}
+                    {(!spaces.is_empty()).then(|| view! { <SpacesCard spaces=spaces.clone() on_open_shared /> })}
+                    <InviteCard has_spaces=!spaces.is_empty() on_join />
+                    <RequestCard />
                 </div>
             </section>
 

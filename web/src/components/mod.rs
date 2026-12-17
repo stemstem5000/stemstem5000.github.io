@@ -1,5 +1,3 @@
-pub mod admin;
-pub mod gate;
 pub mod local_workspace;
 pub mod meal_dialogs;
 pub mod meal_list;

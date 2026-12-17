@@ -18,7 +18,8 @@ erzeugt hat (`core/tests/compat.rs`).
   - *Gemeinsam*: ein Plan für alle Geräte eines Haushalts, mit eurer Passphrase
     verschlüsselt (PBKDF2 + AES-GCM) und im privaten Repository
     `stemstem5000/meals-data` gespeichert. Änderungen werden automatisch gespeichert
-    und mit anderen Geräten abgeglichen.
+    und mit anderen Geräten abgeglichen. Ein Gerät kann bei mehreren Haushalten
+    angemeldet sein und oben in der App zwischen ihnen wechseln.
 - **Gerichte**: wie oft, Aufwand, Stichworte, Zutaten, Zubereitung, Foto, Notiz.
 - **Plan**: schlägt Gerichte vor, die wieder dran sind. Aufwand pro Wochentag,
   Abstand zwischen Wiederholungen und Stichworte an Nachbartagen werden beachtet.
@@ -32,9 +33,9 @@ erzeugt hat (`core/tests/compat.rs`).
 
 | Ordner | Inhalt |
 |---|---|
-| `core/` | Datenmodell, Validierung, Vorschläge, Bearbeitungen, Dateiformate, Verschlüsselung und Synchronisation (über die Traits `Crypto` und `DataStore`). Reines Rust ohne Browser. |
+| `core/` | Datenmodell, Validierung, Vorschläge, Bearbeitungen, Dateiformate, Fotos und veröffentlichte Rezepte. Reines Rust ohne Browser. Verschlüsselung, Haushaltsdateien, Verzeichnis und Links kommen aus [`spaces-core`](https://github.com/stemstem5000/spaces). |
 | `core/tests/` | Tests aus den Vitest-Tests übernommen, dazu Kompatibilitätstests mit Dateien der TypeScript-App (`core/tests/fixtures/`, fiktive Daten) |
-| `web/` | Oberfläche mit [Leptos](https://leptos.dev) (CSR), Web Crypto, GitHub-API, IndexedDB für Schlüssel und Fotos |
+| `web/` | Oberfläche mit [Leptos](https://leptos.dev) (CSR). Entsperren, Speichern, Versionen, Einladen, Umschalter und Admin kommen aus [`spaces-web`](https://github.com/stemstem5000/spaces); hier bleiben Plan, Gerichte, Fotos und Rezepte. |
 | `assets/` | Stylesheet, Icons, Manifest und `boot.js`, das das WebAssembly startet |
 | `index.html`, `Trunk.toml` | Einstieg für [Trunk](https://trunkrs.dev), das die Website baut |
 

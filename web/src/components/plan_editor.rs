@@ -16,6 +16,7 @@ use crate::browser::{local_today, now_iso, scroll_to_top};
 use crate::file_access::download;
 use crate::photos::{PhotoContext, PhotoSource, collect_photos};
 use crate::plan_ctx::PlanCtx;
+use spaces_web::components::switcher::SpaceSwitcher;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tab {
@@ -87,6 +88,9 @@ pub fn PlanEditor(
     #[prop(into)] title: Signal<String>,
     /// Small label next to the title, e.g. «Lokal» or «Gemeinsam».
     mode_label: &'static str,
+    /// Shows the menu to switch between households instead of the title.
+    #[prop(optional)]
+    switcher: bool,
     ctx: PlanCtx,
     /// Where this mode keeps the photos of the meals.
     photos: PhotoSource,
@@ -119,7 +123,11 @@ pub fn PlanEditor(
             <header class="header">
                 <div class="header__title">
                     <button type="button" class="button button--ghost" on:click=move |_| on_close.run(())>"← Start"</button>
-                    <h1>{move || title.get()}</h1>
+                    {if switcher {
+                        view! { <h1 class="header__switcher"><SpaceSwitcher /></h1> }.into_any()
+                    } else {
+                        view! { <h1>{move || title.get()}</h1> }.into_any()
+                    }}
                     <span class="tag">{mode_label}</span>
                 </div>
                 <nav class="tabs" role="tablist">

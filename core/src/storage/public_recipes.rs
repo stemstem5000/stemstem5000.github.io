@@ -20,13 +20,29 @@ use sha2::{Digest, Sha256};
 use super::Error;
 use super::crypto::{Crypto, PublicJwk, decrypt_text, encrypt_text};
 use super::encoding::{base64_to_bytes, bytes_to_base64, hex};
-use super::household::Household;
 use super::photos::is_photo_data_url;
 use super::store::{DataStore, EntryType};
 use crate::dates::{is_iso_datetime, iso_datetime_millis};
 use crate::model::{Effort, Meal, SharedRecipe};
 use crate::recipe_text::{MAX_INGREDIENTS_LENGTH, split_recipe};
 use crate::validation::{MAX_RECIPE_LENGTH, is_hex_id, js_length};
+use spaces_core::Space as Household;
+
+/// A published recipe that is damaged or not signed by the household it claims.
+fn invalid_recipe() -> Error {
+    Error::InvalidContent(
+        "Das veröffentlichte Rezept ist beschädigt oder nicht vom angegebenen Haushalt signiert.".into(),
+    )
+}
+
+/// Another key than the household's own counts for it.
+pub fn key_taken() -> Error {
+    Error::Other(
+        "Für euren Haushalt ist schon ein anderer Signaturschlüssel eingetragen. Deshalb könnt ihr nichts \
+         veröffentlichen. Wende dich an den Admin."
+            .into(),
+    )
+}
 
 const KEY_FORMAT: &str = "meal-plan-signing-key";
 const SECRET_FORMAT: &str = "meal-plan-signing-secret";
@@ -142,7 +158,7 @@ async fn create_secret<C: Crypto>(
 
 /// The household's signing key, created on first use: the private part
 /// encrypted for the household, the public part openly as its key file.
-/// `Error::KeyTaken` if another public key was stored for the household first.
+/// [`key_taken`] if another public key was stored for the household first.
 pub async fn ensure_signing_key<C: Crypto>(
     store: &impl DataStore,
     crypto: &C,
@@ -158,7 +174,7 @@ pub async fn ensure_signing_key<C: Crypto>(
         };
     }
     let secret = secret.expect("set above");
-    let own = PublicJwk::from_private(&secret).ok_or(Error::KeyTaken)?;
+    let own = PublicJwk::from_private(&secret).ok_or_else(key_taken)?;
 
     let mut first = first_public_key(store, &household.id).await?;
     if first.is_none() {
@@ -175,7 +191,7 @@ pub async fn ensure_signing_key<C: Crypto>(
         first = first_public_key(store, &household.id).await?;
     }
     if first.is_none_or(|key| key.key_id() != own.key_id()) {
-        return Err(Error::KeyTaken);
+        return Err(key_taken());
     }
     crypto.import_sign_key(&secret).await
 }
@@ -281,7 +297,7 @@ fn parse_recipe_file(text: &str) -> Option<(u64, PublicRecipe, Vec<u8>)> {
     Some((format_version, PublicRecipe { recipe, published_at: published_at.to_owned() }, signature))
 }
 
-/// Checks format, place and signature; `Error::InvalidRecipe` if anything is off.
+/// Checks format, place and signature; `Error::InvalidContent` if anything is off.
 pub async fn verify_recipe<C: Crypto>(
     crypto: &C,
     text: &str,
@@ -289,13 +305,13 @@ pub async fn verify_recipe<C: Crypto>(
     recipe_id: &str,
     key: &C::VerifyKey,
 ) -> Result<PublicRecipe, Error> {
-    let (format_version, mut public, signature) = parse_recipe_file(text).ok_or(Error::InvalidRecipe)?;
+    let (format_version, mut public, signature) = parse_recipe_file(text).ok_or_else(invalid_recipe)?;
     if public.recipe.household_id != household_id || public.recipe.recipe_id != recipe_id {
-        return Err(Error::InvalidRecipe);
+        return Err(invalid_recipe());
     }
     let signed = canonical(&public.recipe, &public.published_at, format_version);
     if !crypto.verify(key, &signature, &signed).await {
-        return Err(Error::InvalidRecipe);
+        return Err(invalid_recipe());
     }
     // Recipes published before ingredients had their own field are split for showing, like old meals.
     if format_version == 1 {
@@ -345,7 +361,7 @@ pub async fn list_recipes<C: Crypto>(
             let Some(remote) = store.read(&recipe_path(household_id, recipe_id)).await? else { return Ok(None) };
             match verify_recipe(crypto, &remote.text, household_id, recipe_id, key).await {
                 Ok(public) => Ok(Some(Ok(ListedRecipe { public, sha: remote.sha }))),
-                Err(Error::InvalidRecipe) => Ok(Some(Err(()))),
+                Err(Error::InvalidContent(_)) => Ok(Some(Err(()))),
                 Err(error) => Err(error),
             }
         }))
@@ -436,7 +452,7 @@ fn parse_public_photo(text: &str, photo_id: &str) -> Option<String> {
 
 pub async fn write_public_photo(store: &impl DataStore, data_url: &str) -> Result<String, Error> {
     if !is_photo_data_url(data_url) {
-        return Err(Error::InvalidPhoto("Das Foto ist beschädigt oder kein Bild.".into()));
+        return Err(Error::InvalidContent("Das Foto ist beschädigt oder kein Bild.".into()));
     }
     let photo_id = content_photo_id(data_url);
     let path = public_photo_path(&photo_id);
@@ -456,7 +472,7 @@ pub async fn write_public_photo(store: &impl DataStore, data_url: &str) -> Resul
     }
 }
 
-/// The public photo; None if there is none. `Error::InvalidPhoto` if the file does not match its id.
+/// The public photo; None if there is none. `Error::InvalidContent` if the file does not match its id.
 pub async fn read_public_photo(store: &impl DataStore, photo_id: &str) -> Result<Option<String>, Error> {
     if !is_hex_id(photo_id) {
         return Ok(None);
@@ -464,5 +480,5 @@ pub async fn read_public_photo(store: &impl DataStore, photo_id: &str) -> Result
     let Some(remote) = store.read(&public_photo_path(photo_id)).await? else { return Ok(None) };
     parse_public_photo(&remote.text, photo_id)
         .map(Some)
-        .ok_or_else(|| Error::InvalidPhoto("Das Foto ist beschädigt oder kein Bild.".into()))
+        .ok_or_else(|| Error::InvalidContent("Das Foto ist beschädigt oder kein Bild.".into()))
 }

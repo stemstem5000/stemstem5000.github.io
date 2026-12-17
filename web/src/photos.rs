@@ -8,19 +8,19 @@ use std::rc::Rc;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use mahlzeiten_core::storage::Crypto;
-use mahlzeiten_core::storage::household::Household;
 use mahlzeiten_core::storage::photos::{is_photo_data_url, read_shared_photo, write_shared_photo};
 use mahlzeiten_core::storage::plan_document::Photos;
 use mahlzeiten_core::storage::public_recipes::read_public_photo;
 use serde_json::Value;
+use spaces_core::Space as Household;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{CanvasRenderingContext2d, CryptoKey, HtmlCanvasElement, ImageBitmap};
 
 use crate::browser::{describe_js_error, document, window};
-use crate::idb::KeyValueDb;
-use crate::store::Store;
-use crate::web_crypto::WebCrypto;
+use spaces_web::idb::KeyValueDb;
+use spaces_web::store::Store;
+use spaces_web::web_crypto::WebCrypto;
 
 // Shrinking: phone photos are several MB; a dish needs far less.
 

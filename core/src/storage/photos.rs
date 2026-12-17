@@ -21,7 +21,7 @@ pub fn is_photo_data_url(value: &str) -> bool {
 }
 
 fn invalid_photo() -> Error {
-    Error::InvalidPhoto("Das Foto ist beschädigt oder kein Bild.".into())
+    Error::InvalidContent("Das Foto ist beschädigt oder kein Bild.".into())
 }
 
 // Shared mode: one encrypted file per photo in the data repository.
@@ -56,7 +56,7 @@ pub async fn encrypt_photo<C: Crypto>(
     Ok(format!("{file}\n"))
 }
 
-/// `Error::Decryption` for a wrong key or altered file, `Error::InvalidPhoto` for anything else that is wrong.
+/// `Error::Decryption` for a wrong key or altered file, `Error::InvalidContent` for anything else that is wrong.
 pub async fn decrypt_photo<C: Crypto>(
     crypto: &C,
     key: &C::Key,

@@ -7,20 +7,22 @@ use std::rc::Rc;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use mahlzeiten_core::storage::Crypto;
-use mahlzeiten_core::storage::household::Household;
+use mahlzeiten_core::storage::REGISTRY_FORMAT;
 use mahlzeiten_core::storage::public_recipes::{
     ListedRecipe, ensure_signing_key, first_public_key, list_recipes, publish_recipe, withdraw_recipe,
 };
 use mahlzeiten_core::storage::registry::verify_registry;
 use mahlzeiten_core::{Meal, Publication, changed_since_published, update_meal};
+use spaces_core::Space as Household;
 use web_sys::CryptoKey;
 
 use crate::browser::{compare_names, now_iso};
-use crate::device::{load_cached_registry, load_key_pins, store_key_pin};
+use crate::device::{load_key_pins, store_key_pin};
 use crate::photos::PhotoSource;
 use crate::plan_ctx::PlanCtx;
-use crate::store::{Store, admin_public_key};
-use crate::web_crypto::WebCrypto;
+use spaces_web::device::load_cached_registry;
+use spaces_web::store::{Store, admin_public_key};
+use spaces_web::web_crypto::WebCrypto;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PublicEntry {
@@ -128,7 +130,9 @@ impl PublicRecipes {
             // The households of the registry the gate checked a moment ago, for the names of the authors.
             let key = WebCrypto.import_verify_key(&admin_public_key()).await.ok();
             let households = match (key, load_cached_registry()) {
-                (Some(key), Some(text)) => verify_registry(&WebCrypto, &key, &text).await.unwrap_or_default(),
+                (Some(key), Some(text)) => {
+                    verify_registry(&WebCrypto, &key, REGISTRY_FORMAT, &text).await.unwrap_or_default()
+                }
                 _ => Vec::new(),
             };
             let labels: HashMap<String, String> = households.iter().map(|h| (h.id.clone(), h.label.clone())).collect();

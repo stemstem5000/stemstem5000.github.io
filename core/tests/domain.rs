@@ -7,7 +7,6 @@ use common::{MONDAY, large_plan, test_plan};
 use mahlzeiten_core::dates::*;
 use mahlzeiten_core::dish_emoji::dish_emoji;
 use mahlzeiten_core::format::format_ago;
-use mahlzeiten_core::links::*;
 use mahlzeiten_core::recipe_text::*;
 use mahlzeiten_core::suggest::rank_meals;
 use mahlzeiten_core::*;
@@ -421,54 +420,6 @@ fn dish_symbols_fit_the_dish() {
     assert_eq!(t("Breitfeld"), None);
     let without = create_example_plan().meals.iter().filter(|m| dish_emoji(&m.name, &m.tags).is_none()).count();
     assert!(without <= 2);
-}
-
-#[test]
-fn household_requests_travel_as_links() {
-    let link = request_link(
-        &HouseholdRequest { name: " WG Bern ".into(), message: "Hallo, hier ist Anna 👋".into() },
-        "https://example.org/app/",
-    );
-    assert!(link.starts_with("https://example.org/app/#request="));
-    assert_eq!(
-        parse_request(&link),
-        Some(HouseholdRequest { name: "WG Bern".into(), message: "Hallo, hier ist Anna 👋".into() })
-    );
-    assert_eq!(parse_request("https://example.org/app/#join=abc"), None);
-    assert_eq!(parse_request("#request=kaputt"), None);
-    assert_eq!(
-        parse_request(&request_link(&HouseholdRequest { name: "   ".into(), message: String::new() }, "")),
-        None
-    );
-    assert_eq!(
-        parse_request(&request_link(&HouseholdRequest { name: "x".repeat(101), message: String::new() }, "")),
-        None
-    );
-}
-
-#[test]
-fn invitations_carry_household_and_token() {
-    let access = DeviceAccess { household_id: "0123456789abcdef".into(), token: "github_pat_ÄÖ+/=".into() };
-    let link = invite_link(&access, "https://example.org/app/");
-    assert!(
-        link["https://example.org/app/#join=".len()..]
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-    );
-    assert_eq!(parse_invite(&link), Some(access));
-    assert_eq!(parse_invite("#join=e30"), None);
-}
-
-#[test]
-fn version_groups_put_saves_close_together_into_one_session() {
-    let at = |sha: &str, time: &str| Commit { sha: sha.into(), date: format!("2026-12-13T{time}:00Z") };
-    let commits =
-        [at("f", "19:15"), at("e", "19:14"), at("d", "18:54"), at("c", "18:53"), at("b", "18:47"), at("a", "18:20")];
-    let groups: Vec<(String, usize)> =
-        group_commits(&commits, SESSION_GAP_MS).iter().map(|g| (g.latest().sha.clone(), g.commits.len())).collect();
-    assert_eq!(groups, [("f".into(), 2), ("d".into(), 3), ("a".into(), 1)]);
-    let undated = [Commit { sha: "b".into(), date: String::new() }, Commit { sha: "a".into(), date: String::new() }];
-    assert_eq!(group_commits(&undated, SESSION_GAP_MS).len(), 2);
 }
 
 #[test]

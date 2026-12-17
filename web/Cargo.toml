@@ -8,6 +8,8 @@ publish.workspace = true
 
 [dependencies]
 mahlzeiten-core.workspace = true
+spaces-core.workspace = true
+spaces-web.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 leptos = { version = "0.8", features = ["csr"] }
