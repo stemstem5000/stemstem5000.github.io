@@ -332,8 +332,8 @@ fn setup_form<D: Doc>(
         <form class="card start-card setup" on:submit=submit>
             <h2>{title}</h2>
             <p class="muted">
-                "Wähle eine Passphrase. Damit wird " {words.content} " verschlüsselt, bevor es gespeichert wird – "
-                "ohne sie kann es niemand lesen, auch nicht der Admin. Wer sie vergisst, kommt nicht mehr an die Daten: "
+                "Wähle eine Passphrase. Damit verschlüsselt die App " {words.content} " vor dem Speichern – "
+                "ohne Passphrase kann niemand die Daten lesen, auch nicht der Admin. Wer sie vergisst, kommt nicht mehr an die Daten: "
                 "Lege sie in einem Passwortmanager ab und gib sie allen, die du einlädst."
             </p>
             <label class="field" class:field--invalid=move || !passphrase.with(String::is_empty) && too_short()>

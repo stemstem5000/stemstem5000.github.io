@@ -217,8 +217,8 @@ pub fn version_list<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
     }
 }
 
-/// Invite someone else to this space, and log out of it on this device.
-pub fn invite_card(access: DeviceAccess, label: String, on_leave: Callback<()>) -> impl IntoView {
+/// Invite someone else (or another own device) to this space.
+pub fn invite_section(access: DeviceAccess) -> impl IntoView {
     let show_link = RwSignal::new(false);
     let copied = RwSignal::new(false);
     let link = invite_link(&access, &app_url());
@@ -233,14 +233,6 @@ pub fn invite_card(access: DeviceAccess, label: String, on_leave: Callback<()>) 
                     show_link.set(true);
                 }
             });
-        }
-    };
-    let words = app().words;
-    let leave = move |_| {
-        if confirm(&format!(
-            "«{label}» auf diesem Gerät abmelden? Zum erneuten Anmelden brauchst du den Einladungslink und die Passphrase."
-        )) {
-            on_leave.run(());
         }
     };
     view! {
@@ -267,6 +259,20 @@ pub fn invite_card(access: DeviceAccess, label: String, on_leave: Callback<()>) 
                     }></textarea>
             </Show>
         </div>
+    }
+}
+
+/// Log out of this space on this device.
+pub fn leave_section(label: String, on_leave: Callback<()>) -> impl IntoView {
+    let words = app().words;
+    let leave = move |_| {
+        if confirm(&format!(
+            "«{label}» auf diesem Gerät abmelden? Zum erneuten Anmelden brauchst du den Einladungslink und die Passphrase."
+        )) {
+            on_leave.run(());
+        }
+    };
+    view! {
         <div>
             <h2>"Dieses Gerät"</h2>
             <p class="muted">

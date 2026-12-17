@@ -53,7 +53,7 @@ pub fn SpaceSwitcher() -> impl IntoView {
                     let name = space_name(&s.label, &s.id);
                     view! { <option value=s.id.clone() selected=l.active.as_deref() == Some(s.id.as_str())>{name}</option> }
                 }).collect_view())}
-                <option value=ADD>"＋ Hinzufügen oder lokale Datei …"</option>
+                <option value=ADD>"＋ Hinzufügen …"</option>
             </select>
         </label>
     }
