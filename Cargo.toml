@@ -10,8 +10,8 @@ publish = false
 
 [workspace.dependencies]
 budget-core = { path = "core" }
-spaces-core = { git = "https://github.com/stemstem5000/spaces", rev = "5fd133eb1c9239acab7fbf1318706c963689d0e4" }
-spaces-web = { git = "https://github.com/stemstem5000/spaces", rev = "5fd133eb1c9239acab7fbf1318706c963689d0e4" }
+spaces-core = { git = "https://github.com/stemstem5000/spaces", rev = "dde83ff5103a4bdc86130dc9c5192dcdd3afaeb4" }
+spaces-web = { git = "https://github.com/stemstem5000/spaces", rev = "dde83ff5103a4bdc86130dc9c5192dcdd3afaeb4" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 
