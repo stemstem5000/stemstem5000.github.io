@@ -47,6 +47,9 @@ static APP: SpaceApp = SpaceApp {
         of_space: "eures Haushalts",
         content: "euren Plan",
         example: "WG Bern",
+        this_space: "Dieser Haushalt",
+        a_new_space: "einen neuen Haushalt",
+        another_space: "Weiteren Haushalt",
     },
 };
 
