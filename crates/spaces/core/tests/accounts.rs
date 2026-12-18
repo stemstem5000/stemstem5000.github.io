@@ -151,3 +151,19 @@ fn a_device_with_an_old_password_key_is_turned_away() {
     let stranger = block_on(crypto.derive_key("ein anderes passwort", &new_kdf_params(&crypto, 1000))).unwrap();
     assert_eq!(block_on(load_account(&store, &crypto, "anna", stranger)).unwrap_err(), Error::Decryption);
 }
+
+#[test]
+fn a_deleted_account_comes_back_and_still_opens() {
+    use spaces_core::restore::{find_removed, restore_removed};
+    let (store, crypto) = (MemoryStore::new(), TestCrypto::new());
+    let mut account = anna(&store, &crypto);
+    block_on(save_account(&store, &crypto, &mut account, |k| k.put(entry(&crypto, ID, "Budget", NOW)))).unwrap();
+    let path = account_path("anna");
+    let sha = block_on(store.read(&path)).unwrap().unwrap().sha;
+    block_on(store.remove(&path, &sha, "Konto anna vom Admin gelöscht")).unwrap();
+    let removed = block_on(find_removed(&store, "users")).unwrap();
+    assert_eq!(removed.len(), 1);
+    block_on(restore_removed(&store, &removed[0])).unwrap();
+    let back = block_on(sign_in(&store, &crypto, "anna", PASSWORD, "github_pat_anna")).unwrap();
+    assert!(back.keyring.get("budget", ID).is_some());
+}

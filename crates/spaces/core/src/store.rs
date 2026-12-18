@@ -6,7 +6,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
 use crate::Error;
-use crate::links::Commit;
+use crate::links::{Commit, message_author, message_title};
 
 /// The most GitHub returns per page.
 pub const HISTORY_PAGE_SIZE: usize = 100;
@@ -43,6 +43,56 @@ pub trait DataStore {
     async fn list(&self, dir: &str) -> Result<Vec<DirEntry>, Error>;
     /// Deletes the file. `Error::Conflict` if it changed meanwhile.
     async fn remove(&self, path: &str, sha: &str, message: &str) -> Result<(), Error>;
+    /// Files that were directly in `dir` and are gone now, each with the
+    /// commit that removed it (the newest, if it was removed more than once),
+    /// newest first. GitHub looks only at commits that [`may_remove`].
+    async fn removed(&self, dir: &str) -> Result<Vec<RemovedFile>, Error>;
+}
+
+/// A file that was removed from the repository.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemovedFile {
+    /// Its name in the folder, e.g. `0123abcd.json`.
+    pub name: String,
+    /// The commit that removed it.
+    pub removed: Commit,
+}
+
+/// How many versions back a removed file's last real version may be.
+pub const MAY_REMOVE_LOOKBACK: usize = 10;
+
+/// How the apps title commits that only write a file. Looking for removed
+/// files, GitHub skips those, so it needs not fetch every save.
+const WRITE_TITLES: [&str; 5] =
+    [" aktualisiert", " eingerichtet", " angelegt", " zum Löschen markiert", " wiederhergestellt"];
+
+/// Whether a commit with this message may have removed a file.
+pub fn may_remove(message: &str) -> bool {
+    let title = message_title(message);
+    !WRITE_TITLES.iter().any(|suffix| title.ends_with(suffix))
+}
+
+/// The removed files in `dir`, from files kept as lists of versions.
+pub fn removed_of<'a>(files: impl Iterator<Item = (&'a str, &'a [StoredVersion])>, dir: &str) -> Vec<RemovedFile> {
+    let prefix = format!("{}/", dir.trim_end_matches('/'));
+    let mut removed: Vec<RemovedFile> = files
+        .filter_map(|(path, versions)| {
+            let name = path.strip_prefix(&prefix).filter(|n| !n.is_empty() && !n.contains('/'))?;
+            let last = versions.last().filter(|v| v.deleted)?;
+            Some(RemovedFile { name: name.to_owned(), removed: commit_of(last) })
+        })
+        .collect();
+    removed.sort_by(|a, b| b.removed.date.cmp(&a.removed.date));
+    removed
+}
+
+fn commit_of(version: &StoredVersion) -> Commit {
+    Commit {
+        sha: version.sha.clone(),
+        date: version.date.clone(),
+        author: message_author(&version.message),
+        title: message_title(&version.message),
+    }
 }
 
 /// A stored version; `deleted` marks the commit that removed the file.
@@ -86,7 +136,7 @@ pub fn history_page(versions: &[StoredVersion], page: usize) -> Vec<Commit> {
         .rev()
         .skip(page.saturating_sub(1) * HISTORY_PAGE_SIZE)
         .take(HISTORY_PAGE_SIZE)
-        .map(|v| Commit { sha: v.sha.clone(), date: v.date.clone(), author: crate::links::message_author(&v.message) })
+        .map(commit_of)
         .collect()
 }
 
@@ -167,5 +217,10 @@ impl DataStore for MemoryStore {
         };
         self.files.borrow_mut().entry(path.to_owned()).or_default().push(version);
         Ok(())
+    }
+
+    async fn removed(&self, dir: &str) -> Result<Vec<RemovedFile>, Error> {
+        let files = self.files.borrow();
+        Ok(removed_of(files.iter().map(|(p, v)| (p.as_str(), v.as_slice())), dir))
     }
 }

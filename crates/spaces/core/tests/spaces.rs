@@ -437,6 +437,9 @@ impl DataStore for Deleted<'_> {
     async fn remove(&self, path: &str, sha: &str, message: &str) -> Result<(), Error> {
         self.0.remove(path, sha, message).await
     }
+    async fn removed(&self, dir: &str) -> Result<Vec<spaces_core::store::RemovedFile>, Error> {
+        self.0.removed(dir).await
+    }
 }
 
 #[test]
@@ -818,4 +821,36 @@ fn merges_lists_by_key_and_keeps_edits_over_deletions() {
     edited[1].name = "Kürbissuppe".into();
     let merged = merge_keyed(&base, &edited, &theirs, |d| d.id.clone(), pick_fields);
     assert!(merged.iter().any(|d| d.name == "Kürbissuppe"));
+}
+
+#[test]
+fn the_admin_brings_back_a_deleted_space_as_it_was_before_deleting() {
+    use spaces_core::restore::{find_removed, restore_removed};
+    let t = three_versions();
+    block_on(delete_space(&t.store, &t.crypto, &t.space, &t.versions[2], NOW)).unwrap();
+    let removed = block_on(find_removed(&t.store, "households")).unwrap();
+    assert_eq!(removed.len(), 1);
+    assert_eq!(removed[0].name, format!("{ID}.json"));
+    // Not the version marked as deleted, but the last one before it.
+    assert_eq!(removed[0].text, t.texts[2]);
+    block_on(restore_removed(&t.store, &removed[0])).unwrap();
+    let back = load(&t.store, &t.crypto, &t.space, 0).unwrap();
+    assert_eq!(back.revision, 3);
+    assert_eq!(back.name, "Notizen");
+    assert!(!block_on(deleted_on_purpose::<_, Notes>(&t.store, &t.crypto, &t.space)).unwrap());
+    assert!(block_on(find_removed(&t.store, "households")).unwrap().is_empty());
+    // Bringing it back twice does not overwrite it.
+    assert_eq!(block_on(restore_removed(&t.store, &removed[0])).unwrap_err(), Error::Conflict);
+}
+
+#[test]
+fn the_admin_brings_back_a_file_removed_by_someone_else() {
+    use spaces_core::restore::{find_removed, restore_removed};
+    let t = three_versions();
+    let sha = read(&t.store, &space_path(ID)).sha;
+    block_on(t.store.remove(&space_path(ID), &sha, "weg damit")).unwrap();
+    let removed = block_on(find_removed(&t.store, "households")).unwrap();
+    assert_eq!(removed[0].removed.title, "weg damit");
+    block_on(restore_removed(&t.store, &removed[0])).unwrap();
+    assert_eq!(load(&t.store, &t.crypto, &t.space, 3).unwrap().revision, 3);
 }

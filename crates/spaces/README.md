@@ -58,7 +58,11 @@ liest keine App mehr.
   bieten «Von diesem Gerät entfernen» an und können die letzte Version noch zurückholen.
 - **Admin-Übersicht** (`#admin` jeder App, für alle Apps zusammen im Hub): die Konten und alle
   Bereiche im Repository mit Namen, letzter Änderung und wer sie gemacht hat; vergessene lassen
-  sich dort löschen.
+  sich dort löschen. «Gelöschte anzeigen» sucht im Verlauf nach gelöschten Bereichen und Konten
+  und holt sie mit «Wiederherstellen» zurück, so verschlüsselt, wie sie waren. Bei einem in der
+  App gelöschten Bereich kommt die Version vor der Löschmarkierung zurück. Auf GitHub prüft die
+  Suche die neusten 500 Commits des Ordners und davon höchstens 40 im Detail (gewöhnliches
+  Speichern überspringt sie anhand der Commit-Nachricht); Älteres steht im Git-Verlauf.
 - **Wer was geändert hat**: Alle Tokens laufen über das Konto des Admins, git allein zeigt also
   nicht, wer gespeichert hat. Jedes Gerät hängt deshalb den Namen seiner Person an die
   Commit-Nachricht (`Von: anna`): den Benutzernamen des Kontos. Das ist eine Angabe des Geräts,

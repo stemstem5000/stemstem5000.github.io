@@ -168,6 +168,13 @@ pub struct Commit {
     pub date: String,
     /// Who saved it, as the device named its person (see [`sign_message`]); empty if unknown.
     pub author: String,
+    /// The first line of the commit message, e.g. «Bereich … aktualisiert».
+    pub title: String,
+}
+
+/// The first line of a commit message.
+pub fn message_title(message: &str) -> String {
+    message.lines().next().unwrap_or_default().trim().to_owned()
 }
 
 const AUTHOR_PREFIX: &str = "Von: ";

@@ -21,6 +21,7 @@ mod error;
 pub mod links;
 pub mod merge;
 pub mod offline;
+pub mod restore;
 pub mod space;
 pub mod store;
 #[cfg(feature = "test-support")]

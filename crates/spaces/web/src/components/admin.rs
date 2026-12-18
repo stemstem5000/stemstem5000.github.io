@@ -11,7 +11,8 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use spaces_core::account::{ACCOUNTS_DIR, account_path, list_accounts, parse_account_file};
 use spaces_core::links::{AccessGrant, MAX_PERSON_NAME, SpaceRequest, access_link};
-use spaces_core::space::{list_spaces, listed_name, space_path};
+use spaces_core::restore::{Removed, find_removed, restore_removed};
+use spaces_core::space::{SPACES_DIR, list_spaces, listed_name, space_path};
 use spaces_core::{DataStore, Error};
 use wasm_bindgen::JsCast;
 
@@ -216,7 +217,140 @@ pub fn SpaceOverview(
                     </ul>
                 }.into_any()
             })}
+            <RemovedOverview app kind=RemovedKind::Spaces token on_restored=move |()| load() />
         </section>
+    }
+}
+
+/// What a list of removed files is about.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RemovedKind {
+    Spaces,
+    Accounts,
+}
+
+impl RemovedKind {
+    fn dir(self) -> &'static str {
+        match self {
+            Self::Spaces => SPACES_DIR,
+            Self::Accounts => ACCOUNTS_DIR,
+        }
+    }
+
+    fn store(self, app: &'static SpaceApp, token: &str) -> std::rc::Rc<crate::store::Store> {
+        match self {
+            Self::Spaces => open_data_store_of(app, token),
+            Self::Accounts => open_account_store(app, token),
+        }
+    }
+
+    /// How the admin recognizes it; None for other files in the folder.
+    fn label(self, removed: &Removed) -> Option<String> {
+        let stem = removed.name.strip_suffix(".json").filter(|s| !s.is_empty() && !s.contains('.'))?;
+        Some(match self {
+            Self::Spaces => listed_name(&removed.text).map_or_else(|| stem.to_owned(), |n| format!("«{n}»")),
+            Self::Accounts => stem.to_owned(),
+        })
+    }
+}
+
+/// Removed spaces or accounts, to bring back. Loaded only when asked: on
+/// GitHub it reads the folder's history.
+#[component]
+fn RemovedOverview(
+    app: &'static SpaceApp,
+    kind: RemovedKind,
+    #[prop(into)] token: Signal<String>,
+    /// Called after something came back, to reload the list above.
+    #[prop(into)]
+    on_restored: Callback<()>,
+) -> impl IntoView {
+    let removed = RwSignal::new(None::<Vec<(String, Removed)>>);
+    let busy = RwSignal::new(false);
+    let error = RwSignal::new(None::<String>);
+    let token_to_use = move || {
+        let entered = token.get_untracked().trim().to_owned();
+        if entered.is_empty() { load_access_of(app) } else { Some(entered) }
+    };
+    let load = move || {
+        let Some(token) = token_to_use() else {
+            error.set(Some("Füge oben einen Token ein.".into()));
+            return;
+        };
+        busy.set(true);
+        error.set(None);
+        spawn_local(async move {
+            let store = kind.store(app, &token);
+            match find_removed(&*store, kind.dir()).await {
+                Ok(list) => {
+                    let labelled = list.into_iter().filter_map(|r| kind.label(&r).map(|l| (l, r))).collect();
+                    removed.try_set(Some(labelled));
+                }
+                Err(e) => {
+                    error.try_set(Some(e.to_string()));
+                }
+            }
+            busy.try_set(false);
+        });
+    };
+    let restore = move |label: String, entry: Removed| {
+        if !confirm(&format!("{label} wiederherstellen, wie es vor dem Löschen war?")) {
+            return;
+        }
+        let Some(token) = token_to_use() else { return };
+        spawn_local(async move {
+            let store = kind.store(app, &token);
+            match restore_removed(&*store, &entry).await {
+                Ok(()) => {
+                    removed.try_update(|l| {
+                        if let Some(l) = l {
+                            l.retain(|(_, r)| r.name != entry.name);
+                        }
+                    });
+                    on_restored.run(());
+                }
+                Err(Error::Conflict) => {
+                    error.try_set(Some(format!("{label} gibt es inzwischen wieder.")));
+                }
+                Err(e) => {
+                    error.try_set(Some(e.to_string()));
+                }
+            }
+        });
+    };
+    view! {
+        <div class="stack removed-overview">
+            <div class="button-row">
+                <button type="button" class="button button--ghost" on:click=move |_| load() disabled=move || busy.get()>
+                    {move || if busy.get() { "Suche im Verlauf …" } else { "Gelöschte anzeigen" }}
+                </button>
+            </div>
+            {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
+            {move || removed.get().map(|list| if list.is_empty() {
+                view! { <p class="muted">"Nichts Gelöschtes gefunden."</p> }.into_any()
+            } else {
+                view! {
+                    <ul class="space-overview">
+                        {list.into_iter().map(|(label, entry)| {
+                            let when = if entry.removed.date.is_empty() { "unbekannt".to_owned() } else { format_date_time(&entry.removed.date) };
+                            let by = if entry.removed.author.is_empty() { String::new() } else { format!(" von {}", entry.removed.author) };
+                            let shown = label.clone();
+                            view! {
+                                <li class="space-overview__item">
+                                    <div>
+                                        <strong>{shown}</strong>
+                                        <div class="muted">"Gelöscht: " {when} {by}</div>
+                                    </div>
+                                    <button type="button" class="button button--ghost"
+                                        on:click=move |_| restore(label.clone(), entry.clone())>"Wiederherstellen"</button>
+                                </li>
+                            }
+                        }).collect_view()}
+                    </ul>
+                    <p class="muted">"Zurück kommt die letzte Version vor dem Löschen, so verschlüsselt, wie sie war."</p>
+                }.into_any()
+            })}
+        </div>
     }
 }
 
@@ -421,6 +555,7 @@ pub fn AccountOverview(
                     </ul>
                 }.into_any()
             })}
+            <RemovedOverview app kind=RemovedKind::Accounts token on_restored=move |()| load() />
         </section>
     }
 }
