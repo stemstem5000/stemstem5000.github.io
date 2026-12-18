@@ -11,7 +11,7 @@ use leptos::task::spawn_local;
 use spaces_core::links::DeviceAccess;
 use spaces_web::components::gate::Opened;
 use spaces_web::components::switcher::SpaceSwitcher;
-use spaces_web::components::workspace::{invite_section, leave_section, name_section, sync_bar, version_list};
+use spaces_web::components::workspace::{invite_section, leave_section, name_section, sync_bar};
 use spaces_web::editor::SpaceEditor;
 use spaces_web::store::Store;
 
@@ -65,7 +65,7 @@ fn take_over_file(editor: SpaceEditor<Budget>, error: RwSignal<Option<String>>) 
                 Ok(document) => {
                     let question = format!(
                         "«{}» übernehmen? Es ersetzt den aktuellen Stand von «{name}» für alle. \
-                         Der bisherige Stand bleibt unter «Versionen» erhalten.",
+                         Willst du den bisherigen behalten, lade zuerst eine Kopie herunter.",
                         document.name
                     );
                     if confirm(&question) {
@@ -133,7 +133,7 @@ pub fn SharedWorkspace(
     let start_wizard = move || {
         if is_empty()
             || confirm(
-                "Den Assistenten neu durchlaufen? Das Ergebnis ersetzt den aktuellen Stand für alle; der bisherige bleibt unter «Versionen» erhalten.",
+                "Den Assistenten neu durchlaufen? Das Ergebnis ersetzt den aktuellen Stand für alle; lade zuerst eine Kopie herunter, wenn du den bisherigen behalten willst.",
             )
         {
             wizard.set(true);
@@ -177,7 +177,6 @@ pub fn SharedWorkspace(
                 <FileCopy editor />
                 {leave_section(editor.name.get_untracked(), on_leave)}
             </section>
-            {version_list(editor)}
         }
         .into_any(),
     }
