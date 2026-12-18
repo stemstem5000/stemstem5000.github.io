@@ -1,27 +1,13 @@
-//! The parts of a shared workspace every app has: save status, versions,
+//! The parts of a shared workspace every app has: save status,
 //! invitation and leaving this device.
-
-use std::collections::BTreeSet;
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use spaces_core::DataStore;
-use spaces_core::Space;
-use spaces_core::links::{Commit, DeviceAccess, SESSION_GAP_MS, group_commits, named_invite_link};
-use spaces_core::space::{load_version, space_path};
-use spaces_core::store::HISTORY_PAGE_SIZE;
-use web_sys::CryptoKey;
+use spaces_core::links::{DeviceAccess, named_invite_link};
 
 use crate::browser::{app_url, confirm, copy_to_clipboard, format_date_time};
 use crate::config::app;
 use crate::editor::{Doc, SpaceEditor, SyncStatus};
-use crate::store::Store;
-use crate::web_crypto::WebCrypto;
-
-/// How many sessions are shown at first; more on demand.
-const PAGE: usize = 10;
-/// At most this many pages of history are read.
-const MAX_HISTORY_PAGES: usize = 10;
 
 fn status_text<D: Doc>(editor: SpaceEditor<D>) -> String {
     match editor.status.get() {
@@ -72,148 +58,6 @@ pub fn sync_bar<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
                 <button type="button" class="link-button" on:click=move |_| editor.notice.set(None)>"OK"</button>
             </p>
         })}
-    }
-}
-
-async fn full_history(store: &Store, path: &str) -> Result<Vec<Commit>, String> {
-    let mut commits = Vec::new();
-    for page in 1..=MAX_HISTORY_PAGES {
-        let list = store.history(path, page).await.map_err(|e| e.to_string())?;
-        let done = list.len() < HISTORY_PAGE_SIZE;
-        commits.extend(list);
-        if done {
-            break;
-        }
-    }
-    Ok(commits)
-}
-
-/// Every save is a commit in the data repository; older states can be brought back.
-pub fn version_list<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
-    let commits = RwSignal::new(None::<Vec<Commit>>);
-    let error = RwSignal::new(None::<String>);
-    let busy = RwSignal::new(None::<String>);
-    let shown = RwSignal::new(PAGE);
-    let expanded = RwSignal::new(BTreeSet::<String>::new());
-    let disabled = move || editor.status.get() != SyncStatus::Saved;
-
-    Effect::new(move |_| {
-        editor.synced.with(|s| s.sha.clone());
-        let store = editor.store.get_value();
-        let path = space_path(&editor.space.with_value(|h| h.id.clone()));
-        spawn_local(async move {
-            match full_history(&store, &path).await {
-                Ok(list) => {
-                    commits.try_set(Some(list));
-                }
-                Err(message) => {
-                    error.try_set(Some(message));
-                }
-            }
-        });
-    });
-
-    let restore = move |commit: Commit| {
-        if !confirm(&format!(
-            "Den Stand vom {} wiederherstellen? Der jetzige Stand bleibt als Version erhalten.",
-            format_date_time(&commit.date)
-        )) {
-            return;
-        }
-        busy.set(Some(commit.sha.clone()));
-        let store = editor.store.get_value();
-        let space: Space<CryptoKey> = editor.space.get_value();
-        spawn_local(async move {
-            match load_version::<_, D>(&*store, &WebCrypto, &space, &commit.sha).await {
-                Ok(Some(version)) => editor.replace(version.document),
-                Ok(None) => {}
-                Err(e) => {
-                    error.try_set(Some(e.to_string()));
-                }
-            }
-            busy.try_set(None);
-        });
-    };
-    let when = |commit: &Commit| {
-        if commit.date.is_empty() { commit.sha.chars().take(7).collect() } else { format_date_time(&commit.date) }
-    };
-    let restore_button = move |commit: Commit| {
-        let sha = commit.sha.clone();
-        view! {
-            <button type="button" class="button button--ghost" disabled=move || disabled() || busy.with(Option::is_some)
-                on:click=move |_| restore(commit.clone())>
-                {move || if busy.with(|b| b.as_deref() == Some(sha.as_str())) { "Lade …" } else { "Wiederherstellen" }}
-            </button>
-        }
-    };
-
-    let groups = move || {
-        let groups = commits.with(|c| c.as_deref().map(|c| group_commits(c, SESSION_GAP_MS)).unwrap_or_default());
-        groups
-            .into_iter()
-            .take(shown.get())
-            .enumerate()
-            .map(|(index, group)| {
-                let latest = group.latest().clone();
-                let key = latest.sha.clone();
-                let open = {
-                    let key = key.clone();
-                    Signal::derive(move || expanded.with(|e| e.contains(&key)))
-                };
-                let open = move || open.get();
-                let older: Vec<Commit> = group.commits[1..].to_vec();
-                let count = group.commits.len();
-                let toggle = {
-                    let key = key.clone();
-                    move |_| expanded.update(|e| if !e.remove(&key) { e.insert(key.clone()); })
-                };
-                let toggle_button = (!older.is_empty()).then(|| {
-                    view! {
-                        <button type="button" class="link-button revision__count" aria-expanded=move || open().to_string() on:click=toggle>
-                            {move || if open() { "▾" } else { "▸" }} " " {count} " Speicherungen"
-                        </button>
-                    }
-                });
-                let nested = move || {
-                    open().then(|| {
-                        let rows = older
-                            .iter()
-                            .map(|c| view! { <li class="revision"><span class="revision__meta">{when(c)}</span>{restore_button(c.clone())}</li> })
-                            .collect_view();
-                        view! { <ol class="revisions revisions--nested">{rows}</ol> }
-                    })
-                };
-                view! {
-                    <li class="revision revision--group">
-                        <div class="revision__row">
-                            <span class="revision__meta">{when(&latest)} {toggle_button}</span>
-                            {if index == 0 { view! { <span class="tag">"aktuell"</span> }.into_any() } else { restore_button(latest.clone()).into_any() }}
-                        </div>
-                        {nested}
-                    </li>
-                }
-            })
-            .collect_view()
-    };
-    let has_more =
-        move || commits.with(|c| c.as_deref().is_some_and(|c| group_commits(c, SESSION_GAP_MS).len() > shown.get()));
-
-    view! {
-        <section class="card">
-            <h2>"Versionen"</h2>
-            <p class="muted">
-                "Jede Speicherung bleibt erhalten. Speicherungen kurz nacheinander sind hier zu einer Bearbeitung zusammengefasst. "
-                "Wiederherstellen macht einen alten Stand wieder zum aktuellen."
-            </p>
-            {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
-            <Show when=move || commits.with(Option::is_none) && error.with(Option::is_none)>
-                <p class="muted">"Lade …"</p>
-            </Show>
-            <ol class="revisions">{groups}</ol>
-            <Show when=has_more>
-                <button type="button" class="button button--ghost" on:click=move |_| shown.update(|n| *n += PAGE)>"Ältere anzeigen"</button>
-            </Show>
-        </section>
     }
 }
 

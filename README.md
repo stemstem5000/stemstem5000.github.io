@@ -39,7 +39,7 @@ im Browser sind dieselben geblieben, so bleiben Geräte angemeldet und Dateien l
 - **Gerät**: Liste der Bereiche mit Token und Namen, offener Bereich. Den einzelnen Zugang
   früherer Versionen übernimmt sie automatisch.
 - **Oberfläche** (`spaces-web`): automatisch speichernder Editor, Entsperren, Einrichten,
-  Reparieren, Versionen, Einladen, Umbenennen, Abmelden, Umschalter, Startkarten
+  Reparieren, Einladen, Umbenennen, Abmelden, Umschalter, Startkarten
   (Bereiche, neu anlegen, Link einfügen, Zugang anfragen), Admin-Bereich (Zugangslinks).
 
 ## Aufbau
