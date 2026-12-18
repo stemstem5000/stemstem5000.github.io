@@ -27,6 +27,10 @@ erzeugt hat (`core/tests/compat.rs`).
   Fixieren, neu würfeln, verschieben (ziehen oder antippen), Verlauf der letzten 14 Tage.
 - **Veröffentlichte Rezepte**: Haushalte können Rezepte signiert veröffentlichen. Andere
   übernehmen sie (bleiben verknüpft) oder machen eine eigene Kopie daraus.
+- **Ohne Verbindung**: Ein Service Worker (`assets/sw.js`) hält die App auf dem Gerät, sie
+  startet auch offline. Haushalte, die das Gerät schon einmal geöffnet hat, öffnen sich aus
+  einer verschlüsselten Kopie; Änderungen werden gesendet, sobald wieder Verbindung besteht.
+  Eine neue Version der App erscheint beim übernächsten Öffnen.
 - **Admin** (`#admin`): Zugangslinks für Personen erstellen, auch als Antwort auf eine Anfrage.
 
 ## Aufbau
@@ -62,6 +66,11 @@ trunk build --release       # statische Website nach dist/
 Im Entwicklungs-Build (ohne `--release`) gibt es einen Speicher im Browser statt GitHub:
 Unter `#admin` mit dem Token `dev` einen Zugangslink erstellen und öffnen, dann auf der
 Startseite einen Haushalt anlegen. Im Release-Build gibt es das nicht.
+Ohne Verbindung ausprobieren: In der Konsole
+`localStorage.setItem('meal-plan-app:dev-offline', '1')` lässt diesen Speicher wie ein
+unerreichbares GitHub antworten (`removeItem` beendet das). Der Service Worker läuft nicht
+unter `localhost` (`trunk serve`), damit keine alten Builds hängen bleiben, wohl aber unter
+`127.0.0.1` (z. B. `python3 -m http.server --bind 127.0.0.1 --directory dist`).
 
 Die gebaute App ist etwa 1,4 MB gross (rund 550 KB komprimiert).
 

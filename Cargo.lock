@@ -1678,7 +1678,7 @@ checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
 [[package]]
 name = "spaces-core"
 version = "0.1.0"
-source = "git+https://github.com/stemstem5000/spaces?rev=dd320640cf98a97f8b33072fe2d830992507701a#dd320640cf98a97f8b33072fe2d830992507701a"
+source = "git+https://github.com/stemstem5000/spaces?rev=28498d5d959edaa756567c2870622ee7e5167f11#28498d5d959edaa756567c2870622ee7e5167f11"
 dependencies = [
  "aes-gcm",
  "base64",
@@ -1693,7 +1693,7 @@ dependencies = [
 [[package]]
 name = "spaces-web"
 version = "0.1.0"
-source = "git+https://github.com/stemstem5000/spaces?rev=dd320640cf98a97f8b33072fe2d830992507701a#dd320640cf98a97f8b33072fe2d830992507701a"
+source = "git+https://github.com/stemstem5000/spaces?rev=28498d5d959edaa756567c2870622ee7e5167f11#28498d5d959edaa756567c2870622ee7e5167f11"
 dependencies = [
  "js-sys",
  "leptos",
