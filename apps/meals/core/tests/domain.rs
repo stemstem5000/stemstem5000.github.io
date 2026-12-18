@@ -384,6 +384,66 @@ fn merge_prefers_my_change_when_both_changed_the_same_thing() {
 }
 
 #[test]
+fn merge_keeps_changes_to_different_fields_of_the_same_meal() {
+    let base = test_plan();
+    let (mut mine, mut theirs) = (base.clone(), base.clone());
+    update_meal(&mut mine, "meal-1", |m| m.ingredients = "500 g Pasta".into());
+    update_meal(&mut theirs, "meal-1", |m| {
+        m.photo_id = Some("0123456789abcdef".into());
+        m.effort = Effort::Quick;
+    });
+    let merged = merge_plans(&base, &mine, &theirs);
+    let meal = merged.meal("meal-1").unwrap();
+    assert_eq!(meal.ingredients, "500 g Pasta");
+    assert_eq!(meal.photo_id.as_deref(), Some("0123456789abcdef"));
+    assert_eq!(meal.effort, Effort::Quick);
+}
+
+#[test]
+fn merge_keeps_changes_to_different_settings() {
+    let base = test_plan();
+    let (mut mine, mut theirs) = (base.clone(), base.clone());
+    set_horizon_days(&mut mine, 21);
+    let slot = base.settings.slots[0].id.clone();
+    rename_slot(&mut mine, &slot, "Zmittag");
+    set_min_repeat_days(&mut theirs, 9);
+    set_slot_rule(&mut theirs, 0, &slot, Some(Effort::Elaborate));
+    let merged = merge_plans(&base, &mine, &theirs);
+    assert_eq!((merged.settings.horizon_days, merged.settings.min_repeat_days), (21, 9));
+    assert_eq!(merged.settings.slots[0].name, "Zmittag");
+    assert!(merged.settings.week[0].iter().any(|r| r.slot_id == slot && r.max_effort == Effort::Elaborate));
+    assert_eq!(validate_meal_plan(&merged).map(|_| ()), Ok(()));
+}
+
+#[test]
+fn merge_keeps_meals_and_slots_added_on_both_sides_at_once() {
+    let base = test_plan();
+    let (mut mine, mut theirs) = (base.clone(), base.clone());
+    let my_meal = add_meal(&mut mine, "Suppe");
+    let their_meal = add_meal(&mut theirs, "Salat");
+    assert_eq!(my_meal, their_meal, "both pick the next free id");
+    meal_entry(&mut mine, MONDAY, "slot-2", &my_meal, true);
+    meal_entry(&mut theirs, "2026-12-16", "slot-2", &their_meal, true);
+    add_slot(&mut mine);
+    add_slot(&mut theirs);
+    let my_slot = mine.settings.slots.last().unwrap().id.clone();
+    rename_slot(&mut mine, &my_slot, "Znüni");
+    rename_slot(&mut theirs, &my_slot, "Zvieri");
+    set_slot_rule(&mut mine, 2, &my_slot, Some(Effort::Quick));
+
+    let merged = merge_plans(&base, &mine, &theirs);
+    let name_of = |id: &Option<String>| merged.meal(id.as_deref().unwrap()).unwrap().name.clone();
+    assert!(merged.meals.iter().any(|m| m.name == "Suppe") && merged.meals.iter().any(|m| m.name == "Salat"));
+    assert_eq!(name_of(&find_entry(&merged, MONDAY, "slot-2").unwrap().meal_id), "Suppe");
+    assert_eq!(name_of(&find_entry(&merged, "2026-12-16", "slot-2").unwrap().meal_id), "Salat");
+    let names: Vec<&str> = merged.settings.slots.iter().map(|s| s.name.as_str()).collect();
+    assert!(names.contains(&"Znüni") && names.contains(&"Zvieri"));
+    let znueni = merged.settings.slots.iter().find(|s| s.name == "Znüni").unwrap();
+    assert!(merged.settings.week[2].iter().any(|r| r.slot_id == znueni.id));
+    assert_eq!(validate_meal_plan(&merged).map(|_| ()), Ok(()));
+}
+
+#[test]
 fn merge_keeps_deletions_and_drops_what_points_to_deleted_things() {
     let base = test_plan();
     let mut mine = base.clone();

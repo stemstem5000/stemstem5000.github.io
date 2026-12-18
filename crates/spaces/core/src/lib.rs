@@ -17,6 +17,7 @@ pub mod device;
 pub mod encoding;
 mod error;
 pub mod links;
+pub mod merge;
 pub mod offline;
 pub mod registry;
 pub mod space;

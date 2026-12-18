@@ -8,60 +8,11 @@
 //! same time pick the same id. Before merging, my new assets whose id the other
 //! side used for something else get a fresh id: both are kept.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
-use serde_json::{Map, Value};
+use spaces_core::merge::{merge_fields, merge_keyed, pick, pick_fields};
 
-use crate::plan::{Amounts, Asset, Assumptions, FinancialPlan, YearEndSnapshot};
-
-/// Whoever changed it; `mine` if both did. None means removed.
-fn pick<T: PartialEq + Clone>(base: Option<&T>, mine: Option<&T>, theirs: Option<&T>) -> Option<T> {
-    if mine == base { theirs.cloned() } else { mine.cloned() }
-}
-
-/// Merges lists of items with keys: their order first, then what only exists on my side, in my order.
-fn merge_keyed<T: Clone, K: Clone + Eq + std::hash::Hash>(
-    base: &[T],
-    mine: &[T],
-    theirs: &[T],
-    key: impl Fn(&T) -> K,
-    combine: impl Fn(Option<&T>, Option<&T>, Option<&T>) -> Option<T>,
-) -> Vec<T> {
-    let by_key = |list: &[T]| list.iter().map(|item| (key(item), item.clone())).collect::<HashMap<_, _>>();
-    let (b, m, t) = (by_key(base), by_key(mine), by_key(theirs));
-    let mut seen = HashSet::new();
-    theirs
-        .iter()
-        .chain(mine)
-        .map(&key)
-        .filter(|k| seen.insert(k.clone()))
-        .filter_map(|k| combine(b.get(&k), m.get(&k), t.get(&k)))
-        .collect()
-}
-
-fn as_map<T: serde::Serialize>(value: &T) -> Map<String, Value> {
-    match serde_json::to_value(value) {
-        Ok(Value::Object(map)) => map,
-        _ => Map::new(),
-    }
-}
-
-/// Field by field; falls back to `mine` should the result not read back.
-fn merge_fields<T: serde::Serialize + serde::de::DeserializeOwned + Clone>(base: &T, mine: &T, theirs: &T) -> T {
-    let (b, m, t) = (as_map(base), as_map(mine), as_map(theirs));
-    let mut merged = m.clone();
-    for (field, value) in &t {
-        if m.get(field) == b.get(field) {
-            merged.insert(field.clone(), value.clone());
-        }
-    }
-    serde_json::from_value(Value::Object(merged)).unwrap_or_else(|_| mine.clone())
-}
-
-fn merge_asset(base: Option<&Asset>, mine: Option<&Asset>, theirs: Option<&Asset>) -> Option<Asset> {
-    let (Some(b), Some(m), Some(t)) = (base, mine, theirs) else { return pick(base, mine, theirs) };
-    Some(merge_fields::<Asset>(b, m, t))
-}
+use crate::plan::{Amounts, Assumptions, FinancialPlan, YearEndSnapshot};
 
 fn merge_amounts(base: &Amounts, mine: &Amounts, theirs: &Amounts) -> Amounts {
     let mut keys: Vec<&String> = theirs.keys().collect();
@@ -120,7 +71,7 @@ pub fn merge_plans(base: &FinancialPlan, mine: &FinancialPlan, theirs: &Financia
     let mine = &separate_new_ids(base, mine, theirs);
     FinancialPlan {
         assumptions: merge_fields::<Assumptions>(&base.assumptions, &mine.assumptions, &theirs.assumptions),
-        assets: merge_keyed(&base.assets, &mine.assets, &theirs.assets, |a| a.id.clone(), merge_asset),
+        assets: merge_keyed(&base.assets, &mine.assets, &theirs.assets, |a| a.id.clone(), pick_fields),
         history: {
             let mut years = merge_keyed(&base.history, &mine.history, &theirs.history, |s| s.year, merge_year);
             years.sort_by_key(|s| s.year);

@@ -1,42 +1,18 @@
 //! Combines two people's changes to the same budget (three-way merge), for
 //! budgets shared by several devices. `base` is the state both started from.
 //! Per income, category and position: what only one side changed is taken
-//! from that side; if both changed the same field, `mine` wins. A category
-//! changed on both sides is merged field by field, its positions one by one.
+//! from that side; if both changed the same field, `mine` wins. Incomes and
+//! positions are merged field by field (one person renames, the other changes
+//! the amount: both stay), a category field by field and its positions one by one.
 //!
 //! New entries get the next free id (`category-4`), so two devices adding one
 //! at the same time pick the same id. Before merging, my new entries whose id
 //! the other side used for something else get a fresh id: both are kept.
 
-use std::collections::{HashMap, HashSet};
+use spaces_core::merge::{merge_keyed, pick, pick_fields};
 
 use crate::budget::{Budget, Category};
 use crate::edits::next_id;
-
-/// Whoever changed it; `mine` if both did. None means removed.
-fn pick<T: PartialEq + Clone>(base: Option<&T>, mine: Option<&T>, theirs: Option<&T>) -> Option<T> {
-    if mine == base { theirs.cloned() } else { mine.cloned() }
-}
-
-/// Merges lists of items with ids: their order first, then what only exists on my side, in my order.
-fn merge_keyed<T: Clone>(
-    base: &[T],
-    mine: &[T],
-    theirs: &[T],
-    id: impl Fn(&T) -> &str,
-    combine: impl Fn(Option<&T>, Option<&T>, Option<&T>) -> Option<T>,
-) -> Vec<T> {
-    let by_id = |list: &[T]| list.iter().map(|item| (id(item).to_owned(), item.clone())).collect::<HashMap<_, _>>();
-    let (b, m, t) = (by_id(base), by_id(mine), by_id(theirs));
-    let mut seen = HashSet::new();
-    theirs
-        .iter()
-        .chain(mine)
-        .map(|item| id(item).to_owned())
-        .filter(|key| seen.insert(key.clone()))
-        .filter_map(|key| combine(b.get(&key), m.get(&key), t.get(&key)))
-        .collect()
-}
 
 fn merge_category(base: Option<&Category>, mine: Option<&Category>, theirs: Option<&Category>) -> Option<Category> {
     let (Some(b), Some(m), Some(t)) = (base, mine, theirs) else { return pick(base, mine, theirs) };
@@ -46,7 +22,7 @@ fn merge_category(base: Option<&Category>, mine: Option<&Category>, theirs: Opti
         id: m.id.clone(),
         name: name.clone(),
         amount,
-        items: merge_keyed(&b.items, &m.items, &t.items, |i| &i.id, pick),
+        items: merge_keyed(&b.items, &m.items, &t.items, |i| i.id.clone(), pick_fields),
     })
 }
 
@@ -92,7 +68,13 @@ fn separate_new_ids(base: &Budget, mine: &Budget, theirs: &Budget) -> Budget {
 pub fn merge_budgets(base: &Budget, mine: &Budget, theirs: &Budget) -> Budget {
     let mine = &separate_new_ids(base, mine, theirs);
     Budget {
-        incomes: merge_keyed(&base.incomes, &mine.incomes, &theirs.incomes, |i| &i.id, pick),
-        categories: merge_keyed(&base.categories, &mine.categories, &theirs.categories, |c| &c.id, merge_category),
+        incomes: merge_keyed(&base.incomes, &mine.incomes, &theirs.incomes, |i| i.id.clone(), pick_fields),
+        categories: merge_keyed(
+            &base.categories,
+            &mine.categories,
+            &theirs.categories,
+            |c| c.id.clone(),
+            merge_category,
+        ),
     }
 }

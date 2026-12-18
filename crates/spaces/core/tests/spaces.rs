@@ -708,3 +708,58 @@ fn offline_edits_are_merged_with_what_others_saved_meanwhile() {
     assert_eq!(merged.document, Notes::of(&["A", "B"]));
     assert_eq!(merged.name, "Umbenannt");
 }
+
+// Building blocks for merging
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct Dish {
+    id: String,
+    name: String,
+    photo: Option<String>,
+    tags: Vec<String>,
+}
+
+fn dish(id: &str, name: &str) -> Dish {
+    Dish { id: id.into(), name: name.into(), photo: None, tags: vec![] }
+}
+
+#[test]
+fn merges_the_fields_both_sides_changed() {
+    use spaces_core::merge::merge_fields;
+    let base = dish("d1", "Pasta");
+    let mine = Dish { tags: vec!["vegi".into()], ..base.clone() };
+    let theirs = Dish { photo: Some("p1".into()), name: "Pasta al forno".into(), ..base.clone() };
+    let merged = merge_fields(&base, &mine, &theirs);
+    assert_eq!(
+        merged,
+        Dish { id: "d1".into(), name: "Pasta al forno".into(), photo: Some("p1".into()), tags: vec!["vegi".into()] }
+    );
+
+    // The same field on both sides: mine.
+    let mine = Dish { name: "Meine Pasta".into(), ..base.clone() };
+    assert_eq!(merge_fields(&base, &mine, &theirs).name, "Meine Pasta");
+    // Unset on one side counts as a change.
+    let with_photo = Dish { photo: Some("p0".into()), ..base.clone() };
+    let removed = Dish { photo: None, ..with_photo.clone() };
+    assert_eq!(merge_fields(&with_photo, &with_photo, &removed).photo, None);
+}
+
+#[test]
+fn merges_lists_by_key_and_keeps_edits_over_deletions() {
+    use spaces_core::merge::{merge_keyed, pick_fields};
+    let base = vec![dish("d1", "Pasta"), dish("d2", "Suppe")];
+    let mut mine = base.clone();
+    mine[0].tags = vec!["schnell".into()];
+    mine.push(dish("d3", "Curry"));
+    let mut theirs = vec![base[0].clone()];
+    theirs[0].name = "Pasta al forno".into();
+    let merged = merge_keyed(&base, &mine, &theirs, |d| d.id.clone(), pick_fields);
+    assert_eq!(merged.iter().map(|d| d.id.as_str()).collect::<Vec<_>>(), ["d1", "d3"]);
+    assert_eq!((merged[0].name.as_str(), merged[0].tags.len()), ("Pasta al forno", 1));
+
+    // Changed here, removed there: the change stays.
+    let mut edited = base.clone();
+    edited[1].name = "Kürbissuppe".into();
+    let merged = merge_keyed(&base, &edited, &theirs, |d| d.id.clone(), pick_fields);
+    assert!(merged.iter().any(|d| d.name == "Kürbissuppe"));
+}

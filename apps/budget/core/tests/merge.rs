@@ -120,3 +120,18 @@ fn identical_changes_on_both_sides_are_taken_once() {
     both.categories.push(category("category-1", "Wohnen", 1800.0, vec![]));
     assert_eq!(merge_budgets(&base, &both, &both), both);
 }
+
+#[test]
+fn keeps_a_new_name_and_a_new_amount_of_the_same_entry() {
+    let base = test_budget();
+    let (mut mine, mut theirs) = (base.clone(), base.clone());
+    set_item_name(&mut mine, "category-2", "item-1", "Handy-Abo");
+    set_item_amount(&mut theirs, "category-2", "item-1", 35.0);
+    income_mut(&mut mine, "income-1").unwrap().name = "Lohn Anna".into();
+    set_income_amount(&mut theirs, "income-1", 5200.0);
+
+    let merged = merge_budgets(&base, &mine, &theirs);
+    let item = &merged.categories[1].items[0];
+    assert_eq!((item.name.as_str(), item.amount), ("Handy-Abo", 35.0));
+    assert_eq!((merged.incomes[0].name.as_str(), merged.incomes[0].amount), ("Lohn Anna", 5200.0));
+}
