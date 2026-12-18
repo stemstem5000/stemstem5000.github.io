@@ -1,0 +1,328 @@
+//! Chart card that switches between the flow diagram (Sankey) and a donut, both drawn as SVG.
+
+use budget_core::donut::{Ring, segments};
+use budget_core::sankey::{Margin, SankeyOptions, layout, leaf_count};
+use budget_core::{BudgetEvaluation, BudgetSummary, Flow, FlowNode, FlowNodeKind, without_items};
+use leptos::html::Div;
+use leptos::prelude::*;
+use wasm_bindgen::JsCast;
+use wasm_bindgen::closure::Closure;
+use web_sys::{ResizeObserver, ResizeObserverEntry};
+
+use super::overview::category_color;
+use crate::browser::{format_chf, format_percent, load_setting, store_setting};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ChartView {
+    Flow,
+    Pie,
+}
+
+struct ViewInfo {
+    id: ChartView,
+    label: &'static str,
+    title: &'static str,
+    subtitle: &'static str,
+}
+
+const VIEWS: [ViewInfo; 2] = [
+    ViewInfo {
+        id: ChartView::Flow,
+        label: "Fluss",
+        title: "Flussdiagramm",
+        subtitle: "Wohin dein Einkommen jeden Monat fliesst",
+    },
+    ViewInfo {
+        id: ChartView::Pie,
+        label: "Torte",
+        title: "Verteilung",
+        subtitle: "Anteil der Kategorien am Einkommen",
+    },
+];
+
+/// Only a display preference, so it is kept in the browser rather than in the budget file.
+const STORAGE_KEY: &str = "budget-app:chart-view";
+
+#[component]
+pub fn BudgetChart(#[prop(into)] evaluation: Signal<BudgetEvaluation>) -> impl IntoView {
+    let initial = if load_setting(STORAGE_KEY).as_deref() == Some("pie") { ChartView::Pie } else { ChartView::Flow };
+    let view_id = RwSignal::new(initial);
+    let current = move || VIEWS.iter().find(|v| v.id == view_id.get()).expect("known view");
+    let choose = move |id: ChartView| {
+        view_id.set(id);
+        store_setting(STORAGE_KEY, if id == ChartView::Pie { "pie" } else { "flow" });
+    };
+    let flow = Signal::derive(move || evaluation.with(|e| e.flow.clone()));
+    let summary = Signal::derive(move || evaluation.with(|e| e.summary.clone()));
+    let is_empty = move || evaluation.with(|e| e.flow.links.is_empty());
+
+    view! {
+        <section class="card">
+            <div class="card__head">
+                <div>
+                    <h2>{move || current().title}</h2>
+                    <p class="muted">{move || current().subtitle}</p>
+                </div>
+                <div class="segmented" role="radiogroup" aria-label="Diagrammart">
+                    {VIEWS.iter().map(|v| {
+                        let id = v.id;
+                        view! {
+                            <button type="button" role="radio" aria-checked=move || (view_id.get() == id).to_string()
+                                class="segmented__option" class:segmented__option--active=move || view_id.get() == id
+                                on:click=move |_| choose(id)>
+                                {v.label}
+                            </button>
+                        }
+                    }).collect_view()}
+                </div>
+            </div>
+            {move || if is_empty() {
+                view! {
+                    <p class="empty">"Trage unter «Eingaben» ein Einkommen und Kategorien ein, dann erscheint hier das Diagramm."</p>
+                }.into_any()
+            } else if view_id.get() == ChartView::Flow {
+                view! { <FlowChart flow /> }.into_any()
+            } else {
+                view! { <PieChart summary /> }.into_any()
+            }}
+        </section>
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Flow diagram
+
+const NODE_WIDTH: f64 = 10.0;
+const ROW_HEIGHT: f64 = 46.0;
+const MIN_HEIGHT: f64 = 320.0;
+/// Below this width, the diagram shows categories only. The full diagram
+/// needs about this much room for three columns plus labels; it never scrolls.
+const COMPACT_BELOW: f64 = 700.0;
+
+fn node_color(node: &FlowNode) -> String {
+    match node.kind {
+        FlowNodeKind::Income | FlowNodeKind::Hub => "var(--income)".to_owned(),
+        FlowNodeKind::Unassigned => "var(--series-neutral)".to_owned(),
+        FlowNodeKind::Deficit => "var(--critical)".to_owned(),
+        FlowNodeKind::Category | FlowNodeKind::Item => category_color(node.category_index.unwrap_or(0)),
+    }
+}
+
+/// Width of an element, kept up to date with a ResizeObserver; None until measured.
+fn observe_width(container: NodeRef<Div>) -> RwSignal<Option<f64>> {
+    let width = RwSignal::new(None);
+    let observer = StoredValue::new_local(None::<(ResizeObserver, Closure<dyn Fn(js_sys::Array)>)>);
+    Effect::new(move |_| {
+        let Some(element) = container.get() else { return };
+        width.set(Some(f64::from(element.client_width())));
+        let callback = Closure::<dyn Fn(js_sys::Array)>::new(move |entries: js_sys::Array| {
+            if let Ok(entry) = entries.get(0).dyn_into::<ResizeObserverEntry>() {
+                width.try_set(Some(entry.content_rect().width()));
+            }
+        });
+        if let Ok(resize) = ResizeObserver::new(callback.as_ref().unchecked_ref()) {
+            resize.observe(&element);
+            observer.set_value(Some((resize, callback)));
+        }
+    });
+    on_cleanup(move || {
+        observer.try_update_value(|stored| {
+            if let Some((resize, _)) = stored.take() {
+                resize.disconnect();
+            }
+        });
+    });
+    width
+}
+
+fn flow_svg(full: &Flow, width: f64) -> impl IntoView + use<> {
+    let compact = width < COMPACT_BELOW;
+    let flow = if compact { without_items(full) } else { full.clone() };
+    let height = (if compact { 260.0 } else { MIN_HEIGHT }).max(leaf_count(&flow) as f64 * ROW_HEIGHT);
+    let margin = if compact {
+        Margin { top: 16.0, right: 120.0, bottom: 28.0, left: 4.0 }
+    } else {
+        Margin { top: 16.0, right: 170.0, bottom: 28.0, left: 130.0 }
+    };
+    let options = SankeyOptions {
+        width,
+        height,
+        margin,
+        node_width: NODE_WIDTH,
+        node_padding: if compact { 24.0 } else { 30.0 },
+        iterations: 64,
+    };
+    let geometry = layout(&flow, &options);
+
+    let bands = geometry
+        .bands
+        .iter()
+        .map(|band| {
+            view! {
+                <path d=band.path() fill="none" style:stroke=node_color(&flow.nodes[band.target])
+                    stroke-opacity="0.28" stroke-width=band.width.max(1.0)></path>
+            }
+        })
+        .collect_view();
+
+    let nodes = flow
+        .nodes
+        .iter()
+        .zip(&geometry.nodes)
+        .map(|(node, b)| {
+            // Compact: every label sits right of its node; sources are labelled near their top edge.
+            let is_source = matches!(node.kind, FlowNodeKind::Income | FlowNodeKind::Deficit);
+            let label_left = is_source && !compact;
+            let text_x = if label_left { b.x - 8.0 } else { b.x + b.width + 8.0 };
+            let center_y = if compact && is_source { b.y + (b.height / 2.0).min(18.0) } else { b.y + b.height / 2.0 };
+            let anchor = if label_left { "end" } else { "start" };
+            view! {
+                <g>
+                    <rect x=b.x y=b.y width=b.width height=b.height.max(1.0) rx="2" style:fill=node_color(node)></rect>
+                    <text x=text_x y=center_y - 1.0 text-anchor=anchor class="flow__label">{node.name.clone()}</text>
+                    <text x=text_x y=center_y + 13.0 text-anchor=anchor class="flow__value">{format_chf(node.value)}</text>
+                </g>
+            }
+        })
+        .collect_view();
+
+    let has_items = full.nodes.iter().any(|n| n.kind == FlowNodeKind::Item);
+    view! {
+        <div class="flow">
+            <svg width=width height=height viewBox=format!("0 0 {width} {height}") role="img"
+                aria-label="Flussdiagramm: Einkommen, Kategorien und Positionen">
+                {bands}
+                {nodes}
+            </svg>
+        </div>
+        {(compact && has_items).then(|| view! {
+            <p class="flow__note">"Die einzelnen Positionen findest du in der Tabelle unten."</p>
+        })}
+    }
+}
+
+/// Sankey diagram: where the monthly income goes.
+#[component]
+fn FlowChart(flow: Signal<Flow>) -> impl IntoView {
+    let container = NodeRef::<Div>::new();
+    let width = observe_width(container);
+    view! {
+        <div class="flow-container" node_ref=container>
+            {move || width.get().filter(|w| *w > 0.0).map(|w| flow.with(|f| flow_svg(f, w)))}
+        </div>
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Donut
+
+const PIE_SIZE: f64 = 300.0;
+
+#[derive(Clone, PartialEq)]
+struct Slice {
+    name: String,
+    value: f64,
+    color: String,
+}
+
+fn slices_for(summary: &BudgetSummary) -> Vec<Slice> {
+    let mut slices: Vec<Slice> = summary
+        .categories
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c.total > 0.0)
+        .map(|(index, c)| Slice { name: c.name.clone(), value: c.total, color: category_color(index) })
+        .collect();
+    if summary.unassigned > 0.0 {
+        slices.push(Slice {
+            name: "Nicht verteilt".to_owned(),
+            value: summary.unassigned,
+            color: "var(--series-neutral)".to_owned(),
+        });
+    }
+    slices
+}
+
+/// Donut of the categories as share of income.
+#[component]
+fn PieChart(summary: Signal<BudgetSummary>) -> impl IntoView {
+    let hover = RwSignal::new(None::<usize>);
+    move || {
+        let s = summary.get();
+        if s.unassigned < 0.0 {
+            return view! {
+                <p class="empty">
+                    "Es ist " {format_chf(-s.unassigned)} " mehr verteilt als eingenommen – mehr als 100 % lassen sich nicht als "
+                    "Torte zeigen. Das Flussdiagramm zeigt den Fehlbetrag."
+                </p>
+            }
+            .into_any();
+        }
+        let slices = slices_for(&s);
+        let radius = PIE_SIZE / 2.0;
+        let ring = Ring {
+            center_x: radius,
+            center_y: radius,
+            inner_radius: radius * 0.62,
+            outer_radius: radius * 0.96,
+            padding_degrees: 1.0,
+        };
+        let values: Vec<f64> = slices.iter().map(|slice| slice.value).collect();
+        let income = s.income;
+        let share = move |value: f64| format_percent(value / income);
+        let paths = segments(&values, &ring)
+            .into_iter()
+            .zip(slices.clone())
+            .enumerate()
+            .map(|(index, (d, slice))| {
+                view! {
+                    <path d=d fill-rule="evenodd" style:fill=slice.color style:stroke="var(--surface-1)" stroke-width="2"
+                        class="pie__slice" class:pie__slice--dimmed=move || hover.get().is_some_and(|h| h != index)
+                        on:mouseenter=move |_| hover.set(Some(index)) on:mouseleave=move |_| hover.set(None)>
+                        <title>{format!("{}: {} · {}", slice.name, format_chf(slice.value), share(slice.value))}</title>
+                    </path>
+                }
+            })
+            .collect_view();
+        let center_slices = slices.clone();
+        let center = move || match hover.get().and_then(|i| center_slices.get(i).cloned()) {
+            Some(slice) => view! {
+                <span class="pie__center-label">{slice.name}</span>
+                <span class="pie__center-value">{format_chf(slice.value)}</span>
+                <span class="pie__center-label">{share(slice.value)}</span>
+            }
+            .into_any(),
+            None => view! {
+                <span class="pie__center-label">"Einkommen"</span>
+                <span class="pie__center-value">{format_chf(income)}</span>
+            }
+            .into_any(),
+        };
+        let legend = slices
+            .into_iter()
+            .map(|slice| {
+                view! {
+                    <li>
+                        <span class="legend__swatch" style:background=slice.color aria-hidden="true"></span>
+                        <span class="pie__legend-name">{slice.name}</span>
+                        <span class="pie__legend-value">{format_chf(slice.value)}</span>
+                        <span class="pie__legend-share">{share(slice.value)}</span>
+                    </li>
+                }
+            })
+            .collect_view();
+        view! {
+            <div class="pie">
+                <div class="pie__chart">
+                    <svg class="pie__svg" viewBox=format!("0 0 {PIE_SIZE} {PIE_SIZE}") height=PIE_SIZE role="img"
+                        aria-label="Anteil der Kategorien am Einkommen">
+                        {paths}
+                    </svg>
+                    <div class="pie__center" aria-hidden="true">{center}</div>
+                </div>
+                <ul class="pie__legend">{legend}</ul>
+            </div>
+        }
+        .into_any()
+    }
+}

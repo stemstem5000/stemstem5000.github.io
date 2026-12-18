@@ -1,0 +1,13 @@
+[package]
+name = "budget-core"
+description = "Datenmodell, Auswertung, Diagramm-Geometrie und Dateiformat des Budgets (ohne Oberfläche)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+serde_path_to_error = "0.1"
+spaces-core.workspace = true
