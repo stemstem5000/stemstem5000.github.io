@@ -16,6 +16,7 @@ use spaces_core::space::{SPACES_DIR, list_spaces, listed_name, space_path};
 use spaces_core::{DataStore, Error};
 use wasm_bindgen::JsCast;
 
+use crate::account::{AdminCheck, check_admin};
 use crate::browser::{app_url, can_share, confirm, copy_to_clipboard, format_date_time, share};
 use crate::config::{SpaceApp, app};
 use crate::device::{known_spaces, load_access_of};
@@ -560,6 +561,44 @@ pub fn AccountOverview(
     }
 }
 
+/// Shows its content only to an admin account (see [`check_admin`]).
+#[component]
+pub fn AdminGate(app: &'static SpaceApp, children: ChildrenFn) -> impl IntoView {
+    let check = RwSignal::new(None::<Result<AdminCheck, String>>);
+    spawn_local(async move {
+        let result = check_admin(app).await.map_err(|e| e.to_string());
+        check.try_set(Some(result));
+    });
+    move || {
+        match check.get() {
+        None => view! { <p class="muted">"Prüfe dein Konto …"</p> }.into_any(),
+        Some(Ok(AdminCheck::Admin(_))) => children().into_any(),
+        Some(Ok(AdminCheck::NotAdmin(user))) => view! {
+            <section class="card stack">
+                <h2>"Nur für Admins"</h2>
+                <p class="muted">"Du bist als «" {user} "» angemeldet. Dieser Bereich ist für die Person, die die Apps betreut."</p>
+            </section>
+        }
+        .into_any(),
+        Some(Ok(AdminCheck::NotSignedIn)) => view! {
+            <section class="card stack">
+                <h2>"Nur für Admins"</h2>
+                <p class="muted">"Melde dich in einer der Apps mit einem Admin-Konto an und öffne diese Seite dann noch einmal."</p>
+            </section>
+        }
+        .into_any(),
+        Some(Err(error)) => view! {
+            <section class="card stack">
+                <h2>"Konto nicht geprüft"</h2>
+                <p class="banner banner--error" role="alert">{error}</p>
+                <p class="muted">"Ohne Verbindung lässt sich nicht prüfen, ob du Admin bist. Versuch es später noch einmal."</p>
+            </section>
+        }
+        .into_any(),
+    }
+    }
+}
+
 #[component]
 pub fn AdminView(
     /// A request for access, opened from its link.
@@ -569,16 +608,7 @@ pub fn AdminView(
     on_request_done: Callback<()>,
     #[prop(into)] on_back: Callback<()>,
 ) -> impl IntoView {
-    let token = RwSignal::new(String::new());
-    // Whom the link is for: their requests name them.
-    let person = RwSignal::new(request.as_ref().map(|r| r.name.to_lowercase()).unwrap_or_default());
     let request = RwSignal::new(request);
-    let repo = format!("{}/{}", app().repo_owner, app().repo_name);
-    let dismiss = move |_| {
-        request.set(None);
-        on_request_done.run(());
-    };
-
     view! {
         <main class="app app--narrow">
             <header class="header">
@@ -587,6 +617,25 @@ pub fn AdminView(
                     <h1>"Admin"</h1>
                 </div>
             </header>
+            <AdminGate app=app()>
+                <AdminContent request on_request_done />
+            </AdminGate>
+        </main>
+    }
+}
+
+#[component]
+fn AdminContent(request: RwSignal<Option<SpaceRequest>>, on_request_done: Callback<()>) -> impl IntoView {
+    let token = RwSignal::new(String::new());
+    // Whom the link is for: their requests name them.
+    let person =
+        RwSignal::new(request.with_untracked(|r| r.as_ref().map(|r| r.name.to_lowercase())).unwrap_or_default());
+    let repo = format!("{}/{}", app().repo_owner, app().repo_name);
+    let dismiss = move |_| {
+        request.set(None);
+        on_request_done.run(());
+    };
+    view! {
             {move || request.get().map(|r| view! {
                 <section class="card request-panel">
                     <h3>"Anfrage von «" {r.name} "»"</h3>
@@ -597,6 +646,5 @@ pub fn AdminView(
             })}
             <AccessLinkForm base=app_url() repo share_title=format!("Zugang zu {}", app().title) token person />
             <SpaceOverview app=app() token />
-        </main>
     }
 }

@@ -9,6 +9,11 @@ im Browser läuft und mit [Trunk](https://trunkrs.dev) gebaut wird.
 
 ## Admin
 
+Den Adminbereich (`#admin` im Hub und in jeder App) sehen nur die Konten in `ADMINS`
+(`crates/spaces/core/src/account.rs`), heute `stemstem5000`. Die App öffnet dafür das Konto mit dem
+Schlüssel des Geräts. Das hält Neugierige ab; eine Sperre ist es nicht, denn jeder Token kann das
+Daten-Repository über GitHub direkt lesen und ändern.
+
 Unter `https://stemstem5000.github.io/#admin` erstellst du persönliche Zugangslinks (ein Token
 pro Person; der Link öffnet den Hub, der den Zugang für alle Apps speichert). Darunter stehen die
 Konten (`users/`) und alle Bereiche aller Apps im Daten-Repository: pro App mit Namen und letzter

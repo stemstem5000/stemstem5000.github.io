@@ -8,7 +8,7 @@ use spaces_core::links::parse_access;
 use spaces_web::SpaceApp;
 use spaces_web::account::signed_in_user;
 use spaces_web::browser::{app_url, location_hash, replace_url, window};
-use spaces_web::components::admin::{AccessLinkForm, AccountOverview, SpaceOverview};
+use spaces_web::components::admin::{AccessLinkForm, AccountOverview, AdminGate, SpaceOverview};
 use spaces_web::device::store_grant;
 
 /// The apps with shared spaces, in the order of the home screen.
@@ -55,20 +55,30 @@ fn Root() -> impl IntoView {
 /// repository with their names and when each was last changed.
 #[component]
 fn Admin(#[prop(into)] on_back: Callback<()>) -> impl IntoView {
-    let token = RwSignal::new(String::new());
-    let person = RwSignal::new(String::new());
-    let refresh = RwSignal::new(0u32);
     let back = move |_| on_back.run(());
-    let first = SPACE_APPS[0];
-    let repo = format!("{}/{}", first.repo_owner, first.repo_name);
-    // The link opens the home screen; from there every app signs in with it.
-    let base = app_url();
     view! {
         <main class="screen admin">
             <header class="admin__header">
                 <button type="button" class="button button--ghost" on:click=back>"← Zurück"</button>
                 <h1>"Admin"</h1>
             </header>
+            <AdminGate app=SPACE_APPS[0]>
+                <AdminContent />
+            </AdminGate>
+        </main>
+    }
+}
+
+#[component]
+fn AdminContent() -> impl IntoView {
+    let token = RwSignal::new(String::new());
+    let person = RwSignal::new(String::new());
+    let refresh = RwSignal::new(0u32);
+    let first = SPACE_APPS[0];
+    let repo = format!("{}/{}", first.repo_owner, first.repo_name);
+    // The link opens the home screen; from there every app signs in with it.
+    let base = app_url();
+    view! {
             <AccessLinkForm base repo share_title="Zugang zu den Apps" token person />
             <section class="card stack">
                 <h2>"Übersicht"</h2>
@@ -95,7 +105,6 @@ fn Admin(#[prop(into)] on_back: Callback<()>) -> impl IntoView {
                     view! { <SpaceOverview app token heading refresh /> }
                 })
                 .collect_view()}
-        </main>
     }
 }
 

@@ -26,6 +26,17 @@ pub const MIN_PASSWORD: usize = 10;
 pub const MIN_USERNAME: usize = 2;
 pub const MAX_USERNAME: usize = 30;
 
+/// The accounts that see the admin area. Only who can change this code (the
+/// website's repository) decides it. Anyone with a token can still read and
+/// remove files through GitHub directly: this keeps the admin pages from the
+/// curious and from mistakes, it is no lock.
+pub const ADMINS: [&str; 1] = ["stemstem5000"];
+
+/// Whether this account sees the admin area.
+pub fn is_admin(username: &str) -> bool {
+    ADMINS.contains(&username)
+}
+
 /// Lower case, `a-z`, `0-9`, `.`, `_` and `-`, starting with a letter or digit.
 pub fn normalize_username(input: &str) -> Result<String, Error> {
     let name = input.trim().to_lowercase();

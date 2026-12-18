@@ -54,8 +54,13 @@ pub fn note_app(app: &SpaceApp) {
 }
 
 fn store() -> Result<Rc<Store>, Error> {
+    store_of(app())
+}
+
+/// `app` gives the data repository; the hub has no app of its own.
+fn store_of(app: &'static SpaceApp) -> Result<Rc<Store>, Error> {
     let token = load_own_access().ok_or(Error::Access)?;
-    Ok(open_account_store(app(), &token))
+    Ok(open_account_store(app, &token))
 }
 
 async fn remember(account: Account<CryptoKey>) -> String {
@@ -89,6 +94,29 @@ pub async fn sign_in_with(username: &str, password: &str) -> Result<String, Erro
 /// The signed-in account, read once per page. None if nobody is signed in,
 /// or if the device's key no longer opens it (the password was changed).
 pub async fn current() -> Result<Option<Account<CryptoKey>>, Error> {
+    current_in(app()).await
+}
+
+/// Who may see the admin area on this device.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AdminCheck {
+    NotSignedIn,
+    NotAdmin(String),
+    Admin(String),
+}
+
+/// Whether the account signed in here is an admin. The account is read and
+/// opened with the device's key first, so changing the username in local
+/// storage is not enough.
+pub async fn check_admin(app: &'static SpaceApp) -> Result<AdminCheck, Error> {
+    Ok(match current_in(app).await? {
+        None => AdminCheck::NotSignedIn,
+        Some(account) if spaces_core::account::is_admin(&account.username) => AdminCheck::Admin(account.username),
+        Some(account) => AdminCheck::NotAdmin(account.username),
+    })
+}
+
+async fn current_in(app: &'static SpaceApp) -> Result<Option<Account<CryptoKey>>, Error> {
     if let Some(account) = CURRENT.with(|c| c.borrow().clone()) {
         return Ok(Some(account));
     }
@@ -99,7 +127,7 @@ pub async fn current() -> Result<Option<Account<CryptoKey>>, Error> {
         remove_setting(USER_KEY);
         return Ok(None);
     };
-    match load_account(&*store()?, &WebCrypto, &username, key).await {
+    match load_account(&*store_of(app)?, &WebCrypto, &username, key).await {
         Ok(account) => {
             CURRENT.with(|c| *c.borrow_mut() = Some(account.clone()));
             Ok(Some(account))

@@ -167,3 +167,11 @@ fn a_deleted_account_comes_back_and_still_opens() {
     let back = block_on(sign_in(&store, &crypto, "anna", PASSWORD, "github_pat_anna")).unwrap();
     assert!(back.keyring.get("budget", ID).is_some());
 }
+
+#[test]
+fn only_listed_accounts_are_admins() {
+    use spaces_core::account::is_admin;
+    assert!(is_admin("stemstem5000"));
+    assert!(!is_admin("anna"));
+    assert!(!is_admin("StemStem5000"));
+}
