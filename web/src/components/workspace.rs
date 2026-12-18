@@ -15,6 +15,17 @@ fn status_text<D: Doc>(editor: SpaceEditor<D>) -> String {
         SyncStatus::Pending => "Noch nicht gespeichert – wird gespeichert, wenn du fertig bist".into(),
         SyncStatus::Invalid => "Nicht gespeichert: Eingaben unvollständig".into(),
         SyncStatus::Error => "Nicht gespeichert".into(),
+        SyncStatus::Offline => {
+            let dirty = editor
+                .synced
+                .with(|s| editor.draft.with(|d| *d != s.document) || editor.name.with(|n| n.trim() != s.name));
+            if dirty {
+                "Offline – Änderungen sind auf diesem Gerät gesichert und werden gesendet, sobald du wieder online bist"
+                    .into()
+            } else {
+                "Offline – du siehst den letzten Stand auf diesem Gerät".into()
+            }
+        }
         SyncStatus::Saved => editor.synced.with(|s| {
             if s.saved_at.is_empty() {
                 "Gespeichert".into()
@@ -32,6 +43,7 @@ fn status_class(status: SyncStatus) -> &'static str {
         SyncStatus::Saving => "saving",
         SyncStatus::Invalid => "invalid",
         SyncStatus::Error => "error",
+        SyncStatus::Offline => "offline",
     }
 }
 
@@ -42,7 +54,7 @@ pub fn sync_bar<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
             <span class="savebar__dot" aria-hidden="true"></span>
             <span class="savebar__status">{move || status_text(editor)}</span>
             <button type="button" class="button button--ghost" on:click=move |_| editor.refresh()
-                disabled=move || editor.status.get() != SyncStatus::Saved title="Nach Änderungen von anderen Geräten schauen">
+                disabled=move || !matches!(editor.status.get(), SyncStatus::Saved | SyncStatus::Offline) title="Nach Änderungen von anderen Geräten schauen">
                 "Aktualisieren"
             </button>
         </div>

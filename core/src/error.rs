@@ -9,8 +9,10 @@ pub enum Error {
     Conflict,
     /// The token is missing, expired or has no access to the repository.
     Access,
-    /// GitHub could not be reached or answered with an error.
+    /// GitHub answered with an error.
     Remote(String),
+    /// GitHub could not be reached: no network, or the request did not get through.
+    Offline,
     /// The passphrase is wrong or the ciphertext was altered.
     Decryption,
     InvalidSpaceFile(Vec<ValidationIssue>),
@@ -42,6 +44,7 @@ impl fmt::Display for Error {
             | Error::InvalidRegistry(message)
             | Error::InvalidContent(message)
             | Error::Other(message) => write!(f, "{message}"),
+            Error::Offline => write!(f, "Keine Verbindung zu GitHub"),
             Error::Decryption => write!(f, "Entschlüsseln fehlgeschlagen: Passphrase falsch oder Daten verändert"),
             Error::InvalidSpaceFile(issues) => write!(f, "Ungültige Datei im Repository: {}", issues_text(issues)),
             Error::Rollback { .. } => write!(

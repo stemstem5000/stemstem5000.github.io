@@ -10,6 +10,7 @@ use crate::browser::{location_hash, replace_url, window};
 use crate::components::gate::{Opened, Starter, space_gate};
 use crate::device::{clear_key, load_access, load_spaces, store_access, store_spaces};
 use crate::editor::Doc;
+use crate::offline::clear_copy;
 
 /// The list of spaces, kept in local storage on every change.
 #[derive(Clone, Copy)]
@@ -67,7 +68,10 @@ impl Spaces {
     pub fn leave(&self, id: &str) {
         self.change(|l| l.remove(id));
         let id = id.to_owned();
-        spawn_local(async move { clear_key(&id).await });
+        spawn_local(async move {
+            clear_key(&id).await;
+            clear_copy(&id).await;
+        });
     }
 
     pub fn set_label(&self, id: &str, label: &str) {

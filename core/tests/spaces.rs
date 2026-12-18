@@ -665,3 +665,46 @@ fn a_damaged_list_is_cleaned_up() {
     assert_eq!(list.spaces, [KnownSpace { id: ID.into(), token: "t1".into(), label: String::new() }]);
     assert_eq!(list.active.as_deref(), Some(ID));
 }
+
+// The copy on the device for working without a connection
+
+#[test]
+fn the_offline_copy_opens_with_the_key_and_keeps_the_draft() {
+    use spaces_core::offline::{Pending, make_copy, open_copy};
+    let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
+    let (kdf, space) = setup(&crypto, ID, "geheim");
+    let synced = block_on(create_space(&store, &crypto, &space, &kdf, "Notizen", Notes::of(&["a"]), NOW)).unwrap();
+    let draft = Pending { document: synced.document.clone().with("n0", "offline"), name: "Neu".into() };
+
+    let copy = block_on(make_copy(&crypto, &space, &synced, Some(&draft))).unwrap();
+    assert!(!copy.synced.contains("Notizen") && !copy.draft.as_ref().unwrap().contains("offline"));
+
+    let (opened, pending) = block_on(open_copy::<_, Notes>(&crypto, &space, &copy, synced.revision)).unwrap();
+    assert_eq!(opened, synced);
+    assert_eq!(pending, Some(draft));
+
+    let (_, wrong) = setup(&crypto, ID, "falsch");
+    assert_eq!(block_on(open_copy::<_, Notes>(&crypto, &wrong, &copy, 0)).unwrap_err(), Error::Decryption);
+    assert!(matches!(
+        block_on(open_copy::<_, Notes>(&crypto, &space, &copy, synced.revision + 1)),
+        Err(Error::Rollback { .. })
+    ));
+}
+
+#[test]
+fn offline_edits_are_merged_with_what_others_saved_meanwhile() {
+    use spaces_core::offline::{Pending, reapply};
+    let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
+    let (kdf, space) = setup(&crypto, ID, "geheim");
+    let base = block_on(create_space(&store, &crypto, &space, &kdf, "Notizen", Notes::of(&["a", "b"]), NOW)).unwrap();
+    let offline = Pending { document: base.document.clone().with("n0", "A"), name: "Notizen".into() };
+
+    // Nobody else saved: the edits stay as they are.
+    assert_eq!(reapply(&base, offline.clone(), &base), offline);
+
+    let other = base.document.clone().with("n1", "B");
+    let current = block_on(save_space(&store, &crypto, &space, &base, "Umbenannt", other, NOW)).unwrap().synced;
+    let merged = reapply(&base, offline, &current);
+    assert_eq!(merged.document, Notes::of(&["A", "B"]));
+    assert_eq!(merged.name, "Umbenannt");
+}

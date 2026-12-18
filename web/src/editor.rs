@@ -2,17 +2,20 @@
 //! automatically, changes from other devices are picked up regularly and
 //! merged if both sides changed something at the same time.
 
+use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use spaces_core::offline::{Pending, make_copy, open_copy, reapply};
 use spaces_core::space::{load_space, save_space};
 use spaces_core::{Error, Space, SpaceDocument, Synced, ValidationIssue};
 use web_sys::CryptoKey;
 
 use crate::browser::{is_visible, now_iso, set_unsaved_work};
 use crate::device::store_seen_revision;
+use crate::offline::{load_copy, store_copy};
 use crate::store::Store;
 use crate::web_crypto::WebCrypto;
 
@@ -26,6 +29,8 @@ const STEP_SAVE_DELAY: Duration = Duration::from_secs(5);
 const RETRY_DELAY: Duration = Duration::from_secs(15);
 /// How often to look for changes made on other devices.
 const POLL_INTERVAL: Duration = Duration::from_secs(30);
+/// The copy on the device follows the edits this long after the last one.
+const COPY_DELAY: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SyncStatus {
@@ -34,6 +39,8 @@ pub enum SyncStatus {
     Saving,
     Invalid,
     Error,
+    /// No connection: edits stay on this device and are sent once it is back.
+    Offline,
 }
 
 /// Whether the draft can be saved, and what is wrong with it otherwise.
@@ -52,6 +59,8 @@ pub struct SpaceEditor<D: Doc> {
     pub status: Memo<SyncStatus>,
     pub error: RwSignal<Option<String>>,
     pub notice: RwSignal<Option<String>>,
+    /// The repository could not be reached the last time it was tried.
+    pub offline: RwSignal<bool>,
     saving: RwSignal<bool>,
     /// A finished step is waiting to be saved.
     step_done: RwSignal<bool>,
@@ -75,12 +84,15 @@ impl<D: Doc> SpaceEditor<D> {
         let synced = RwSignal::new(initial);
         let saving = RwSignal::new(false);
         let error = RwSignal::new(None::<String>);
+        let offline = RwSignal::new(false);
         let validation = Memo::new(move |_| draft.with(D::check));
         let dirty =
             Memo::new(move |_| synced.with(|s| draft.with(|d| *d != s.document) || name.with(|n| n.trim() != s.name)));
         let status = Memo::new(move |_| {
             if saving.get() {
                 SyncStatus::Saving
+            } else if offline.get() {
+                SyncStatus::Offline
             } else if error.with(Option::is_some) {
                 SyncStatus::Error
             } else if !dirty.get() {
@@ -99,6 +111,7 @@ impl<D: Doc> SpaceEditor<D> {
             status,
             error,
             notice: RwSignal::new(None),
+            offline,
             saving,
             step_done: RwSignal::new(false),
             busy: StoredValue::new(false),
@@ -130,7 +143,7 @@ impl<D: Doc> SpaceEditor<D> {
             if !dirty.get() || validation.with(Result::is_err) || saving.get() {
                 return;
             }
-            let delay = if error.with(Option::is_some) {
+            let delay = if error.with(Option::is_some) || offline.get() {
                 RETRY_DELAY
             } else if editor.step_done.get() {
                 STEP_SAVE_DELAY
@@ -164,11 +177,19 @@ impl<D: Doc> SpaceEditor<D> {
         let focus = window_event_listener_untyped("focus", on_visibility);
         // A phone may close the page without a visibility change.
         let page_hide = window_event_listener_untyped("pagehide", move |_| editor.save_now());
+        // Back online: send what waited, then look for changes.
+        let online = window_event_listener_untyped("online", move |_| {
+            editor.save_now();
+            editor.refresh();
+        });
         on_cleanup(move || {
             visibility.remove();
             focus.remove();
             page_hide.remove();
+            online.remove();
         });
+
+        editor.keep_offline_copy(dirty);
 
         Effect::new(move |_| set_unsaved_work(dirty.get()));
         on_cleanup(|| set_unsaved_work(false));
@@ -184,6 +205,69 @@ impl<D: Doc> SpaceEditor<D> {
     pub fn replace(&self, document: D) {
         self.draft.set(document);
         self.step_done.set(true);
+    }
+
+    /// Keeps the encrypted copy on this device up to date: the state last
+    /// synced plus the edits not sent yet. First puts back edits from the
+    /// copy that were not sent last time (merged with what others saved since).
+    fn keep_offline_copy(self, dirty: Memo<bool>) {
+        let restored = RwSignal::new(false);
+        let id = self.space.with_value(|s| s.id.clone());
+        spawn_local({
+            let id = id.clone();
+            async move {
+                self.restore_unsent(&id).await;
+                restored.try_set(true);
+            }
+        });
+
+        // Writes may finish out of order; only the newest is kept.
+        let generation = Rc::new(Cell::new(0u64));
+        Effect::new(move |_| {
+            let synced = self.synced.get();
+            let draft = dirty.get().then(|| Pending { document: self.draft.get(), name: self.name.get() });
+            if !restored.get() {
+                return;
+            }
+            let (id, generation) = (id.clone(), generation.clone());
+            let ticket = generation.get() + 1;
+            generation.set(ticket);
+            let write = move || {
+                let space = self.space.get_value();
+                spawn_local(async move {
+                    let Ok(copy) = make_copy(&WebCrypto, &space, &synced, draft.as_ref()).await else { return };
+                    if generation.get() == ticket {
+                        store_copy(&id, &copy).await;
+                    }
+                });
+            };
+            if let Ok(handle) = set_timeout_with_handle(write, COPY_DELAY) {
+                on_cleanup(move || handle.clear());
+            }
+        });
+    }
+
+    async fn restore_unsent(self, id: &str) {
+        let Some(copy) = load_copy(id).await else { return };
+        if copy.draft.is_none() {
+            return;
+        }
+        let space = self.space.get_value();
+        let Ok((base, Some(pending))) = open_copy::<_, D>(&WebCrypto, &space, &copy, 0).await else { return };
+        let Some(current) = self.synced.try_get_untracked() else { return };
+        let unchanged = self.draft.with_untracked(|d| *d == current.document);
+        if !unchanged {
+            return; // edited already in the meantime: keep that
+        }
+        let Pending { document, name } = reapply(&base, pending, &current);
+        if document == current.document && name.trim() == current.name {
+            return;
+        }
+        self.draft.set(document);
+        self.name.set(name);
+        self.step_done.set(true);
+        self.notice
+            .set(Some("Änderungen, die noch nicht gesendet waren, sind wieder da und werden gespeichert.".into()));
     }
 
     pub fn save_now(&self) {
@@ -231,12 +315,13 @@ impl<D: Doc> SpaceEditor<D> {
                     };
                 });
                 self.error.set(None);
+                self.offline.set(false);
                 if result.merged {
                     self.notice
                         .set(Some("Änderungen von einem anderen Gerät wurden mit deinen zusammengeführt.".into()));
                 }
             }
-            Err(error) => self.error.set(Some(error.to_string())),
+            Err(error) => self.failed(error),
         }
         self.busy.set_value(false);
         self.saving.set(false);
@@ -269,9 +354,21 @@ impl<D: Doc> SpaceEditor<D> {
                     ));
                 }
                 self.error.set(None);
+                self.offline.set(false);
             }
-            Err(error) => self.error.set(Some(error.to_string())),
+            Err(error) => self.failed(error),
         }
         self.busy.set_value(false);
+    }
+
+    /// No connection is not an error: the edits wait on this device.
+    fn failed(self, error: Error) {
+        if error == Error::Offline {
+            self.offline.set(true);
+            self.error.set(None);
+        } else {
+            self.offline.set(false);
+            self.error.set(Some(error.to_string()));
+        }
     }
 }

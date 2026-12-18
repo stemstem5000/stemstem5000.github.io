@@ -32,6 +32,16 @@ fn dev_repo_prefix() -> String {
     app().key("dev-repo:")
 }
 
+/// Development only: while local storage has `<prefix>:dev-offline`, the
+/// development store fails like GitHub without a connection.
+fn dev_offline() -> Result<(), Error> {
+    if cfg!(debug_assertions) && load_setting(&app().key("dev-offline")).is_some() {
+        Err(Error::Offline)
+    } else {
+        Ok(())
+    }
+}
+
 /// Public half of the admin key: only registries signed with the matching private key are accepted.
 pub fn admin_public_key() -> PublicJwk {
     if cfg!(debug_assertions)
@@ -114,9 +124,7 @@ async fn call(token: &str, url: &str, method: &str, body: Option<Value>) -> Resu
         init.set_body(&body.to_string().into());
     }
     init.set_headers(&headers);
-    let response = JsFuture::from(window().fetch_with_str_and_init(url, &init))
-        .await
-        .map_err(|_| Error::Remote("Keine Verbindung zu GitHub".into()))?;
+    let response = JsFuture::from(window().fetch_with_str_and_init(url, &init)).await.map_err(|_| Error::Offline)?;
     let response: Response = response.unchecked_into();
     if response.status() == 401 || response.status() == 403 {
         return Err(Error::Access);
@@ -184,7 +192,7 @@ impl DataStore for Store {
     async fn read(&self, path: &str) -> Result<Option<RemoteFile>, Error> {
         match self {
             Store::Github { token } => read_ref(token, path, REPO_BRANCH).await,
-            Store::Browser => Ok(live(&dev_versions(path))),
+            Store::Browser => dev_offline().map(|()| live(&dev_versions(path))),
         }
     }
 
@@ -214,6 +222,7 @@ impl DataStore for Store {
                     .ok_or_else(|| Error::Remote("Unerwartete Antwort von GitHub".into()))
             }
             Store::Browser => {
+                dev_offline()?;
                 let mut versions = dev_versions(path);
                 if live(&versions).as_ref().map(|f| f.sha.as_str()) != sha {
                     return Err(Error::Conflict);
@@ -257,14 +266,14 @@ impl DataStore for Store {
                     })
                     .collect())
             }
-            Store::Browser => Ok(history_page(&dev_versions(path), page)),
+            Store::Browser => dev_offline().map(|()| history_page(&dev_versions(path), page)),
         }
     }
 
     async fn read_at(&self, path: &str, commit_sha: &str) -> Result<Option<String>, Error> {
         match self {
             Store::Github { token } => Ok(read_ref(token, path, commit_sha).await?.map(|f| f.text)),
-            Store::Browser => Ok(read_version(&dev_versions(path), commit_sha)),
+            Store::Browser => dev_offline().map(|()| read_version(&dev_versions(path), commit_sha)),
         }
     }
 
@@ -295,6 +304,7 @@ impl DataStore for Store {
                     .collect())
             }
             Store::Browser => {
+                dev_offline()?;
                 let paths: Vec<String> = dev_paths().into_iter().filter(|p| live(&dev_versions(p)).is_some()).collect();
                 Ok(list_of(paths.iter().map(String::as_str), dir))
             }
@@ -318,6 +328,7 @@ impl DataStore for Store {
                 Ok(())
             }
             Store::Browser => {
+                dev_offline()?;
                 let mut versions = dev_versions(path);
                 let Some(current) = live(&versions) else { return Ok(()) };
                 if current.sha != sha {

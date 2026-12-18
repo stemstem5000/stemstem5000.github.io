@@ -10,6 +10,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use spaces_core::crypto::{DEFAULT_ITERATIONS, new_kdf_params};
 use spaces_core::device::KnownSpace;
+use spaces_core::offline::open_copy;
 use spaces_core::registry::load_registry;
 use spaces_core::space::{
     SpaceFile, create_space, find_restorable, open_space_file, parse_space_file, restore_space, space_path,
@@ -25,6 +26,7 @@ use crate::device::{
     store_key,
 };
 use crate::editor::{Doc, SpaceEditor};
+use crate::offline::load_copy;
 use crate::store::{Store, admin_public_key, open_data_store};
 use crate::web_crypto::WebCrypto;
 
@@ -101,6 +103,8 @@ pub struct Opened<D> {
     pub entry: SpaceEntry,
     pub space: Space<CryptoKey>,
     pub synced: Synced<D>,
+    /// Opened from the copy on this device, because the repository could not be reached.
+    pub offline: bool,
 }
 
 impl<D: Clone> Clone for Opened<D> {
@@ -110,6 +114,7 @@ impl<D: Clone> Clone for Opened<D> {
             entry: self.entry.clone(),
             space: self.space.clone(),
             synced: self.synced.clone(),
+            offline: self.offline,
         }
     }
 }
@@ -122,6 +127,7 @@ impl<D: Doc> Opened<D> {
         if self.synced.name.is_empty() && !self.entry.label.is_empty() {
             editor.name.set(self.entry.label.clone());
         }
+        editor.offline.set(self.offline);
         editor
     }
 }
@@ -139,7 +145,11 @@ async fn listed_entry(store: &Store, id: &str) -> Option<SpaceEntry> {
 async fn resolve<D: Doc>(store: &Rc<Store>, known: &KnownSpace) -> Result<Phase<D>, Error> {
     let mut entry = SpaceEntry { id: known.id.clone(), label: known.label.clone() };
     let path = space_path(&entry.id);
-    let Some(remote) = store.read(&path).await? else {
+    let remote = match store.read(&path).await {
+        Err(Error::Offline) => return from_copy(store, entry).await,
+        other => other?,
+    };
+    let Some(remote) = remote else {
         if !store.history(&path, 1).await?.is_empty() {
             return Ok(Phase::Damaged { entry, damage: Damage::Deleted, sha: None });
         }
@@ -173,11 +183,23 @@ async fn resolve<D: Doc>(store: &Rc<Store>, known: &KnownSpace) -> Result<Phase<
     let space = Space { id: entry.id.clone(), key: stored.key };
     let seen = load_seen_revision(&entry.id, &file.kdf.salt);
     match open_space_file(&WebCrypto, &space, &file, &remote.sha, seen).await {
-        Ok(synced) => Ok(Phase::Ready(Opened { store: store.clone(), entry, space, synced })),
+        Ok(synced) => Ok(Phase::Ready(Opened { store: store.clone(), entry, space, synced, offline: false })),
         Err(Error::Decryption) => Ok(Phase::Damaged { entry, damage: Damage::Foreign, sha: Some(remote.sha) }),
         Err(Error::Rollback { .. }) => Ok(Phase::Damaged { entry, damage: Damage::Rollback, sha: Some(remote.sha) }),
         Err(error) => Err(error),
     }
+}
+
+/// Without a connection: the space as this device last had it, if it opened it before.
+async fn from_copy<D: Doc>(store: &Rc<Store>, entry: SpaceEntry) -> Result<Phase<D>, Error> {
+    let (Some(stored), Some(copy)) = (load_key(&entry.id).await, load_copy(&entry.id).await) else {
+        return Err(Error::Offline);
+    };
+    let space = Space { id: entry.id.clone(), key: stored.key };
+    let seen = load_seen_revision(&entry.id, &stored.salt);
+    // A copy that does not open (other key, older than seen) is no use; say there is no connection.
+    let (synced, _) = open_copy::<_, D>(&WebCrypto, &space, &copy, seen).await.map_err(|_| Error::Offline)?;
+    Ok(Phase::Ready(Opened { store: store.clone(), entry, space, synced, offline: true }))
 }
 
 /// Without IndexedDB the passphrase is asked each time.
@@ -202,7 +224,7 @@ impl<D: Doc> Copy for Gate<D> {}
 impl<D: Doc> Gate<D> {
     fn ready(self, entry: SpaceEntry, space: Space<CryptoKey>, synced: Synced<D>) {
         let store = self.store.get_value();
-        self.phase.set(Phase::Ready(Opened { store, entry, space, synced }));
+        self.phase.set(Phase::Ready(Opened { store, entry, space, synced, offline: false }));
     }
 }
 
@@ -536,7 +558,14 @@ pub fn space_gate<D: Doc, V: IntoView + 'static>(
         spawn_local(async move {
             let phase = resolve::<D>(&store, &known).await.unwrap_or_else(|error| Phase::Error {
                 access_problem: matches!(error, Error::Access),
-                message: error.to_string(),
+                message: if error == Error::Offline {
+                    format!(
+                        "Keine Verbindung. {} ist auf diesem Gerät noch nicht für unterwegs gesichert: Öffne ihn einmal mit Verbindung, dann geht es auch ohne.",
+                        app().words.this_space
+                    )
+                } else {
+                    error.to_string()
+                },
             });
             gate.phase.try_set(phase);
         });
