@@ -129,7 +129,10 @@ pub fn active_space<D: Doc, V: IntoView + 'static>(
 ) -> impl IntoView {
     let active_id = Memo::new(move |_| spaces.list.with(|l| l.active.clone()));
     move || {
-        active_id.track();
+        // `get`, not `track`: a memo that was never read is never computed, so it would never change.
+        if active_id.get().is_none() {
+            return on_none();
+        }
         let Some(known) = spaces.active() else { return on_none() };
         let id = known.id.clone();
         let leave = Callback::new(move |()| spaces.leave(&id));

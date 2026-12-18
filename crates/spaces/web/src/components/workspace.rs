@@ -1,13 +1,15 @@
 //! The parts of a shared workspace every app has: save status,
-//! invitation and leaving this device.
+//! invitation, leaving this device and deleting the space.
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use spaces_core::links::{DeviceAccess, named_invite_link};
+use spaces_core::space::delete_space;
 
-use crate::browser::{app_url, confirm, copy_to_clipboard, format_date_time, format_short_time};
+use crate::browser::{app_url, confirm, copy_to_clipboard, format_date_time, format_short_time, now_iso};
 use crate::config::app;
 use crate::editor::{Doc, SpaceEditor, SyncStatus};
+use crate::web_crypto::WebCrypto;
 
 fn status_text<D: Doc>(editor: SpaceEditor<D>) -> String {
     match editor.status.get() {
@@ -200,6 +202,75 @@ pub fn leave_section(label: String, on_leave: Callback<()>) -> impl IntoView {
                 "Abmelden entfernt Zugangsschlüssel und Passphrase " {words.of_space} " von diesem Gerät. Die Daten bleiben erhalten."
             </p>
             <button type="button" class="button button--ghost button--danger" on:click=leave>"Auf diesem Gerät abmelden"</button>
+        </div>
+    }
+}
+
+/// Delete the space for everyone in it; the name must be typed to confirm.
+/// `on_deleted` removes it from this device.
+pub fn delete_section<D: Doc>(editor: SpaceEditor<D>, on_deleted: Callback<()>) -> impl IntoView {
+    let words = app().words;
+    let open = RwSignal::new(false);
+    let typed = RwSignal::new(String::new());
+    let busy = RwSignal::new(false);
+    let error = RwSignal::new(None::<String>);
+    let name = move || editor.synced.with(|s| s.name.trim().to_owned());
+    // Without a name (spaces from before names were kept) the word «löschen» confirms.
+    let expected = move || {
+        let name = name();
+        if name.is_empty() { "löschen".to_owned() } else { name }
+    };
+    let matches = move || typed.with(|t| t.trim() == expected());
+    let submit = move |ev: leptos::ev::SubmitEvent| {
+        ev.prevent_default();
+        if !matches() || busy.get_untracked() {
+            return;
+        }
+        busy.set(true);
+        error.set(None);
+        let store = editor.store.get_value();
+        let space = editor.space.get_value();
+        let base = editor.synced.get_untracked();
+        spawn_local(async move {
+            match delete_space(&*store, &WebCrypto, &space, &base, &now_iso()).await {
+                Ok(()) => on_deleted.run(()),
+                Err(e) => {
+                    error.try_set(Some(e.to_string()));
+                    busy.try_set(false);
+                }
+            }
+        });
+    };
+    view! {
+        <div class="stack">
+            <h2>{format!("{} löschen", words.space)}</h2>
+            <p class="muted">
+                "Löscht " {words.content} " für alle, die dabei sind – nicht nur auf diesem Gerät. "
+                "Ihre Geräte zeigen danach, dass gelöscht wurde. Wer dabei war, kann die letzte Version "
+                "mit der Passphrase noch zurückholen."
+            </p>
+            <Show when=move || open.get() fallback=move || view! {
+                <button type="button" class="button button--ghost button--danger" on:click=move |_| open.set(true)>
+                    {format!("{} löschen …", words.space)}
+                </button>
+            }>
+                <form class="stack" on:submit=submit>
+                    <label class="field">
+                        <span class="field__label">"Zum Bestätigen «" {expected} "» eintippen"</span>
+                        <input autocomplete="off" spellcheck="false" autofocus
+                            prop:value=move || typed.get() on:input=move |ev| typed.set(event_target_value(&ev)) />
+                    </label>
+                    <div class="button-row">
+                        <button type="submit" class="button button--danger" disabled=move || busy.get() || !matches()>
+                            {move || if busy.get() { "Lösche …" } else { "Endgültig löschen" }}
+                        </button>
+                        <button type="button" class="button button--ghost" on:click=move |_| { open.set(false); typed.set(String::new()); }>
+                            "Abbrechen"
+                        </button>
+                    </div>
+                    {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
+                </form>
+            </Show>
         </div>
     }
 }

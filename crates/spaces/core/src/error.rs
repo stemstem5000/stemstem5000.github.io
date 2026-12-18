@@ -23,6 +23,8 @@ pub enum Error {
     },
     /// The space's file was deleted from the repository.
     MissingSpace,
+    /// One of the space's people deleted it.
+    Deleted,
     InvalidRegistry(String),
     /// Content of the app (a photo, a published recipe …) is damaged or forged; the message says what.
     InvalidContent(String),
@@ -57,6 +59,7 @@ impl fmt::Display for Error {
                 "Die Datei wurde aus dem Repository gelöscht. Lade die Seite neu, um sie aus dem Verlauf \
                  wiederherzustellen."
             ),
+            Error::Deleted => write!(f, "Gelöscht: Jemand hat das für alle gelöscht. Lade die Seite neu."),
             Error::InvalidDocument(issues) => write!(f, "Ungültige Datei: {}", issues_text(issues)),
         }
     }

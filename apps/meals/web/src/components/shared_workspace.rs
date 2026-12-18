@@ -5,7 +5,9 @@ use leptos::prelude::*;
 use mahlzeiten_core::links::DeviceAccess;
 use mahlzeiten_core::{MealPlan, SharedRecipe, apply_recipe_updates};
 use spaces_web::components::gate::Opened;
-use spaces_web::components::workspace::{invite_section, leave_section, name_section, sync_notices, sync_status};
+use spaces_web::components::workspace::{
+    delete_section, invite_section, leave_section, name_section, sync_notices, sync_status,
+};
 use spaces_web::store::Store;
 
 use super::plan_editor::{PlanEditor, download_plan_copy, today_signal};
@@ -74,6 +76,7 @@ pub fn SharedWorkspace(
                     {name_section(editor)}
                     <BackupCopy label=editor.name.get_untracked() plan=editor.draft photos=more_photos.get_value() />
                     {leave_section(editor.name.get_untracked(), on_leave)}
+                    {delete_section(editor, on_leave)}
                 </section>
             } />
     }

@@ -1,14 +1,22 @@
 //! The admin area (#admin): hand out access. A person gets a token for the
 //! data repository as an access link; with it, they create their own spaces
 //! in every app and invite others. Nothing entered here is stored.
+//!
+//! It also lists the app's spaces in the repository. Their names are
+//! encrypted, so it shows when each was last changed and the name this device
+//! knows, to tell spaces in use from forgotten ones.
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use spaces_core::links::{SpaceRequest, access_link};
+use spaces_core::space::{list_spaces, space_path};
+use spaces_core::{DataStore, Error};
 use wasm_bindgen::JsCast;
 
-use crate::browser::{app_url, can_share, copy_to_clipboard, share};
+use crate::browser::{app_url, can_share, confirm, copy_to_clipboard, format_date_time, share};
 use crate::config::app;
+use crate::device::{load_access, load_spaces};
+use crate::store::open_data_store;
 
 fn select_on_focus(ev: leptos::ev::FocusEvent) {
     if let Some(t) = ev.target().and_then(|t| t.dyn_into::<web_sys::HtmlTextAreaElement>().ok()) {
@@ -44,6 +52,138 @@ fn CopyField(label: &'static str, #[prop(into)] value: Signal<String>) -> impl I
             </button>
             {can_share().then(|| view! { <button type="button" class="button button--ghost" on:click=send>"Teilen …"</button> })}
         </div>
+    }
+}
+
+/// A space in the repository, as far as the admin can see it.
+#[derive(Clone, Debug, PartialEq)]
+struct Listed {
+    id: String,
+    /// When its file last changed, ISO 8601; empty if unknown.
+    changed: String,
+    /// Its name, if this device knows the space.
+    label: Option<String>,
+}
+
+async fn list_all(token: &str) -> Result<Vec<Listed>, Error> {
+    let store = open_data_store(token);
+    let known = load_spaces();
+    let mut listed = Vec::new();
+    for id in list_spaces(&*store).await? {
+        let changed = store.history(&space_path(&id), 1).await?.first().map(|c| c.date.clone()).unwrap_or_default();
+        let label = known.get(&id).map(|k| k.label.clone());
+        listed.push(Listed { id, changed, label });
+    }
+    // Newest first; ISO dates sort as text.
+    listed.sort_by(|a, b| b.changed.cmp(&a.changed));
+    Ok(listed)
+}
+
+/// Removes the file. Its people see that it is gone and can bring it back from the history.
+async fn remove_space(token: &str, id: &str) -> Result<(), Error> {
+    let store = open_data_store(token);
+    let path = space_path(id);
+    let Some(file) = store.read(&path).await? else { return Ok(()) };
+    store.remove(&path, &file.sha, &format!("Bereich {id} vom Admin gelöscht")).await
+}
+
+/// The app's spaces in the repository, for cleaning up.
+#[component]
+fn SpaceOverview(#[prop(into)] token: Signal<String>) -> impl IntoView {
+    let words = app().words;
+    let spaces = RwSignal::new(None::<Vec<Listed>>);
+    let busy = RwSignal::new(false);
+    let error = RwSignal::new(None::<String>);
+    // The token entered above, or else this device's access.
+    let token_to_use = move || {
+        let entered = token.get_untracked().trim().to_owned();
+        if entered.is_empty() { load_access() } else { Some(entered) }
+    };
+    let load = move |_| {
+        let Some(token) = token_to_use() else {
+            error.set(Some("Füge oben einen Token ein.".into()));
+            return;
+        };
+        busy.set(true);
+        error.set(None);
+        spawn_local(async move {
+            match list_all(&token).await {
+                Ok(list) => {
+                    spaces.try_set(Some(list));
+                }
+                Err(e) => {
+                    error.try_set(Some(e.to_string()));
+                }
+            }
+            busy.try_set(false);
+        });
+    };
+    let delete = move |entry: Listed| {
+        let name = entry.label.clone().filter(|l| !l.is_empty()).unwrap_or_else(|| entry.id.clone());
+        if !confirm(&format!(
+            "«{name}» aus dem Repository löschen? Wer dabei ist, sieht danach, dass die Datei fehlt, und kann sie mit der Passphrase aus dem Verlauf zurückholen."
+        )) {
+            return;
+        }
+        let Some(token) = token_to_use() else { return };
+        spawn_local(async move {
+            match remove_space(&token, &entry.id).await {
+                Ok(()) => {
+                    spaces.try_update(|l| {
+                        if let Some(l) = l {
+                            l.retain(|s| s.id != entry.id);
+                        }
+                    });
+                }
+                Err(e) => {
+                    error.try_set(Some(e.to_string()));
+                }
+            }
+        });
+    };
+
+    view! {
+        <section class="card stack">
+            <h2>{words.spaces} " im Repository"</h2>
+            <p class="muted">
+                "Namen sind verschlüsselt, darum steht hier nur das Datum der letzten Änderung "
+                "und der Name, falls dieses Gerät ihn kennt. Lange Unverändertes ohne bekannten Namen ist meist ein "
+                "vergessener Versuch. Wer dabei ist, kann selbst unter «Mehr» löschen."
+            </p>
+            <div class="button-row">
+                <button type="button" class="button" on:click=load disabled=move || busy.get()>
+                    {move || if busy.get() { "Lade …" } else if spaces.with(Option::is_some) { "Neu laden" } else { "Anzeigen" }}
+                </button>
+            </div>
+            {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
+            {move || spaces.get().map(|list| if list.is_empty() {
+                view! { <p class="muted">"Keine."</p> }.into_any()
+            } else {
+                view! {
+                    <ul class="space-overview">
+                        {list.into_iter().map(|entry| {
+                            let changed = if entry.changed.is_empty() { "unbekannt".to_owned() } else { format_date_time(&entry.changed) };
+                            let label = match &entry.label {
+                                Some(l) if !l.is_empty() => format!("«{l}» (auf diesem Gerät)"),
+                                Some(_) => "auf diesem Gerät, Name noch unbekannt".to_owned(),
+                                None => "Name unbekannt".to_owned(),
+                            };
+                            let id = entry.id.clone();
+                            view! {
+                                <li class="space-overview__item">
+                                    <div>
+                                        <strong>{label}</strong>
+                                        <div class="muted">"Zuletzt geändert: " {changed} " · " <code>{id}</code></div>
+                                    </div>
+                                    <button type="button" class="button button--ghost button--danger"
+                                        on:click=move |_| delete(entry.clone())>"Löschen"</button>
+                                </li>
+                            }
+                        }).collect_view()}
+                    </ul>
+                }.into_any()
+            })}
+        </section>
     }
 }
 
@@ -112,6 +252,7 @@ pub fn AdminView(
                     </p>
                 </Show>
             </section>
+            <SpaceOverview token />
         </main>
     }
 }

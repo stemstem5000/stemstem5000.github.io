@@ -75,6 +75,8 @@ pub struct SpaceContent<D> {
     /// without the passphrase can forge it: a device that has seen revision n
     /// rejects any file with a lower one. Files from before it was added count as 0.
     pub revision: u64,
+    /// The last version of a space one of its people deleted (see [`delete_space`]).
+    pub deleted: bool,
 }
 
 /// Where the spaces' files are (the name comes from the meal planner).
@@ -138,6 +140,9 @@ pub async fn encrypt_space<C: Crypto, D: SpaceDocument>(
     }
     fields.insert("savedAt".into(), content.saved_at.clone().into());
     fields.insert("revision".into(), content.revision.into());
+    if content.deleted {
+        fields.insert("deleted".into(), true.into());
+    }
     let text = Value::Object(fields).to_string();
     let encrypted = encrypt_text(crypto, key, &text, &context::<D>(space_id)).await?;
     Ok(SpaceFile {
@@ -168,7 +173,8 @@ pub async fn decrypt_space<C: Crypto, D: SpaceDocument>(
     let saved_at = raw.get("savedAt").and_then(Value::as_str).unwrap_or("").to_owned();
     let name = raw.get("name").and_then(Value::as_str).map(str::trim).unwrap_or("");
     let name = if js_length(name) <= MAX_NAME { name.to_owned() } else { String::new() };
-    Ok(SpaceContent { document, name, saved_at, revision })
+    let deleted = raw.get("deleted").and_then(Value::as_bool).unwrap_or(false);
+    Ok(SpaceContent { document, name, saved_at, revision, deleted })
 }
 
 // Loading and saving. Saving never overwrites a change made elsewhere: on a
@@ -204,7 +210,8 @@ pub async fn read_space_file<D: SpaceDocument>(
     Ok(Some((parse_space_file::<D>(&remote.text, space_id)?, remote.sha)))
 }
 
-/// Decrypts a file that was read; `Error::Rollback` if it is older than `min_revision`.
+/// Decrypts a file that was read; `Error::Rollback` if it is older than
+/// `min_revision`, `Error::Deleted` if one of the space's people deleted it.
 pub async fn open_space_file<C: Crypto, D: SpaceDocument>(
     crypto: &C,
     space: &Space<C::Key>,
@@ -215,6 +222,9 @@ pub async fn open_space_file<C: Crypto, D: SpaceDocument>(
     let content = decrypt_space::<C, D>(crypto, &space.key, file).await?;
     if content.revision < min_revision {
         return Err(Error::Rollback { found: content.revision, expected: min_revision });
+    }
+    if content.deleted {
+        return Err(Error::Deleted);
     }
     Ok(Synced {
         document: content.document,
@@ -246,7 +256,8 @@ pub async fn create_space<C: Crypto, D: SpaceDocument>(
     document: D,
     now: &str,
 ) -> Result<Synced<D>, Error> {
-    let content = SpaceContent { document, name: name.trim().to_owned(), saved_at: now.to_owned(), revision: 1 };
+    let content =
+        SpaceContent { document, name: name.trim().to_owned(), saved_at: now.to_owned(), revision: 1, deleted: false };
     let file = encrypt_space(crypto, &space.key, kdf, &space.id, &content).await?;
     let message = format!("Bereich {} eingerichtet", space.id);
     let sha = store.write(&space_path(&space.id), &serialize_space_file(&file), None, &message).await?;
@@ -289,6 +300,7 @@ pub async fn save_space<C: Crypto, D: SpaceDocument>(
             name: name.clone(),
             saved_at: now.to_owned(),
             revision: current.revision + 1,
+            deleted: false,
         };
         let file = encrypt_space(crypto, &space.key, &current.kdf, &space.id, &content).await?;
         match store.write(&path, &serialize_space_file(&file), Some(&current.sha), &message).await {
@@ -318,6 +330,62 @@ pub async fn save_space<C: Crypto, D: SpaceDocument>(
         }
     }
     unreachable!("the loop returns")
+}
+
+// Deleting a space, for everyone in it. Anyone with a token could remove the
+// file, so a missing file alone does not say whether its people meant it: the
+// last version is marked as deleted inside the ciphertext first, which only
+// someone with the passphrase can do. Devices that open the space later find
+// that version in the history and know it was deleted on purpose.
+
+/// Deletes the space: writes a last version marked as deleted on top of
+/// `base` (or of a newer one, if someone saved meanwhile), then removes the file.
+pub async fn delete_space<C: Crypto, D: SpaceDocument>(
+    store: &impl DataStore,
+    crypto: &C,
+    space: &Space<C::Key>,
+    base: &Synced<D>,
+    now: &str,
+) -> Result<(), Error> {
+    let path = space_path(&space.id);
+    let mut current = base.clone();
+    for attempt in 1.. {
+        let content = SpaceContent {
+            document: current.document.clone(),
+            name: current.name.clone(),
+            saved_at: now.to_owned(),
+            revision: current.revision + 1,
+            deleted: true,
+        };
+        let file = encrypt_space(crypto, &space.key, &current.kdf, &space.id, &content).await?;
+        let message = format!("Bereich {} zum Löschen markiert", space.id);
+        match store.write(&path, &serialize_space_file(&file), Some(&current.sha), &message).await {
+            Ok(sha) => return store.remove(&path, &sha, &format!("Bereich {} gelöscht", space.id)).await,
+            Err(Error::Conflict) if attempt < MAX_ATTEMPTS => {
+                current =
+                    load_space::<C, D>(store, crypto, space, current.revision).await?.ok_or(Error::MissingSpace)?;
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    unreachable!("the loop returns")
+}
+
+/// Whether the newest version in the history of a missing file was marked as
+/// deleted by one of the space's people. False if it does not open with `key`.
+pub async fn deleted_on_purpose<C: Crypto, D: SpaceDocument>(
+    store: &impl DataStore,
+    crypto: &C,
+    space: &Space<C::Key>,
+) -> Result<bool, Error> {
+    let path = space_path(&space.id);
+    for commit in store.history(&path, 1).await? {
+        // The commit that removed the file has no version of it.
+        let Some(text) = store.read_at(&path, &commit.sha).await? else { continue };
+        let Ok(file) = parse_space_file::<D>(&text, &space.id) else { return Ok(false) };
+        return Ok(decrypt_space::<C, D>(crypto, &space.key, &file).await.is_ok_and(|c| c.deleted));
+    }
+    Ok(false)
 }
 
 /// An older version of the document, from the repository's history.
@@ -350,7 +418,7 @@ pub struct Restorable<K> {
 }
 
 /// Searches the history for the version with the highest revision that opens
-/// with the space's key. Old versions written back by someone else have a
+/// with the space's key (and was not marked as deleted, so this also undoes [`delete_space`]). Old versions written back by someone else have a
 /// lower revision, files they made up do not open at all. `key_for` gives the
 /// key for a file's parameters: the device's stored key, or one derived from
 /// the passphrase; None if it has none for them.
@@ -394,6 +462,7 @@ where
             };
             let Some(key) = key else { continue };
             match decrypt_space::<C, D>(crypto, &key, &file).await {
+                Ok(content) if content.deleted => {}
                 Ok(content) => {
                     if best.as_ref().is_none_or(|b| content.revision > b.revision) {
                         best = Some(Restorable {

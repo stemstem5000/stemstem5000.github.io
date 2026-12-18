@@ -47,6 +47,7 @@ pub async fn make_copy<C: Crypto, D: SpaceDocument>(
             name: name.to_owned(),
             saved_at: synced.saved_at.clone(),
             revision: synced.revision,
+            deleted: false,
         };
         let file = encrypt_space(crypto, &space.key, &synced.kdf, &space.id, &content).await?;
         Ok::<_, Error>(serialize_space_file(&file))

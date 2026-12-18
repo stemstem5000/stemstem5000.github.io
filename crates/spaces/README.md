@@ -34,6 +34,12 @@ im Browser sind dieselben geblieben, so bleiben Geräte angemeldet und Dateien l
 - **Name**: steht verschlüsselt in der Datei; ändern zwei Geräte gleichzeitig, gewinnt
   die Umbenennung. Bereiche aus der Zeit des signierten Verzeichnisses übernehmen ihren
   Namen von dort beim nächsten Speichern.
+- **Löschen**: Wer dabei ist, löscht einen Bereich unter «Mehr» für alle (Name zur Bestätigung
+  eintippen). Vorher wird eine letzte Version verschlüsselt als gelöscht markiert: Die Geräte der
+  anderen erkennen daran ein absichtliches Löschen (statt einer von Fremden entfernten Datei),
+  bieten «Von diesem Gerät entfernen» an und können die letzte Version noch zurückholen.
+- **Admin-Übersicht** (`#admin`): alle Bereiche der App im Repository mit letzter Änderung und,
+  falls das Gerät ihn kennt, dem Namen; vergessene lassen sich dort löschen.
 - **Links** (alles im Fragment, nie an einen Server): Zugang (Token), Einladungen
   (Bereich, Token, Name) und Anfragen für einen Zugang.
 - **Gerät**: Liste der Bereiche mit Token und Namen, offener Bereich. Den einzelnen Zugang
@@ -43,7 +49,7 @@ im Browser sind dieselben geblieben, so bleiben Geräte angemeldet und Dateien l
   erreichbar, öffnet sich der Bereich aus der Kopie; die Änderungen werden gesendet (und mit
   denen anderer Geräte zusammengeführt), sobald die Verbindung wieder da ist.
 - **Oberfläche** (`spaces-web`): automatisch speichernder Editor, Entsperren, Einrichten,
-  Reparieren, Einladen, Umbenennen, Abmelden, Umschalter, Startkarten
+  Reparieren, Einladen, Umbenennen, Abmelden, Löschen, Umschalter, Startkarten
   (Bereiche, neu anlegen, Link einfügen, Zugang anfragen), Admin-Bereich (Zugangslinks).
 
 ## Aufbau

@@ -13,7 +13,8 @@ use spaces_core::device::KnownSpace;
 use spaces_core::offline::open_copy;
 use spaces_core::registry::load_registry;
 use spaces_core::space::{
-    SpaceFile, create_space, find_restorable, open_space_file, parse_space_file, restore_space, space_path,
+    SpaceFile, create_space, deleted_on_purpose, find_restorable, open_space_file, parse_space_file, restore_space,
+    space_path,
 };
 use spaces_core::{Crypto, DataStore, Error, KdfParams, Space, Synced};
 use web_sys::CryptoKey;
@@ -44,6 +45,8 @@ enum Damage {
     Foreign,
     /// The file is older than a version this device has seen.
     Rollback,
+    /// One of the space's people deleted it; bringing it back undoes that.
+    DeletedOnPurpose,
 }
 
 impl Damage {
@@ -58,16 +61,33 @@ impl Damage {
             Damage::Rollback => format!(
                 "Im Repository liegt eine ältere Version {of} als die, die dieses Gerät schon kannte – jemand hat sie zurückgesetzt."
             ),
+            Damage::DeletedOnPurpose => format!("{} wurde gelöscht.", app().words.this_space),
         }
     }
 }
 
 enum Phase<D> {
     Loading,
-    Error { message: String, access_problem: bool },
+    Error {
+        message: String,
+        access_problem: bool,
+    },
     Setup(SpaceEntry),
-    Unlock { entry: SpaceEntry, file: SpaceFile, sha: String },
-    Damaged { entry: SpaceEntry, damage: Damage, sha: Option<String> },
+    Unlock {
+        entry: SpaceEntry,
+        file: SpaceFile,
+        sha: String,
+    },
+    Damaged {
+        entry: SpaceEntry,
+        damage: Damage,
+        sha: Option<String>,
+    },
+    /// One of the space's people deleted it; `sha` if the marked version is still there.
+    Gone {
+        entry: SpaceEntry,
+        sha: Option<String>,
+    },
     Ready(Opened<D>),
 }
 
@@ -85,6 +105,7 @@ impl<D: Clone> Clone for Phase<D> {
             Phase::Damaged { entry, damage, sha } => {
                 Phase::Damaged { entry: entry.clone(), damage: *damage, sha: sha.clone() }
             }
+            Phase::Gone { entry, sha } => Phase::Gone { entry: entry.clone(), sha: sha.clone() },
             Phase::Ready(opened) => Phase::Ready(opened.clone()),
         }
     }
@@ -151,6 +172,13 @@ async fn resolve<D: Doc>(store: &Rc<Store>, known: &KnownSpace) -> Result<Phase<
     };
     let Some(remote) = remote else {
         if !store.history(&path, 1).await?.is_empty() {
+            // Deleted by one of its people, or by someone else? Only the key tells.
+            if let Some(stored) = load_key(&entry.id).await {
+                let space = Space { id: entry.id.clone(), key: stored.key };
+                if deleted_on_purpose::<_, D>(&**store, &WebCrypto, &space).await? {
+                    return Ok(Phase::Gone { entry, sha: None });
+                }
+            }
             return Ok(Phase::Damaged { entry, damage: Damage::Deleted, sha: None });
         }
         // Listed by the admin in earlier versions, but never set up.
@@ -186,6 +214,7 @@ async fn resolve<D: Doc>(store: &Rc<Store>, known: &KnownSpace) -> Result<Phase<
         Ok(synced) => Ok(Phase::Ready(Opened { store: store.clone(), entry, space, synced, offline: false })),
         Err(Error::Decryption) => Ok(Phase::Damaged { entry, damage: Damage::Foreign, sha: Some(remote.sha) }),
         Err(Error::Rollback { .. }) => Ok(Phase::Damaged { entry, damage: Damage::Rollback, sha: Some(remote.sha) }),
+        Err(Error::Deleted) => Ok(Phase::Gone { entry, sha: Some(remote.sha) }),
         Err(error) => Err(error),
     }
 }
@@ -261,6 +290,11 @@ fn unlock_form<D: Doc>(gate: Gate<D>, entry: SpaceEntry, file: SpaceFile, sha: S
                             damage: Damage::Rollback,
                             sha: Some(sha.clone()),
                         });
+                        Ok(())
+                    }
+                    Err(Error::Deleted) => {
+                        remember(&entry.id, &file.kdf, &key).await;
+                        gate.phase.set(Phase::Gone { entry: entry.clone(), sha: Some(sha.clone()) });
                         Ok(())
                     }
                     Err(e) => Err(e),
@@ -485,11 +519,22 @@ fn repair_form<D: Doc>(
         <form class="card start-card stack" on:submit=restore>
             <h2>{title}</h2>
             <p class="banner banner--error" role="alert">{damage.text()}</p>
-            <p class="muted">
-                "Jemand mit Zugang zum Daten-Repository hat das getan – lesen konnte er die Daten nicht. Jede gespeicherte "
-                "Version ist im Verlauf erhalten: Die App sucht die neuste, die sich mit eurem Schlüssel öffnen lässt, und "
-                "macht sie wieder zur aktuellen. Sag dem Admin Bescheid."
-            </p>
+            {if damage == Damage::DeletedOnPurpose {
+                view! {
+                    <p class="muted">
+                        "Jede gespeicherte Version ist im Verlauf erhalten: Die App holt die letzte vor dem Löschen zurück, "
+                        "für alle, die dabei waren."
+                    </p>
+                }.into_any()
+            } else {
+                view! {
+                    <p class="muted">
+                        "Jemand mit Zugang zum Daten-Repository hat das getan – lesen konnte er die Daten nicht. Jede gespeicherte "
+                        "Version ist im Verlauf erhalten: Die App sucht die neuste, die sich mit eurem Schlüssel öffnen lässt, und "
+                        "macht sie wieder zur aktuellen. Sag dem Admin Bescheid."
+                    </p>
+                }.into_any()
+            }}
             <Show when=needs_passphrase>
                 <label class="field">
                     <span class="field__label">"Passphrase " {words.of_space}</span>
@@ -500,7 +545,13 @@ fn repair_form<D: Doc>(
             <div class="button-row">
                 <button type="submit" class="button button--primary"
                     disabled=move || busy.get() || !loaded() || (needs_passphrase() && passphrase.with(String::is_empty))>
-                    {move || if busy.get() { "Suche im Verlauf …" } else { "Neuste gültige Version wiederherstellen" }}
+                    {move || if busy.get() {
+                        "Suche im Verlauf …"
+                    } else if damage == Damage::DeletedOnPurpose {
+                        "Wiederherstellen"
+                    } else {
+                        "Neuste gültige Version wiederherstellen"
+                    }}
                 </button>
                 {(damage == Damage::Foreign).then(|| view! {
                     <button type="button" class="button button--ghost" on:click=move |_| on_unlock_instead()>
@@ -508,7 +559,7 @@ fn repair_form<D: Doc>(
                     </button>
                 })}
             </div>
-            {(damage == Damage::Deleted).then(|| view! {
+            {matches!(damage, Damage::Deleted | Damage::DeletedOnPurpose).then(|| view! {
                 <p class="muted">
                     "Absichtlich gelöscht? Dann entferne den Eintrag von diesem Gerät. "
                     <button type="button" class="link-button" on:click=move |_| on_leave.run(())>"Von diesem Gerät entfernen"</button>
@@ -528,6 +579,32 @@ fn repair_form<D: Doc>(
             </Show>
             {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
         </form>
+    }
+}
+
+/// A space one of its people deleted: remove it from this device, or bring it back.
+fn gone_card<D: Doc>(gate: Gate<D>, entry: SpaceEntry, sha: Option<String>, on_leave: Callback<()>) -> impl IntoView {
+    let words = app().words;
+    let title = format!("«{}» wurde gelöscht", space_name(&entry.label, &entry.id));
+    let data = StoredValue::new((entry, sha));
+    let undo = move |_| {
+        let (entry, sha) = data.get_value();
+        gate.phase.set(Phase::Damaged { entry, damage: Damage::DeletedOnPurpose, sha });
+    };
+    view! {
+        <section class="card start-card stack">
+            <h2>{title}</h2>
+            <p class="muted">
+                "Jemand, der dabei war, hat " {words.content} " für alle gelöscht. Entferne den Eintrag von diesem Gerät. "
+                "War das ein Versehen, lässt sich die letzte Version zurückholen."
+            </p>
+            <div class="button-row">
+                <button type="button" class="button button--primary" on:click=move |_| on_leave.run(())>
+                    "Von diesem Gerät entfernen"
+                </button>
+                <button type="button" class="button button--ghost" on:click=undo>"Wiederherstellen …"</button>
+            </div>
+        </section>
     }
 }
 
@@ -576,9 +653,10 @@ pub fn space_gate<D: Doc, V: IntoView + 'static>(
     let on_label = StoredValue::new_local(on_label);
     Effect::new(move |_| {
         let label = gate.phase.with(|p| match p {
-            Phase::Setup(entry) | Phase::Unlock { entry, .. } | Phase::Damaged { entry, .. } => {
-                Some(entry.label.clone())
-            }
+            Phase::Setup(entry)
+            | Phase::Unlock { entry, .. }
+            | Phase::Damaged { entry, .. }
+            | Phase::Gone { entry, .. } => Some(entry.label.clone()),
             Phase::Ready(Opened { entry, synced, .. }) => {
                 Some(if synced.name.is_empty() { entry.label.clone() } else { synced.name.clone() })
             }
@@ -621,6 +699,7 @@ pub fn space_gate<D: Doc, V: IntoView + 'static>(
             repair_form(gate, entry, damage, sha, check, move || unlock_instead.with_value(|f| f()), on_leave)
                 .into_any()
         }
+        Phase::Gone { entry, sha } => gone_card(gate, entry, sha, on_leave).into_any(),
         Phase::Ready(_) => ().into_any(),
     }
     };

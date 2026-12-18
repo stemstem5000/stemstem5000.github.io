@@ -12,8 +12,8 @@ use spaces_core::links::{
 };
 use spaces_core::registry::{REGISTRY_PATH, RegistryEntry, keys_match, load_registry, sign_registry, verify_registry};
 use spaces_core::space::{
-    Cipher, SpaceContent, SpaceFile, create_space, encrypt_space, find_by_passphrase, find_restorable, load_space,
-    load_version, restore_space, save_space, serialize_space_file, space_path,
+    Cipher, SpaceContent, SpaceFile, create_space, delete_space, deleted_on_purpose, encrypt_space, find_by_passphrase,
+    find_restorable, load_space, load_version, restore_space, save_space, serialize_space_file, space_path,
 };
 use spaces_core::testing::{TestCrypto, block_on};
 use spaces_core::{
@@ -177,7 +177,13 @@ fn keeps_the_name_encrypted_in_the_file() {
 fn reads_files_without_a_name() {
     let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
     let (kdf, space) = setup(&crypto, ID, "geheim");
-    let content = SpaceContent { document: Notes::default(), name: String::new(), saved_at: NOW.into(), revision: 1 };
+    let content = SpaceContent {
+        document: Notes::default(),
+        name: String::new(),
+        saved_at: NOW.into(),
+        revision: 1,
+        deleted: false,
+    };
     let file = block_on(encrypt_space(&crypto, &space.key, &kdf, ID, &content)).unwrap();
     overwrite(&store, &space_path(ID), &serialize_space_file(&file));
     assert_eq!(load(&store, &crypto, &space, 0).unwrap().name, "");
@@ -342,8 +348,13 @@ fn ignores_files_made_with_another_passphrase_and_broken_files() {
     let t = three_versions();
     let path = space_path(ID);
     let (intruder_kdf, intruder) = setup(&t.crypto, ID, "fremd");
-    let content =
-        SpaceContent { document: Notes::default(), name: String::new(), saved_at: String::new(), revision: 99 };
+    let content = SpaceContent {
+        document: Notes::default(),
+        name: String::new(),
+        saved_at: String::new(),
+        revision: 99,
+        deleted: false,
+    };
     let forged = block_on(encrypt_space(&t.crypto, &intruder.key, &intruder_kdf, ID, &content)).unwrap();
     overwrite(&t.store, &path, &serialize_space_file(&forged));
     overwrite(&t.store, &path, "{ kaputt");
@@ -394,6 +405,65 @@ fn finds_nothing_with_a_wrong_passphrase() {
     let crypto = &t.crypto;
     let derive = |kdf: KdfParams| async move { crypto.derive_key("falsch", &kdf).await.map(Some) };
     assert!(block_on(find_restorable::<_, Notes, _, _>(&t.store, crypto, ID, derive)).unwrap().is_none());
+}
+
+// Deleting a space
+
+#[test]
+fn deleting_removes_the_file_and_marks_it_as_deleted_on_purpose() {
+    let t = three_versions();
+    block_on(delete_space(&t.store, &t.crypto, &t.space, &t.versions[2], NOW)).unwrap();
+    assert!(block_on(t.store.read(&space_path(ID))).unwrap().is_none());
+    assert!(block_on(t.store.list("households")).unwrap().is_empty());
+    assert!(block_on(deleted_on_purpose::<_, Notes>(&t.store, &t.crypto, &t.space)).unwrap());
+    // Without the key nobody can tell, nor fake it.
+    let (_, stranger) = setup(&t.crypto, ID, "fremd");
+    assert!(!block_on(deleted_on_purpose::<_, Notes>(&t.store, &t.crypto, &stranger)).unwrap());
+}
+
+#[test]
+fn a_file_removed_by_someone_else_was_not_deleted_on_purpose() {
+    let t = three_versions();
+    let sha = read(&t.store, &space_path(ID)).sha;
+    block_on(t.store.remove(&space_path(ID), &sha, "")).unwrap();
+    assert!(!block_on(deleted_on_purpose::<_, Notes>(&t.store, &t.crypto, &t.space)).unwrap());
+}
+
+#[test]
+fn deleting_works_after_a_save_elsewhere() {
+    let t = three_versions();
+    let next = t.versions[2].document.clone().with("n9", "neu");
+    block_on(save_space(&t.store, &t.crypto, &t.space, &t.versions[2], "Notizen", next, NOW)).unwrap();
+    block_on(delete_space(&t.store, &t.crypto, &t.space, &t.versions[2], NOW)).unwrap();
+    assert!(block_on(t.store.read(&space_path(ID))).unwrap().is_none());
+}
+
+#[test]
+fn a_version_marked_as_deleted_does_not_open() {
+    let t = three_versions();
+    let path = space_path(ID);
+    let content = SpaceContent {
+        document: Notes::default(),
+        name: "Notizen".into(),
+        saved_at: NOW.into(),
+        revision: 4,
+        deleted: true,
+    };
+    let marked = block_on(encrypt_space(&t.crypto, &t.space.key, &t.kdf, ID, &content)).unwrap();
+    overwrite(&t.store, &path, &serialize_space_file(&marked));
+    assert_eq!(load(&t.store, &t.crypto, &t.space, 0).unwrap_err(), Error::Deleted);
+}
+
+#[test]
+fn a_deleted_space_can_be_brought_back_from_the_history() {
+    let t = three_versions();
+    block_on(delete_space(&t.store, &t.crypto, &t.space, &t.versions[2], NOW)).unwrap();
+    let key_for = key_of(t.space.key, t.kdf.salt.clone());
+    let found = block_on(find_restorable::<_, Notes, _, _>(&t.store, &t.crypto, ID, key_for)).unwrap().unwrap();
+    assert_eq!(found.revision, 3);
+    let restored = block_on(restore_space::<_, Notes>(&t.store, &t.crypto, &found, None)).unwrap();
+    assert_eq!(restored.document, t.versions[2].document);
+    assert_eq!(restored.name, "Notizen");
 }
 
 // The signed registry

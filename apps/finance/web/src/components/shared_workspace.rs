@@ -9,7 +9,9 @@ use leptos::task::spawn_local;
 use spaces_core::links::DeviceAccess;
 use spaces_web::components::gate::Opened;
 use spaces_web::components::switcher::SpaceSwitcher;
-use spaces_web::components::workspace::{invite_section, leave_section, name_section, sync_notices, sync_status};
+use spaces_web::components::workspace::{
+    delete_section, invite_section, leave_section, name_section, sync_notices, sync_status,
+};
 use spaces_web::editor::SpaceEditor;
 use spaces_web::store::Store;
 
@@ -175,6 +177,7 @@ pub fn SharedWorkspace(
                 </div>
                 <FileCopy editor />
                 {leave_section(editor.name.get_untracked(), on_leave)}
+                {delete_section(editor, on_leave)}
             </section>
         }
         .into_any(),
