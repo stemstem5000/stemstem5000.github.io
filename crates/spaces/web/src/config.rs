@@ -12,6 +12,7 @@ thread_local! {
 /// Call once before anything else of this crate.
 pub fn configure(app: &'static SpaceApp) {
     APP.with(|a| a.set(Some(app)));
+    crate::account::note_app(app);
 }
 
 pub fn app() -> &'static SpaceApp {

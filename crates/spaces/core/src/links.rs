@@ -12,6 +12,8 @@ use crate::validation::{is_hex_id, js_length};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeviceAccess {
     pub space_id: String,
+    /// The token of an invitation from before accounts; empty in invitations
+    /// that share only the space (the device uses its own access).
     pub token: String,
 }
 
@@ -31,7 +33,10 @@ pub fn named_invite_link(access: &DeviceAccess, name: &str, base: &str) -> Strin
 /// Like [`named_invite_link`], with the day the token expires (`YYYY-MM-DD`),
 /// so the invited device can warn in time.
 pub fn invite_link_with(access: &DeviceAccess, name: &str, expires: Option<&str>, base: &str) -> String {
-    let mut data = json!({ "h": access.space_id, "t": access.token });
+    let mut data = json!({ "h": access.space_id });
+    if !access.token.is_empty() {
+        data["t"] = access.token.clone().into();
+    }
     if !name.trim().is_empty() {
         data["n"] = name.trim().into();
     }
@@ -67,9 +72,8 @@ fn payload(text: &str, prefix: &str) -> Option<Value> {
 pub fn parse_invite(text: &str) -> Option<DeviceAccess> {
     let raw = payload(text, JOIN_PREFIX)?;
     let space_id = raw.get("h")?.as_str()?;
-    let token = raw.get("t")?.as_str()?;
-    (is_hex_id(space_id) && !token.is_empty())
-        .then(|| DeviceAccess { space_id: space_id.to_owned(), token: token.to_owned() })
+    let token = raw.get("t").and_then(Value::as_str).unwrap_or_default().trim();
+    is_hex_id(space_id).then(|| DeviceAccess { space_id: space_id.to_owned(), token: token.to_owned() })
 }
 
 const ACCESS_PREFIX: &str = "#access=";

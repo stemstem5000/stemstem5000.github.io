@@ -4,6 +4,7 @@
 //!
 //! An app calls [`config::configure`] once at start.
 
+pub mod account;
 pub mod browser;
 pub mod components;
 pub mod config;

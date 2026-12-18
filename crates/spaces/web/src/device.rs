@@ -40,28 +40,42 @@ pub fn store_spaces(list: &SpaceList) {
 // Access: the person's token for the data repository. All apps run on the
 // same site, so they share it: one access link sets up every app.
 
+/// The person's own token, from their access link: it opens their account.
+const OWN_TOKEN_KEY: &str = "spaces:token";
+/// A token of earlier versions: from an access link, or from an invitation (then the inviter's).
 const ACCESS_KEY: &str = "spaces:access";
 
-/// The token of this device: from an access link, or else from an invitation to one of its spaces.
+/// The token from the person's own access link; only it counts for the account.
+pub fn load_own_access() -> Option<String> {
+    load_setting(OWN_TOKEN_KEY).filter(|t| !t.trim().is_empty())
+}
+
+/// The token this device reads and writes with: its own, else one of earlier versions.
 pub fn load_access() -> Option<String> {
-    load_setting(ACCESS_KEY)
-        .filter(|t| !t.trim().is_empty())
-        .or_else(|| load_spaces().spaces.into_iter().map(|s| s.token).find(|t| !t.is_empty()))
+    load_own_access().or_else(|| {
+        load_setting(ACCESS_KEY)
+            .filter(|t| !t.trim().is_empty())
+            .or_else(|| load_spaces().spaces.into_iter().map(|s| s.token).find(|t| !t.is_empty()))
+    })
 }
 
 /// Like [`load_access`], for any app (without taking over the storage of earlier versions).
 pub fn load_access_of(app: &SpaceApp) -> Option<String> {
-    load_setting(ACCESS_KEY)
-        .filter(|t| !t.trim().is_empty())
-        .or_else(|| known_spaces(app).spaces.into_iter().map(|s| s.token).find(|t| !t.is_empty()))
+    load_own_access().or_else(|| {
+        load_setting(ACCESS_KEY)
+            .filter(|t| !t.trim().is_empty())
+            .or_else(|| known_spaces(app).spaces.into_iter().map(|s| s.token).find(|t| !t.is_empty()))
+    })
 }
 
+/// A token of an invitation from before accounts.
 pub fn store_access(token: &str) {
     store_setting(ACCESS_KEY, token.trim());
 }
 
 pub fn clear_access() {
     remove_setting(ACCESS_KEY);
+    remove_setting(OWN_TOKEN_KEY);
 }
 
 // What this device has seen, to notice files that were reset or forged later.
@@ -92,8 +106,14 @@ pub fn store_seen_revision(space_id: &str, salt: &str, revision: u64) {
 const PERSON_KEY: &str = "spaces:person";
 const EXPIRY_KEY: &str = "spaces:token-expiry";
 
-/// The name this device writes into the history with each change; empty if none.
+/// The name this device writes into the history with each change: the
+/// signed-in user, else the name an access link of earlier versions gave; empty if none.
 pub fn load_person() -> String {
+    crate::account::signed_in_user().or_else(|| load_setting(PERSON_KEY)).unwrap_or_default()
+}
+
+/// The name the person's access link suggests as username; empty if none.
+pub fn suggested_username() -> String {
     load_setting(PERSON_KEY).unwrap_or_default()
 }
 
@@ -127,9 +147,9 @@ pub fn store_token_expiry(token: &str, expires: &str) {
     store_setting(EXPIRY_KEY, &serde_json::to_string(&all).unwrap_or_default());
 }
 
-/// Takes over an access link: the token, when it expires and whom it is for.
+/// Takes over the person's access link: their token, when it expires and whom it is for.
 pub fn store_grant(grant: &AccessGrant) {
-    store_access(&grant.token);
+    store_setting(OWN_TOKEN_KEY, grant.token.trim());
     if let Some(expires) = &grant.expires {
         store_token_expiry(&grant.token, expires);
     }

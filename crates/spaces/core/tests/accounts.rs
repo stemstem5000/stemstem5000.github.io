@@ -1,0 +1,153 @@
+//! Accounts: username, password and the keyring of a person's spaces.
+
+use spaces_core::account::{
+    Keyring, account_path, create_account, entry_key, find_account, keyring_entry, list_accounts, load_account,
+    merge_keyrings, normalize_username, save_account, sign_in, token_fingerprint,
+};
+use spaces_core::crypto::{Crypto, new_kdf_params};
+use spaces_core::testing::{TestCrypto, block_on};
+use spaces_core::{DataStore, Error, MemoryStore};
+
+const ID: &str = "0123456789abcdef";
+const OTHER: &str = "fedcba9876543210";
+const PASSWORD: &str = "vier wörter sind gut";
+const NOW: &str = "2026-12-18T10:00:00.000Z";
+const LATER: &str = "2026-12-18T11:00:00.000Z";
+
+fn anna(store: &MemoryStore, crypto: &TestCrypto) -> spaces_core::account::Account<[u8; 32]> {
+    block_on(create_account(store, crypto, " Anna ", PASSWORD, "github_pat_anna", 1000)).unwrap()
+}
+
+fn entry(crypto: &TestCrypto, id: &str, name: &str, now: &str) -> spaces_core::account::KeyringEntry {
+    let kdf = new_kdf_params(crypto, 1000);
+    let raw = block_on(crypto.derive_bits("passphrase des bereichs", &kdf)).unwrap();
+    keyring_entry("budget", id, &raw, &kdf.salt, name, now)
+}
+
+#[test]
+fn usernames_are_short_plain_and_lower_case() {
+    assert_eq!(normalize_username(" Anna.B ").unwrap(), "anna.b");
+    assert!(normalize_username("a").is_err());
+    assert!(normalize_username("anna b").is_err());
+    assert!(normalize_username("-anna").is_err());
+    assert!(normalize_username("jörg").is_err());
+    assert!(normalize_username(&"a".repeat(31)).is_err());
+}
+
+#[test]
+fn the_file_shows_neither_token_nor_keys() {
+    let (store, crypto) = (MemoryStore::new(), TestCrypto::new());
+    let mut account = anna(&store, &crypto);
+    let added = entry(&crypto, ID, "Budget 27", NOW);
+    block_on(save_account(&store, &crypto, &mut account, |k| k.put(added.clone()))).unwrap();
+    let text = block_on(store.read(&account_path("anna"))).unwrap().unwrap().text;
+    assert!(text.contains("\"username\": \"anna\""));
+    for secret in ["github_pat_anna", PASSWORD, "Budget 27", ID, added.key.as_str()] {
+        assert!(!text.contains(secret), "{secret} is readable");
+    }
+}
+
+#[test]
+fn signing_in_opens_the_keyring_on_another_device() {
+    let (store, crypto) = (MemoryStore::new(), TestCrypto::new());
+    let mut account = anna(&store, &crypto);
+    let added = entry(&crypto, ID, "Budget 27", NOW);
+    block_on(save_account(&store, &crypto, &mut account, |k| k.put(added.clone()))).unwrap();
+
+    let other = block_on(sign_in(&store, &crypto, "ANNA", PASSWORD, "github_pat_anna")).unwrap();
+    let found = other.keyring.get("budget", ID).unwrap();
+    assert_eq!(found.name, "Budget 27");
+    assert_eq!(block_on(entry_key(&crypto, found)).unwrap().to_vec(), base64(&added.key));
+    assert!(other.keyring.get("meals", ID).is_none());
+}
+
+fn base64(text: &str) -> Vec<u8> {
+    spaces_core::encoding::base64_to_bytes(text).unwrap()
+}
+
+#[test]
+fn a_wrong_password_or_name_says_the_same() {
+    let (store, crypto) = (MemoryStore::new(), TestCrypto::new());
+    anna(&store, &crypto);
+    let wrong = block_on(sign_in(&store, &crypto, "anna", "falsches passwort", "t")).unwrap_err();
+    let unknown = block_on(sign_in(&store, &crypto, "bert", PASSWORD, "t")).unwrap_err();
+    assert_eq!(wrong, unknown);
+    assert_eq!(wrong.to_string(), "Benutzername oder Passwort stimmt nicht.");
+}
+
+#[test]
+fn a_username_and_a_token_make_only_one_account() {
+    let (store, crypto) = (MemoryStore::new(), TestCrypto::new());
+    anna(&store, &crypto);
+    let taken = block_on(create_account(&store, &crypto, "anna", PASSWORD, "github_pat_other", 1000)).unwrap_err();
+    assert_eq!(taken.to_string(), "Diesen Benutzernamen gibt es schon.");
+    let token_used = block_on(create_account(&store, &crypto, "bert", PASSWORD, "github_pat_anna", 1000)).unwrap_err();
+    assert!(token_used.to_string().contains("«anna»"));
+    let short = block_on(create_account(&store, &crypto, "bert", "kurz", "github_pat_bert", 1000)).unwrap_err();
+    assert!(short.to_string().contains("mindestens"));
+    assert_eq!(block_on(list_accounts(&store)).unwrap(), ["anna"]);
+}
+
+#[test]
+fn the_link_finds_its_account_and_a_new_token_joins_it() {
+    let (store, crypto) = (MemoryStore::new(), TestCrypto::new());
+    anna(&store, &crypto);
+    assert_eq!(block_on(find_account(&store, &crypto, " github_pat_anna ")).unwrap().as_deref(), Some("anna"));
+    assert_eq!(block_on(find_account(&store, &crypto, "github_pat_neu")).unwrap(), None);
+
+    // The old token expired; the admin sends a new one and Anna signs in with it.
+    let account = block_on(sign_in(&store, &crypto, "anna", PASSWORD, "github_pat_neu")).unwrap();
+    assert_eq!(account.tokens.len(), 2);
+    assert_eq!(block_on(find_account(&store, &crypto, "github_pat_neu")).unwrap().as_deref(), Some("anna"));
+    assert_eq!(account.tokens[1], block_on(token_fingerprint(&crypto, "github_pat_neu")).unwrap());
+}
+
+#[test]
+fn two_devices_adding_spaces_at_once_keep_both() {
+    let (store, crypto) = (MemoryStore::new(), TestCrypto::new());
+    let mut phone = anna(&store, &crypto);
+    let mut laptop = block_on(sign_in(&store, &crypto, "anna", PASSWORD, "github_pat_anna")).unwrap();
+    let (a, b) = (entry(&crypto, ID, "A", NOW), entry(&crypto, OTHER, "B", NOW));
+    block_on(save_account(&store, &crypto, &mut phone, |k| k.put(a.clone()))).unwrap();
+    block_on(save_account(&store, &crypto, &mut laptop, |k| k.put(b.clone()))).unwrap();
+    let reloaded = block_on(load_account(&store, &crypto, "anna", laptop.key)).unwrap();
+    assert!(reloaded.keyring.get("budget", ID).is_some() && reloaded.keyring.get("budget", OTHER).is_some());
+}
+
+#[test]
+fn a_removed_space_does_not_come_back_from_an_older_copy() {
+    let (store, crypto) = (MemoryStore::new(), TestCrypto::new());
+    let mut phone = anna(&store, &crypto);
+    let a = entry(&crypto, ID, "A", NOW);
+    block_on(save_account(&store, &crypto, &mut phone, |k| k.put(a.clone()))).unwrap();
+    let mut laptop = block_on(sign_in(&store, &crypto, "anna", PASSWORD, "github_pat_anna")).unwrap();
+
+    block_on(save_account(&store, &crypto, &mut phone, |k| k.remove("budget", ID, LATER))).unwrap();
+    // The laptop still has it and saves something else.
+    block_on(save_account(&store, &crypto, &mut laptop, |k| {
+        k.rename("budget", OTHER, "egal", LATER);
+    }))
+    .unwrap();
+    assert!(laptop.keyring.get("budget", ID).is_none());
+    let removed = laptop.keyring.spaces.iter().find(|e| e.id == ID).unwrap();
+    assert!(removed.removed && removed.key.is_empty());
+}
+
+#[test]
+fn the_newer_entry_wins_when_merging() {
+    let crypto = TestCrypto::new();
+    let mut old = Keyring::default();
+    old.put(entry(&crypto, ID, "Alt", NOW));
+    let mut new = Keyring::default();
+    new.put(entry(&crypto, ID, "Neu", LATER));
+    assert_eq!(merge_keyrings(&old, &new).get("budget", ID).unwrap().name, "Neu");
+    assert_eq!(merge_keyrings(&new, &old).get("budget", ID).unwrap().name, "Neu");
+}
+
+#[test]
+fn a_device_with_an_old_password_key_is_turned_away() {
+    let (store, crypto) = (MemoryStore::new(), TestCrypto::new());
+    anna(&store, &crypto);
+    let stranger = block_on(crypto.derive_key("ein anderes passwort", &new_kdf_params(&crypto, 1000))).unwrap();
+    assert_eq!(block_on(load_account(&store, &crypto, "anna", stranger)).unwrap_err(), Error::Decryption);
+}

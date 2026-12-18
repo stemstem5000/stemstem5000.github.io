@@ -1,13 +1,15 @@
-//! The online part of an app's start page. With access (a token from an
-//! access link): the spaces of this device, creating a new one, pasting an
-//! invitation. Without: pasting an access link, or asking for one.
+//! The online part of an app's start page. Without access: pasting the
+//! person's access link, or asking for one. With it but not signed in:
+//! creating the account, or signing in. Signed in: the account's spaces,
+//! creating a new one, pasting an invitation, adding one by its passphrase.
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use spaces_core::account::{MAX_USERNAME, MIN_PASSWORD};
 use spaces_core::crypto::{DEFAULT_ITERATIONS, new_kdf_params};
 use spaces_core::device::KnownSpace;
 use spaces_core::links::{
-    DeviceAccess, MAX_REQUEST_MESSAGE, MAX_REQUEST_NAME, SpaceRequest, parse_access, request_link,
+    DeviceAccess, MAX_REQUEST_MESSAGE, MAX_REQUEST_NAME, SpaceRequest, parse_access, parse_invite, request_link,
 };
 use spaces_core::space::{MAX_NAME, create_space, find_by_passphrase, new_space_id};
 use spaces_core::{Crypto, Error};
@@ -15,13 +17,18 @@ use wasm_bindgen::JsCast;
 
 use super::gate::{MIN_PASSPHRASE, Starter};
 use super::switcher::space_name;
-use crate::browser::{app_url, can_share, copy_to_clipboard, now_iso, share};
+use crate::account::{
+    add_space, create as create_account, derive_space_key, sign_in_with, sign_out, signed_in_user, token_owner,
+};
+use crate::browser::{app_url, can_share, confirm, copy_to_clipboard, now_iso, share, window};
 use crate::config::app;
-use crate::device::{load_access, store_grant, store_key};
+use crate::device::{load_access, load_own_access, store_grant, store_key, suggested_username};
 use crate::editor::Doc;
 use crate::state::Spaces;
 use crate::store::open_data_store;
 use crate::web_crypto::WebCrypto;
+
+const NEEDS_ACCESS: &str = "Für eine Einladung brauchst du zuerst deinen eigenen Zugangslink vom Admin.";
 
 fn select_on_focus(ev: leptos::ev::FocusEvent) {
     if let Some(t) = ev.target().and_then(|t| t.dyn_into::<web_sys::HtmlTextAreaElement>().ok()) {
@@ -51,7 +58,7 @@ fn spaces_card(spaces: Vec<KnownSpace>, on_open: Callback<String>) -> Option<imp
     Some(view! {
         <section class="card start-card start-card--resume">
             <h2>"Deine " {words.spaces}</h2>
-            <p class="muted">"Auf diesem Gerät. Oben in der App wechselst du zwischen ihnen."</p>
+            <p class="muted">"In deinem Konto, auf allen deinen Geräten. Oben in der App wechselst du zwischen ihnen."</p>
             <ul class="space-list">{rows}</ul>
         </section>
     })
@@ -89,13 +96,14 @@ fn create_card<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callback<St
             let store = open_data_store(&token);
             let result = async {
                 let kdf = new_kdf_params(&WebCrypto, DEFAULT_ITERATIONS);
-                let key = WebCrypto.derive_key(&phrase, &kdf).await?;
+                let (key, raw) = derive_space_key(&phrase, &kdf).await?;
                 // A new id is free, unless chance strikes: then another one.
                 for _ in 0..3 {
                     let space = spaces_core::Space { id: new_space_id(&WebCrypto), key: key.clone() };
                     match create_space(&*store, &WebCrypto, &space, &kdf, &label, document.clone(), &now_iso()).await {
                         Ok(_) => {
                             store_key(&space.id, &kdf.salt, &key).await;
+                            add_space(&space.id, &raw, &kdf.salt, &label).await?;
                             return Ok(space.id);
                         }
                         Err(Error::Conflict) => continue,
@@ -128,7 +136,7 @@ fn create_card<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callback<St
                 "Für dich allein oder zum Teilen: Andere lädst du danach unter «Mehr» ein. Die Passphrase verschlüsselt "
                 {words.content} " auf deinem Gerät – ohne sie kann niemand die Daten lesen, auch nicht der Admin. "
                 "Lege sie in einem Passwortmanager ab; wer sie vergisst, kommt nicht mehr an die Daten. "
-                "Mit der Passphrase findest du es auf einem neuen Gerät wieder."
+                "Du selbst brauchst sie danach nicht mehr: Dein Konto merkt sich den Schlüssel."
             </p>
             <label class="field">
                 <span class="field__label">"Name"</span>
@@ -161,6 +169,155 @@ fn create_card<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callback<St
     }
 }
 
+/// Without an account: create it with the person's access link, or sign in.
+fn account_card(spaces: Spaces) -> impl IntoView {
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum Mode {
+        Checking,
+        Create,
+        SignIn,
+    }
+    let mode = RwSignal::new(Mode::Checking);
+    // The account this device's token belongs to, if it has one.
+    let owner = RwSignal::new(None::<String>);
+    let username = RwSignal::new(suggested_username().to_lowercase());
+    let password = RwSignal::new(String::new());
+    let repeat = RwSignal::new(String::new());
+    let busy = RwSignal::new(false);
+    let error = RwSignal::new(None::<String>);
+    spawn_local(async move {
+        match token_owner().await {
+            Ok(Some(name)) => {
+                username.try_set(name.clone());
+                owner.try_set(Some(name));
+                mode.try_set(Mode::SignIn);
+            }
+            Ok(None) => {
+                mode.try_set(Mode::Create);
+            }
+            Err(e) => {
+                error.try_set(Some(e.to_string()));
+                mode.try_set(Mode::Create);
+            }
+        }
+    });
+    let too_short = move || password.with(|p| p.chars().count() < MIN_PASSWORD);
+    let mismatch = move || repeat.with(|r| !r.is_empty() && *r != password.get());
+    let ready = move || match mode.get() {
+        Mode::Checking => false,
+        Mode::Create => !username.with(|u| u.trim().is_empty()) && !too_short() && password.get() == repeat.get(),
+        Mode::SignIn => !username.with(|u| u.trim().is_empty()) && !password.with(String::is_empty),
+    };
+    let creating = move || mode.get() == Mode::Create;
+    let submit = move |ev: leptos::ev::SubmitEvent| {
+        ev.prevent_default();
+        if !ready() || busy.get_untracked() {
+            return;
+        }
+        busy.set(true);
+        error.set(None);
+        let (name, secret, create) = (username.get_untracked(), password.get_untracked(), creating());
+        spawn_local(async move {
+            let result = if create { create_account(&name, &secret).await } else { sign_in_with(&name, &secret).await };
+            busy.try_set(false);
+            match result {
+                Ok(user) => spaces.signed_in(user),
+                Err(e) => {
+                    error.try_set(Some(e.to_string()));
+                }
+            }
+        });
+    };
+    let switch = move |_| {
+        error.set(None);
+        mode.update(|m| *m = if *m == Mode::SignIn { Mode::Create } else { Mode::SignIn });
+    };
+    let intro = move || match mode.get() {
+        Mode::Checking => "Lade …".to_owned(),
+        Mode::Create => "Einmal Benutzername und Passwort wählen. Dein Konto merkt sich die Schlüssel all deiner \
+            Bereiche, in allen Apps: Auf einem neuen Gerät öffnest du deinen Zugangslink und gibst nur noch das \
+            Passwort ein. Niemand sonst kann das Konto lesen, auch der Admin nicht."
+            .to_owned(),
+        Mode::SignIn => match owner.get() {
+            Some(name) => format!("Dein Zugang gehört zum Konto «{name}». Gib dein Passwort ein."),
+            None => "Mit Benutzername und Passwort deines Kontos. Dieser Zugang wird dann Teil davon, \
+                z. B. ein neuer Link, weil der alte abgelaufen ist."
+                .to_owned(),
+        },
+    };
+    let checking = move || mode.get() == Mode::Checking;
+    view! {
+        <form class="card start-card setup" on:submit=submit>
+            <h2>{move || if creating() { "Konto anlegen" } else { "Anmelden" }}</h2>
+            <p class="muted">{intro}</p>
+            <label class="field" hidden=move || checking() || owner.with(Option::is_some)>
+                <span class="field__label">"Benutzername"</span>
+                <input autocomplete="username" autocapitalize="none" spellcheck="false"
+                    maxlength=MAX_USERNAME.to_string() placeholder="z. B. anna"
+                    prop:value=move || username.get() on:input=move |ev| username.set(event_target_value(&ev)) />
+                <Show when=creating>
+                    <span class="field__hint">
+                        "Kleinbuchstaben, Ziffern, Punkt oder Bindestrich. Steht im Verlauf bei deinen Änderungen."
+                    </span>
+                </Show>
+            </label>
+            <label class="field" hidden=checking
+                class:field--invalid=move || creating() && !password.with(String::is_empty) && too_short()>
+                <span class="field__label">{move || if creating() {
+                    format!("Passwort (mindestens {MIN_PASSWORD} Zeichen, z. B. vier Wörter)")
+                } else {
+                    "Passwort".to_owned()
+                }}</span>
+                <input type="password" autocomplete=move || if creating() { "new-password" } else { "current-password" }
+                    prop:value=move || password.get() on:input=move |ev| password.set(event_target_value(&ev)) />
+            </label>
+            <Show when=creating>
+                <label class="field" class:field--invalid=mismatch>
+                    <span class="field__label">"Passwort wiederholen"</span>
+                    <input type="password" autocomplete="new-password"
+                        prop:value=move || repeat.get() on:input=move |ev| repeat.set(event_target_value(&ev)) />
+                    <Show when=mismatch><span class="field__error">"Stimmt nicht überein"</span></Show>
+                </label>
+                <p class="muted">
+                    "Lege das Passwort im Passwortmanager ab: Zurücksetzen lässt es sich nicht. "
+                    "Deine Bereiche öffnen sich dann aber weiter mit ihren eigenen Passphrasen."
+                </p>
+            </Show>
+            <button type="submit" class="button button--primary" hidden=checking disabled=move || busy.get() || !ready()>
+                {move || if busy.get() { "Einen Moment …" } else if creating() { "Konto anlegen" } else { "Anmelden" }}
+            </button>
+            <Show when=move || !checking() && owner.with(Option::is_none)>
+                <button type="button" class="link-button" on:click=switch>
+                    {move || if creating() { "Ich habe schon ein Konto" } else { "Ich habe noch kein Konto" }}
+                </button>
+            </Show>
+            {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
+        </form>
+    }
+}
+
+const SIGN_OUT_QUESTION: &str = "Auf diesem Gerät abmelden? Es vergisst deinen Zugang und die Schlüssel deiner \
+    Bereiche, in allen Apps. Zum Anmelden brauchst du wieder deinen Zugangslink und dein Passwort.";
+
+/// Who is signed in, and signing out of this device.
+fn account_line(user: String) -> impl IntoView {
+    let leave = move |_| {
+        if !confirm(SIGN_OUT_QUESTION) {
+            return;
+        }
+        spawn_local(async move {
+            sign_out().await;
+            let _ = window().location().reload();
+        });
+    };
+    view! {
+        <p class="account-line muted">
+            "Angemeldet als " <strong>{user}</strong> " · "
+            <button type="button" class="link-button" on:click=leave>"Abmelden"</button>
+        </p>
+    }
+}
+
 /// Paste a link: an invitation to a space, or an access link.
 fn paste_card(spaces: Spaces, has_access: bool, on_access: Callback<()>, on_open: Callback<String>) -> impl IntoView {
     let text = RwSignal::new(String::new());
@@ -168,8 +325,11 @@ fn paste_card(spaces: Spaces, has_access: bool, on_access: Callback<()>, on_open
     let submit = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
         let pasted = text.get_untracked();
-        if let Some(id) = spaces.join_link(&pasted) {
-            on_open.run(id);
+        if parse_invite(&pasted).is_some() {
+            match spaces.join_link(&pasted) {
+                Some(id) => on_open.run(id),
+                None => error.set(Some(NEEDS_ACCESS.into())),
+            }
         } else if let Some(grant) = parse_access(&pasted) {
             store_grant(&grant);
             text.set(String::new());
@@ -182,7 +342,12 @@ fn paste_card(spaces: Spaces, has_access: bool, on_access: Callback<()>, on_open
     let (title, intro) = if has_access {
         ("Einladung einfügen", format!("Hat dich jemand zu {} eingeladen? ", words.a_space))
     } else {
-        ("Zugang", format!("Für {} online brauchst du einen Zugangslink oder eine Einladung. ", words.spaces))
+        let earlier =
+            if load_access().is_some() { " (neu gibt es Konten: auch wer schon dabei war, braucht ihn)" } else { "" };
+        (
+            "Zugang",
+            format!("Für {} online brauchst du deinen persönlichen Zugangslink vom Admin{earlier}. ", words.spaces),
+        )
     };
     view! {
         <form class="card start-card" on:submit=submit>
@@ -222,6 +387,9 @@ fn recover_card<D: Doc>(spaces: Spaces, on_open: Callback<String>) -> impl IntoV
                     let mut names = Vec::new();
                     for f in &found {
                         store_key(&f.space.id, &f.kdf.salt, &f.space.key).await;
+                        if let Ok(raw) = WebCrypto.derive_bits(&phrase, &f.kdf).await {
+                            let _ = add_space(&f.space.id, &raw, &f.kdf.salt, &f.name).await;
+                        }
                         let access = DeviceAccess { space_id: f.space.id.clone(), token: token.clone() };
                         spaces.add_created(&access, &f.name);
                         names.push(space_name(&f.name, &f.space.id));
@@ -239,10 +407,10 @@ fn recover_card<D: Doc>(spaces: Spaces, on_open: Callback<String>) -> impl IntoV
     };
     view! {
         <form class="card start-card" on:submit=submit>
-            <h2>"Wiederfinden"</h2>
+            <h2>"Mit Passphrase hinzufügen"</h2>
             <p class="muted">
-                "Neues Gerät oder Link verloren? Mit der Passphrase findet die App deine " {words.spaces}
-                " wieder und fügt sie diesem Gerät hinzu. Das dauert einen Moment."
+                "Fehlt etwas in deinem Konto? Mit der Passphrase findet die App alle " {words.spaces}
+                ", die sich damit öffnen, und legt sie in dein Konto. Das dauert einen Moment."
             </p>
             <label class="field">
                 <span class="field__label">"Passphrase"</span>
@@ -330,23 +498,26 @@ fn request_card() -> impl IntoView {
 
 /// Everything online on the start page. `on_open` opens the space with this id.
 pub fn online_cards<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callback<String>) -> impl IntoView {
-    let has_access = RwSignal::new(load_access().is_some());
+    // Only the person's own access link leads to an account.
+    let has_access = RwSignal::new(load_own_access().is_some());
     let on_access = Callback::new(move |()| has_access.set(true));
-    move || {
-        if has_access.get() {
-            view! {
-                {spaces_card(spaces.all(), on_open)}
-                {create_card(spaces, starter, on_open)}
-                {paste_card(spaces, true, on_access, on_open)}
-                {recover_card::<D>(spaces, on_open)}
-            }
-            .into_any()
-        } else {
-            view! {
-                {paste_card(spaces, false, on_access, on_open)}
-                {request_card()}
-            }
-            .into_any()
+    if spaces.user.get_untracked().is_none() && signed_in_user().is_some() {
+        spaces.user.set(signed_in_user());
+    }
+    move || match (has_access.get(), spaces.user.get()) {
+        (true, Some(user)) => view! {
+            {account_line(user)}
+            {move || spaces_card(spaces.list.with(|l| l.spaces.clone()), on_open)}
+            {create_card(spaces, starter, on_open)}
+            {paste_card(spaces, true, on_access, on_open)}
+            {recover_card::<D>(spaces, on_open)}
         }
+        .into_any(),
+        (true, None) => account_card(spaces).into_any(),
+        (false, _) => view! {
+            {paste_card(spaces, false, on_access, on_open)}
+            {request_card()}
+        }
+        .into_any(),
     }
 }

@@ -57,6 +57,22 @@ fn to_json(value: &JsValue) -> Option<Value> {
     serde_json::from_str(&js_sys::JSON::stringify(value).ok()?.as_string()?).ok()
 }
 
+/// The passphrase as PBKDF2 key material, and the parameters to derive from it.
+async fn pbkdf2_input(passphrase: &str, kdf: &KdfParams, usage: &str) -> Result<(JsValue, Object), Error> {
+    let normalized: String = js_sys::JsString::from(passphrase).normalize("NFC").into();
+    let salt = base64_to_bytes(&kdf.salt).ok_or(Error::Decryption)?;
+    let raw = Uint8Array::from(normalized.as_bytes());
+    let material = settle(subtle().import_key_with_str("raw", &raw, "PBKDF2", false, &usages(&[usage])))
+        .await
+        .map_err(|_| Error::Other("Der Schlüssel konnte nicht abgeleitet werden.".into()))?;
+    let params = with_bytes(
+        js_object(&json!({ "name": "PBKDF2", "hash": kdf.hash, "iterations": kdf.iterations })),
+        "salt",
+        &salt,
+    );
+    Ok((material, params))
+}
+
 impl Crypto for WebCrypto {
     type Key = CryptoKey;
     type SignKey = CryptoKey;
@@ -70,17 +86,7 @@ impl Crypto for WebCrypto {
 
     async fn derive_key(&self, passphrase: &str, kdf: &KdfParams) -> Result<CryptoKey, Error> {
         let fail = |_| Error::Other("Der Schlüssel konnte nicht abgeleitet werden.".into());
-        let normalized: String = js_sys::JsString::from(passphrase).normalize("NFC").into();
-        let salt = base64_to_bytes(&kdf.salt).ok_or(Error::Decryption)?;
-        let raw = Uint8Array::from(normalized.as_bytes());
-        let material = settle(subtle().import_key_with_str("raw", &raw, "PBKDF2", false, &usages(&["deriveKey"])))
-            .await
-            .map_err(fail)?;
-        let params = with_bytes(
-            js_object(&json!({ "name": "PBKDF2", "hash": kdf.hash, "iterations": kdf.iterations })),
-            "salt",
-            &salt,
-        );
+        let (material, params) = pbkdf2_input(passphrase, kdf, "deriveKey").await?;
         let key = settle(subtle().derive_key_with_object_and_object(
             &params,
             material.unchecked_ref(),
@@ -91,6 +97,34 @@ impl Crypto for WebCrypto {
         .await
         .map_err(fail)?;
         Ok(key.unchecked_into())
+    }
+
+    async fn derive_bits(&self, passphrase: &str, kdf: &KdfParams) -> Result<Vec<u8>, Error> {
+        let fail = |_| Error::Other("Der Schlüssel konnte nicht abgeleitet werden.".into());
+        let (material, params) = pbkdf2_input(passphrase, kdf, "deriveBits").await?;
+        let bits =
+            settle(subtle().derive_bits_with_object(&params, material.unchecked_ref(), 256)).await.map_err(fail)?;
+        Ok(bytes_of(bits))
+    }
+
+    async fn import_key(&self, raw: &[u8]) -> Result<CryptoKey, Error> {
+        let key = settle(subtle().import_key_with_str(
+            "raw",
+            &Uint8Array::from(raw),
+            "AES-GCM",
+            false,
+            &usages(&["encrypt", "decrypt"]),
+        ))
+        .await
+        .map_err(|_| invalid_key())?;
+        Ok(key.unchecked_into())
+    }
+
+    async fn sha256(&self, data: &[u8]) -> Result<Vec<u8>, Error> {
+        let digest = settle(subtle().digest_with_str_and_u8_array("SHA-256", data))
+            .await
+            .map_err(|_| Error::Other("Prüfsumme fehlgeschlagen.".into()))?;
+        Ok(bytes_of(digest))
     }
 
     async fn encrypt(&self, key: &CryptoKey, iv: &[u8], context: &[u8], plain: &[u8]) -> Result<Vec<u8>, Error> {

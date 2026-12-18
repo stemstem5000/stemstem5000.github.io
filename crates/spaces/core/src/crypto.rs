@@ -64,6 +64,12 @@ pub trait Crypto {
 
     fn random_bytes(&self, length: usize) -> Vec<u8>;
     async fn derive_key(&self, passphrase: &str, kdf: &KdfParams) -> Result<Self::Key, Error>;
+    /// The 32 bytes of the key [`Crypto::derive_key`] gives, to keep in an
+    /// account's keyring (encrypted with the account's key).
+    async fn derive_bits(&self, passphrase: &str, kdf: &KdfParams) -> Result<Vec<u8>, Error>;
+    /// The AES-GCM key of 32 raw bytes, as [`Crypto::derive_bits`] gives them.
+    async fn import_key(&self, raw: &[u8]) -> Result<Self::Key, Error>;
+    async fn sha256(&self, data: &[u8]) -> Result<Vec<u8>, Error>;
     async fn encrypt(&self, key: &Self::Key, iv: &[u8], context: &[u8], plain: &[u8]) -> Result<Vec<u8>, Error>;
     /// `Error::Decryption` for a wrong key or altered data.
     async fn decrypt(&self, key: &Self::Key, iv: &[u8], context: &[u8], data: &[u8]) -> Result<Vec<u8>, Error>;

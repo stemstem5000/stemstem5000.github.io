@@ -50,6 +50,19 @@ impl Crypto for TestCrypto {
         Ok(key)
     }
 
+    async fn derive_bits(&self, passphrase: &str, kdf: &KdfParams) -> Result<Vec<u8>, Error> {
+        Ok(self.derive_key(passphrase, kdf).await?.to_vec())
+    }
+
+    async fn import_key(&self, raw: &[u8]) -> Result<[u8; 32], Error> {
+        raw.try_into().map_err(|_| Error::Decryption)
+    }
+
+    async fn sha256(&self, data: &[u8]) -> Result<Vec<u8>, Error> {
+        use sha2::Digest;
+        Ok(Sha256::digest(data).to_vec())
+    }
+
     async fn encrypt(&self, key: &[u8; 32], iv: &[u8], context: &[u8], plain: &[u8]) -> Result<Vec<u8>, Error> {
         let nonce: [u8; 12] = iv.try_into().map_err(|_| Error::Decryption)?;
         let cipher = Aes256Gcm::new_from_slice(key).expect("32 bytes");

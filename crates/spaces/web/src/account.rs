@@ -1,0 +1,209 @@
+//! The account on this device (see `spaces_core::account`). Shared by all
+//! apps: signing in once opens every app. The device keeps the username in
+//! local storage and the account's key in IndexedDB, as a CryptoKey that can
+//! be used but not read out; the password itself is never stored.
+//!
+//! Only a token from the person's own access link counts for the account
+//! (see [`crate::device::load_own_access`]): invitations of earlier versions
+//! carried the inviter's token, which must not lead to the inviter's account.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use spaces_core::Error;
+use spaces_core::account::{
+    Account, Keyring, create_account, entry_key, find_account, keyring_entry, load_account, save_account, sign_in,
+};
+use spaces_core::crypto::{Crypto, DEFAULT_ITERATIONS, KdfParams};
+use spaces_core::device::SpaceList;
+use wasm_bindgen::JsCast;
+use web_sys::CryptoKey;
+
+use crate::browser::{load_setting, now_iso, remove_setting, setting_keys, store_setting};
+use crate::config::{SpaceApp, app};
+use crate::device::{StoredKey, load_own_access, load_spaces, store_key};
+use crate::idb::KeyValueDb;
+use crate::store::{Store, open_account_store};
+use crate::web_crypto::WebCrypto;
+
+const USER_KEY: &str = "spaces:user";
+/// The storage prefixes of the apps used on this device, to sign out of all of them.
+const APPS_KEY: &str = "spaces:apps";
+
+thread_local! {
+    /// The account as read from the repository, once per page.
+    static CURRENT: RefCell<Option<Account<CryptoKey>>> = const { RefCell::new(None) };
+}
+
+fn account_keys() -> KeyValueDb {
+    KeyValueDb { name: "spaces-account", store: "keys", key_path: None }
+}
+
+/// Who is signed in on this device.
+pub fn signed_in_user() -> Option<String> {
+    load_setting(USER_KEY).filter(|u| !u.is_empty())
+}
+
+/// Notes that `app` is used on this device (see [`sign_out`]).
+pub fn note_app(app: &SpaceApp) {
+    let mut apps: Vec<String> = load_setting(APPS_KEY).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    if !apps.iter().any(|a| a == app.storage_prefix) {
+        apps.push(app.storage_prefix.to_owned());
+        store_setting(APPS_KEY, &serde_json::to_string(&apps).unwrap_or_default());
+    }
+}
+
+fn store() -> Result<Rc<Store>, Error> {
+    let token = load_own_access().ok_or(Error::Access)?;
+    Ok(open_account_store(app(), &token))
+}
+
+async fn remember(account: Account<CryptoKey>) -> String {
+    let username = account.username.clone();
+    store_setting(USER_KEY, &username);
+    let _ = account_keys().put(&username, &account.key).await;
+    CURRENT.with(|c| *c.borrow_mut() = Some(account));
+    username
+}
+
+/// The account this device's own token belongs to; None if it has none yet.
+pub async fn token_owner() -> Result<Option<String>, Error> {
+    let token = load_own_access().ok_or(Error::Access)?;
+    find_account(&*store()?, &WebCrypto, &token).await
+}
+
+/// Creates the person's account and signs this device in. The username.
+pub async fn create(username: &str, password: &str) -> Result<String, Error> {
+    let token = load_own_access().ok_or(Error::Access)?;
+    let account = create_account(&*store()?, &WebCrypto, username, password, &token, DEFAULT_ITERATIONS).await?;
+    Ok(remember(account).await)
+}
+
+/// Signs this device in. The username.
+pub async fn sign_in_with(username: &str, password: &str) -> Result<String, Error> {
+    let token = load_own_access().ok_or(Error::Access)?;
+    let account = sign_in(&*store()?, &WebCrypto, username, password, &token).await?;
+    Ok(remember(account).await)
+}
+
+/// The signed-in account, read once per page. None if nobody is signed in,
+/// or if the device's key no longer opens it (the password was changed).
+pub async fn current() -> Result<Option<Account<CryptoKey>>, Error> {
+    if let Some(account) = CURRENT.with(|c| c.borrow().clone()) {
+        return Ok(Some(account));
+    }
+    let Some(username) = signed_in_user() else { return Ok(None) };
+    let key = account_keys().get(&username).await.ok().and_then(|k| k.dyn_into::<CryptoKey>().ok());
+    let Some(key) = key else {
+        // Without IndexedDB, or cleared: the password is asked again.
+        remove_setting(USER_KEY);
+        return Ok(None);
+    };
+    match load_account(&*store()?, &WebCrypto, &username, key).await {
+        Ok(account) => {
+            CURRENT.with(|c| *c.borrow_mut() = Some(account.clone()));
+            Ok(Some(account))
+        }
+        Err(Error::Decryption) => {
+            remove_setting(USER_KEY);
+            let _ = account_keys().delete(&username).await;
+            Ok(None)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// The keyring as last read on this page, without asking the repository.
+pub fn cached_keyring() -> Option<Keyring> {
+    CURRENT.with(|c| c.borrow().as_ref().map(|a| a.keyring.clone()))
+}
+
+async fn update(change: impl Fn(&mut Keyring)) -> Result<(), Error> {
+    let Some(mut account) = current().await? else { return Ok(()) };
+    save_account(&*store()?, &WebCrypto, &mut account, change).await?;
+    CURRENT.with(|c| *c.borrow_mut() = Some(account));
+    Ok(())
+}
+
+/// The key of a space from a passphrase, and its raw bytes for the keyring.
+pub async fn derive_space_key(passphrase: &str, kdf: &KdfParams) -> Result<(CryptoKey, Vec<u8>), Error> {
+    let raw = WebCrypto.derive_bits(passphrase, kdf).await?;
+    Ok((WebCrypto.import_key(&raw).await?, raw))
+}
+
+/// Puts a space of this app into the account (best effort: it is asked again otherwise).
+pub async fn add_space(id: &str, raw_key: &[u8], salt: &str, name: &str) -> Result<(), Error> {
+    let entry = keyring_entry(app().data_dir, id, raw_key, salt, name, &now_iso());
+    update(move |k| k.put(entry.clone())).await
+}
+
+/// Takes a space of this app out of the account, on every device of the person.
+pub async fn remove_space(id: &str) -> Result<(), Error> {
+    let now = now_iso();
+    update(move |k| k.remove(app().data_dir, id, &now)).await
+}
+
+/// Keeps the account's name of a space up to date (for the overview of all apps).
+pub async fn rename_space(id: &str, name: &str) -> Result<(), Error> {
+    let changed = cached_keyring().and_then(|k| k.get(app().data_dir, id).map(|e| e.name != name));
+    if changed == Some(true) {
+        let now = now_iso();
+        update(move |k| {
+            k.rename(app().data_dir, id, name, &now);
+        })
+        .await?;
+    }
+    Ok(())
+}
+
+/// Whether the account holds this space (None if that is unknown, e.g. offline).
+pub async fn holds_space(id: &str) -> Option<bool> {
+    let account = current().await.ok()??;
+    Some(account.keyring.get(app().data_dir, id).is_some())
+}
+
+/// The key of a space from the account, stored on this device for next time.
+pub async fn key_from_account(id: &str) -> Option<StoredKey> {
+    let account = current().await.ok()??;
+    let entry = account.keyring.get(app().data_dir, id)?;
+    let key = entry_key(&WebCrypto, entry).await.ok()?;
+    store_key(id, &entry.salt, &key).await;
+    Some(StoredKey { salt: entry.salt.clone(), key })
+}
+
+/// The spaces of this app in the account: (id, name).
+pub async fn account_spaces() -> Result<Vec<(String, String)>, Error> {
+    let Some(account) = current().await? else { return Ok(Vec::new()) };
+    Ok(account.keyring.spaces_of(app().data_dir).map(|e| (e.id.clone(), e.name.clone())).collect())
+}
+
+/// Signs this device out of the account and every app: forgets the token,
+/// the account's key, and each app's spaces, keys and offline copies.
+pub async fn sign_out() {
+    if let Some(username) = signed_in_user() {
+        let _ = account_keys().delete(&username).await;
+    }
+    CURRENT.with(|c| *c.borrow_mut() = None);
+    let apps: Vec<String> = load_setting(APPS_KEY).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    for prefix in apps {
+        let list_key = format!("{prefix}:spaces");
+        let list = SpaceList::load(load_setting(&list_key).as_deref(), None);
+        let name: &'static str = Box::leak(prefix.clone().into_boxed_str());
+        let keys = KeyValueDb { name, store: "keys", key_path: Some("householdId") };
+        let copies = KeyValueDb { name: "spaces-offline", store: "copies", key_path: None };
+        for space in list.spaces {
+            let _ = keys.delete(&space.id).await;
+            let _ = copies.delete(&format!("{prefix}:{}", space.id)).await;
+        }
+        for key in setting_keys(&format!("{prefix}:")) {
+            if key == list_key || key.starts_with(&format!("{prefix}:revision:")) || key == format!("{prefix}:access") {
+                remove_setting(&key);
+            }
+        }
+    }
+    for key in [USER_KEY, "spaces:access", "spaces:token", "spaces:token-expiry", "spaces:person"] {
+        remove_setting(key);
+    }
+    // This app's list is reloaded from storage with the page.
+    let _ = load_spaces();
+}

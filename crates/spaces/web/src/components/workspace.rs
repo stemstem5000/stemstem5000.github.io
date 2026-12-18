@@ -3,12 +3,13 @@
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use spaces_core::links::{DeviceAccess, MAX_PERSON_NAME, invite_link_with};
+use spaces_core::links::{DeviceAccess, invite_link_with};
 use spaces_core::space::delete_space;
 
+use crate::account::signed_in_user;
 use crate::browser::{app_url, confirm, copy_to_clipboard, format_date_time, format_short_time, now_iso};
 use crate::config::app;
-use crate::device::{expiring_access, load_person, store_person, token_expiry};
+use crate::device::expiring_access;
 use crate::editor::{Doc, SpaceEditor, SyncStatus};
 use crate::web_crypto::WebCrypto;
 
@@ -147,11 +148,13 @@ pub fn sync_notices<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
     }
 }
 
-/// Invite someone else (or another own device) to this space.
+/// Invite someone else to this space. The link carries only the space, no
+/// access: the person needs their own account, and the passphrase.
 pub fn invite_section(access: DeviceAccess, name: String) -> impl IntoView {
     let show_link = RwSignal::new(false);
     let copied = RwSignal::new(false);
-    let link = invite_link_with(&access, &name, token_expiry(&access.token).as_deref(), &app_url());
+    let space_only = DeviceAccess { space_id: access.space_id, token: String::new() };
+    let link = invite_link_with(&space_only, &name, None, &app_url());
     let copy = {
         let link = link.clone();
         move |_| {
@@ -169,11 +172,11 @@ pub fn invite_section(access: DeviceAccess, name: String) -> impl IntoView {
         <div>
             <h2>"Jemanden einladen"</h2>
             <p class="muted">
-                "Schicke diesen Link an die Person, die mitmachen soll (z. B. per Signal oder Threema), nur direkt, "
-                "nicht in Gruppen. Er enthält deinen Zugang zu den Apps; die Passphrase sagst du ihr separat. "
+                "Schicke diesen Link an die Person, die mitmachen soll, und sag ihr die Passphrase separat. "
+                "Der Link enthält keinen Zugang: Sie braucht ein eigenes Konto (Zugangslink vom Admin). "
+                "Nach der Passphrase liegt der Bereich in ihrem Konto. "
                 "Auf dem iPhone in der App vom Home-Bildschirm: Link unter «Einladung einfügen» einfügen. "
-                "Für ein anderes eigenes Gerät gilt dasselbe – am besten legst du den Link mit der Passphrase im "
-                "Passwortmanager ab."
+                "Deine eigenen Geräte brauchen keine Einladung: Dort reicht die Anmeldung."
             </p>
             <div class="button-row">
                 <button type="button" class="button" on:click=copy>
@@ -219,52 +222,28 @@ pub fn name_section<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
     }
 }
 
-/// Who uses this device: their name goes into the history with each change.
-fn person_field() -> impl IntoView {
-    let saved = RwSignal::new(load_person());
-    let draft = RwSignal::new(saved.get_untracked());
-    let changed = move || draft.with(|d| saved.with(|s| d.trim() != s.trim()));
-    let submit = move |ev: leptos::ev::SubmitEvent| {
-        ev.prevent_default();
-        store_person(&draft.get_untracked());
-        saved.set(load_person());
-        draft.set(saved.get_untracked());
-    };
-    view! {
-        <form class="stack" on:submit=submit>
-            <label class="field">
-                <span class="field__label">"Dein Name im Verlauf"</span>
-                <div class="rename-row">
-                    <input autocomplete="off" maxlength=MAX_PERSON_NAME.to_string() placeholder="z. B. Anna"
-                        prop:value=move || draft.get() on:input=move |ev| draft.set(event_target_value(&ev)) />
-                    <button type="submit" class="button" disabled=move || !changed()>"Speichern"</button>
-                </div>
-                <span class="field__hint">"Steht bei jeder Änderung dieses Geräts im Verlauf (für alle Apps), damit der Admin sieht, wer zuletzt etwas geändert hat. Leer lassen geht auch."</span>
-            </label>
-        </form>
-    }
-}
-
-/// Log out of this space on this device.
+/// Take this space out of the person's account (on all their devices).
 pub fn leave_section(label: String, on_leave: Callback<()>) -> impl IntoView {
     let words = app().words;
     let leave = move |_| {
         if confirm(&format!(
-            "«{label}» auf diesem Gerät abmelden? Zum erneuten Anmelden brauchst du den Einladungslink und die Passphrase."
+            "«{label}» aus deinem Konto entfernen? Es verschwindet auf allen deinen Geräten; die Daten bleiben für die \
+             anderen erhalten. Zurück kommst du mit einer Einladung und der Passphrase."
         )) {
             on_leave.run(());
         }
     };
+    let user = signed_in_user().unwrap_or_default();
     view! {
         <div class="stack">
-            <h2>"Dieses Gerät"</h2>
+            <h2>"Dein Konto"</h2>
             <p class="muted">
-                "Abmelden entfernt Zugangsschlüssel und Passphrase " {words.of_space} " von diesem Gerät. Die Daten bleiben erhalten."
+                "Angemeldet als «" {user} "». Entfernen nimmt " {words.content} " aus deinem Konto, auf all "
+                "deinen Geräten. Die Daten bleiben erhalten, für dich und alle anderen, die dabei sind."
             </p>
             <div>
-                <button type="button" class="button button--ghost button--danger" on:click=leave>"Auf diesem Gerät abmelden"</button>
+                <button type="button" class="button button--ghost button--danger" on:click=leave>"Aus meinem Konto entfernen"</button>
             </div>
-            {person_field()}
         </div>
     }
 }

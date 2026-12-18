@@ -18,6 +18,7 @@ use spaces_core::{Crypto, DataStore, Error, KdfParams, Space, Synced};
 use web_sys::CryptoKey;
 
 use super::switcher::space_name;
+use crate::account::{add_space, derive_space_key, holds_space, key_from_account};
 use crate::browser::now_iso;
 use crate::config::app;
 use crate::device::{StoredKey, clear_key, load_access, load_key, load_seen_revision, store_key};
@@ -190,7 +191,18 @@ async fn resolve<D: Doc>(store: &Rc<Store>, known: &KnownSpace) -> Result<Phase<
         entry.label = name.clone();
     }
 
-    let Some(stored) = load_key(&entry.id).await else { return Ok(Phase::Unlock { entry, file, sha: remote.sha }) };
+    // The account holds the key (also for a device that never opened the space).
+    let mut stored = load_key(&entry.id).await;
+    if stored.as_ref().is_none_or(|s| s.salt != file.kdf.salt)
+        && let Some(from_account) = key_from_account(&entry.id).await
+    {
+        stored = Some(from_account);
+    }
+    // Not in the account yet (spaces from before accounts): the passphrase once puts it there.
+    if holds_space(&entry.id).await == Some(false) {
+        return Ok(Phase::Unlock { entry, file, sha: remote.sha });
+    }
+    let Some(stored) = stored else { return Ok(Phase::Unlock { entry, file, sha: remote.sha }) };
     // This device opened the space before: the file must still open with the same key and must not be older.
     if stored.salt != file.kdf.salt {
         return Ok(Phase::Damaged { entry, damage: Damage::Foreign, sha: Some(remote.sha) });
@@ -218,9 +230,15 @@ async fn from_copy<D: Doc>(store: &Rc<Store>, entry: SpaceEntry) -> Result<Phase
     Ok(Phase::Ready(Opened { store: store.clone(), entry, space, synced, offline: true }))
 }
 
-/// Without IndexedDB the passphrase is asked each time.
-async fn remember(space_id: &str, kdf: &KdfParams, key: &CryptoKey) {
+/// Keeps the key on this device and, with its raw bytes, in the account.
+/// Without IndexedDB the passphrase is asked each time on this device.
+async fn remember(space_id: &str, kdf: &KdfParams, key: &CryptoKey, raw: &[u8], name: &str) {
     store_key(space_id, &kdf.salt, key).await;
+    let _ = add_space(space_id, raw, &kdf.salt, name).await;
+}
+
+fn name_of<D>(entry: &SpaceEntry, synced: Option<&Synced<D>>) -> String {
+    synced.map(|s| s.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| entry.label.clone())
 }
 
 /// Keys of a space are not Send, so the phase is a local signal.
@@ -260,18 +278,18 @@ fn unlock_form<D: Doc>(gate: Gate<D>, entry: SpaceEntry, file: SpaceFile, sha: S
         let phrase = passphrase.get_untracked();
         spawn_local(async move {
             let result = async {
-                let key = WebCrypto.derive_key(&phrase, &file.kdf).await?;
+                let (key, raw) = derive_space_key(&phrase, &file.kdf).await?;
                 let space = Space { id: entry.id.clone(), key: key.clone() };
                 let seen = load_seen_revision(&entry.id, &file.kdf.salt);
                 match open_space_file::<_, D>(&WebCrypto, &space, &file, &sha, seen).await {
                     Ok(synced) => {
-                        remember(&entry.id, &file.kdf, &key).await;
+                        remember(&entry.id, &file.kdf, &key, &raw, &name_of(&entry, Some(&synced))).await;
                         gate.ready(entry.clone(), space, synced);
                         Ok(())
                     }
                     Err(Error::Rollback { .. }) => {
                         // The passphrase is right; the repair needs the key.
-                        remember(&entry.id, &file.kdf, &key).await;
+                        remember(&entry.id, &file.kdf, &key, &raw, &name_of::<D>(&entry, None)).await;
                         gate.phase.set(Phase::Damaged {
                             entry: entry.clone(),
                             damage: Damage::Rollback,
@@ -280,7 +298,7 @@ fn unlock_form<D: Doc>(gate: Gate<D>, entry: SpaceEntry, file: SpaceFile, sha: S
                         Ok(())
                     }
                     Err(Error::Deleted) => {
-                        remember(&entry.id, &file.kdf, &key).await;
+                        remember(&entry.id, &file.kdf, &key, &raw, &name_of::<D>(&entry, None)).await;
                         gate.phase.set(Phase::Gone { entry: entry.clone(), sha: Some(sha.clone()) });
                         Ok(())
                     }
@@ -309,7 +327,10 @@ fn unlock_form<D: Doc>(gate: Gate<D>, entry: SpaceEntry, file: SpaceFile, sha: S
     view! {
         <form class="card start-card" on:submit=submit>
             <h2>{title}</h2>
-            <p class="muted">"Gib die Passphrase " {app().words.of_space} " ein. Dieses Gerät merkt sie sich danach."</p>
+            <p class="muted">
+                "Gib die Passphrase " {app().words.of_space} " einmal ein. Danach liegt der Schlüssel in deinem Konto, "
+                "und alle deine Geräte öffnen es ohne Passphrase."
+            </p>
             <label class="field">
                 <span class="field__label">"Passphrase"</span>
                 <input type="password" autocomplete="current-password" autofocus
@@ -375,12 +396,12 @@ fn setup_form<D: Doc>(
         spawn_local(async move {
             let result = async {
                 let kdf = new_kdf_params(&WebCrypto, DEFAULT_ITERATIONS);
-                let key = WebCrypto.derive_key(&phrase, &kdf).await?;
+                let (key, raw) = derive_space_key(&phrase, &kdf).await?;
                 let space = Space { id: entry.id.clone(), key: key.clone() };
                 let document = (starter.document)(starter.option.is_some() && with_option);
                 let synced =
                     create_space(&*store, &WebCrypto, &space, &kdf, &entry.label, document, &now_iso()).await?;
-                remember(&entry.id, &kdf, &key).await;
+                remember(&entry.id, &kdf, &key, &raw, &name_of(&entry, Some(&synced))).await;
                 gate.ready(entry.clone(), space, synced);
                 Ok::<_, Error>(())
             }
@@ -485,7 +506,13 @@ fn repair_form<D: Doc>(
                     return Ok(());
                 };
                 let synced = restore_space::<_, D>(&*store, &WebCrypto, &found, sha.as_deref()).await?;
-                remember(&entry.id, &found.kdf, &found.space.key).await;
+                store_key(&entry.id, &found.kdf.salt, &found.space.key).await;
+                // A key from the passphrase (not the device's) goes into the account too.
+                if !phrase.is_empty()
+                    && let Ok((_, raw)) = derive_space_key(&phrase, &found.kdf).await
+                {
+                    let _ = add_space(&entry.id, &raw, &found.kdf.salt, &name_of(&entry, Some(&synced))).await;
+                }
                 gate.ready(entry.clone(), found.space, synced);
                 Ok::<_, Error>(())
             }

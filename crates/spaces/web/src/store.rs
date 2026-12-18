@@ -19,10 +19,14 @@ use crate::device::load_person;
 
 const REPO_BRANCH: &str = "main";
 
-/// Development only (`trunk serve`): the token «dev» uses local storage
-/// instead of GitHub, and a public key can be set in local storage, so the
+/// Development only (`trunk serve`): the token «dev», and any starting with
+/// «dev-» (one per test person), use local storage instead of GitHub, so the
 /// whole flow can be tried without the real repository. Release builds drop it.
 const DEV_TOKEN: &str = "dev";
+
+fn is_dev_token(token: &str) -> bool {
+    cfg!(debug_assertions) && (token == DEV_TOKEN || token.starts_with("dev-"))
+}
 
 fn dev_repo_prefix(app: &SpaceApp) -> String {
     app.key("dev-repo:")
@@ -41,12 +45,24 @@ pub fn open_data_store(token: &str) -> Rc<Store> {
 
 /// The data of any app, e.g. for an overview of all apps.
 pub fn open_data_store_of(app: &'static SpaceApp, token: &str) -> Rc<Store> {
-    let backend = if cfg!(debug_assertions) && token == DEV_TOKEN {
-        Backend::Browser
+    let backend = if is_dev_token(token) {
+        Backend::Browser { token: token.to_owned() }
     } else {
         Backend::Github { token: token.to_owned() }
     };
     Rc::new(Store { app, backend })
+}
+
+thread_local! {
+    static ROOT: std::cell::OnceCell<&'static SpaceApp> = const { std::cell::OnceCell::new() };
+}
+
+/// The accounts at the root of the data repository (`users/`, see `spaces_core::account`):
+/// the same repository as `app`, outside every app's folder.
+pub fn open_account_store(app: &'static SpaceApp, token: &str) -> Rc<Store> {
+    let root = ROOT
+        .with(|r| *r.get_or_init(|| Box::leak(Box::new(SpaceApp { data_dir: "", storage_prefix: "spaces", ..*app }))));
+    open_data_store_of(root, token)
 }
 
 /// The files of one app in the data repository: in its folder there. Every
@@ -61,7 +77,9 @@ enum Backend {
         token: String,
     },
     /// Development: kept in this browser's local storage.
-    Browser,
+    Browser {
+        token: String,
+    },
 }
 
 impl Store {
@@ -69,7 +87,7 @@ impl Store {
     pub fn token(&self) -> String {
         match &self.backend {
             Backend::Github { token } => token.clone(),
-            Backend::Browser => DEV_TOKEN.into(),
+            Backend::Browser { token } => token.clone(),
         }
     }
 }
@@ -191,7 +209,7 @@ impl DataStore for Store {
     async fn read(&self, path: &str) -> Result<Option<RemoteFile>, Error> {
         match &self.backend {
             Backend::Github { token } => read_ref(self.app, token, path, REPO_BRANCH).await,
-            Backend::Browser => dev_offline(self.app).map(|()| live(&dev_versions(self.app, path))),
+            Backend::Browser { .. } => dev_offline(self.app).map(|()| live(&dev_versions(self.app, path))),
         }
     }
 
@@ -221,7 +239,7 @@ impl DataStore for Store {
                     .map(str::to_owned)
                     .ok_or_else(|| Error::Remote("Unerwartete Antwort von GitHub".into()))
             }
-            Backend::Browser => {
+            Backend::Browser { .. } => {
                 dev_offline(self.app)?;
                 let mut versions = dev_versions(self.app, path);
                 if live(&versions).as_ref().map(|f| f.sha.as_str()) != sha {
@@ -271,14 +289,18 @@ impl DataStore for Store {
                     })
                     .collect())
             }
-            Backend::Browser => dev_offline(self.app).map(|()| history_page(&dev_versions(self.app, path), page)),
+            Backend::Browser { .. } => {
+                dev_offline(self.app).map(|()| history_page(&dev_versions(self.app, path), page))
+            }
         }
     }
 
     async fn read_at(&self, path: &str, commit_sha: &str) -> Result<Option<String>, Error> {
         match &self.backend {
             Backend::Github { token } => Ok(read_ref(self.app, token, path, commit_sha).await?.map(|f| f.text)),
-            Backend::Browser => dev_offline(self.app).map(|()| read_version(&dev_versions(self.app, path), commit_sha)),
+            Backend::Browser { .. } => {
+                dev_offline(self.app).map(|()| read_version(&dev_versions(self.app, path), commit_sha))
+            }
         }
     }
 
@@ -309,7 +331,7 @@ impl DataStore for Store {
                     })
                     .collect())
             }
-            Backend::Browser => {
+            Backend::Browser { .. } => {
                 dev_offline(self.app)?;
                 let paths: Vec<String> =
                     dev_paths(self.app).into_iter().filter(|p| live(&dev_versions(self.app, p)).is_some()).collect();
@@ -335,7 +357,7 @@ impl DataStore for Store {
                 }
                 Ok(())
             }
-            Backend::Browser => {
+            Backend::Browser { .. } => {
                 dev_offline(self.app)?;
                 let mut versions = dev_versions(self.app, path);
                 let Some(current) = live(&versions) else { return Ok(()) };

@@ -776,6 +776,7 @@ dependencies = [
  "hub-core",
  "leptos",
  "mahlzeiten-core",
+ "spaces-core",
  "spaces-web",
 ]
 

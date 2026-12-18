@@ -619,6 +619,16 @@ fn invitations_carry_space_and_token() {
 }
 
 #[test]
+fn invitations_can_share_the_space_alone() {
+    let access = DeviceAccess { space_id: ID.into(), token: String::new() };
+    let link = invite_link_with(&access, "Ferien", None, "https://example.org/app/");
+    let payload = from_base64_url(&link["https://example.org/app/#join=".len()..]).unwrap();
+    assert!(!payload.contains("\"t\""), "{payload}");
+    assert_eq!(parse_invite(&link), Some(access));
+    assert_eq!(invite_name(&link).as_deref(), Some("Ferien"));
+}
+
+#[test]
 fn version_groups_put_saves_close_together_into_one_session() {
     let at =
         |sha: &str, time: &str| Commit { sha: sha.into(), date: format!("2026-12-13T{time}:00Z"), ..Commit::default() };

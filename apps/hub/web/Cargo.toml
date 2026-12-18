@@ -10,6 +10,7 @@ publish.workspace = true
 hub-core.workspace = true
 # The admin overview (#admin) lists the spaces of every app.
 spaces-web.workspace = true
+spaces-core.workspace = true
 budget-core.workspace = true
 finanzapp-core.workspace = true
 mahlzeiten-core.workspace = true
