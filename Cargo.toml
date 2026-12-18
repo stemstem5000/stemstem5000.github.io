@@ -1,9 +1,9 @@
-# All web apps in one workspace: the home screen (hub) and the apps. Each app
-# stays its own site under its own path (/meals/, /budget/, /finance/), built
-# by Trunk from its folder in apps/.
+# All web apps in one workspace: the home screen (hub), the apps and the crate
+# they share (crates/spaces). Each app stays its own site under its own path
+# (/meals/, /budget/, /finance/), built by Trunk from its folder in apps/.
 [workspace]
 resolver = "3"
-members = ["apps/*/core", "apps/*/web"]
+members = ["apps/*/core", "apps/*/web", "crates/spaces/core", "crates/spaces/web"]
 
 [workspace.package]
 version = "0.1.0"
@@ -16,9 +16,9 @@ hub-core = { path = "apps/hub/core" }
 mahlzeiten-core = { path = "apps/meals/core" }
 budget-core = { path = "apps/budget/core" }
 finanzapp-core = { path = "apps/finance/core" }
-# Shared encrypted spaces: its own public repository. One rev for all apps.
-spaces-core = { git = "https://github.com/stemstem5000/spaces", rev = "28498d5d959edaa756567c2870622ee7e5167f11" }
-spaces-web = { git = "https://github.com/stemstem5000/spaces", rev = "28498d5d959edaa756567c2870622ee7e5167f11" }
+# Shared encrypted spaces (crates/spaces), used by meals, budget and finance.
+spaces-core = { path = "crates/spaces/core" }
+spaces-web = { path = "crates/spaces/web" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 

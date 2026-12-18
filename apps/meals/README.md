@@ -37,9 +37,9 @@ erzeugt hat (`core/tests/compat.rs`).
 
 | Ordner | Inhalt |
 |---|---|
-| `core/` | Datenmodell, Validierung, Vorschläge, Bearbeitungen, Dateiformate, Fotos und veröffentlichte Rezepte. Reines Rust ohne Browser. Verschlüsselung, Haushaltsdateien, Zugang und Links kommen aus [`spaces-core`](https://github.com/stemstem5000/spaces). |
+| `core/` | Datenmodell, Validierung, Vorschläge, Bearbeitungen, Dateiformate, Fotos und veröffentlichte Rezepte. Reines Rust ohne Browser. Verschlüsselung, Haushaltsdateien, Zugang und Links kommen aus [`spaces-core`](../../crates/spaces). |
 | `core/tests/` | Tests aus den Vitest-Tests übernommen, dazu Kompatibilitätstests mit Dateien der TypeScript-App (`core/tests/fixtures/`, fiktive Daten) |
-| `web/` | Oberfläche mit [Leptos](https://leptos.dev) (CSR). Entsperren, Speichern, Einladen, Umschalter und Admin kommen aus [`spaces-web`](https://github.com/stemstem5000/spaces); hier bleiben Plan, Gerichte, Fotos und Rezepte. |
+| `web/` | Oberfläche mit [Leptos](https://leptos.dev) (CSR). Entsperren, Speichern, Einladen, Umschalter und Admin kommen aus [`spaces-web`](../../crates/spaces); hier bleiben Plan, Gerichte, Fotos und Rezepte. |
 | `assets/` | Stylesheet, Icons, Manifest und `boot.js`, das das WebAssembly startet |
 | `index.html`, `Trunk.toml` | Einstieg für [Trunk](https://trunkrs.dev), das die Website baut |
 
@@ -58,9 +58,10 @@ brew install trunk          # oder: cargo install --locked trunk
 ```
 
 ```bash
-cargo test --workspace      # Tests
+# im Ordner apps/meals
+cargo test -p mahlzeiten-core      # Tests dieser App (cargo test --workspace: alle)
 trunk serve                 # http://localhost:8080 (nach Änderungen Seite neu laden)
-trunk build --release       # statische Website nach dist/
+trunk build --release       # nur diese App nach apps/meals/dist/
 ```
 
 Im Entwicklungs-Build (ohne `--release`) gibt es einen Speicher im Browser statt GitHub:
@@ -88,6 +89,6 @@ Angemeldete Geräte bleiben beim Wechsel angemeldet.
 
 ## Veröffentlichen (GitHub Pages)
 
-Bei jedem Push auf `main` testet und veröffentlicht
-[`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) die Website.
-Einmalig im Repository einstellen: **Settings → Pages → Source: GitHub Actions**.
+Die App liegt im Monorepo [`stemstem5000.github.io`](../../README.md). Bei jedem Push auf
+`main` testet und veröffentlicht [`deploy.yml`](../../.github/workflows/deploy.yml) alle Apps;
+diese unter `https://stemstem5000.github.io/meals/`.

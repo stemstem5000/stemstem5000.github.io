@@ -1,0 +1,49 @@
+# stemstem5000.github.io
+
+Alle meine Web-Apps in einem Repository, in Rust ([Leptos](https://leptos.dev), als
+WebAssembly im Browser, gebaut mit [Trunk](https://trunkrs.dev)). Jede App bleibt eine eigene
+Website mit eigener Adresse, eigenem Symbol auf dem Home-Bildschirm und eigenem Download:
+
+| App | Adresse | Ordner |
+|---|---|---|
+| Home (Startbildschirm) | https://stemstem5000.github.io/ | [`apps/hub`](apps/hub) |
+| Mahlzeitenplan | https://stemstem5000.github.io/meals/ | [`apps/meals`](apps/meals) |
+| Budget | https://stemstem5000.github.io/budget/ | [`apps/budget`](apps/budget) |
+| Finanzplan | https://stemstem5000.github.io/finance/ | [`apps/finance`](apps/finance) |
+
+Die Daten liegen nicht hier, sondern verschlüsselt im privaten Repository
+`stemstem5000/app-data` (oder als Datei auf dem Gerät).
+
+## Aufbau
+
+| Ordner | Inhalt |
+|---|---|
+| `apps/<app>/` | eine App: `core/` (reines Rust, getestet), `web/` (Oberfläche), `assets/`, `index.html`, `Trunk.toml`, eigene README |
+| `crates/spaces/` | gemeinsame, verschlüsselte Bereiche (Speichern, Teilen, Zusammenführen, ohne Verbindung) für Mahlzeiten, Budget und Finanzen |
+| `shared/` | was alle Apps gleich haben: Service Worker (`sw.js`, App ohne Verbindung) und `cache-bust.sh` (Versionsnummern der Dateien) |
+| `scripts/build.sh` | baut die ganze Website nach `dist/`: Home im Hauptordner, jede App in `dist/<ordner>/` |
+
+Ein Cargo-Workspace mit einem `Cargo.lock` für alles. Die Apps hängen über den Pfad von
+`crates/spaces` ab: Eine Änderung dort wird sofort mit allen Apps getestet.
+
+Die Historie der früheren Repositories `meals`, `budget`, `finance` und `spaces` ist hier
+enthalten (je ein Merge-Commit «… mit Historie übernommen»).
+
+## Entwickeln
+
+```bash
+rustup target add wasm32-unknown-unknown
+brew install trunk          # oder: cargo install --locked trunk
+```
+
+```bash
+cargo test --workspace      # alle Tests
+cd apps/meals && trunk serve  # eine App: http://localhost:8080
+sh scripts/build.sh         # ganze Website nach dist/ (Release)
+```
+
+## Veröffentlichen
+
+Bei jedem Push auf `main` testet [`deploy.yml`](.github/workflows/deploy.yml) alles, baut die
+Website mit `scripts/build.sh` und veröffentlicht sie auf GitHub Pages
+(Settings → Pages → Source: GitHub Actions).

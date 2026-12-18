@@ -25,7 +25,7 @@ legt man Budgets selbst an und lädt andere mit einem Einladungslink dazu ein. E
 startet wahlweise mit dem Assistenten oder mit einer Datei. Auf einem neuen Gerät findet
 «Wiederfinden» die eigenen Budgets mit der Passphrase.
 Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
-[`spaces`](https://github.com/stemstem5000/spaces).
+[`spaces`](../../crates/spaces).
 
 ## Was die App kann
 
@@ -81,9 +81,10 @@ brew install trunk          # oder: cargo install --locked trunk
 ```
 
 ```bash
-cargo test --workspace      # Tests
+# im Ordner apps/budget
+cargo test -p budget-core      # Tests dieser App (cargo test --workspace: alle)
 trunk serve                 # http://localhost:8080 (nach Änderungen Seite neu laden)
-trunk build --release       # statische Website nach dist/
+trunk build --release       # nur diese App nach apps/budget/dist/
 ```
 
 Die gebaute App ist etwa 750 KB gross (rund 300 KB komprimiert).
@@ -108,6 +109,6 @@ wie in der TypeScript-Version (`budget-app:working-copy`), damit er beim Wechsel
 
 ## Veröffentlichen (GitHub Pages)
 
-Bei jedem Push auf `main` testet und veröffentlicht
-[`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) die Website.
-Einmalig im Repository einstellen: **Settings → Pages → Source: GitHub Actions**.
+Die App liegt im Monorepo [`stemstem5000.github.io`](../../README.md). Bei jedem Push auf
+`main` testet und veröffentlicht [`deploy.yml`](../../.github/workflows/deploy.yml) alle Apps;
+diese unter `https://stemstem5000.github.io/budget/`.

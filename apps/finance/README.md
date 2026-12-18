@@ -23,7 +23,7 @@ Zwei Arten, einen Plan zu führen:
 
 Für «Online» braucht es einen Zugangslink vom Admin (`#admin`); er gilt für alle Apps.
 Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
-[`spaces`](https://github.com/stemstem5000/spaces).
+[`spaces`](../../crates/spaces).
 
 ## Was die App kann
 
@@ -81,9 +81,10 @@ brew install trunk          # oder: cargo install --locked trunk
 ```
 
 ```bash
-cargo test --workspace      # Tests
+# im Ordner apps/finance
+cargo test -p finanzapp-core      # Tests dieser App (cargo test --workspace: alle)
 trunk serve                 # http://localhost:8080 (nach Änderungen Seite neu laden)
-trunk build --release       # statische Website nach dist/
+trunk build --release       # nur diese App nach apps/finance/dist/
 ```
 
 Trunk lädt beim ersten Build passende Versionen von `wasm-bindgen` und `wasm-opt`
@@ -109,6 +110,6 @@ wie in der TypeScript-Version (`finanzapp:working-copy`), damit er beim Wechsel 
 
 ## Veröffentlichen (GitHub Pages)
 
-Bei jedem Push auf `main` testet und veröffentlicht
-[`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) die Website.
-Einmalig im Repository einstellen: **Settings → Pages → Source: GitHub Actions**.
+Die App liegt im Monorepo [`stemstem5000.github.io`](../../README.md). Bei jedem Push auf
+`main` testet und veröffentlicht [`deploy.yml`](../../.github/workflows/deploy.yml) alle Apps;
+diese unter `https://stemstem5000.github.io/finance/`.

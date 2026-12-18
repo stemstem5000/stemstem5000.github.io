@@ -19,9 +19,9 @@ im Browser läuft und mit [Trunk](https://trunkrs.dev) gebaut wird.
 ## Entwickeln
 
 ```bash
-cargo test --workspace
+# im Ordner apps/hub
+cargo test -p hub-core
 trunk serve          # http://localhost:8080
-trunk build --release  # fertige Seite in dist/
 ```
 
 ## Apps
@@ -34,11 +34,12 @@ trunk build --release  # fertige Seite in dist/
 
 ## Neue App hinzufügen
 
-1. Icon (quadratisches PNG, z. B. `icon-192.png` der App) nach `assets/icons/` kopieren.
-2. In `core/src/lib.rs` einen Eintrag in `APPS` ergänzen. Die Tests prüfen, dass das Icon existiert.
+1. Die App als Ordner `apps/<pfad>/` anlegen (wie `apps/budget/`: `core/`, `web/`, `assets/`,
+   `index.html`, `Trunk.toml`) und ihren `core` in `[workspace.dependencies]` der
+   `Cargo.toml` im Hauptordner eintragen. `scripts/build.sh` baut sie nach `/<pfad>/`.
+2. Icon (quadratisches PNG, z. B. `icon-192.png` der App) nach `assets/icons/` kopieren.
+3. In `core/src/lib.rs` einen Eintrag in `APPS` ergänzen. Die Tests prüfen, dass das Icon existiert.
 
 ## Veröffentlichen
 
-`.github/workflows/deploy.yml` testet die Seite bei jedem Push auf `main`, baut sie und
-veröffentlicht sie auf GitHub Pages. Einmalig unter *Settings → Pages* als Quelle
-„GitHub Actions“ wählen (statt „Deploy from a branch“).
+Mit allen Apps zusammen, siehe [README im Hauptordner](../../README.md).

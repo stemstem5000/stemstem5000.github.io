@@ -70,8 +70,5 @@ im Browser sind dieselben geblieben, so bleiben Geräte angemeldet und Dateien l
    Daten-Repository und Ordner darin, Format des Verzeichnisses und öffentlichem Admin-Schlüssel.
 3. `space_gate` öffnet den aktiven Bereich, `SpaceEditor` speichert, `SpaceSwitcher` wechselt.
 
-Abhängigkeit mit fester Version:
-
-```toml
-spaces-core = { git = "https://github.com/stemstem5000/spaces", rev = "…" }
-```
+Die Apps im selben Monorepo hängen über den Pfad davon ab (`[workspace.dependencies]` der
+`Cargo.toml` im Hauptordner): Eine Änderung hier gilt sofort für alle und wird mit ihnen getestet.
