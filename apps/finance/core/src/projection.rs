@@ -1,0 +1,197 @@
+//! Year-by-year wealth projection.
+//!
+//! - `Actual`:   past years, taken from recorded year-end snapshots
+//! - `Estimate`: the current year, balance plus the contributions still to come
+//! - `Forecast`: future years, previous balance compounded plus annual contributions
+
+use std::collections::HashMap;
+
+use crate::math::{growth_factor, safe_divide, sum};
+use crate::plan::{Amounts, Asset, AssetCategory, CalendarDate, FinancialPlan};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RowKind {
+    Actual,
+    Estimate,
+    Forecast,
+}
+
+impl RowKind {
+    pub fn key(self) -> &'static str {
+        match self {
+            RowKind::Actual => "actual",
+            RowKind::Estimate => "estimate",
+            RowKind::Forecast => "forecast",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            RowKind::Actual => "Ist",
+            RowKind::Estimate => "Schätzung",
+            RowKind::Forecast => "Prognose",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ProjectionRow {
+    pub year: i32,
+    pub kind: RowKind,
+    /// Year-end balance per asset id.
+    pub balances: Amounts,
+    /// All invested assets (pillar 3a and free, without cash).
+    pub invested: f64,
+    /// Invested assets outside pillar 3a (Säule 3b).
+    pub invested_free: f64,
+    /// Cash assets such as the emergency fund.
+    pub cash: f64,
+    pub total: f64,
+    /// Years until the last projected year (retirement year − 1).
+    pub years_to_retirement: i32,
+    /// This year's balance per asset grown to retirement without further contributions.
+    pub value_at_retirement: Amounts,
+    pub value_at_retirement_nominal: f64,
+    /// `value_at_retirement_nominal` in today's purchasing power.
+    pub value_at_retirement_real: f64,
+    /// Change of `total` vs. previous year (first row: the total itself).
+    pub total_change: f64,
+    /// Planned annual contributions relative to `total_change` (first row: 1).
+    pub contribution_share_of_change: f64,
+    /// Change of `value_at_retirement_nominal` vs. previous year (first row: the value itself).
+    pub retirement_value_change: f64,
+    /// value_at_retirement_nominal / target wealth.
+    pub goal_progress: f64,
+    /// This year's contribution to the target wealth, as share of the target.
+    pub goal_share: f64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Projection {
+    pub rows: Vec<ProjectionRow>,
+    /// Total wealth at the end of the last year before retirement.
+    pub target_wealth: f64,
+}
+
+struct BalanceRow {
+    year: i32,
+    kind: RowKind,
+    balances: Amounts,
+}
+
+/// Months with contributions still outstanding in the current year, including the running month.
+pub fn remaining_contribution_months(as_of: CalendarDate, current_year: i32) -> u32 {
+    use std::cmp::Ordering::*;
+    match as_of.year.cmp(&current_year) {
+        Less => 12,
+        Greater => 0,
+        Equal => 13 - as_of.month,
+    }
+}
+
+pub fn annual_contribution(asset: &Asset) -> f64 {
+    asset.monthly_contribution * 12.0
+}
+
+pub fn total_annual_contribution(assets: &[Asset]) -> f64 {
+    sum(assets.iter().map(annual_contribution))
+}
+
+fn balances_from(assets: &[Asset], value_of: impl Fn(&Asset) -> f64) -> Amounts {
+    assets.iter().map(|asset| (asset.id.clone(), value_of(asset))).collect()
+}
+
+fn build_balance_rows(plan: &FinancialPlan, as_of: CalendarDate) -> Vec<BalanceRow> {
+    let assets = &plan.assets;
+    let current_year = plan.assumptions.current_year();
+    let retirement_year = plan.assumptions.retirement_year();
+
+    let mut history: Vec<_> = plan.history.iter().filter(|s| s.year < current_year).collect();
+    history.sort_by_key(|s| s.year);
+    let mut rows: Vec<BalanceRow> = history
+        .into_iter()
+        .map(|snapshot| BalanceRow {
+            year: snapshot.year,
+            kind: RowKind::Actual,
+            balances: balances_from(assets, |a| snapshot.balances.get(&a.id).copied().unwrap_or(0.0)),
+        })
+        .collect();
+
+    let months = f64::from(remaining_contribution_months(as_of, current_year));
+    rows.push(BalanceRow {
+        year: current_year,
+        kind: RowKind::Estimate,
+        balances: balances_from(assets, |a| a.balance + months * a.monthly_contribution),
+    });
+
+    for year in current_year + 1..retirement_year {
+        let previous = &rows.last().expect("at least the estimate row").balances;
+        let balances = balances_from(assets, |a| previous[&a.id] * (1.0 + a.expected_return) + annual_contribution(a));
+        rows.push(BalanceRow { year, kind: RowKind::Forecast, balances });
+    }
+    rows
+}
+
+pub fn project_wealth(plan: &FinancialPlan, as_of: CalendarDate) -> Projection {
+    let assets = &plan.assets;
+    let a = &plan.assumptions;
+    let last_year = a.retirement_year() - 1;
+    let expected_return: HashMap<&str, f64> = assets.iter().map(|x| (x.id.as_str(), x.expected_return)).collect();
+    let ids_where = |category: AssetCategory| -> Vec<&str> {
+        assets.iter().filter(|x| x.category == category).map(|x| x.id.as_str()).collect()
+    };
+    let free_ids = ids_where(AssetCategory::Free);
+    let cash_ids = ids_where(AssetCategory::Cash);
+    let real_discount = growth_factor(a.inflation, f64::from(a.retirement_year() - a.current_year()));
+    let planned_contribution = total_annual_contribution(assets);
+
+    let balance_rows = build_balance_rows(plan, as_of);
+    let target_wealth = sum(balance_rows.last().expect("at least one row").balances.values().copied());
+
+    let mut rows: Vec<ProjectionRow> = Vec::with_capacity(balance_rows.len());
+    for BalanceRow { year, kind, balances } in balance_rows {
+        let years_to_retirement = last_year - year;
+        let total = sum(balances.values().copied());
+        let cash = sum(cash_ids.iter().map(|id| balances[*id]));
+        let value_at_retirement: Amounts = balances
+            .iter()
+            .map(|(id, balance)| {
+                let factor = growth_factor(expected_return[id.as_str()], f64::from(years_to_retirement));
+                (id.clone(), balance * factor)
+            })
+            .collect();
+        let value_at_retirement_nominal = sum(value_at_retirement.values().copied());
+        let (total_change, retirement_value_change, contribution_share_of_change) = match rows.last() {
+            None => (total, value_at_retirement_nominal, 1.0),
+            Some(previous) => {
+                let change = total - previous.total;
+                (
+                    change,
+                    value_at_retirement_nominal - previous.value_at_retirement_nominal,
+                    safe_divide(planned_contribution, change),
+                )
+            }
+        };
+
+        rows.push(ProjectionRow {
+            year,
+            kind,
+            invested: total - cash,
+            invested_free: sum(free_ids.iter().map(|id| balances[*id])),
+            cash,
+            total,
+            years_to_retirement,
+            value_at_retirement,
+            value_at_retirement_nominal,
+            value_at_retirement_real: value_at_retirement_nominal / real_discount,
+            total_change,
+            contribution_share_of_change,
+            retirement_value_change,
+            goal_progress: safe_divide(value_at_retirement_nominal, target_wealth),
+            goal_share: safe_divide(retirement_value_change, target_wealth),
+            balances,
+        });
+    }
+
+    Projection { rows, target_wealth }
+}

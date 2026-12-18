@@ -1,0 +1,121 @@
+//! Consistency checks on computed results.
+//! `Integrity` checks guard the calculation itself; `Goal` checks evaluate the plan.
+
+use crate::math::{approximately_equal, sum};
+use crate::plan::{CalendarDate, FinancialPlan};
+use crate::projection::Projection;
+use crate::summary::PlanSummary;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CheckKind {
+    Integrity,
+    Goal,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct CheckResult {
+    pub id: &'static str,
+    pub kind: CheckKind,
+    pub label: &'static str,
+    pub passed: bool,
+    pub detail: String,
+}
+
+fn format_percent(value: f64) -> String {
+    format!("{:.2} %", value * 100.0)
+}
+
+/// Rounds like JavaScript's `Math.round` (halves towards +∞).
+fn round_half_up(value: f64) -> f64 {
+    (value + 0.5).floor()
+}
+
+/// Whole francs with Swiss thousands separators, e.g. `CHF 1'234'567`.
+pub fn format_chf_plain(value: f64) -> String {
+    let rounded = round_half_up(value);
+    let digits = format!("{}", rounded.abs() as i64);
+    let mut grouped = String::new();
+    for (i, digit) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            grouped.push('\'');
+        }
+        grouped.push(digit);
+    }
+    let sign = if rounded < 0.0 { "-" } else { "" };
+    format!("CHF {sign}{grouped}")
+}
+
+pub fn run_checks(
+    plan: &FinancialPlan,
+    projection: &Projection,
+    summary: &PlanSummary,
+    as_of: CalendarDate,
+) -> Vec<CheckResult> {
+    let rows = &projection.rows;
+    let target = projection.target_wealth;
+    let final_row = rows.last().expect("at least one row");
+    let goal_share_sum = sum(rows.iter().map(|r| r.goal_share));
+    let retirement_value_sum = sum(rows.iter().map(|r| r.retirement_value_change));
+    let pension = &summary.pension;
+    let plan_year = plan.assumptions.current_year();
+
+    vec![
+        CheckResult {
+            id: "goal-shares-sum-to-one",
+            kind: CheckKind::Integrity,
+            label: "Kontrolle Ziel: Zielanteile ergeben 100 %",
+            // Without any target wealth there is nothing to distribute.
+            passed: target == 0.0 || (goal_share_sum * 100.0).round() / 100.0 == 1.0,
+            detail: format!("Summe der Zielanteile: {}", format_percent(goal_share_sum)),
+        },
+        CheckResult {
+            id: "retirement-changes-match-target",
+            kind: CheckKind::Integrity,
+            label: "Kontrolle Vermögen: Zuwächse ergeben Zielvermögen",
+            passed: approximately_equal(retirement_value_sum, target),
+            detail: format!("{} vs. {}", format_chf_plain(retirement_value_sum), format_chf_plain(target)),
+        },
+        CheckResult {
+            id: "final-year-has-no-remaining-growth",
+            kind: CheckKind::Integrity,
+            label: "Letztes Jahr: Projektion entspricht Endbestand",
+            passed: approximately_equal(final_row.value_at_retirement_nominal, target),
+            detail: format!(
+                "{} vs. {}",
+                format_chf_plain(final_row.value_at_retirement_nominal),
+                format_chf_plain(target)
+            ),
+        },
+        CheckResult {
+            id: "current-year-matches-date",
+            kind: CheckKind::Integrity,
+            label: "Aktuelles Jahr entspricht heutigem Datum",
+            passed: plan_year == as_of.year,
+            detail: format!("Plan: {plan_year}, heute: {}", as_of.year),
+        },
+        CheckResult {
+            id: "pension-gap-closed",
+            kind: CheckKind::Goal,
+            label: "Lücke geschlossen: Rente deckt Bedarf",
+            passed: pension.gap_closed,
+            detail: format!(
+                "{} / Monat vs. Bedarf {}",
+                format_chf_plain(pension.total_monthly),
+                format_chf_plain(pension.required_monthly)
+            ),
+        },
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::format_chf_plain;
+
+    #[test]
+    fn formats_whole_francs_with_separators() {
+        assert_eq!(format_chf_plain(1_234_567.6), "CHF 1'234'568");
+        assert_eq!(format_chf_plain(-1234.0), "CHF -1'234");
+        assert_eq!(format_chf_plain(999.0), "CHF 999");
+        assert_eq!(format_chf_plain(0.2), "CHF 0");
+    }
+}

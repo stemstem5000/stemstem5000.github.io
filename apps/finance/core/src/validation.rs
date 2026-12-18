@@ -1,0 +1,221 @@
+//! Validation of user input. Every plan passes through here before it is
+//! persisted or calculated, so derived figures always rest on consistent data.
+//!
+//! Field checks run first; the checks across fields (years, ids, history) only
+//! run once every field is valid on its own.
+
+use std::collections::HashSet;
+
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+
+use crate::plan::FinancialPlan;
+
+const MIN_YEAR: f64 = 1900.0;
+const MAX_YEAR: f64 = 2200.0;
+const MAX_PROJECTION_YEARS: i32 = 100;
+const MAX_AMOUNT: f64 = 1e12;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ValidationIssue {
+    /// Dotted path to the field, e.g. `assets.0.balance`.
+    pub path: String,
+    pub message: String,
+}
+
+impl ValidationIssue {
+    pub fn new(path: impl Into<String>, message: impl Into<String>) -> Self {
+        Self { path: path.into(), message: message.into() }
+    }
+}
+
+/// A valid, normalized plan (names trimmed), or everything that is wrong with it.
+pub type ValidationResult = Result<FinancialPlan, Vec<ValidationIssue>>;
+
+/// How a number is shown to the user, so messages use the same unit.
+#[derive(Clone, Copy)]
+enum Unit {
+    Plain,
+    Percent,
+}
+
+struct Range {
+    min: f64,
+    max: f64,
+    integer: bool,
+    unit: Unit,
+}
+
+const CHF: Range = Range { min: 0.0, max: f64::INFINITY, integer: false, unit: Unit::Plain };
+const RATE: Range = Range { min: -1.0, max: 10.0, integer: false, unit: Unit::Percent };
+const SHARE: Range = Range { min: 0.0, max: 10.0, integer: false, unit: Unit::Percent };
+const YEAR: Range = Range { min: MIN_YEAR, max: MAX_YEAR, integer: true, unit: Unit::Plain };
+const CONTRIBUTION: Range = Range { min: -MAX_AMOUNT, max: MAX_AMOUNT, integer: false, unit: Unit::Plain };
+
+fn show(value: f64, unit: Unit) -> String {
+    match unit {
+        Unit::Plain => format!("{value}"),
+        Unit::Percent => format!("{} %", (value * 100.0 * 1e6).round() / 1e6),
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Issues(pub(crate) Vec<ValidationIssue>);
+
+impl Issues {
+    pub(crate) fn add(&mut self, path: impl Into<String>, message: impl Into<String>) {
+        self.0.push(ValidationIssue::new(path, message));
+    }
+
+    fn number(&mut self, path: impl Into<String>, value: f64, range: &Range) {
+        let message = if !value.is_finite() {
+            "Muss eine Zahl sein".to_owned()
+        } else if range.integer && value.fract() != 0.0 {
+            "Muss eine ganze Zahl sein".to_owned()
+        } else if value < range.min {
+            format!("Muss mindestens {} sein", show(range.min, range.unit))
+        } else if value > range.max {
+            format!("Darf höchstens {} sein", show(range.max, range.unit))
+        } else {
+            return;
+        };
+        self.add(path, message);
+    }
+
+    /// Trims the text and checks its length; returns the trimmed text.
+    pub(crate) fn text(&mut self, path: impl Into<String>, value: &str, max_chars: usize) -> String {
+        let trimmed = value.trim();
+        let length = trimmed.chars().count();
+        if length == 0 {
+            self.add(path, "Darf nicht leer sein");
+        } else if length > max_chars {
+            self.add(path, format!("Höchstens {max_chars} Zeichen"));
+        }
+        trimmed.to_owned()
+    }
+}
+
+/// Checks a plan and returns it normalized (ids and names trimmed).
+pub fn validate_plan(plan: &FinancialPlan) -> ValidationResult {
+    let mut issues = Issues::default();
+    let normalized = check_plan(plan, "", &mut issues);
+    if issues.0.is_empty() { Ok(normalized) } else { Err(issues.0) }
+}
+
+/// Reads and checks a plan from raw JSON (e.g. a file or the browser storage).
+pub fn validate_plan_value(value: Value) -> ValidationResult {
+    let plan: FinancialPlan = deserialize(value, "").map_err(|issue| vec![issue])?;
+    validate_plan(&plan)
+}
+
+/// Deserializes with the path of the first problem, e.g. `assets.0.balance`.
+pub(crate) fn deserialize<T: DeserializeOwned>(value: Value, prefix: &str) -> Result<T, ValidationIssue> {
+    serde_path_to_error::deserialize(value).map_err(|error| {
+        use serde_path_to_error::Segment;
+        let segments: Vec<String> = error
+            .path()
+            .iter()
+            .filter_map(|segment| match segment {
+                Segment::Seq { index } => Some(index.to_string()),
+                Segment::Map { key } => Some(key.clone()),
+                Segment::Enum { variant } => Some(variant.clone()),
+                Segment::Unknown => None,
+            })
+            .collect();
+        let message = format!("Ungültiger Wert ({})", error.inner());
+        ValidationIssue::new(join(prefix, &segments.join(".")), message)
+    })
+}
+
+fn join(prefix: &str, path: &str) -> String {
+    match (prefix.is_empty(), path.is_empty()) {
+        (true, _) => path.to_owned(),
+        (false, true) => prefix.to_owned(),
+        (false, false) => format!("{prefix}.{path}"),
+    }
+}
+
+/// Checks `plan` with all paths below `prefix`; returns the normalized plan.
+pub(crate) fn check_plan(plan: &FinancialPlan, prefix: &str, issues: &mut Issues) -> FinancialPlan {
+    let at = |path: &str| join(prefix, path);
+    let before = issues.0.len();
+    let mut normalized = plan.clone();
+
+    let a = &plan.assumptions;
+    issues.number(at("assumptions.currentYear"), a.current_year, &YEAR);
+    issues.number(at("assumptions.retirementYear"), a.retirement_year, &YEAR);
+    issues.number(at("assumptions.monthlyNetSalary"), a.monthly_net_salary, &CHF);
+    let payments = Range { min: 12.0, max: 14.0, integer: true, unit: Unit::Plain };
+    issues.number(at("assumptions.salaryPaymentsPerYear"), a.salary_payments_per_year, &payments);
+    let withdrawal = Range { min: 0.0, max: 1.0, integer: false, unit: Unit::Percent };
+    issues.number(at("assumptions.withdrawalRate"), a.withdrawal_rate, &withdrawal);
+    issues.number(at("assumptions.inflation"), a.inflation, &RATE);
+    issues.number(at("assumptions.statePensionReplacementRate"), a.state_pension_replacement_rate, &SHARE);
+    issues.number(at("assumptions.targetReplacementRate"), a.target_replacement_rate, &SHARE);
+
+    for (i, (asset, out)) in plan.assets.iter().zip(normalized.assets.iter_mut()).enumerate() {
+        let at = |field: &str| at(&format!("assets.{i}.{field}"));
+        out.id = issues.text(at("id"), &asset.id, 64);
+        out.name = issues.text(at("name"), &asset.name, 100);
+        issues.number(at("balance"), asset.balance, &CHF);
+        issues.number(at("monthlyContribution"), asset.monthly_contribution, &CHF);
+        issues.number(at("expectedReturn"), asset.expected_return, &RATE);
+        if let Some(price) = asset.unit_price {
+            if !price.is_finite() {
+                issues.add(at("unitPrice"), "Muss eine Zahl sein");
+            } else if price <= 0.0 {
+                issues.add(at("unitPrice"), "Muss grösser als 0 sein");
+            }
+        }
+    }
+
+    for (i, snapshot) in plan.history.iter().enumerate() {
+        issues.number(at(&format!("history.{i}.year")), f64::from(snapshot.year), &YEAR);
+        for (id, value) in &snapshot.balances {
+            issues.number(at(&format!("history.{i}.balances.{id}")), *value, &CHF);
+        }
+        for (id, value) in &snapshot.contributions {
+            issues.number(at(&format!("history.{i}.contributions.{id}")), *value, &CONTRIBUTION);
+        }
+    }
+
+    if issues.0.len() == before {
+        check_consistency(&normalized, &at, issues);
+    }
+    normalized
+}
+
+fn check_consistency(plan: &FinancialPlan, at: &dyn Fn(&str) -> String, issues: &mut Issues) {
+    let current_year = plan.assumptions.current_year();
+    let retirement_year = plan.assumptions.retirement_year();
+    if retirement_year <= current_year {
+        issues.add(at("assumptions.retirementYear"), "Pensionierungsjahr muss nach dem aktuellen Jahr liegen");
+    }
+    if retirement_year - current_year > MAX_PROJECTION_YEARS {
+        issues.add(at("assumptions.retirementYear"), format!("Projektion maximal {MAX_PROJECTION_YEARS} Jahre"));
+    }
+
+    let mut asset_ids = HashSet::new();
+    for (i, asset) in plan.assets.iter().enumerate() {
+        if !asset_ids.insert(asset.id.as_str()) {
+            issues.add(at(&format!("assets.{i}.id")), format!("Doppelte Anlage-ID \"{}\"", asset.id));
+        }
+    }
+
+    let mut years = HashSet::new();
+    for (i, snapshot) in plan.history.iter().enumerate() {
+        if snapshot.year >= current_year {
+            issues.add(at(&format!("history.{i}.year")), "Historische Werte müssen vor dem aktuellen Jahr liegen");
+        }
+        if !years.insert(snapshot.year) {
+            issues.add(at(&format!("history.{i}.year")), format!("Jahr {} ist doppelt erfasst", snapshot.year));
+        }
+        for (field, amounts) in [("balances", &snapshot.balances), ("contributions", &snapshot.contributions)] {
+            for id in amounts.keys() {
+                if !asset_ids.contains(id.as_str()) {
+                    issues.add(at(&format!("history.{i}.{field}.{id}")), format!("Unbekannte Anlage \"{id}\""));
+                }
+            }
+        }
+    }
+}

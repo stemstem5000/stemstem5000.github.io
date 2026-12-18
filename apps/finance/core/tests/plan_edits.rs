@@ -1,0 +1,76 @@
+mod common;
+
+use common::{amounts, test_plan};
+use finanzapp_core::*;
+
+#[test]
+fn add_asset_creates_a_unique_id_and_keeps_the_plan_valid() {
+    let mut plan = test_plan();
+    add_asset(&mut plan);
+    add_asset(&mut plan);
+    let mut ids: Vec<_> = plan.assets.iter().map(|a| a.id.clone()).collect();
+    let count = ids.len();
+    ids.sort();
+    ids.dedup();
+    assert_eq!(ids.len(), count);
+    assert!(validate_plan(&plan).is_ok());
+}
+
+#[test]
+fn remove_asset_also_removes_it_from_all_snapshots() {
+    let mut plan = test_plan();
+    remove_asset(&mut plan, "krypto");
+    let ids: Vec<_> = plan.assets.iter().map(|a| a.id.as_str()).collect();
+    assert_eq!(ids, vec!["3a", "etf", "notgroschen"]);
+    assert_eq!(plan.history[1].balances, amounts(&[("3a", 14000.0), ("etf", 9000.0)]));
+    assert_eq!(plan.history[1].contributions, amounts(&[("3a", 7000.0), ("etf", 5500.0)]));
+    assert!(validate_plan(&plan).is_ok());
+}
+
+#[test]
+fn asset_mut_changes_only_the_targeted_asset() {
+    let mut plan = test_plan();
+    asset_mut(&mut plan, "etf").unwrap().balance = 1000.0;
+    assert_eq!(plan.assets[1].balance, 1000.0);
+    assert_eq!(plan.assets[0], test_plan().assets[0]);
+}
+
+#[test]
+fn add_past_year_adds_the_year_before_the_oldest_snapshot_with_zero_values() {
+    let mut plan = test_plan();
+    add_past_year(&mut plan);
+    let years: Vec<_> = plan.history.iter().map(|s| s.year).collect();
+    assert_eq!(years, vec![2023, 2024, 2025]);
+    let zeros = amounts(&[("3a", 0.0), ("etf", 0.0), ("krypto", 0.0), ("notgroschen", 0.0)]);
+    assert_eq!(plan.history[0], YearEndSnapshot { year: 2023, balances: zeros.clone(), contributions: zeros });
+    assert!(validate_plan(&plan).is_ok());
+
+    add_past_year(&mut plan);
+    let years: Vec<_> = plan.history.iter().map(|s| s.year).collect();
+    assert_eq!(years, vec![2022, 2023, 2024, 2025]);
+}
+
+#[test]
+fn add_past_year_starts_with_the_previous_year_when_there_is_no_history() {
+    let mut plan = FinancialPlan { history: vec![], ..test_plan() };
+    add_past_year(&mut plan);
+    assert_eq!(plan.history[0].year, 2025);
+}
+
+#[test]
+fn close_year_records_balances_and_planned_contributions_and_advances_the_year() {
+    let mut plan = test_plan();
+    close_year(&mut plan);
+    assert_eq!(plan.assumptions.current_year, 2027.0);
+    let years: Vec<_> = plan.history.iter().map(|s| s.year).collect();
+    assert_eq!(years, vec![2024, 2025, 2026]);
+    assert_eq!(
+        plan.history[2].balances,
+        amounts(&[("3a", 20000.0), ("etf", 15000.0), ("krypto", 3000.0), ("notgroschen", 15000.0)])
+    );
+    assert_eq!(
+        plan.history[2].contributions,
+        amounts(&[("3a", 6960.0), ("etf", 6000.0), ("krypto", 1200.0), ("notgroschen", 0.0)])
+    );
+    assert!(validate_plan(&plan).is_ok());
+}

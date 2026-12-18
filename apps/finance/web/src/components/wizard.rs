@@ -1,0 +1,582 @@
+//! Guided setup of a new client: one topic per step, with sensible defaults.
+//! Answers are kept as a draft (fields may still be empty) and turned into a
+//! validated plan at the end.
+
+use finanzapp_core::{
+    DEFAULT_INFLATION, DEFAULT_RETIREMENT_AGE, DEFAULT_STATE_PENSION_REPLACEMENT_RATE, DEFAULT_TARGET_REPLACEMENT_RATE,
+    DEFAULT_WITHDRAWAL_RATE, FinancialPlan, InvestmentAnswer, SavingsAnswer, WizardAnswers, evaluate_plan,
+    plan_from_wizard, retirement_year_of, validate_plan,
+};
+use leptos::prelude::*;
+
+use super::number_field::NumberField;
+use super::overview::StatusIcon;
+use crate::browser::{format_chf, format_percent, today};
+
+#[derive(Clone, Default, PartialEq)]
+struct SavingsDraft {
+    balance: Option<f64>,
+    monthly_contribution: Option<f64>,
+    expected_return: Option<f64>,
+}
+
+#[derive(Clone, PartialEq)]
+struct InvestmentDraft {
+    /// Stable key for the list, independent of the position.
+    key: u32,
+    name: String,
+    savings: SavingsDraft,
+}
+
+#[derive(Clone, PartialEq)]
+struct Draft {
+    name: String,
+    birth_year: Option<f64>,
+    retirement_age: Option<f64>,
+    monthly_net_salary: Option<f64>,
+    salary_payments_per_year: f64,
+    emergency_fund: SavingsDraft,
+    has_pillar3a: Option<bool>,
+    pillar3a: SavingsDraft,
+    investments: Vec<InvestmentDraft>,
+    next_key: u32,
+    withdrawal_rate: Option<f64>,
+    inflation: Option<f64>,
+    state_pension_replacement_rate: Option<f64>,
+    target_replacement_rate: Option<f64>,
+}
+
+impl Draft {
+    fn new(name: String) -> Self {
+        let zero = Some(0.0);
+        Self {
+            name,
+            birth_year: None,
+            retirement_age: Some(f64::from(DEFAULT_RETIREMENT_AGE)),
+            monthly_net_salary: None,
+            salary_payments_per_year: 12.0,
+            emergency_fund: SavingsDraft { balance: zero, monthly_contribution: zero, expected_return: zero },
+            has_pillar3a: None,
+            pillar3a: SavingsDraft::default(),
+            investments: Vec::new(),
+            next_key: 1,
+            withdrawal_rate: Some(DEFAULT_WITHDRAWAL_RATE),
+            inflation: Some(DEFAULT_INFLATION),
+            state_pension_replacement_rate: Some(DEFAULT_STATE_PENSION_REPLACEMENT_RATE),
+            target_replacement_rate: Some(DEFAULT_TARGET_REPLACEMENT_RATE),
+        }
+    }
+
+    /// The name if it is one word (a person's first name); a plan name like «Vorsorge Anna» is no greeting.
+    fn first_name(&self) -> &str {
+        let mut words = self.name.split_whitespace();
+        match (words.next(), words.next()) {
+            (Some(first), None) => first,
+            _ => "",
+        }
+    }
+
+    /// Birth year and retirement age as whole numbers, if both are entered.
+    fn years(&self) -> Option<(i32, i32)> {
+        let whole = |v: Option<f64>| v.filter(|v| v.is_finite() && v.fract() == 0.0).map(|v| v as i32);
+        Some((whole(self.birth_year)?, whole(self.retirement_age)?))
+    }
+}
+
+fn amount(value: Option<f64>) -> Option<f64> {
+    value.filter(|v| v.is_finite() && *v >= 0.0)
+}
+
+fn rate(value: Option<f64>) -> Option<f64> {
+    value.filter(|v| v.is_finite() && *v > -1.0 && *v <= 1.0)
+}
+
+fn savings(s: &SavingsDraft) -> Option<SavingsAnswer> {
+    Some(SavingsAnswer {
+        balance: amount(s.balance)?,
+        monthly_contribution: amount(s.monthly_contribution)?,
+        expected_return: rate(s.expected_return)?,
+    })
+}
+
+fn investment(i: &InvestmentDraft) -> Option<InvestmentAnswer> {
+    (!i.name.trim().is_empty()).then_some(())?;
+    Some(InvestmentAnswer { name: i.name.clone(), savings: savings(&i.savings)? })
+}
+
+fn to_answers(d: &Draft) -> Option<WizardAnswers> {
+    let (birth_year, retirement_age) = d.years()?;
+    Some(WizardAnswers {
+        birth_year,
+        retirement_age,
+        monthly_net_salary: amount(d.monthly_net_salary)?,
+        salary_payments_per_year: d.salary_payments_per_year,
+        emergency_fund: savings(&d.emergency_fund)?,
+        pillar3a: match d.has_pillar3a? {
+            true => Some(savings(&d.pillar3a)?),
+            false => None,
+        },
+        investments: d.investments.iter().map(investment).collect::<Option<Vec<_>>>()?,
+        withdrawal_rate: rate(d.withdrawal_rate)?,
+        inflation: rate(d.inflation)?,
+        state_pension_replacement_rate: amount(d.state_pension_replacement_rate)?,
+        target_replacement_rate: amount(d.target_replacement_rate)?,
+    })
+}
+
+const STEP_COUNT: usize = 6;
+
+/// Why the step cannot be finished yet, or None if it can.
+fn blocker(step: usize, d: &Draft, current_year: i32) -> Option<&'static str> {
+    match step {
+        0 => {
+            let birth = d.birth_year.filter(|y| y.fract() == 0.0 && *y >= 1900.0 && *y <= f64::from(current_year));
+            if birth.is_none() {
+                return Some("Bitte gib dein Geburtsjahr ein.");
+            }
+            let age = d.retirement_age.filter(|a| a.fract() == 0.0 && (40.0..=80.0).contains(a));
+            if age.is_none() {
+                return Some("Bitte gib ein Pensionsalter zwischen 40 und 80 ein.");
+            }
+            let (birth, age) = d.years()?;
+            if retirement_year_of(birth, age) <= current_year {
+                return Some("Die Pensionierung muss in der Zukunft liegen.");
+            }
+            None
+        }
+        1 => amount(d.monthly_net_salary).is_none().then_some("Bitte gib deinen Nettolohn pro Monat ein."),
+        2 => savings(&d.emergency_fund).is_none().then_some("Bitte fülle alle Felder aus – 0 ist erlaubt."),
+        3 => match d.has_pillar3a {
+            None => Some("Bitte wähle, ob du eine Säule 3a hast."),
+            Some(true) if savings(&d.pillar3a).is_none() => Some("Bitte fülle alle Felder aus."),
+            Some(_) => None,
+        },
+        4 => d
+            .investments
+            .iter()
+            .any(|i| investment(i).is_none())
+            .then_some("Bitte fülle bei jeder Anlage alle Felder aus oder entferne sie."),
+        5 => {
+            let ok = rate(d.withdrawal_rate).is_some()
+                && rate(d.inflation).is_some()
+                && amount(d.state_pension_replacement_rate).is_some()
+                && amount(d.target_replacement_rate).is_some();
+            (!ok).then_some("Bitte fülle alle Annahmen aus.")
+        }
+        _ => None,
+    }
+}
+
+fn title(step: usize, d: &Draft) -> String {
+    match step {
+        0 if d.first_name().is_empty() => "Hallo!".to_owned(),
+        0 => format!("Hallo {}!", d.first_name()),
+        1 => "Wie viel verdienst du?".to_owned(),
+        2 => "Hast du einen Notgroschen?".to_owned(),
+        3 => "Zahlst du in die Säule 3a ein?".to_owned(),
+        4 => "Was hast du sonst noch angelegt?".to_owned(),
+        5 => "Noch ein paar Annahmen".to_owned(),
+        _ => "Dein Plan auf einen Blick".to_owned(),
+    }
+}
+
+fn intro(step: usize) -> &'static str {
+    match step {
+        0 => {
+            "Ich frage dich jetzt Schritt für Schritt alles ab, was es für deine Pensionsplanung braucht – das dauert etwa \
+              fünf Minuten. Am Schluss siehst du, ob dein Einkommen im Alter reicht. Zuerst: Wann bist du geboren, und wann \
+              möchtest du in Pension gehen?"
+        }
+        1 => {
+            "Dein Nettolohn ist die Grundlage für vieles: Daraus berechne ich deine Sparquote, schätze deine Renten aus AHV \
+              und Pensionskasse und wie viel du im Alter zum Leben brauchst."
+        }
+        2 => {
+            "Ein Notgroschen ist deine Reserve für Unvorhergesehenes, etwa eine Reparatur oder eine Lücke im Einkommen. Viele \
+              halten dafür einige Monatsausgaben auf einem Sparkonto bereit. Er zählt nicht als investiertes Vermögen. Hast du \
+              keinen, lass einfach überall 0 stehen."
+        }
+        3 => {
+            "Die Säule 3a ist die private Vorsorge mit Steuervorteil: Einzahlungen kannst du vom steuerbaren Einkommen \
+              abziehen, dafür ist das Geld bis kurz vor der Pensionierung gebunden."
+        }
+        4 => {
+            "Hier kommen deine frei verfügbaren Anlagen hin, zum Beispiel ETFs, Aktien, Fonds oder Krypto. Für jede Anlage \
+              brauche ich den aktuellen Wert, wie viel du monatlich dazukaufst und welche Rendite du erwartest. Hast du nichts \
+              weiter, geh einfach auf «Weiter»."
+        }
+        5 => {
+            "Fast geschafft! Für die Rechnung im Alter brauche ich noch ein paar Annahmen. Ich habe übliche Startwerte \
+              eingesetzt – passe sie an, wenn du es genauer weisst. Du kannst sie später jederzeit ändern."
+        }
+        _ => {
+            "Das ist das Ergebnis aus deinen Angaben. Mit «Plan erstellen» übernimmst du alles; danach kannst du jede Zahl \
+              unter «Eingaben» anpassen und den Plan als Datei speichern."
+        }
+    }
+}
+
+const RETURN_HINT: &str =
+    "Deine eigene Annahme pro Jahr. Höhere erwartete Renditen gehen meist mit stärkeren Schwankungen einher.";
+
+#[derive(Clone, Copy, Default)]
+struct SavingsHints {
+    balance: Option<&'static str>,
+    monthly_contribution: Option<&'static str>,
+    expected_return: Option<&'static str>,
+}
+
+/// Three fields for a savings answer; `select` picks it from the draft (None once it is gone).
+fn savings_fields(
+    draft: RwSignal<Draft>,
+    select: impl Fn(&mut Draft) -> Option<&mut SavingsDraft> + Copy + Send + Sync + 'static,
+    return_label: &'static str,
+    hints: SavingsHints,
+) -> impl IntoView {
+    let read = move |get: fn(&SavingsDraft) -> Option<f64>| {
+        Signal::derive(move || draft.with(|d| select(&mut d.clone()).and_then(|s| get(s))))
+    };
+    let write = move |set: fn(&mut SavingsDraft, Option<f64>)| {
+        Callback::new(move |v: Option<f64>| {
+            draft.update(|d| {
+                if let Some(s) = select(d) {
+                    set(s, v)
+                }
+            })
+        })
+    };
+    view! {
+        <div class="wizard-fields">
+            <NumberField label="Stand heute" unit="CHF" hint=hints.balance.unwrap_or_default()
+                value=read(|s| s.balance) on_change=write(|s, v| s.balance = v) />
+            <NumberField label="Sparen pro Monat" unit="CHF" hint=hints.monthly_contribution.unwrap_or_default()
+                value=read(|s| s.monthly_contribution) on_change=write(|s, v| s.monthly_contribution = v) />
+            <NumberField label=return_label percent=true hint=hints.expected_return.unwrap_or_default()
+                value=read(|s| s.expected_return) on_change=write(|s, v| s.expected_return = v) />
+        </div>
+    }
+}
+
+fn step_person(draft: RwSignal<Draft>, current_year: i32) -> impl IntoView {
+    let note =
+        move || {
+            let (birth, age) = draft.with(Draft::years)?;
+            let retirement_year = retirement_year_of(birth, age);
+            (retirement_year > current_year).then(|| view! {
+            <p class="wizard-note">
+                "Du gehst im Jahr " <strong>{retirement_year}</strong> " in Pension – bis dahin sind es noch "
+                <strong>{retirement_year - current_year} " Jahre"</strong> ", in denen dein Vermögen wachsen kann."
+            </p>
+        })
+        };
+    view! {
+        <label class="field">
+            <span class="field__label">"Name"</span>
+            <input prop:value=move || draft.with(|d| d.name.clone()) maxlength="100"
+                on:input=move |ev| { let name = event_target_value(&ev); draft.update(|d| d.name = name); } />
+            <span class="field__hint">"So heisst später auch die Datei mit deinem Plan."</span>
+        </label>
+        <div class="wizard-fields">
+            <NumberField label="Geburtsjahr" optional=true value=Signal::derive(move || draft.with(|d| d.birth_year))
+                on_change=move |v| draft.update(|d| d.birth_year = v) />
+            <NumberField label="Pensionsalter" unit="Jahre" optional=true value=Signal::derive(move || draft.with(|d| d.retirement_age))
+                on_change=move |v| draft.update(|d| d.retirement_age = v)
+                hint="Das ordentliche Rentenalter in der Schweiz ist 65. Gehst du früher, bleibt weniger Zeit zum Sparen und du lebst länger von deinem Vermögen." />
+        </div>
+        {note}
+    }
+}
+
+fn step_income(draft: RwSignal<Draft>) -> impl IntoView {
+    view! {
+        <div class="wizard-fields">
+            <NumberField label="Nettolohn pro Monat" unit="CHF" optional=true
+                value=Signal::derive(move || draft.with(|d| d.monthly_net_salary))
+                on_change=move |v| draft.update(|d| d.monthly_net_salary = v)
+                hint="Der Betrag, der jeden Monat auf deinem Konto landet – nach Abzug von AHV, Pensionskasse usw." />
+            <label class="field">
+                <span class="field__label">"Monatslöhne pro Jahr"</span>
+                <select on:change=move |ev| {
+                    if let Ok(n) = event_target_value(&ev).parse::<f64>() { draft.update(|d| d.salary_payments_per_year = n); }
+                }>
+                    {[(12.0, "12"), (13.0, "13 (mit 13. Monatslohn)"), (14.0, "14")].into_iter().map(|(n, label)| view! {
+                        <option value=n.to_string() prop:selected=move || draft.with(|d| d.salary_payments_per_year == n)>{label}</option>
+                    }).collect_view()}
+                </select>
+                <span class="field__hint">"Bekommst du einen 13. Monatslohn, wähle 13."</span>
+            </label>
+        </div>
+    }
+}
+
+fn step_emergency_fund(draft: RwSignal<Draft>) -> impl IntoView {
+    savings_fields(
+        draft,
+        |d| Some(&mut d.emergency_fund),
+        "Zins pro Jahr",
+        SavingsHints {
+            monthly_contribution: Some("Falls du den Notgroschen noch aufbaust. Sonst 0."),
+            expected_return: Some("Den aktuellen Zins deines Sparkontos findest du im E-Banking."),
+            ..SavingsHints::default()
+        },
+    )
+}
+
+fn step_pillar3a(draft: RwSignal<Draft>) -> impl IntoView {
+    let has = move || draft.with(|d| d.has_pillar3a);
+    view! {
+        <div class="button-row" role="radiogroup" aria-label="Säule 3a vorhanden?">
+            {[(true, "Ja, habe ich"), (false, "Nein")].into_iter().map(|(value, label)| view! {
+                <button type="button" role="radio"
+                    aria-checked=move || (has() == Some(value)).to_string()
+                    class="button" class:button--primary=move || has() == Some(value)
+                    on:click=move |_| draft.update(|d| d.has_pillar3a = Some(value))>
+                    {label}
+                </button>
+            }).collect_view()}
+        </div>
+        <Show when=move || has() == Some(true)>
+            {savings_fields(draft, |d| Some(&mut d.pillar3a), "Erwartete Rendite p.a.", SavingsHints {
+                balance: Some("Zusammen über alle deine 3a-Konten und -Depots."),
+                monthly_contribution: Some("Pro Jahr gilt ein Maximalbetrag; den aktuellen Wert kennt deine Bank."),
+                expected_return: Some("Ein 3a-Konto bringt meist nur einen tiefen Zins, eine Wertschriftenlösung je nach Aktienanteil mehr – mit Schwankungen."),
+            })}
+        </Show>
+        <Show when=move || has() == Some(false)>
+            <p class="wizard-note">"Kein Problem – du kannst eine Säule 3a später jederzeit unter «Eingaben» ergänzen."</p>
+        </Show>
+    }
+}
+
+fn find_investment(d: &mut Draft, key: u32) -> Option<&mut InvestmentDraft> {
+    d.investments.iter_mut().find(|i| i.key == key)
+}
+
+fn step_investments(draft: RwSignal<Draft>) -> impl IntoView {
+    let add = move |_| {
+        draft.update(|d| {
+            d.investments.push(InvestmentDraft {
+                key: d.next_key,
+                name: String::new(),
+                savings: SavingsDraft::default(),
+            });
+            d.next_key += 1;
+        })
+    };
+    view! {
+        <For
+            each=move || draft.with(|d| d.investments.iter().map(|i| i.key).collect::<Vec<_>>())
+            key=|key| *key
+            children=move |key| {
+                view! {
+                    <fieldset class="wizard-investment">
+                        <label class="field">
+                            <span class="field__label">"Name"</span>
+                            <input placeholder="z. B. ETF" maxlength="100"
+                                prop:value=move || draft.with(|d| d.investments.iter().find(|i| i.key == key).map(|i| i.name.clone()).unwrap_or_default())
+                                on:input=move |ev| {
+                                    let name = event_target_value(&ev);
+                                    draft.update(|d| if let Some(i) = find_investment(d, key) { i.name = name });
+                                } />
+                        </label>
+                        {savings_fields(draft, move |d| find_investment(d, key).map(|i| &mut i.savings), "Erwartete Rendite p.a.",
+                            SavingsHints { expected_return: Some(RETURN_HINT), ..SavingsHints::default() })}
+                        <button type="button" class="button button--ghost"
+                            on:click=move |_| draft.update(|d| d.investments.retain(|i| i.key != key))>
+                            "Entfernen"
+                        </button>
+                    </fieldset>
+                }
+            }
+        />
+        <button type="button" class="button" on:click=add>
+            {move || if draft.with(|d| d.investments.is_empty()) { "+ Anlage hinzufügen" } else { "+ Weitere Anlage hinzufügen" }}
+        </button>
+    }
+}
+
+fn step_assumptions(draft: RwSignal<Draft>) -> impl IntoView {
+    type Field = fn(&mut Draft) -> &mut Option<f64>;
+    let field = move |label: &'static str, hint: &'static str, select: Field| {
+        view! {
+            <NumberField label percent=true hint
+                value=Signal::derive(move || draft.with(|d| *select(&mut d.clone())))
+                on_change=move |v| draft.update(|d| *select(d) = v) />
+        }
+    };
+    view! {
+        <div class="wizard-fields">
+            {field("Entnahmerate im Alter", "So viel Prozent deines Vermögens entnimmst du im Alter pro Jahr. 4 % ist eine verbreitete Faustregel.", |d| &mut d.withdrawal_rate)}
+            {field("Inflation", "Damit rechne ich alle Beträge in die Kaufkraft von heute um.", |d| &mut d.inflation)}
+            {field("AHV + PK (vom Lohn)", "Grobe Schätzung deiner Renten aus AHV und Pensionskasse. Genauer wird es mit deinem Pensionskassenausweis und einem AHV-Kontoauszug.", |d| &mut d.state_pension_replacement_rate)}
+            {field("Nötige Rente (vom Lohn)", "Wie viel deines heutigen Lohns du im Alter zum Leben brauchst. Oft rechnet man mit 70–80 %.", |d| &mut d.target_replacement_rate)}
+        </div>
+    }
+}
+
+fn verdict(plan: &FinancialPlan) -> impl IntoView {
+    let summary = evaluate_plan(plan, today()).summary;
+    let pension = summary.pension;
+    let wealth = summary.wealth;
+    let a = &plan.assumptions;
+    let difference = pension.surplus_monthly.abs();
+    let closed = pension.gap_closed;
+    view! {
+        <div class=if closed { "verdict verdict--good" } else { "verdict verdict--gap" } role="status">
+            <p class="verdict__headline">
+                <StatusIcon passed=closed />
+                {if closed { "Deine Vorsorgelücke ist geschlossen" } else { "Es bleibt eine Vorsorgelücke" }}
+            </p>
+            <p>
+                "Ab " {a.retirement_year()} " hast du voraussichtlich " <strong>{format_chf(pension.total_monthly)} " pro Monat"</strong> ": "
+                {format_chf(pension.own_monthly)} " aus deinem Vermögen und " {format_chf(pension.state_monthly)}
+                " aus AHV und Pensionskasse. Du brauchst etwa " {format_chf(pension.required_monthly)} " ("
+                {format_percent(a.target_replacement_rate)} " deines heutigen Lohns)."
+            </p>
+            {if closed {
+                view! { <p>"Das sind rund " <strong>{format_chf(difference)} " pro Monat mehr"</strong> " als nötig."</p> }.into_any()
+            } else {
+                view! {
+                    <p>
+                        "Es fehlen dir rund " <strong>{format_chf(difference)} " pro Monat"</strong>
+                        ". Um das zu decken, bräuchtest du bei der Pensionierung zusätzlich etwa "
+                        <strong>{format_chf(pension.missing_capital_real)}</strong>
+                        " Vermögen (in heutiger Kaufkraft) – zum Beispiel durch eine höhere Sparrate, eine spätere Pensionierung "
+                        "oder eine andere Anlagestrategie."
+                    </p>
+                }.into_any()
+            }}
+            <p class="muted">
+                "Vermögen bei Pensionierung: " {format_chf(wealth.at_retirement_real)} " in heutiger Kaufkraft ("
+                {format_chf(wealth.at_retirement_nominal)} " nominal)."
+            </p>
+        </div>
+    }
+}
+
+fn plan_summary(plan: &FinancialPlan) -> impl IntoView {
+    let summary = evaluate_plan(plan, today()).summary;
+    let a = &plan.assumptions;
+    let assets = if plan.assets.is_empty() {
+        view! { <p class="muted">"Keine Anlagen erfasst."</p> }.into_any()
+    } else {
+        view! {
+            <ul class="wizard-assets">
+                {plan.assets.iter().map(|x| view! {
+                    <li>
+                        <strong>{x.name.clone()}</strong> ": " {format_chf(x.balance)} ", " {format_chf(x.monthly_contribution)}
+                        " / Monat, " {format_percent(x.expected_return)} " p.a."
+                    </li>
+                }).collect_view()}
+            </ul>
+        }
+        .into_any()
+    };
+    view! {
+        {verdict(plan)}
+        <h3>"Deine Angaben"</h3>
+        <dl class="facts">
+            <div><dt>"Pensionierung"</dt><dd>{a.retirement_year()}</dd></div>
+            <div><dt>"Nettolohn / Monat"</dt><dd>{format_chf(a.monthly_net_salary)}</dd></div>
+            <div><dt>"Vermögen heute"</dt><dd>{format_chf(summary.wealth.current)}</dd></div>
+            <div><dt>"Sparrate / Monat"</dt><dd>{format_chf(summary.savings.monthly)} " (" {format_percent(summary.savings.rate)} ")"</dd></div>
+        </dl>
+        {assets}
+        <p class="muted">
+            "Alle Beträge in heutigen Franken. Das ist eine vereinfachte Modellrechnung auf Basis deiner Annahmen – keine "
+            "Finanzberatung."
+        </p>
+    }
+}
+
+#[component]
+pub fn NewClientWizard(
+    initial_name: String,
+    #[prop(into)] on_cancel: Callback<()>,
+    #[prop(into)] on_finish: Callback<(String, FinancialPlan)>,
+) -> impl IntoView {
+    let current_year = today().year;
+    let draft = RwSignal::new(Draft::new(initial_name));
+    let step = RwSignal::new(0usize);
+    let is_summary = move || step.get() == STEP_COUNT;
+    let current_blocker = move || {
+        draft.with(|d| {
+            blocker(step.get(), d, current_year)
+                .or_else(|| d.name.trim().is_empty().then_some("Bitte gib einen Namen ein."))
+        })
+    };
+    let validation = Memo::new(move |_| {
+        if !is_summary() {
+            return None;
+        }
+        draft.with(to_answers).map(|answers| validate_plan(&plan_from_wizard(&answers, current_year)))
+    });
+    let finish = move |_| {
+        if let Some(Ok(plan)) = validation.get_untracked() {
+            on_finish.run((draft.with_untracked(|d| d.name.trim().to_owned()), plan));
+        }
+    };
+
+    // The body only changes with the step; fields inside react to the draft on their own.
+    let body = move || {
+        match step.get() {
+        0 => step_person(draft, current_year).into_any(),
+        1 => step_income(draft).into_any(),
+        2 => step_emergency_fund(draft).into_any(),
+        3 => step_pillar3a(draft).into_any(),
+        4 => step_investments(draft).into_any(),
+        5 => step_assumptions(draft).into_any(),
+        _ => (move || match validation.get() {
+            Some(Ok(plan)) => plan_summary(&plan).into_any(),
+            Some(Err(issues)) => view! {
+                <p class="banner banner--error">"Der Plan ist noch nicht gültig: " {issues.first().map(|i| i.message.clone())}</p>
+            }
+            .into_any(),
+            None => ().into_any(),
+        })
+        .into_any(),
+    }
+    };
+
+    view! {
+        <main class="app wizard">
+            <header class="header">
+                <div class="header__title">
+                    <button type="button" class="button button--ghost" on:click=move |_| on_cancel.run(())>"← Abbrechen"</button>
+                    <h1>"Neuer Finanzplan"</h1>
+                </div>
+            </header>
+            <section class="card wizard-card">
+                <p class="wizard-progress">"Schritt " {move || step.get() + 1} " von " {STEP_COUNT + 1}</p>
+                <div class="wizard-progress-bar" aria-hidden="true">
+                    <span style:width=move || format!("{}%", (step.get() + 1) as f64 / (STEP_COUNT + 1) as f64 * 100.0)></span>
+                </div>
+                <h2>{move || draft.with(|d| title(step.get(), d))}</h2>
+                <p class="wizard-intro">{move || intro(step.get())}</p>
+                {body}
+                <div class="wizard-nav">
+                    <button type="button" class="button button--ghost" disabled=move || step.get() == 0
+                        on:click=move |_| step.update(|s| *s -= 1)>
+                        "Zurück"
+                    </button>
+                    {move || (!is_summary()).then(current_blocker).flatten().map(|b| view! { <span class="muted wizard-hint">{b}</span> })}
+                    {move || if is_summary() {
+                        view! {
+                            <button type="button" class="button button--primary"
+                                disabled=move || !matches!(validation.get(), Some(Ok(_))) on:click=finish>
+                                "Plan erstellen"
+                            </button>
+                        }.into_any()
+                    } else {
+                        view! {
+                            <button type="button" class="button button--primary" disabled=move || current_blocker().is_some()
+                                on:click=move |_| step.update(|s| *s += 1)>
+                                "Weiter"
+                            </button>
+                        }.into_any()
+                    }}
+                </div>
+            </section>
+        </main>
+    }
+}

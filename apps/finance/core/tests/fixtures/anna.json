@@ -1,0 +1,140 @@
+{
+  "format": "finanzapp-plan",
+  "formatVersion": 2,
+  "name": "Anna",
+  "revisions": [
+    {
+      "version": 1,
+      "savedAt": "2026-11-28T10:00:00.000Z",
+      "note": "Neuer Mandant",
+      "plan": {
+        "assumptions": {
+          "currentYear": 2026,
+          "retirementYear": 2056,
+          "monthlyNetSalary": 6000,
+          "salaryPaymentsPerYear": 13,
+          "withdrawalRate": 0.04,
+          "inflation": 0.02,
+          "statePensionReplacementRate": 0.6,
+          "targetReplacementRate": 0.8
+        },
+        "assets": [
+          {
+            "id": "3a",
+            "name": "Säule 3a",
+            "category": "pillar3a",
+            "balance": 20000,
+            "monthlyContribution": 580,
+            "expectedReturn": 0.05
+          },
+          {
+            "id": "etf",
+            "name": "ETF",
+            "category": "free",
+            "balance": 15000.5,
+            "monthlyContribution": 500,
+            "expectedReturn": 0.065
+          },
+          {
+            "id": "krypto",
+            "name": "Krypto",
+            "category": "free",
+            "balance": 3000,
+            "monthlyContribution": 100,
+            "expectedReturn": 0.1,
+            "unitPrice": 80000
+          },
+          {
+            "id": "notgroschen",
+            "name": "Notgroschen",
+            "category": "cash",
+            "balance": 15000,
+            "monthlyContribution": 0,
+            "expectedReturn": 0.005
+          }
+        ],
+        "history": []
+      }
+    },
+    {
+      "version": 2,
+      "savedAt": "2026-11-29T08:30:12.345Z",
+      "note": "Historie «2024–2025» erfasst",
+      "plan": {
+        "assumptions": {
+          "currentYear": 2026,
+          "retirementYear": 2056,
+          "monthlyNetSalary": 6000,
+          "salaryPaymentsPerYear": 13,
+          "withdrawalRate": 0.04,
+          "inflation": 0.02,
+          "statePensionReplacementRate": 0.6,
+          "targetReplacementRate": 0.8
+        },
+        "assets": [
+          {
+            "id": "3a",
+            "name": "Säule 3a",
+            "category": "pillar3a",
+            "balance": 20000,
+            "monthlyContribution": 580,
+            "expectedReturn": 0.05
+          },
+          {
+            "id": "etf",
+            "name": "ETF",
+            "category": "free",
+            "balance": 15000.5,
+            "monthlyContribution": 500,
+            "expectedReturn": 0.065
+          },
+          {
+            "id": "krypto",
+            "name": "Krypto",
+            "category": "free",
+            "balance": 3000,
+            "monthlyContribution": 100,
+            "expectedReturn": 0.1,
+            "unitPrice": 80000
+          },
+          {
+            "id": "notgroschen",
+            "name": "Notgroschen",
+            "category": "cash",
+            "balance": 15000,
+            "monthlyContribution": 0,
+            "expectedReturn": 0.005
+          }
+        ],
+        "history": [
+          {
+            "year": 2024,
+            "balances": {
+              "3a": 6000,
+              "etf": 3000,
+              "krypto": 500
+            },
+            "contributions": {
+              "3a": 6000,
+              "etf": 3000,
+              "krypto": 500
+            }
+          },
+          {
+            "year": 2025,
+            "balances": {
+              "3a": 14000,
+              "etf": 9000,
+              "krypto": 1500
+            },
+            "contributions": {
+              "3a": 7000,
+              "etf": 5500,
+              "krypto": -1200
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
