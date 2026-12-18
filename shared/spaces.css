@@ -21,3 +21,17 @@
 .syncpill:disabled .syncpill__icon { visibility: hidden; }
 .header__title > .button { white-space: nowrap; }
 .header__title h1 { min-width: 0; }
+
+/* Phones: the main tabs sit at the bottom of the screen and stay there, in
+   reach of the thumb. Hidden while typing, so they do not ride on top of the
+   keyboard. Dialogs are in the top layer and cover them. */
+@media (max-width: 600px) {
+  .header > .tabs {
+    position: fixed; z-index: 20; left: 8px; right: 8px;
+    bottom: calc(8px + env(safe-area-inset-bottom));
+    width: auto; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.14);
+  }
+  .header > .tabs .tab { padding-top: 10px; padding-bottom: 10px; }
+  .app:has(.header > .tabs) { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+  body:has(input:focus, textarea:focus, select:focus) .header > .tabs { display: none; }
+}
