@@ -435,3 +435,10 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 /* Rename an online space: field and button in one row. */
 .rename-row { display: flex; gap: 8px; max-width: 520px; }
 .rename-row input { flex: 1; min-width: 0; }
+
+/* Like an app: no zooming. Double tap does not zoom, and on touch screens fields
+   use 16px so iOS does not zoom in when one gets the focus. */
+html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+@media (pointer: coarse) {
+  input, select, textarea { font-size: 16px; }
+}
