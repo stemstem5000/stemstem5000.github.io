@@ -1,0 +1,26 @@
+//! Mahlzeitenplan: data model, suggestion, merging and storage formats, without any user interface.
+//! Everything here is plain Rust and tested with `cargo test`.
+
+pub mod dates;
+pub mod dish_emoji;
+pub mod edits;
+pub mod examples;
+pub mod format;
+pub use spaces_core::links;
+pub mod labels;
+pub mod merge;
+pub mod model;
+pub mod recipe_text;
+pub mod storage;
+pub mod suggest;
+pub mod validation;
+
+pub use dates::IsoDate;
+pub use edits::*;
+pub use examples::create_example_plan;
+pub use merge::{merge_plans, remove_dangling_references};
+pub use model::*;
+pub use suggest::{
+    MealStatus, meal_status, meal_statuses, plan_dates, rank_meals, reroll_slot, rules_for_date, suggest_plan,
+};
+pub use validation::{ValidationIssue, ValidationResult, validate_meal_plan, validate_meal_plan_value};

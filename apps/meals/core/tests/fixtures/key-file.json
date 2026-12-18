@@ -1,0 +1,11 @@
+{
+  "format": "meal-plan-signing-key",
+  "formatVersion": 1,
+  "householdId": "0123456789abcdef",
+  "publicKey": {
+    "kty": "EC",
+    "crv": "P-256",
+    "x": "9ItzgK7R6jVHbjCPI3OSJQdunNijfzTTqix8QtAkthk",
+    "y": "-B608udDCWBrukdDK4kpxfqPWzwXu13yOthmMkrD8QY"
+  }
+}

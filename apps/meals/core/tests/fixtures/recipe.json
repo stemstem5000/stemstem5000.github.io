@@ -1,0 +1,17 @@
+{
+  "format": "meal-plan-public-recipe",
+  "formatVersion": 2,
+  "householdId": "0123456789abcdef",
+  "recipeId": "b6522832a06a4ccd",
+  "version": 1797242400000,
+  "publishedAt": "2026-12-14T10:00:00.000Z",
+  "name": "Curry",
+  "effort": "quick",
+  "tags": [
+    "vegetarisch"
+  ],
+  "ingredients": "2 Zwiebeln\n- Reis",
+  "recipe": "Anbraten …",
+  "photoId": "d4fcbb6f165bc07c",
+  "signature": "AA3I/RwkKLvP/1QvAghofefSPtCbSq1BkM5H1gTitvAc9ThqBN3yvCIPyX+2/MKvWHy8+TcrXVFUm+KarPpFXg=="
+}
