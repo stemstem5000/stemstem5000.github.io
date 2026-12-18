@@ -17,4 +17,4 @@ no_autoreload = true
 [[hooks]]
 stage = "post_build"
 command = "sh"
-command_arguments = ["scripts/cache-bust.sh"]
+command_arguments = ["../../shared/cache-bust.sh"]
