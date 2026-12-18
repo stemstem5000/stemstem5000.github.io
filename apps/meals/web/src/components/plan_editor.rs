@@ -99,9 +99,12 @@ pub fn PlanEditor(
     /// Back to the start page.
     #[prop(into)]
     on_close: Callback<()>,
-    /// Status bar of the mode: saving, conflicts, notices.
+    /// Messages of the mode under the header: saving, conflicts, notices.
     #[prop(into)]
     bar: ViewFn,
+    /// Small save indicator at the right of the header (online mode).
+    #[prop(optional, into)]
+    status: Option<ViewFn>,
     /// Content of the «Mehr» tab.
     #[prop(into)]
     more: ViewFn,
@@ -128,7 +131,11 @@ pub fn PlanEditor(
                     } else {
                         view! { <h1>{move || title.get()}</h1> }.into_any()
                     }}
-                    <span class="tag">{mode_label}</span>
+                    // The save indicator says enough about the mode; without it, the label does.
+                    {match status {
+                        Some(status) => view! { <span class="header__status">{status.run()}</span> }.into_any(),
+                        None => view! { <span class="tag">{mode_label}</span> }.into_any(),
+                    }}
                 </div>
                 <nav class="tabs" role="tablist">
                     {TABS.into_iter().map(|(id, label)| view! {

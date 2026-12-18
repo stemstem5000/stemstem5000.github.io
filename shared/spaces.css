@@ -1,0 +1,23 @@
+/* What every app with online spaces shows the same way (crate spaces-web).
+   Uses the colour variables of the app's own styles.css. */
+
+/* Save indicator at the right of the header: dot, time or word, refresh. */
+.header__status { margin-left: auto; display: flex; }
+.syncpill {
+  display: inline-flex; align-items: center; gap: 6px;
+  font: inherit; font-size: 0.8rem; line-height: 1; white-space: nowrap;
+  color: var(--text-secondary); background: var(--surface-1);
+  border: 1px solid var(--border); border-radius: 999px;
+  padding: 5px 9px; cursor: pointer;
+}
+.syncpill:hover:not(:disabled) { border-color: var(--text-muted); }
+.syncpill:disabled { cursor: default; }
+.syncpill__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); flex: none; }
+.syncpill--pending .syncpill__dot, .syncpill--saving .syncpill__dot { background: var(--accent); }
+.syncpill--invalid .syncpill__dot, .syncpill--error .syncpill__dot { background: var(--critical); }
+.syncpill--offline .syncpill__dot { background: var(--text-muted); }
+.syncpill--error { color: var(--critical); }
+.syncpill__icon { font-size: 0.9rem; opacity: 0.7; }
+.syncpill:disabled .syncpill__icon { visibility: hidden; }
+.header__title > .button { white-space: nowrap; }
+.header__title h1 { min-width: 0; }

@@ -204,7 +204,13 @@ fn HistoryCell(editor: PlanDraft, year: i32, asset_id: String) -> impl IntoView 
     let index = Memo::new(move |_| draft.with(|p| p.history.iter().position(|s| s.year == year)));
     let label = {
         let asset_id = asset_id.clone();
-        move || draft.with(|p| p.assets.iter().find(|a| a.id == asset_id).map(|a| a.name.clone()).unwrap_or_default())
+        move || {
+            draft.with(|p| {
+                let name =
+                    p.assets.iter().find(|a| a.id == asset_id).map(|a| a.name.trim().to_owned()).unwrap_or_default();
+                if name.is_empty() { "Anlage ohne Name".to_owned() } else { name }
+            })
+        }
     };
     let field_error = {
         let asset_id = asset_id.clone();
@@ -233,7 +239,7 @@ fn HistoryCell(editor: PlanDraft, year: i32, asset_id: String) -> impl IntoView 
     let id_contribution = asset_id.clone();
 
     view! {
-        <td attr:data-label=label>
+        <td data-label=label>
             <div class="history-cell">
                 <NumberField label="Stand Ende Jahr" unit="CHF" value=value_of(true) error=field_error("balances")
                     on_change={move |v: Option<f64>| draft.update(|p| set_snapshot_balance(p, year, &id_balance, v.unwrap_or(f64::NAN)))} />

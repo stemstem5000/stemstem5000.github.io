@@ -5,7 +5,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use spaces_core::links::{DeviceAccess, named_invite_link};
 
-use crate::browser::{app_url, confirm, copy_to_clipboard, format_date_time};
+use crate::browser::{app_url, confirm, copy_to_clipboard, format_date_time, format_short_time};
 use crate::config::app;
 use crate::editor::{Doc, SpaceEditor, SyncStatus};
 
@@ -36,6 +36,21 @@ fn status_text<D: Doc>(editor: SpaceEditor<D>) -> String {
     }
 }
 
+/// A word or a time, for the small indicator in the header.
+fn short_text<D: Doc>(editor: SpaceEditor<D>) -> String {
+    match editor.status.get() {
+        SyncStatus::Saving => "Speichert …".into(),
+        SyncStatus::Pending => "Ungespeichert".into(),
+        SyncStatus::Invalid => "Unvollständig".into(),
+        SyncStatus::Error => "Fehler".into(),
+        SyncStatus::Offline => "Offline".into(),
+        SyncStatus::Saved => editor.synced.with(|s| {
+            let time = format_short_time(&s.saved_at);
+            if time.is_empty() { "Gespeichert".into() } else { time }
+        }),
+    }
+}
+
 fn status_class(status: SyncStatus) -> &'static str {
     match status {
         SyncStatus::Saved => "saved",
@@ -47,22 +62,46 @@ fn status_class(status: SyncStatus) -> &'static str {
     }
 }
 
-/// Whether everything is saved and shared, plus messages about changes from other devices.
-pub fn sync_bar<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
+/// Small indicator for the header: whether everything is saved and shared.
+/// A tap saves what is waiting, or else looks for changes from other devices;
+/// the full text is in its tooltip and for screen readers.
+pub fn sync_status<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
+    let action = move |_| match editor.status.get_untracked() {
+        SyncStatus::Pending | SyncStatus::Error => editor.save_now(),
+        SyncStatus::Saved | SyncStatus::Offline => editor.refresh(),
+        SyncStatus::Saving | SyncStatus::Invalid => {}
+    };
+    let hint = move || match editor.status.get() {
+        SyncStatus::Pending | SyncStatus::Error => format!("{} – tippen zum Speichern", status_text(editor)),
+        SyncStatus::Saved | SyncStatus::Offline => {
+            format!("{} – tippen, um nach Änderungen von anderen Geräten zu schauen", status_text(editor))
+        }
+        _ => status_text(editor),
+    };
     view! {
-        <div class=move || format!("savebar savebar--sync savebar--{}", status_class(editor.status.get())) role="status">
-            <span class="savebar__dot" aria-hidden="true"></span>
-            <span class="savebar__status">{move || status_text(editor)}</span>
-            <button type="button" class="button button--ghost" on:click=move |_| editor.refresh()
-                disabled=move || !matches!(editor.status.get(), SyncStatus::Saved | SyncStatus::Offline) title="Nach Änderungen von anderen Geräten schauen">
-                "Aktualisieren"
-            </button>
-        </div>
+        <button type="button" role="status"
+            class=move || format!("syncpill syncpill--{}", status_class(editor.status.get()))
+            title=hint aria-label=hint on:click=action
+            disabled=move || matches!(editor.status.get(), SyncStatus::Saving | SyncStatus::Invalid)>
+            <span class="syncpill__dot" aria-hidden="true"></span>
+            <span class="syncpill__text" aria-hidden="true">{move || short_text(editor)}</span>
+            <span class="syncpill__icon" aria-hidden="true">"↻"</span>
+        </button>
+    }
+}
+
+/// Messages under the header, only when there is something to say: a failed
+/// save, changes from other devices, what offline means.
+pub fn sync_notices<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
+    view! {
         {move || editor.error.get().map(|error| view! {
             <div class="banner banner--error" role="alert">
                 <p>{error}</p>
                 <button type="button" class="button" on:click=move |_| editor.save_now()>"Erneut versuchen"</button>
             </div>
+        })}
+        {move || (editor.status.get() == SyncStatus::Offline).then(|| view! {
+            <p class="banner" role="status">{move || status_text(editor)}</p>
         })}
         {move || editor.notice.get().map(|notice| view! {
             <p class="banner" role="status">

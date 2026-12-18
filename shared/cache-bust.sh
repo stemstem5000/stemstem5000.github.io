@@ -6,7 +6,7 @@
 # unstyled) or an older app. The file names stay stable for assets/boot.js.
 set -eu
 cd "$TRUNK_STAGING_DIR"
-version=$(cat ./*.wasm ./*.js styles.css | cksum | cut -d ' ' -f 1)
+version=$(cat ./*.wasm ./*.js ./*.css | cksum | cut -d ' ' -f 1)
 for js in ./*.js; do
     name=$(basename "$js" .js)
     # boot.js is versioned from index.html below; the service worker keeps its address.
@@ -14,6 +14,8 @@ for js in ./*.js; do
     sed -i.bak "s|'${name}_bg.wasm'|'${name}_bg.wasm?v=${version}'|" "$js"
     sed -i.bak "s|'./${name}.js'|'./${name}.js?v=${version}'|" boot.js
 done
-sed -i.bak -e "s|href=\"./styles.css\"|href=\"./styles.css?v=${version}\"|" \
-    -e "s|src=\"./boot.js\"|src=\"./boot.js?v=${version}\"|" index.html
+for css in ./*.css; do
+    sed -i.bak "s|href=\"./$(basename "$css")\"|href=\"./$(basename "$css")?v=${version}\"|" index.html
+done
+sed -i.bak "s|src=\"./boot.js\"|src=\"./boot.js?v=${version}\"|" index.html
 rm -f ./*.bak

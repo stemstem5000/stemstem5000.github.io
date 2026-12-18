@@ -164,6 +164,20 @@ pub fn format_date_time(iso: &str) -> String {
     DATE_TIME.with(|f| f.call1(&JsValue::NULL, &value).ok().and_then(|v| v.as_string()).unwrap_or_default())
 }
 
+/// Short form for tight spaces: the time if it is today, else day and month («17.12.»).
+pub fn format_short_time(iso: &str) -> String {
+    let date = Date::new(&iso.into());
+    if date.get_time().is_nan() {
+        return String::new();
+    }
+    let today = Date::new_0();
+    if date.to_date_string() == today.to_date_string() {
+        format!("{:02}:{:02}", date.get_hours(), date.get_minutes())
+    } else {
+        format!("{}.{}.", date.get_date(), date.get_month() + 1)
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Warning before leaving the page with unsaved work.
 

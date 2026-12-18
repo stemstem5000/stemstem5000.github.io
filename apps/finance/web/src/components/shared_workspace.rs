@@ -9,7 +9,7 @@ use leptos::task::spawn_local;
 use spaces_core::links::DeviceAccess;
 use spaces_web::components::gate::Opened;
 use spaces_web::components::switcher::SpaceSwitcher;
-use spaces_web::components::workspace::{invite_section, leave_section, name_section, sync_bar};
+use spaces_web::components::workspace::{invite_section, leave_section, name_section, sync_notices, sync_status};
 use spaces_web::editor::SpaceEditor;
 use spaces_web::store::Store;
 
@@ -188,6 +188,7 @@ pub fn SharedWorkspace(
                     <div class="header__title">
                         <button type="button" class="button button--ghost" on:click=move |_| on_home.run(())>"← Start"</button>
                         <h1 class="header__switcher"><SpaceSwitcher /></h1>
+                        <span class="header__status">{sync_status(editor)}</span>
                     </div>
                     <nav class="tabs" role="tablist">
                         {PLAN_TABS.into_iter().map(|(v, label)| (Tab::Plan(v), label))
@@ -200,7 +201,7 @@ pub fn SharedWorkspace(
                             }).collect_view()}
                     </nav>
                 </header>
-                {sync_bar(editor)}
+                {sync_notices(editor)}
                 <Show when=has_issues>
                     <p class="banner" role="status">
                         "Eingaben ungültig – gespeichert wird erst, wenn alles stimmt. Angezeigt werden die Zahlen des letzten gültigen Stands."

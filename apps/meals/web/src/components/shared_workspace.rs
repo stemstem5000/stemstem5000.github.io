@@ -5,7 +5,7 @@ use leptos::prelude::*;
 use mahlzeiten_core::links::DeviceAccess;
 use mahlzeiten_core::{MealPlan, SharedRecipe, apply_recipe_updates};
 use spaces_web::components::gate::Opened;
-use spaces_web::components::workspace::{invite_section, leave_section, name_section, sync_bar};
+use spaces_web::components::workspace::{invite_section, leave_section, name_section, sync_notices, sync_status};
 use spaces_web::store::Store;
 
 use super::plan_editor::{PlanEditor, download_plan_copy, today_signal};
@@ -67,7 +67,7 @@ pub fn SharedWorkspace(
     view! {
         <PlanEditor title mode_label="Online" switcher=true ctx photos
             invalid_note="Gespeichert wird erst, wenn alle Eingaben gültig sind:" on_close=on_home
-            bar=move || sync_bar(editor)
+            bar=move || sync_notices(editor) status=move || sync_status(editor)
             more=move || view! {
                 <section class="card stack">
                     {invite_section(access.clone(), editor.name.get_untracked())}

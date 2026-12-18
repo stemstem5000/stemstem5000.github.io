@@ -7,7 +7,7 @@ use mahlzeiten_core::recipe_text::card_excerpt;
 use mahlzeiten_core::{Meal, detach_meal, import_recipe, imported_meal, update_meal};
 
 use super::parts::{MealPhoto, Modal, PhotoOf, RecipeView};
-use crate::browser::{confirm, search_text};
+use crate::browser::{compare_names, confirm, search_text};
 use crate::plan_ctx::use_plan;
 use crate::public_api::{ChangeStatus, PublicEntry, PublicRecipes, PublicState};
 
@@ -23,12 +23,45 @@ fn matches(entry: &PublicEntry, query: &str) -> bool {
         .any(|text| search_text(text).contains(&q))
 }
 
+/// How the published recipes are listed.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Order {
+    Newest,
+    Name,
+    Author,
+    Effort,
+}
+
+impl Order {
+    const ALL: [(Order, &'static str, &'static str); 4] = [
+        (Order::Newest, "newest", "neueste zuerst"),
+        (Order::Name, "name", "nach Name"),
+        (Order::Author, "author", "nach Haushalt"),
+        (Order::Effort, "effort", "schnelle zuerst"),
+    ];
+
+    fn sort(self, entries: &mut [PublicEntry]) {
+        fn recipe(e: &PublicEntry) -> &mahlzeiten_core::SharedRecipe {
+            &e.listed.public.recipe
+        }
+        let by_name = |a: &PublicEntry, b: &PublicEntry| compare_names(&recipe(a).name, &recipe(b).name);
+        match self {
+            Order::Newest => entries.sort_by(|a, b| b.listed.public.published_at.cmp(&a.listed.public.published_at)),
+            Order::Name => entries.sort_by(by_name),
+            Order::Author => entries.sort_by(|a, b| compare_names(&a.author, &b.author).then_with(|| by_name(a, b))),
+            Order::Effort => entries
+                .sort_by(|a, b| recipe(a).effort.rank().cmp(&recipe(b).effort.rank()).then_with(|| by_name(a, b))),
+        }
+    }
+}
+
 /// The published recipes of all households.
 #[component]
 pub fn PublicRecipeList(#[prop(into)] on_taken: Callback<String>) -> impl IntoView {
     let ctx = use_plan();
     let api = expect_context::<PublicRecipes>();
     let query = RwSignal::new(String::new());
+    let order = RwSignal::new(Order::Newest);
     let open = RwSignal::new(None::<(String, String)>);
 
     let take = move |entry: PublicEntry, copy: bool| {
@@ -90,7 +123,8 @@ pub fn PublicRecipeList(#[prop(into)] on_taken: Callback<String>) -> impl IntoVi
         .into_any(),
         PublicState::Ready { entries, rejected } => {
             let total = entries.len();
-            let shown: Vec<PublicEntry> = entries.into_iter().filter(|e| query.with(|q| matches(e, q))).collect();
+            let mut shown: Vec<PublicEntry> = entries.into_iter().filter(|e| query.with(|q| matches(e, q))).collect();
+            order.get().sort(&mut shown);
             let list = if total == 0 {
                 view! { <p class="empty">"Noch keine veröffentlichten Rezepte. Öffne eines eurer Gerichte und wähle «Veröffentlichen»."</p> }.into_any()
             } else if shown.is_empty() {
@@ -110,11 +144,20 @@ pub fn PublicRecipeList(#[prop(into)] on_taken: Callback<String>) -> impl IntoVi
                 <div class="meal-toolbar">
                     <p class="muted meal-toolbar__note">"Ändern kann ein Rezept nur der Haushalt, der es veröffentlicht hat."</p>
                     <div class="meal-toolbar__filters">
-                        {(total > 1).then(|| view! {
-                            <input type="search" placeholder="Suchen" aria-label="Veröffentlichte Rezepte suchen"
-                                prop:value=move || query.get() on:input=move |ev| query.set(event_target_value(&ev)) />
-                        })}
-                        <button type="button" class="button button--ghost" on:click=move |_| api.reload()>"Aktualisieren"</button>
+                        <input type="search" placeholder="Suchen" aria-label="Veröffentlichte Rezepte suchen"
+                            prop:value=move || query.get() on:input=move |ev| query.set(event_target_value(&ev)) />
+                        <select aria-label="Sortieren" on:change=move |ev| {
+                            let value = event_target_value(&ev);
+                            if let Some((o, _, _)) = Order::ALL.into_iter().find(|(_, v, _)| *v == value) {
+                                order.set(o);
+                            }
+                        }>
+                            {Order::ALL.into_iter().map(|(o, value, label)| view! {
+                                <option value=value selected=move || order.get() == o>{label}</option>
+                            }).collect_view()}
+                        </select>
+                        <button type="button" class="button button--ghost button--icon" on:click=move |_| api.reload()
+                            title="Veröffentlichte Rezepte neu laden" aria-label="Veröffentlichte Rezepte neu laden">"↻"</button>
                     </div>
                 </div>
                 {list}
