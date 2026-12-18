@@ -110,7 +110,6 @@ fn Home(welcomed: RwSignal<bool>) -> impl IntoView {
                     "danach gilt es für alle Apps."
                 </p>
             </Show>
-            {user.map(|user| view! { <p class="signed-in">"Angemeldet als " <strong>{user}</strong></p> })}
             <nav class="apps" aria-label="Applikationen">
                 {APPS
                     .iter()
@@ -144,6 +143,7 @@ fn Home(welcomed: RwSignal<bool>) -> impl IntoView {
             </details>
             <footer class="dock">
                 <p>{FOOTER}</p>
+                {user.map(|user| view! { <p class="signed-in">"Angemeldet als " <strong>{user}</strong></p> })}
             </footer>
         </main>
     }
