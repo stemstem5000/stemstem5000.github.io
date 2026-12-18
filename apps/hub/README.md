@@ -45,8 +45,9 @@ trunk serve          # http://localhost:8080
 ## Neue App hinzufügen
 
 1. Die App als Ordner `apps/<pfad>/` anlegen (wie `apps/budget/`: `core/`, `web/`, `assets/`,
-   `index.html`, `Trunk.toml`) und ihren `core` in `[workspace.dependencies]` der
-   `Cargo.toml` im Hauptordner eintragen. `scripts/build.sh` baut sie nach `/<pfad>/`.
+   `index.html`, `Trunk.toml`). In der `Cargo.toml` im Hauptordner `core` und `web` unter
+   `members` eintragen (einzeln, Dependabot versteht keine Platzhalter) und den `core` in
+   `[workspace.dependencies]`. `scripts/build.sh` baut sie nach `/<pfad>/`.
 2. Icon (quadratisches PNG, z. B. `icon-192.png` der App) nach `assets/icons/` kopieren.
 3. In `core/src/lib.rs` einen Eintrag in `APPS` ergänzen. Die Tests prüfen, dass das Icon existiert.
 4. Hat die App gemeinsame Bereiche: ihr `SPACE_APP` in `SPACE_APPS` (`web/src/main.rs`) eintragen,

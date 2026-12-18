@@ -3,7 +3,19 @@
 # (/meals/, /budget/, /finance/), built by Trunk from its folder in apps/.
 [workspace]
 resolver = "3"
-members = ["apps/*/core", "apps/*/web", "crates/spaces/core", "crates/spaces/web"]
+# Listed one by one: Dependabot cannot read wildcards here.
+members = [
+    "apps/budget/core",
+    "apps/budget/web",
+    "apps/finance/core",
+    "apps/finance/web",
+    "apps/hub/core",
+    "apps/hub/web",
+    "apps/meals/core",
+    "apps/meals/web",
+    "crates/spaces/core",
+    "crates/spaces/web",
+]
 
 [workspace.package]
 version = "0.1.0"
