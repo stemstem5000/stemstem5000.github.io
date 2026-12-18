@@ -32,15 +32,17 @@ im Browser sind dieselben geblieben, so bleiben Geräte angemeldet und Dateien l
 - **Schutz vor Manipulation**: Ein Zähler im Geheimtext erkennt alte, zurückgeschriebene
   Dateien. Die neuste echte Version lässt sich aus dem Verlauf wiederherstellen.
 - **Name**: steht verschlüsselt in der Datei; ändern zwei Geräte gleichzeitig, gewinnt
-  die Umbenennung. Bereiche aus der Zeit des signierten Verzeichnisses übernehmen ihren
+  die Umbenennung. Seit 2026-12-18 steht er zusätzlich lesbar in der Datei (`name`), damit der
+  Admin die Bereiche auseinanderhält; lesen kann ihn jede Person mit Zugang zum Repository.
+  Massgebend für die Leute im Bereich bleibt der verschlüsselte. Dateien ohne lesbaren Namen
+  bekommen ihn, sobald jemand den Bereich öffnet. Bereiche aus der Zeit des signierten Verzeichnisses übernehmen ihren
   Namen von dort beim nächsten Speichern.
 - **Löschen**: Wer dabei ist, löscht einen Bereich unter «Mehr» für alle (Name zur Bestätigung
   eintippen). Vorher wird eine letzte Version verschlüsselt als gelöscht markiert: Die Geräte der
   anderen erkennen daran ein absichtliches Löschen (statt einer von Fremden entfernten Datei),
   bieten «Von diesem Gerät entfernen» an und können die letzte Version noch zurückholen.
 - **Admin-Übersicht** (`#admin` jeder App, für alle Apps zusammen im Hub): alle Bereiche im
-  Repository mit letzter Änderung und, falls das Gerät ihn kennt, dem Namen; vergessene lassen
-  sich dort löschen.
+  Repository mit Namen und letzter Änderung; vergessene lassen sich dort löschen.
 - **Links** (alles im Fragment, nie an einen Server): Zugang (Token), Einladungen
   (Bereich, Token, Name) und Anfragen für einen Zugang.
 - **Gerät**: Liste der Bereiche mit Token und Namen, offener Bereich. Den einzelnen Zugang

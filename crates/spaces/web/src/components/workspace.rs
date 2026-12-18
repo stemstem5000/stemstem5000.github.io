@@ -180,7 +180,8 @@ pub fn name_section<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
                     prop:value=move || draft.get() on:input=move |ev| draft.set(event_target_value(&ev)) />
                 <button type="submit" class="button" disabled=move || !changed()>"Umbenennen"</button>
             </div>
-            <p class="muted">"Der Name ist verschlüsselt gespeichert: Nur wer die Passphrase kennt, sieht ihn."</p>
+            <p class="muted">"Der Name ist nicht verschlüsselt, damit der Admin die Bereiche auseinanderhalten kann: Er und alle "
+                "mit einem Zugangslink können ihn sehen. Der Inhalt bleibt verschlüsselt."</p>
         </form>
     }
 }

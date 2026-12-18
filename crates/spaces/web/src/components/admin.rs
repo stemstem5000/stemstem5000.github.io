@@ -2,9 +2,9 @@
 //! data repository as an access link; with it, they create their own spaces
 //! in every app and invite others. Nothing entered here is stored.
 //!
-//! It also lists the app's spaces in the repository. Their names are
-//! encrypted, so it shows when each was last changed and the name this device
-//! knows, to tell spaces in use from forgotten ones.
+//! It also lists the app's spaces in the repository with their names (kept in
+//! plain text in each file) and when each was last changed, to tell spaces in
+//! use from forgotten ones.
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -61,8 +61,17 @@ struct Listed {
     id: String,
     /// When its file last changed, ISO 8601; empty if unknown.
     changed: String,
-    /// Its name, if this device knows the space.
-    label: Option<String>,
+    /// Its name in plain text in the file, else the one this device knows;
+    /// None for files from before names were listed, until someone opens the space.
+    name: Option<String>,
+    /// Whether this device knows the space.
+    known: bool,
+}
+
+/// The name in plain text of a space file, if it has one.
+fn listed_name(text: &str) -> Option<String> {
+    let raw: serde_json::Value = serde_json::from_str(text).ok()?;
+    raw["name"].as_str().map(str::trim).filter(|n| !n.is_empty()).map(str::to_owned)
 }
 
 async fn list_all(app: &'static SpaceApp, token: &str) -> Result<Vec<Listed>, Error> {
@@ -71,8 +80,10 @@ async fn list_all(app: &'static SpaceApp, token: &str) -> Result<Vec<Listed>, Er
     let mut listed = Vec::new();
     for id in list_spaces(&*store).await? {
         let changed = store.history(&space_path(&id), 1).await?.first().map(|c| c.date.clone()).unwrap_or_default();
-        let label = known.get(&id).map(|k| k.label.clone());
-        listed.push(Listed { id, changed, label });
+        let known_label = known.get(&id).map(|k| k.label.clone()).filter(|l| !l.is_empty());
+        let file = store.read(&space_path(&id)).await?;
+        let name = file.as_ref().and_then(|f| listed_name(&f.text)).or(known_label);
+        listed.push(Listed { known: known.contains(&id), id, changed, name });
     }
     // Newest first; ISO dates sort as text.
     listed.sort_by(|a, b| b.changed.cmp(&a.changed));
@@ -132,7 +143,7 @@ pub fn SpaceOverview(
         });
     };
     let delete = move |entry: Listed| {
-        let name = entry.label.clone().filter(|l| !l.is_empty()).unwrap_or_else(|| entry.id.clone());
+        let name = entry.name.clone().unwrap_or_else(|| entry.id.clone());
         if !confirm(&format!(
             "«{name}» aus dem Repository löschen? Wer dabei ist, sieht danach, dass die Datei fehlt, und kann sie mit der Passphrase aus dem Verlauf zurückholen."
         )) {
@@ -168,9 +179,9 @@ pub fn SpaceOverview(
         <section class="card stack">
             <h2>{heading}</h2>
             <p class="muted" hidden=!explain>
-                "Namen sind verschlüsselt, darum steht hier nur das Datum der letzten Änderung "
-                "und der Name, falls dieses Gerät ihn kennt. Lange Unverändertes ohne bekannten Namen ist meist ein "
-                "vergessener Versuch. Wer dabei ist, kann selbst unter «Mehr» löschen."
+                "Mit Namen und letzter Änderung. «Name noch unbekannt» heisst: seit der Umstellung noch nie "
+                "geöffnet. Lange Unverändertes ist meist ein vergessener Versuch. Wer dabei ist, kann selbst unter "
+                "«Mehr» löschen."
             </p>
             <div class="button-row">
                 <button type="button" class="button" on:click=move |_| load() disabled=move || busy.get()>
@@ -185,17 +196,17 @@ pub fn SpaceOverview(
                     <ul class="space-overview">
                         {list.into_iter().map(|entry| {
                             let changed = if entry.changed.is_empty() { "unbekannt".to_owned() } else { format_date_time(&entry.changed) };
-                            let label = match &entry.label {
-                                Some(l) if !l.is_empty() => format!("«{l}» (auf diesem Gerät)"),
-                                Some(_) => "auf diesem Gerät, Name noch unbekannt".to_owned(),
-                                None => "Name unbekannt".to_owned(),
+                            let label = match entry.name.clone() {
+                                Some(name) => format!("«{name}»"),
+                                None => "Name noch unbekannt".to_owned(),
                             };
+                            let on_device = if entry.known { " · auf diesem Gerät" } else { "" };
                             let id = entry.id.clone();
                             view! {
                                 <li class="space-overview__item">
                                     <div>
                                         <strong>{label}</strong>
-                                        <div class="muted">"Zuletzt geändert: " {changed} " · " <code>{id}</code></div>
+                                        <div class="muted">"Zuletzt geändert: " {changed} {on_device} " · " <code>{id}</code></div>
                                     </div>
                                     <button type="button" class="button button--ghost button--danger"
                                         on:click=move |_| delete(entry.clone())>"Löschen"</button>

@@ -10,8 +10,7 @@ im Browser läuft und mit [Trunk](https://trunkrs.dev) gebaut wird.
 ## Admin
 
 Unter `https://stemstem5000.github.io/#admin` stehen alle Bereiche aller Apps im
-Daten-Repository: pro App mit letzter Änderung und, falls dieses Gerät den Bereich kennt,
-seinem Namen (die Namen sind verschlüsselt). Vergessene lassen sich dort löschen. Ohne
+Daten-Repository: pro App mit Namen und letzter Änderung. Vergessene lassen sich dort löschen. Ohne
 eingetippten Token gilt der Zugang dieses Geräts. Die Apps stehen in `SPACE_APPS` in
 `web/src/main.rs`; ihre Einstellungen (`SPACE_APP`) liegen im `core` jeder App.
 

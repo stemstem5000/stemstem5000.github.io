@@ -61,6 +61,11 @@ pub struct SpaceFile {
     pub kdf: KdfParams,
     pub cipher: Cipher,
     pub data: String,
+    /// The space's name in plain text, so the admin sees which space is which.
+    /// Anyone with access to the repository can read it, and it is not
+    /// protected against changes: the people of the space go by the encrypted name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
 }
 
 /// What is encrypted.
@@ -111,6 +116,9 @@ pub fn parse_space_file<D: SpaceDocument>(text: &str, expected_id: &str) -> Resu
     if !issues.is_empty() {
         return Err(Error::InvalidSpaceFile(issues));
     }
+    if file.name.as_deref().is_some_and(|n| n.trim().is_empty() || js_length(n) > MAX_NAME) {
+        return Err(invalid("name", "Ungültiger Name"));
+    }
     if file.space_id != expected_id {
         return Err(invalid("householdId", "Gehört zu einem anderen Bereich"));
     }
@@ -152,6 +160,7 @@ pub async fn encrypt_space<C: Crypto, D: SpaceDocument>(
         kdf: kdf.clone(),
         cipher: Cipher { name: "AES-GCM".into(), iv: encrypted.iv },
         data: encrypted.data,
+        name: (!content.name.is_empty()).then(|| content.name.clone()),
     })
 }
 
@@ -198,6 +207,15 @@ pub struct Synced<D> {
     pub saved_at: String,
     pub kdf: KdfParams,
     pub revision: u64,
+    /// The name in plain text in the file (see [`SpaceFile::name`]); empty if it has none.
+    pub listed_name: String,
+}
+
+impl<D> Synced<D> {
+    /// The file lacks the name in plain text, or has an outdated one: the next save writes it.
+    pub fn needs_listed_name(&self) -> bool {
+        !self.name.is_empty() && self.listed_name != self.name
+    }
 }
 
 const MAX_ATTEMPTS: u32 = 4;
@@ -233,6 +251,7 @@ pub async fn open_space_file<C: Crypto, D: SpaceDocument>(
         saved_at: content.saved_at,
         kdf: file.kdf.clone(),
         revision: content.revision,
+        listed_name: file.name.clone().unwrap_or_default(),
     })
 }
 
@@ -268,6 +287,7 @@ pub async fn create_space<C: Crypto, D: SpaceDocument>(
         saved_at: content.saved_at,
         kdf: kdf.clone(),
         revision: 1,
+        listed_name: file.name.unwrap_or_default(),
     })
 }
 
@@ -312,6 +332,7 @@ pub async fn save_space<C: Crypto, D: SpaceDocument>(
                     saved_at: content.saved_at,
                     kdf: current.kdf,
                     revision: content.revision,
+                    listed_name: file.name.unwrap_or_default(),
                 };
                 return Ok(SaveResult { synced, merged });
             }

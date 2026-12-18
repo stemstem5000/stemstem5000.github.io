@@ -165,12 +165,16 @@ fn rejects_the_file_of_another_app() {
 }
 
 #[test]
-fn keeps_the_name_encrypted_in_the_file() {
+fn keeps_the_name_encrypted_and_lists_it_in_plain_text() {
     let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
     let (kdf, space) = setup(&crypto, ID, "geheim");
     block_on(create_space(&store, &crypto, &space, &kdf, " Haushalt Bern ", Notes::default(), NOW)).unwrap();
-    assert!(!read(&store, &space_path(ID)).text.contains("Bern"));
-    assert_eq!(load(&store, &crypto, &space, 0).unwrap().name, "Haushalt Bern");
+    // The plain name is for the admin only; the space goes by the encrypted one.
+    let text = read(&store, &space_path(ID)).text.replace("Haushalt Bern", "Gefälscht");
+    overwrite(&store, &space_path(ID), &text);
+    let loaded = load(&store, &crypto, &space, 0).unwrap();
+    assert_eq!(loaded.name, "Haushalt Bern");
+    assert!(loaded.needs_listed_name(), "a changed plain name is written again");
 }
 
 #[test]
@@ -324,9 +328,58 @@ fn treats_files_from_before_the_counter_as_revision_0() {
         kdf,
         cipher: Cipher { name: "AES-GCM".into(), iv: encrypted.iv },
         data: encrypted.data,
+        name: None,
     };
     overwrite(&store, &space_path(ID), &serialize_space_file(&legacy));
-    assert_eq!(load(&store, &crypto, &space, 0).unwrap().revision, 0);
+    let loaded = load(&store, &crypto, &space, 0).unwrap();
+    assert_eq!(loaded.revision, 0);
+    assert!(!loaded.needs_listed_name(), "no name at all: nothing to list");
+}
+
+// The name in plain text, for the admin
+
+#[test]
+fn the_name_is_readable_in_the_file_and_follows_a_rename() {
+    let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
+    let (kdf, space) = setup(&crypto, ID, "geheim");
+    let created = block_on(create_space(&store, &crypto, &space, &kdf, "Notizen", Notes::default(), NOW)).unwrap();
+    let raw: Value = serde_json::from_str(&read(&store, &space_path(ID)).text).unwrap();
+    assert_eq!(raw["name"], "Notizen");
+    assert!(!created.needs_listed_name());
+    block_on(save_space(&store, &crypto, &space, &created, "Neuer Name", Notes::default(), NOW)).unwrap();
+    let raw: Value = serde_json::from_str(&read(&store, &space_path(ID)).text).unwrap();
+    assert_eq!(raw["name"], "Neuer Name");
+}
+
+#[test]
+fn a_file_without_the_name_in_plain_text_needs_it() {
+    let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
+    let (kdf, space) = setup(&crypto, ID, "geheim");
+    let content = SpaceContent {
+        document: Notes::default(),
+        name: "Notizen".into(),
+        saved_at: NOW.into(),
+        revision: 1,
+        deleted: false,
+    };
+    let mut file = block_on(encrypt_space(&crypto, &space.key, &kdf, ID, &content)).unwrap();
+    file.name = None; // as written before names were listed
+    overwrite(&store, &space_path(ID), &serialize_space_file(&file));
+    let loaded = load(&store, &crypto, &space, 0).unwrap();
+    assert!(loaded.needs_listed_name());
+    let saved =
+        block_on(save_space(&store, &crypto, &space, &loaded, &loaded.name.clone(), loaded.document.clone(), NOW));
+    assert!(!saved.unwrap().synced.needs_listed_name());
+}
+
+#[test]
+fn rejects_an_empty_name_in_plain_text() {
+    let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
+    let (kdf, space) = setup(&crypto, ID, "geheim");
+    block_on(create_space(&store, &crypto, &space, &kdf, "Notizen", Notes::default(), NOW)).unwrap();
+    let text = read(&store, &space_path(ID)).text.replace("\"name\": \"Notizen\"", "\"name\": \"  \"");
+    overwrite(&store, &space_path(ID), &text);
+    assert!(matches!(load(&store, &crypto, &space, 0), Err(Error::InvalidSpaceFile(_))));
 }
 
 #[test]

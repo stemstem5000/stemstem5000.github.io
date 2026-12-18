@@ -135,6 +135,7 @@ fn create_card<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callback<St
                 <span class="field__label">"Name"</span>
                 <input maxlength=MAX_NAME.to_string() placeholder=format!("z. B. {}", words.example)
                     prop:value=move || name.get() on:input=move |ev| name.set(event_target_value(&ev)) />
+                <span class="field__hint">"Der Name ist nicht verschlüsselt: Der Admin und alle mit einem Zugangslink können ihn sehen, den Inhalt nicht."</span>
             </label>
             <label class="field" class:field--invalid=move || !passphrase.with(String::is_empty) && too_short()>
                 <span class="field__label">"Passphrase (mindestens " {MIN_PASSPHRASE} " Zeichen, z. B. vier Wörter)"</span>

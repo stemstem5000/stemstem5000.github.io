@@ -291,7 +291,9 @@ impl<D: Doc> SpaceEditor<D> {
         let Ok(valid) = document.check() else { return };
         let name = self.name.get_untracked().trim().to_owned();
         let base = self.synced.get_untracked();
-        if self.busy.get_value() || (document == base.document && name == base.name) {
+        // Unchanged, but the file lacks the name in plain text: save once to write it.
+        let unchanged = document == base.document && name == base.name && !base.needs_listed_name();
+        if self.busy.get_value() || unchanged {
             return;
         }
         self.busy.set_value(true);

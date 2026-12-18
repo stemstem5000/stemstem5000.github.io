@@ -142,13 +142,18 @@ impl<D: Clone> Clone for Opened<D> {
 
 impl<D: Doc> Opened<D> {
     /// The editor of the opened space. A space from before names were kept in
-    /// its file gets the name it had, saved with the next change.
+    /// its file gets the name it had, saved with the next change; one whose
+    /// file lacks the name in plain text is saved once right away.
     pub fn editor(&self) -> SpaceEditor<D> {
         let editor = SpaceEditor::new(self.store.clone(), self.space.clone(), self.synced.clone());
         if self.synced.name.is_empty() && !self.entry.label.is_empty() {
             editor.name.set(self.entry.label.clone());
         }
         editor.offline.set(self.offline);
+        // Files from before the name was listed in plain text get it now, for the admin.
+        if !self.offline && self.synced.needs_listed_name() {
+            editor.save_now();
+        }
         editor
     }
 }

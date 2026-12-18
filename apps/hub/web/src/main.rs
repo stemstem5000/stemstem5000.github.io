@@ -31,8 +31,7 @@ fn Root() -> impl IntoView {
     move || if admin.get() { view! { <Admin on_back=leave /> }.into_any() } else { view! { <Home /> }.into_any() }
 }
 
-/// All spaces of all apps in the data repository. Names are encrypted, so it
-/// shows when each was last changed and the name this device knows.
+/// All spaces of all apps in the data repository, with their names and when each was last changed.
 #[component]
 fn Admin(#[prop(into)] on_back: Callback<()>) -> impl IntoView {
     let token = RwSignal::new(String::new());
@@ -45,9 +44,8 @@ fn Admin(#[prop(into)] on_back: Callback<()>) -> impl IntoView {
                 <h1>"Admin"</h1>
             </header>
             <p class="muted">
-                "Alle Bereiche aller Apps im Daten-Repository. Namen sind verschlüsselt: Du siehst das Datum der letzten "
-                "Änderung und den Namen, falls dieses Gerät den Bereich kennt. Lange Unverändertes ohne bekannten Namen "
-                "ist meist ein vergessener Versuch. Wer dabei ist, kann einen Bereich auch selbst unter «Mehr» löschen. "
+                "Alle Bereiche aller Apps im Daten-Repository, mit Namen und letzter Änderung. «Name noch unbekannt» "
+                "heisst: seit der Umstellung noch nie geöffnet. Lange Unverändertes ist meist ein vergessener Versuch. Wer dabei ist, kann einen Bereich auch selbst unter «Mehr» löschen. "
                 "Zugangslinks erstellst du in jeder App unter " <code>"#admin"</code> "."
             </p>
             <label class="field">
