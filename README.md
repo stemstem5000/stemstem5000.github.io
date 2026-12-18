@@ -22,7 +22,7 @@ Zwei Arten, einen Plan zu führen:
   speicherst sie wieder. Nichts davon wird hochgeladen.
 
 Für «Online» braucht es einen Zugangslink vom Admin (`#admin`); er gilt für alle Apps.
-Verschlüsselung, Synchronisation, Versionen, Zugang und Einladungen kommen aus
+Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
 [`spaces`](https://github.com/stemstem5000/spaces).
 
 ## Was die App kann
