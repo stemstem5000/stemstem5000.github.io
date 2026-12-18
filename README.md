@@ -38,6 +38,13 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
 - **Auswertung**: Kennzahlen, Flussdiagramm (Sankey) Einkommen → Kategorien → Positionen
   inkl. «Nicht verteilt» oder «Fehlbetrag», alternativ ein Ringdiagramm. Dazu eine Tabelle
   mit Anteilen am Einkommen und Kontrollen.
+- **Ohne Verbindung**: Ein Service Worker (`assets/sw.js`) hält die App auf dem Gerät, sie
+  startet auch offline. Online-Bereiche, die das Gerät schon einmal geöffnet hat, öffnen sich
+  aus einer verschlüsselten Kopie; Änderungen werden gesendet, sobald wieder Verbindung
+  besteht. Eine neue Version der App erscheint beim übernächsten Öffnen. Zum Ausprobieren im
+  Entwicklungs-Build: `localStorage.setItem('budget-app:dev-offline', '1')` lässt den
+  Speicher wie ein unerreichbares GitHub antworten; der Service Worker läuft unter
+  `127.0.0.1`, nicht unter `localhost`.
 - **Verlässlichkeit**: Eingaben werden sofort geprüft. Jede Speicherung ist eine neue
   Version. Wurde die Datei anderswo geändert, wird sie nicht stillschweigend
   überschrieben (Chrome/Edge). Ein Zwischenstand bleibt im Browser erhalten.
