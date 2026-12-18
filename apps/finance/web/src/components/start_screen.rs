@@ -157,7 +157,7 @@ pub fn StartScreen(
     let resumable = RwSignal::new(working_copy);
     view! {
         <main class="app">
-            <header class="header"><h1>"Finanzplan"</h1></header>
+            <header class="header"><h1>"Finanzen"</h1></header>
             <h2 class="start-heading">"Online"</h2>
             <p class="muted start-intro">
                 "Verschlüsselt gespeichert und auf allen deinen Geräten – für dich allein oder mit anderen geteilt. "

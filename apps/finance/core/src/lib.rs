@@ -1,4 +1,4 @@
-//! Finanzplan: calculations, validation and file format, without any user interface.
+//! Finanzen (a Finanzplan): calculations, validation and file format, without any user interface.
 //! Everything here is plain Rust and tested with `cargo test`.
 
 pub mod chart;
@@ -49,7 +49,7 @@ use spaces_core::{SpaceApp, Words};
 
 /// How this app keeps its shared spaces (crate spaces).
 pub const SPACE_APP: SpaceApp = SpaceApp {
-    title: "Finanzplan",
+    title: "Finanzen",
     storage_prefix: "finanzapp",
     repo_owner: "stemstem5000",
     repo_name: "app-data",

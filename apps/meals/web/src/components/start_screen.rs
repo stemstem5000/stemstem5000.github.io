@@ -185,7 +185,7 @@ pub fn StartScreen(
     let resumable = RwSignal::new(working_copy);
     view! {
         <main class="app">
-            <header class="header"><h1>"Mahlzeitenplan"</h1></header>
+            <header class="header"><h1>"Kochen"</h1></header>
 
             <section class="mode">
                 <div class="mode__intro">

@@ -1,4 +1,4 @@
-//! Mahlzeitenplan in the browser: Leptos user interface on top of `mahlzeiten-core`.
+//! Kochen in the browser: Leptos user interface on top of `mahlzeiten-core`.
 //!
 //! Two ways to keep a plan: online, encrypted in the data repository (crate
 //! `spaces-web`), one per household; or in a file on this device. A device can

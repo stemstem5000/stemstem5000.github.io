@@ -39,8 +39,8 @@ trunk serve          # http://localhost:8080
 | App        | Link                                       |
 | ---------- | ------------------------------------------ |
 | Budget     | https://stemstem5000.github.io/budget/     |
-| Finanzplan | https://stemstem5000.github.io/finance/    |
-| Mahlzeitenplan | https://stemstem5000.github.io/meals/ |
+| Finanzen   | https://stemstem5000.github.io/finance/    |
+| Kochen     | https://stemstem5000.github.io/meals/      |
 
 ## Neue App hinzufügen
 

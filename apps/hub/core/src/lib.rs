@@ -24,13 +24,13 @@ pub const APPS: &[App] = &[
         icon: "./icons/budget.png",
     },
     App {
-        name: "Finanzplan",
+        name: "Finanzen",
         hint: "Vermögen & Pension",
         href: "https://stemstem5000.github.io/finance/",
         icon: "./icons/finanzplan.png",
     },
     App {
-        name: "Mahlzeitenplan",
+        name: "Kochen",
         hint: "Essensplan für den Haushalt",
         href: "https://stemstem5000.github.io/meals/",
         icon: "./icons/mahlzeiten.png",

@@ -25,7 +25,7 @@ pub struct Words {
 
 #[derive(Clone, Copy, Debug)]
 pub struct SpaceApp {
-    /// Shown in headers and share sheets, e.g. «Mahlzeitenplan».
+    /// Shown in headers and share sheets, e.g. «Kochen».
     pub title: &'static str,
     /// Prefix of every key in local storage and name of the IndexedDB database, e.g. `meal-plan-app`.
     pub storage_prefix: &'static str,

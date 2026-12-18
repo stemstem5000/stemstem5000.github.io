@@ -1,4 +1,4 @@
-//! Finanzplan in the browser: Leptos user interface on top of `finanzapp-core`.
+//! Finanzen in the browser: Leptos user interface on top of `finanzapp-core`.
 //!
 //! Two ways to keep a plan: online, encrypted in the data repository (crate
 //! `spaces-web`), for one person or shared with others; or in a file on this

@@ -1,4 +1,4 @@
-# Mahlzeitenplan
+# Kochen
 
 Die Mahlzeiten-App in Rust: ein Essensplan aus eurem
 Repertoire, als WebAssembly direkt im Browser.

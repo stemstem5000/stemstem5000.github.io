@@ -1,4 +1,4 @@
-//! Mahlzeitenplan: data model, suggestion, merging and storage formats, without any user interface.
+//! Kochen (the meal plan): data model, suggestion, merging and storage formats, without any user interface.
 //! Everything here is plain Rust and tested with `cargo test`.
 
 pub mod dates;
@@ -29,7 +29,7 @@ use spaces_core::{SpaceApp, Words};
 
 /// How this app keeps its shared spaces (crate spaces).
 pub const SPACE_APP: SpaceApp = SpaceApp {
-    title: "Mahlzeitenplan",
+    title: "Kochen",
     storage_prefix: "meal-plan-app",
     repo_owner: "stemstem5000",
     repo_name: "app-data",

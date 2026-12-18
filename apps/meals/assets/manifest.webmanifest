@@ -1,7 +1,7 @@
 {
-  "name": "Mahlzeitenplan",
-  "short_name": "Essen",
-  "description": "Mahlzeitenplan aus eurem Repertoire – eure Daten bleiben in eurer Datei.",
+  "name": "Kochen",
+  "short_name": "Kochen",
+  "description": "Kochen: der Mahlzeitenplan aus eurem Repertoire – eure Daten bleiben in eurer Datei.",
   "lang": "de-CH",
   "start_url": "./",
   "scope": "./",

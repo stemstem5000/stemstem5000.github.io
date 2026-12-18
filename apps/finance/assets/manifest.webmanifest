@@ -1,6 +1,6 @@
 {
-  "name": "Finanzplan",
-  "short_name": "Finanzplan",
+  "name": "Finanzen",
+  "short_name": "Finanzen",
   "description": "Vermögensplanung und Pensionsprojektion – deine Daten bleiben in deiner Datei.",
   "lang": "de-CH",
   "start_url": "./",

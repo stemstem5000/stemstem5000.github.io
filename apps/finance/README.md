@@ -1,4 +1,4 @@
-# Finanzplan
+# Finanzen
 
 Die Finanzplan-App in Rust: Vermögensplanung und
 Pensionsprojektion für die Schweiz, als WebAssembly direkt im Browser.
