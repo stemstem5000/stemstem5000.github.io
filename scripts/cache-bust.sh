@@ -9,7 +9,8 @@ cd "$TRUNK_STAGING_DIR"
 version=$(cat ./*.wasm ./*.js styles.css | cksum | cut -d ' ' -f 1)
 for js in ./*.js; do
     name=$(basename "$js" .js)
-    [ "$name" = boot ] && continue
+    # boot.js is versioned from index.html below; the service worker keeps its address.
+    case "$name" in boot | sw) continue ;; esac
     sed -i.bak "s|'${name}_bg.wasm'|'${name}_bg.wasm?v=${version}'|" "$js"
     sed -i.bak "s|'./${name}.js'|'./${name}.js?v=${version}'|" boot.js
 done

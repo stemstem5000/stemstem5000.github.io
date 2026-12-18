@@ -6,10 +6,12 @@
       Content-Security-Policy: no inline scripts, no third-party hosts, no forms.
       'wasm-unsafe-eval' lets the browser compile the app's own WebAssembly;
       connect-src 'self' is needed to load that .wasm file from this site.
+      worker-src 'self' allows the service worker (assets/sw.js), which keeps
+      the app usable without a connection.
     -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; connect-src 'self' https://api.github.com; form-action 'none'; object-src 'none'; worker-src 'none'; base-uri 'none'"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; connect-src 'self' https://api.github.com; form-action 'none'; object-src 'none'; worker-src 'self'; base-uri 'none'"
     />
     <meta name="referrer" content="no-referrer" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
@@ -30,6 +32,7 @@
     <link data-trunk rel="copy-file" href="assets/icon-512.png" />
     <link data-trunk rel="copy-file" href="assets/manifest.webmanifest" />
     <link data-trunk rel="copy-file" href="assets/boot.js" />
+    <link data-trunk rel="copy-file" href="assets/sw.js" />
     <link data-trunk rel="rust" href="web/Cargo.toml" data-bin="finanzapp-web" data-wasm-opt="z" />
   </head>
   <body>

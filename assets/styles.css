@@ -267,6 +267,7 @@ input:disabled { opacity: 0.5; }
 .savebar__dot { width: 9px; height: 9px; border-radius: 50%; background: var(--good); flex: none; }
 .savebar--pending .savebar__dot, .savebar--saving .savebar__dot { background: var(--accent); }
 .savebar--invalid .savebar__dot, .savebar--error .savebar__dot { background: var(--critical); }
+.savebar--offline .savebar__dot { background: var(--text-muted); }
 .invite-link { margin-top: 10px; font-size: 0.8rem; word-break: break-all; }
 .copy-button { align-self: flex-start; margin-top: 4px; }
 .households { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; }
