@@ -35,7 +35,7 @@ erzeugt hat (`core/tests/compat.rs`).
 |---|---|
 | `core/` | Datenmodell, Validierung, Vorschläge, Bearbeitungen, Dateiformate, Fotos und veröffentlichte Rezepte. Reines Rust ohne Browser. Verschlüsselung, Haushaltsdateien, Zugang und Links kommen aus [`spaces-core`](https://github.com/stemstem5000/spaces). |
 | `core/tests/` | Tests aus den Vitest-Tests übernommen, dazu Kompatibilitätstests mit Dateien der TypeScript-App (`core/tests/fixtures/`, fiktive Daten) |
-| `web/` | Oberfläche mit [Leptos](https://leptos.dev) (CSR). Entsperren, Speichern, Versionen, Einladen, Umschalter und Admin kommen aus [`spaces-web`](https://github.com/stemstem5000/spaces); hier bleiben Plan, Gerichte, Fotos und Rezepte. |
+| `web/` | Oberfläche mit [Leptos](https://leptos.dev) (CSR). Entsperren, Speichern, Einladen, Umschalter und Admin kommen aus [`spaces-web`](https://github.com/stemstem5000/spaces); hier bleiben Plan, Gerichte, Fotos und Rezepte. |
 | `assets/` | Stylesheet, Icons, Manifest und `boot.js`, das das WebAssembly startet |
 | `index.html`, `Trunk.toml` | Einstieg für [Trunk](https://trunkrs.dev), das die Website baut |
 
