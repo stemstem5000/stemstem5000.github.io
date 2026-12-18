@@ -1,0 +1,97 @@
+//! Timestamps as the browser writes them (`Date.toISOString()`), without time zones.
+
+/// Days since 1970-01-01 (Howard Hinnant's `days_from_civil`).
+fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;
+    let mp = (m + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+fn civil_from_days(z: i64) -> (i64, i64, i64) {
+    let z = z + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    (if m <= 2 { y + 1 } else { y }, m, d)
+}
+
+fn parts(date: &str) -> Option<(i64, i64, i64)> {
+    let bytes = date.as_bytes();
+    if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
+        return None;
+    }
+    let digits = |r: std::ops::Range<usize>| {
+        bytes[r.clone()].iter().all(u8::is_ascii_digit).then(|| date[r].parse::<i64>().ok()).flatten()
+    };
+    Some((digits(0..4)?, digits(5..7)?, digits(8..10)?))
+}
+
+fn to_days(date: &str) -> i64 {
+    let (y, m, d) = parts(date).unwrap_or((1970, 1, 1));
+    days_from_civil(y, m, d)
+}
+
+fn from_days(days: i64) -> String {
+    let (y, m, d) = civil_from_days(days);
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+/// True for an existing date written as `YYYY-MM-DD`.
+pub fn is_iso_date(value: &str) -> bool {
+    parts(value).is_some_and(|(y, m, d)| from_days(days_from_civil(y, m, d)) == value)
+}
+
+/// Milliseconds since 1970 for `YYYY-MM-DDTHH:MM[:SS[.fff]]Z` (as written by `Date.toISOString()`); None otherwise.
+pub fn iso_datetime_millis(text: &str) -> Option<i64> {
+    if !is_iso_datetime(text) {
+        return None;
+    }
+    let days = to_days(&text[..10]);
+    let number = |r: std::ops::Range<usize>| text.get(r).and_then(|t| t.parse::<i64>().ok());
+    let (hours, minutes) = (number(11..13)?, number(14..16)?);
+    let rest = &text[16..text.len() - 1];
+    let (seconds, millis) = match rest.strip_prefix(':') {
+        None => (0, 0),
+        Some(s) => {
+            let (whole, fraction) = s.split_once('.').map_or((s, ""), |(w, f)| (w, f));
+            let millis = format!("{fraction:0<3}")[..3].parse::<i64>().ok()?;
+            (whole.parse::<i64>().ok()?, millis)
+        }
+    };
+    Some(((days * 24 + hours) * 60 + minutes) * 60_000 + seconds * 1000 + millis)
+}
+
+/// `YYYY-MM-DDTHH:MM[:SS[.fff…]]Z`, as written by `Date.toISOString()`.
+pub fn is_iso_datetime(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let digits = |range: std::ops::Range<usize>| bytes.get(range).is_some_and(|d| d.iter().all(u8::is_ascii_digit));
+    let at = |i: usize, c: u8| bytes.get(i) == Some(&c);
+    if !(digits(0..4) && at(4, b'-') && digits(5..7) && at(7, b'-') && digits(8..10) && at(10, b'T'))
+        || !(digits(11..13) && at(13, b':') && digits(14..16))
+        || !is_iso_date(&text[..10])
+    {
+        return false;
+    }
+    let number = |range: std::ops::Range<usize>| text[range].parse::<u32>().unwrap_or(99);
+    if number(11..13) > 23 || number(14..16) > 59 {
+        return false;
+    }
+    let Some(rest) = text[16..].strip_suffix('Z') else { return false };
+    if rest.is_empty() {
+        return true;
+    }
+    let Some(seconds) = rest.strip_prefix(':') else { return false };
+    let (whole, fraction) = seconds.split_once('.').map_or((seconds, None), |(w, f)| (w, Some(f)));
+    let two_digits =
+        whole.len() == 2 && whole.bytes().all(|b| b.is_ascii_digit()) && whole.parse::<u32>().unwrap_or(99) <= 59;
+    two_digits && fraction.is_none_or(|f| !f.is_empty() && f.bytes().all(|b| b.is_ascii_digit()))
+}

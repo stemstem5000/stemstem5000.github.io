@@ -1,0 +1,32 @@
+//! Shared, encrypted spaces in a GitHub data repository, for several apps.
+//!
+//! A space is one encrypted file with its own passphrase. Whether one person
+//! uses it or a whole household only depends on who was invited. An app
+//! describes what it keeps in a space through [`SpaceDocument`]; this crate
+//! does the rest: file format, encryption, the signed registry of spaces,
+//! saving with three-way merge, repair after tampering, invitation links and
+//! the list of spaces a device knows.
+//!
+//! Encryption and the repository are reached through the traits [`Crypto`]
+//! and [`DataStore`]: the browser implements them with WebCrypto and the
+//! GitHub API (`spaces-web`), the tests with pure Rust and memory.
+
+pub mod crypto;
+pub mod dates;
+pub mod device;
+pub mod encoding;
+mod error;
+pub mod links;
+pub mod offline;
+pub mod registry;
+pub mod space;
+pub mod store;
+#[cfg(feature = "test-support")]
+pub mod testing;
+mod validation;
+
+pub use crypto::{Crypto, KdfParams, PublicJwk};
+pub use error::Error;
+pub use space::{Space, SpaceDocument, Synced};
+pub use store::{DataStore, DirEntry, MemoryStore, RemoteFile};
+pub use validation::{ValidationIssue, is_hex_id, js_length};

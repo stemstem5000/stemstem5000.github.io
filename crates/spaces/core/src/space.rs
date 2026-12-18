@@ -1,0 +1,476 @@
+//! One space in the data repository: the file format (only the key
+//! parameters are readable, the content is encrypted), loading and saving with
+//! merging, and the repair after a file was deleted, damaged or reset.
+//!
+//! The file format is the one the meal planner introduced for households
+//! (`households/<id>.json`, field `householdId`); only the format name and the
+//! field of the content differ between apps (see [`SpaceDocument`]).
+
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use crate::Error;
+use crate::crypto::{Crypto, KdfParams, decrypt_text, encrypt_text};
+use crate::encoding::is_base64;
+use crate::store::DataStore;
+use crate::validation::{ValidationIssue, is_hex_id, js_length};
+
+pub const SPACE_FORMAT_VERSION: u32 = 1;
+/// Longest name of a space, in characters as JavaScript counts them.
+pub const MAX_NAME: usize = 100;
+
+/// A fresh id for a new space: 16 hex digits.
+pub fn new_space_id(crypto: &impl Crypto) -> String {
+    crypto.random_hex(8)
+}
+
+/// What an app keeps in a space.
+pub trait SpaceDocument: Clone + PartialEq + Serialize + DeserializeOwned + 'static {
+    /// Written as `format` into the file and bound to the ciphertext, e.g. `meal-plan-household`.
+    const FILE_FORMAT: &'static str;
+    /// The field of the encrypted content that holds the document, e.g. `plan`.
+    const CONTENT_KEY: &'static str;
+
+    /// Checks and normalizes the document read from a file.
+    fn validate(value: Value) -> Result<Self, Vec<ValidationIssue>>;
+
+    /// Combines two people's changes made from the same `base` (three-way merge).
+    fn merge(base: &Self, mine: &Self, theirs: &Self) -> Self;
+
+    /// Checks a document being edited; only valid documents are saved.
+    fn check(&self) -> Result<Self, Vec<ValidationIssue>> {
+        Self::validate(serde_json::to_value(self).expect("documents serialize"))
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Cipher {
+    /// Always `AES-GCM`.
+    pub name: String,
+    pub iv: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpaceFile {
+    pub format: String,
+    pub format_version: u32,
+    #[serde(rename = "householdId")]
+    pub space_id: String,
+    pub kdf: KdfParams,
+    pub cipher: Cipher,
+    pub data: String,
+}
+
+/// What is encrypted.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SpaceContent<D> {
+    pub document: D,
+    /// The space's name, chosen by its people. Empty in files from before
+    /// names were kept here (their name was in the registry).
+    pub name: String,
+    pub saved_at: String,
+    /// Counts up with every save. It is encrypted with the document, so nobody
+    /// without the passphrase can forge it: a device that has seen revision n
+    /// rejects any file with a lower one. Files from before it was added count as 0.
+    pub revision: u64,
+}
+
+/// Where the spaces' files are (the name comes from the meal planner).
+pub const SPACES_DIR: &str = "households";
+
+pub fn space_path(space_id: &str) -> String {
+    format!("{SPACES_DIR}/{space_id}.json")
+}
+
+fn invalid(path: &str, message: &str) -> Error {
+    Error::InvalidSpaceFile(vec![ValidationIssue::new(path, message)])
+}
+
+pub fn parse_space_file<D: SpaceDocument>(text: &str, expected_id: &str) -> Result<SpaceFile, Error> {
+    let raw: Value = serde_json::from_str(text).map_err(|_| invalid("", "Kein gültiges JSON"))?;
+    let file: SpaceFile = serde_json::from_value(raw).map_err(|e| invalid("", &format!("Ungültiges Format ({e})")))?;
+    let mut issues = Vec::new();
+    let mut check = |ok: bool, path: &str, message: &str| {
+        if !ok {
+            issues.push(ValidationIssue::new(path, message));
+        }
+    };
+    check(file.format == D::FILE_FORMAT, "format", "Unbekanntes Format");
+    check(file.format_version == SPACE_FORMAT_VERSION, "formatVersion", "Unbekannte Version");
+    check(is_hex_id(&file.space_id), "householdId", "Ungültige ID");
+    check(file.kdf.name == "PBKDF2" && file.kdf.hash == "SHA-256", "kdf", "Unbekanntes Verfahren");
+    check((1000..=10_000_000).contains(&file.kdf.iterations), "kdf.iterations", "Ungültige Anzahl Durchgänge");
+    check(is_base64(&file.kdf.salt), "kdf.salt", "Kein base64");
+    check(file.cipher.name == "AES-GCM", "cipher.name", "Unbekanntes Verfahren");
+    check(is_base64(&file.cipher.iv), "cipher.iv", "Kein base64");
+    check(is_base64(&file.data), "data", "Kein base64");
+    if !issues.is_empty() {
+        return Err(Error::InvalidSpaceFile(issues));
+    }
+    if file.space_id != expected_id {
+        return Err(invalid("householdId", "Gehört zu einem anderen Bereich"));
+    }
+    Ok(file)
+}
+
+pub fn serialize_space_file(file: &SpaceFile) -> String {
+    format!("{}\n", serde_json::to_string_pretty(file).expect("files serialize"))
+}
+
+/// The ciphertext is bound to the app and the space, so a file copied to another space cannot be opened there.
+fn context<D: SpaceDocument>(space_id: &str) -> String {
+    format!("{}:v{SPACE_FORMAT_VERSION}:{space_id}", D::FILE_FORMAT)
+}
+
+pub async fn encrypt_space<C: Crypto, D: SpaceDocument>(
+    crypto: &C,
+    key: &C::Key,
+    kdf: &KdfParams,
+    space_id: &str,
+    content: &SpaceContent<D>,
+) -> Result<SpaceFile, Error> {
+    let mut fields = Map::new();
+    fields.insert(D::CONTENT_KEY.into(), serde_json::to_value(&content.document).expect("documents serialize"));
+    if !content.name.is_empty() {
+        fields.insert("name".into(), content.name.clone().into());
+    }
+    fields.insert("savedAt".into(), content.saved_at.clone().into());
+    fields.insert("revision".into(), content.revision.into());
+    let text = Value::Object(fields).to_string();
+    let encrypted = encrypt_text(crypto, key, &text, &context::<D>(space_id)).await?;
+    Ok(SpaceFile {
+        format: D::FILE_FORMAT.into(),
+        format_version: SPACE_FORMAT_VERSION,
+        space_id: space_id.into(),
+        kdf: kdf.clone(),
+        cipher: Cipher { name: "AES-GCM".into(), iv: encrypted.iv },
+        data: encrypted.data,
+    })
+}
+
+/// Decrypts and validates; `Error::Decryption` for a wrong key, `Error::InvalidSpaceFile` for bad content.
+pub async fn decrypt_space<C: Crypto, D: SpaceDocument>(
+    crypto: &C,
+    key: &C::Key,
+    file: &SpaceFile,
+) -> Result<SpaceContent<D>, Error> {
+    let text = decrypt_text(crypto, key, &file.cipher.iv, &file.data, &context::<D>(&file.space_id)).await?;
+    let mut raw: Value = serde_json::from_str(&text).map_err(|_| invalid("", "Kein gültiges JSON"))?;
+    let document = D::validate(raw.get_mut(D::CONTENT_KEY).map(Value::take).unwrap_or(Value::Null))
+        .map_err(Error::InvalidSpaceFile)?;
+    let revision = raw
+        .get("revision")
+        .and_then(Value::as_f64)
+        .filter(|r| r.fract() == 0.0 && *r >= 0.0 && *r <= 9_007_199_254_740_991.0)
+        .map_or(0, |r| r as u64);
+    let saved_at = raw.get("savedAt").and_then(Value::as_str).unwrap_or("").to_owned();
+    let name = raw.get("name").and_then(Value::as_str).map(str::trim).unwrap_or("");
+    let name = if js_length(name) <= MAX_NAME { name.to_owned() } else { String::new() };
+    Ok(SpaceContent { document, name, saved_at, revision })
+}
+
+// Loading and saving. Saving never overwrites a change made elsewhere: on a
+// conflict the latest version is loaded, both changes are merged and the
+// result is saved on top.
+
+/// A space this device can open.
+#[derive(Clone, Debug)]
+pub struct Space<K> {
+    pub id: String,
+    pub key: K,
+}
+
+/// The state last read from or written to the repository.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Synced<D> {
+    pub document: D,
+    /// Empty if the file has none yet.
+    pub name: String,
+    pub sha: String,
+    pub saved_at: String,
+    pub kdf: KdfParams,
+    pub revision: u64,
+}
+
+const MAX_ATTEMPTS: u32 = 4;
+
+pub async fn read_space_file<D: SpaceDocument>(
+    store: &impl DataStore,
+    space_id: &str,
+) -> Result<Option<(SpaceFile, String)>, Error> {
+    let Some(remote) = store.read(&space_path(space_id)).await? else { return Ok(None) };
+    Ok(Some((parse_space_file::<D>(&remote.text, space_id)?, remote.sha)))
+}
+
+/// Decrypts a file that was read; `Error::Rollback` if it is older than `min_revision`.
+pub async fn open_space_file<C: Crypto, D: SpaceDocument>(
+    crypto: &C,
+    space: &Space<C::Key>,
+    file: &SpaceFile,
+    sha: &str,
+    min_revision: u64,
+) -> Result<Synced<D>, Error> {
+    let content = decrypt_space::<C, D>(crypto, &space.key, file).await?;
+    if content.revision < min_revision {
+        return Err(Error::Rollback { found: content.revision, expected: min_revision });
+    }
+    Ok(Synced {
+        document: content.document,
+        name: content.name,
+        sha: sha.to_owned(),
+        saved_at: content.saved_at,
+        kdf: file.kdf.clone(),
+        revision: content.revision,
+    })
+}
+
+pub async fn load_space<C: Crypto, D: SpaceDocument>(
+    store: &impl DataStore,
+    crypto: &C,
+    space: &Space<C::Key>,
+    min_revision: u64,
+) -> Result<Option<Synced<D>>, Error> {
+    let Some((file, sha)) = read_space_file::<D>(store, &space.id).await? else { return Ok(None) };
+    open_space_file(crypto, space, &file, &sha, min_revision).await.map(Some)
+}
+
+/// Creates the space's file. `Error::Conflict` if it exists already.
+pub async fn create_space<C: Crypto, D: SpaceDocument>(
+    store: &impl DataStore,
+    crypto: &C,
+    space: &Space<C::Key>,
+    kdf: &KdfParams,
+    name: &str,
+    document: D,
+    now: &str,
+) -> Result<Synced<D>, Error> {
+    let content = SpaceContent { document, name: name.trim().to_owned(), saved_at: now.to_owned(), revision: 1 };
+    let file = encrypt_space(crypto, &space.key, kdf, &space.id, &content).await?;
+    let message = format!("Bereich {} eingerichtet", space.id);
+    let sha = store.write(&space_path(&space.id), &serialize_space_file(&file), None, &message).await?;
+    Ok(Synced {
+        document: content.document,
+        name: content.name,
+        sha,
+        saved_at: content.saved_at,
+        kdf: kdf.clone(),
+        revision: 1,
+    })
+}
+
+pub struct SaveResult<D> {
+    pub synced: Synced<D>,
+    /// True if changes made elsewhere were merged in.
+    pub merged: bool,
+}
+
+/// Saves `document` under `name` on top of `base`. Changed elsewhere in the
+/// meantime: both changes are merged; the name only if it was changed here.
+pub async fn save_space<C: Crypto, D: SpaceDocument>(
+    store: &impl DataStore,
+    crypto: &C,
+    space: &Space<C::Key>,
+    base: &Synced<D>,
+    name: &str,
+    document: D,
+    now: &str,
+) -> Result<SaveResult<D>, Error> {
+    let mut current = base.clone();
+    let mut next = document;
+    let mut name = name.trim().to_owned();
+    let mut merged = false;
+    let path = space_path(&space.id);
+    let message = format!("Bereich {} aktualisiert", space.id);
+    for attempt in 1.. {
+        let content = SpaceContent {
+            document: next.clone(),
+            name: name.clone(),
+            saved_at: now.to_owned(),
+            revision: current.revision + 1,
+        };
+        let file = encrypt_space(crypto, &space.key, &current.kdf, &space.id, &content).await?;
+        match store.write(&path, &serialize_space_file(&file), Some(&current.sha), &message).await {
+            Ok(sha) => {
+                let synced = Synced {
+                    document: next,
+                    name,
+                    sha,
+                    saved_at: content.saved_at,
+                    kdf: current.kdf,
+                    revision: content.revision,
+                };
+                return Ok(SaveResult { synced, merged });
+            }
+            Err(Error::Conflict) if attempt < MAX_ATTEMPTS => {
+                // An old version written back must not be merged into the document.
+                let latest =
+                    load_space::<C, D>(store, crypto, space, current.revision).await?.ok_or(Error::MissingSpace)?;
+                next = D::merge(&current.document, &next, &latest.document);
+                if name == current.name {
+                    name = latest.name.clone();
+                }
+                current = latest;
+                merged = true;
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    unreachable!("the loop returns")
+}
+
+/// An older version of the document, from the repository's history.
+pub async fn load_version<C: Crypto, D: SpaceDocument>(
+    store: &impl DataStore,
+    crypto: &C,
+    space: &Space<C::Key>,
+    commit_sha: &str,
+) -> Result<Option<SpaceContent<D>>, Error> {
+    let Some(text) = store.read_at(&space_path(&space.id), commit_sha).await? else { return Ok(None) };
+    let file = parse_space_file::<D>(&text, &space.id)?;
+    decrypt_space(crypto, &space.key, &file).await.map(Some)
+}
+
+// Repair: bring back the newest genuine version after the file was deleted, damaged or reset.
+
+/// How many versions of the history are looked at when repairing.
+const MAX_REPAIR_VERSIONS: usize = 200;
+/// Every distinct set of key parameters costs a slow key derivation; a forged history must not make that endless.
+const MAX_KEY_DERIVATIONS: usize = 3;
+
+#[derive(Clone, Debug)]
+pub struct Restorable<K> {
+    /// The file exactly as it was stored: written back unchanged.
+    pub text: String,
+    pub space: Space<K>,
+    pub kdf: KdfParams,
+    pub revision: u64,
+    pub saved_at: String,
+}
+
+/// Searches the history for the version with the highest revision that opens
+/// with the space's key. Old versions written back by someone else have a
+/// lower revision, files they made up do not open at all. `key_for` gives the
+/// key for a file's parameters: the device's stored key, or one derived from
+/// the passphrase; None if it has none for them.
+pub async fn find_restorable<C: Crypto, D: SpaceDocument, F, Fut>(
+    store: &impl DataStore,
+    crypto: &C,
+    space_id: &str,
+    key_for: F,
+) -> Result<Option<Restorable<C::Key>>, Error>
+where
+    F: Fn(KdfParams) -> Fut,
+    Fut: Future<Output = Result<Option<C::Key>, Error>>,
+{
+    let path = space_path(space_id);
+    let mut keys: Vec<(String, Option<C::Key>)> = Vec::new();
+    let mut best: Option<Restorable<C::Key>> = None;
+    let mut seen = 0;
+    let mut page = 1;
+    'pages: while seen < MAX_REPAIR_VERSIONS {
+        let commits = store.history(&path, page).await?;
+        if commits.is_empty() {
+            break;
+        }
+        page += 1;
+        for commit in commits {
+            seen += 1;
+            if seen > MAX_REPAIR_VERSIONS {
+                break 'pages;
+            }
+            let Some(text) = store.read_at(&path, &commit.sha).await? else { continue };
+            let Ok(file) = parse_space_file::<D>(&text, space_id) else { continue };
+            let kdf_id = format!("{}:{}", file.kdf.iterations, file.kdf.salt);
+            let key = match keys.iter().find(|(id, _)| *id == kdf_id) {
+                Some((_, key)) => key.clone(),
+                None if keys.len() >= MAX_KEY_DERIVATIONS => continue,
+                None => {
+                    let key = key_for(file.kdf.clone()).await?;
+                    keys.push((kdf_id, key.clone()));
+                    key
+                }
+            };
+            let Some(key) = key else { continue };
+            match decrypt_space::<C, D>(crypto, &key, &file).await {
+                Ok(content) => {
+                    if best.as_ref().is_none_or(|b| content.revision > b.revision) {
+                        best = Some(Restorable {
+                            text,
+                            space: Space { id: space_id.to_owned(), key },
+                            kdf: file.kdf,
+                            revision: content.revision,
+                            saved_at: content.saved_at,
+                        });
+                    }
+                }
+                // Not a genuine version of this space: keep looking.
+                Err(Error::Decryption | Error::InvalidSpaceFile(_)) => {}
+                Err(error) => return Err(error),
+            }
+        }
+    }
+    Ok(best)
+}
+
+/// Writes a version found by [`find_restorable`] back as the current file.
+pub async fn restore_space<C: Crypto, D: SpaceDocument>(
+    store: &impl DataStore,
+    crypto: &C,
+    restorable: &Restorable<C::Key>,
+    current_sha: Option<&str>,
+) -> Result<Synced<D>, Error> {
+    let id = &restorable.space.id;
+    let message = format!("Bereich {id} wiederhergestellt");
+    let sha = store.write(&space_path(id), &restorable.text, current_sha, &message).await?;
+    let file = parse_space_file::<D>(&restorable.text, id)?;
+    open_space_file(crypto, &restorable.space, &file, &sha, 0).await
+}
+
+// Finding spaces again: a person who lost their device (or link) knows the
+// passphrase. Names are encrypted, so the only way is to try it on every space.
+
+/// A space that opens with the passphrase given to [`find_by_passphrase`].
+#[derive(Clone, Debug)]
+pub struct Found<K> {
+    pub space: Space<K>,
+    pub kdf: KdfParams,
+    /// Empty for files from before names were kept in them.
+    pub name: String,
+}
+
+/// The ids of all spaces of this app in the repository.
+pub async fn list_spaces(store: &impl DataStore) -> Result<Vec<String>, Error> {
+    let entries = store.list(SPACES_DIR).await?;
+    Ok(entries
+        .into_iter()
+        .filter(|e| e.kind == crate::store::EntryType::File)
+        .filter_map(|e| e.name.strip_suffix(".json").map(str::to_owned))
+        .filter(|id| is_hex_id(id))
+        .collect())
+}
+
+/// Tries the passphrase on every space of this app, except those in `skip`
+/// (already on this device). Each file has its own salt, so this costs one
+/// key derivation per space.
+pub async fn find_by_passphrase<C: Crypto, D: SpaceDocument>(
+    store: &impl DataStore,
+    crypto: &C,
+    passphrase: &str,
+    skip: &[String],
+) -> Result<Vec<Found<C::Key>>, Error> {
+    let mut found = Vec::new();
+    for id in list_spaces(store).await? {
+        if skip.contains(&id) {
+            continue;
+        }
+        // Files of other apps or damaged ones simply do not match.
+        let Ok(Some((file, _))) = read_space_file::<D>(store, &id).await else { continue };
+        let key = crypto.derive_key(passphrase, &file.kdf).await?;
+        if let Ok(content) = decrypt_space::<C, D>(crypto, &key, &file).await {
+            found.push(Found { space: Space { id, key }, kdf: file.kdf, name: content.name });
+        }
+    }
+    Ok(found)
+}

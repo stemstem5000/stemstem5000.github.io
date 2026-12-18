@@ -1,0 +1,77 @@
+# Spaces
+
+Gemeinsame, verschlüsselte Bereiche für die Web-Apps (Mahlzeitenplan, Budget, …),
+in Rust, als WebAssembly im Browser.
+
+Ein **Bereich** ist eine verschlüsselte Datei mit eigener Passphrase in einem privaten
+Daten-Repository auf GitHub, für eine Person oder mehrere. Ein Gerät kann mehrere Bereiche
+kennen und oben in der App zwischen ihnen wechseln.
+
+**Zugang:** Der Admin gibt einer Person einen Zugangslink mit ihrem Token für das
+Daten-Repository (`#admin` in jeder App). Alle Apps laufen unter derselben Adresse und teilen
+sich den Token, ein Link reicht also für alle. Damit legt die Person selbst Bereiche an
+(Name, Passphrase) und lädt andere mit einem Einladungslink dazu ein.
+Auf einem neuen Gerät (oder ohne den alten Link) genügen ein Zugangslink und die
+Passphrase: «Wiederfinden» probiert sie an allen Bereichen der App aus. Bereiche öffnen sich
+immer mit dem aktuellen Zugang des Geräts, ein neuer Zugangslink bringt also alles wieder
+zum Laufen.
+
+Alle Apps teilen sich ein Daten-Repository; jede legt ihre Dateien in einem eigenen Ordner
+ab (`data_dir`: `meals/`, `budget/`, `finance/`).
+
+Der Code stammt aus dem Mahlzeitenplan. Dateiformat, Verzeichnis und Speicherschlüssel
+im Browser sind dieselben geblieben, so bleiben Geräte angemeldet und Dateien lesbar.
+
+## Was die Crates können
+
+- **Verschlüsselung**: Schlüssel aus der Passphrase (PBKDF2-SHA-256, 600 000 Durchgänge),
+  AES-GCM. Das Format der App und die ID des Bereichs sind an den Geheimtext gebunden.
+  GitHub sieht nur Geheimtext.
+- **Speichern ohne Überschreiben**: Jede Speicherung ist ein Commit. Hat jemand anderes
+  inzwischen gespeichert, werden beide Änderungen zusammengeführt (Dreiweg-Merge der App).
+- **Schutz vor Manipulation**: Ein Zähler im Geheimtext erkennt alte, zurückgeschriebene
+  Dateien. Die neuste echte Version lässt sich aus dem Verlauf wiederherstellen.
+- **Name**: steht verschlüsselt in der Datei; ändern zwei Geräte gleichzeitig, gewinnt
+  die Umbenennung. Bereiche aus der Zeit des signierten Verzeichnisses übernehmen ihren
+  Namen von dort beim nächsten Speichern.
+- **Links** (alles im Fragment, nie an einen Server): Zugang (Token), Einladungen
+  (Bereich, Token, Name) und Anfragen für einen Zugang.
+- **Gerät**: Liste der Bereiche mit Token und Namen, offener Bereich. Den einzelnen Zugang
+  früherer Versionen übernimmt sie automatisch.
+- **Ohne Verbindung**: Jedes Gerät hält pro Bereich eine verschlüsselte Kopie (IndexedDB
+  `spaces-offline`): den letzten Stand und noch nicht gesendete Änderungen. Ist GitHub nicht
+  erreichbar, öffnet sich der Bereich aus der Kopie; die Änderungen werden gesendet (und mit
+  denen anderer Geräte zusammengeführt), sobald die Verbindung wieder da ist.
+- **Oberfläche** (`spaces-web`): automatisch speichernder Editor, Entsperren, Einrichten,
+  Reparieren, Einladen, Umbenennen, Abmelden, Umschalter, Startkarten
+  (Bereiche, neu anlegen, Link einfügen, Zugang anfragen), Admin-Bereich (Zugangslinks).
+
+## Aufbau
+
+| Ordner | Inhalt |
+|---|---|
+| `core/` | `spaces-core`: alles ohne Browser, getestet mit `cargo test`. Das Feature `test-support` liefert reine Rust-Implementierungen für die Tests der Apps. |
+| `web/` | `spaces-web`: WebCrypto, GitHub-API, IndexedDB, local storage, Leptos-Ansichten |
+
+## In einer App verwenden
+
+1. Das Dokument der App beschreibt, wie es heisst, gelesen und zusammengeführt wird:
+
+   ```rust
+   impl spaces_core::SpaceDocument for Budget {
+       const FILE_FORMAT: &'static str = "budget-space";
+       const CONTENT_KEY: &'static str = "budget";
+       fn validate(value: Value) -> Result<Self, Vec<ValidationIssue>> { … }
+       fn merge(base: &Self, mine: &Self, theirs: &Self) -> Self { … }
+   }
+   ```
+
+2. Beim Start einmal `spaces_web::configure(&APP)` mit Namen, Speicherpräfix,
+   Daten-Repository und Ordner darin, Format des Verzeichnisses und öffentlichem Admin-Schlüssel.
+3. `space_gate` öffnet den aktiven Bereich, `SpaceEditor` speichert, `SpaceSwitcher` wechselt.
+
+Abhängigkeit mit fester Version:
+
+```toml
+spaces-core = { git = "https://github.com/stemstem5000/spaces", rev = "…" }
+```
