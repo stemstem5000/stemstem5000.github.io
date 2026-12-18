@@ -43,10 +43,12 @@
   }
   .header > .tabs .tab { padding-top: 10px; padding-bottom: 10px; }
   .app:has(.header > .tabs) { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+  /* Reaches 200px below the viewport: in Safari the page also scrolls under
+     the floating address bar, below the bottom edge of fixed elements. */
   .app:has(.header > .tabs)::after {
-    content: ""; position: fixed; z-index: 19; left: 0; right: 0; bottom: 0;
-    height: calc(96px + env(safe-area-inset-bottom));
-    background: linear-gradient(to bottom, transparent, var(--page) 55%);
+    content: ""; position: fixed; z-index: 19; left: 0; right: 0; bottom: -200px;
+    height: calc(296px + env(safe-area-inset-bottom));
+    background: linear-gradient(to bottom, transparent, var(--page) 56px);
     pointer-events: none;
   }
   body:has(input:focus, textarea:focus, select:focus) .header > .tabs,
