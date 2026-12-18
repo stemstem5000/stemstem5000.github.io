@@ -72,3 +72,24 @@ im Browser sind dieselben geblieben, so bleiben Geräte angemeldet und Dateien l
 
 Die Apps im selben Monorepo hängen über den Pfad davon ab (`[workspace.dependencies]` der
 `Cargo.toml` im Hauptordner): Eine Änderung hier gilt sofort für alle und wird mit ihnen getestet.
+
+## Grenzen und Ideen für später
+
+Bewusst so entschieden:
+
+- «Persönlich» und «Haushalt» sind kein eigenes Konzept: Ob einen Bereich eine Person nutzt
+  oder mehrere, hängt nur davon ab, wer eingeladen ist.
+- Ein Token gilt für das ganze Daten-Repository, nicht für eine Datei. Die Bereiche
+  trennen die Passphrasen; ein Einladungslink darf deshalb ein Token weitergeben.
+- Es ist immer nur ein Bereich offen. Andere Bereiche werden nicht im Hintergrund
+  synchronisiert, sondern beim Öffnen geladen.
+- Der lokale Modus (Datei auf dem Gerät) bleibt in allen Apps.
+
+Noch nicht umgesetzt:
+
+- Ein persönlicher Schlüssel, der alle Bereiche einer Person entsperrt, statt einer
+  Passphrase pro Bereich.
+- Synchronisieren im Hintergrund für Bereiche, die nicht offen sind.
+- Bereiche zwischen Apps teilen, z. B. Budget und Finanzen in einer Datei.
+- Ein Finanzplan-Bereich für mehrere Personen (Paar mit gemeinsamer Projektion); heute ist
+  er für eine Person gedacht, technisch aber wie jeder Bereich teilbar.
