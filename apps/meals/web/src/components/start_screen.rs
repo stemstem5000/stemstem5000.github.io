@@ -185,7 +185,12 @@ pub fn StartScreen(
     let resumable = RwSignal::new(working_copy);
     view! {
         <main class="app">
-            <header class="header"><h1>"Kochen"</h1></header>
+            <header class="header">
+                <div class="header__title">
+                    <a class="button button--ghost" href="/">"← Alle Apps"</a>
+                    <h1>"Kochen"</h1>
+                </div>
+            </header>
 
             <section class="mode">
                 <div class="mode__intro">
