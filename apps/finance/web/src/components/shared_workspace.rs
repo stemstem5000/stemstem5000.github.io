@@ -13,7 +13,6 @@ use spaces_web::components::workspace::{
     delete_section, invite_section, leave_section, name_section, sync_notices, sync_status,
 };
 use spaces_web::editor::SpaceEditor;
-use spaces_web::store::Store;
 
 use super::wizard::NewClientWizard;
 use super::workspace::{PLAN_TABS, PlanView, plan_view};
@@ -28,13 +27,6 @@ enum Tab {
 }
 
 /// The token the store was opened with, for invitations.
-fn open_token(store: &Store) -> String {
-    match store {
-        Store::Github { token } => token.clone(),
-        Store::Browser => "dev".into(),
-    }
-}
-
 /// The current state as a plan file, like the ones opened from this device.
 fn download_copy(name: String, plan: FinancialPlan) {
     let document = create_document(&name, plan, "Kopie des Online-Finanzplans", &now_iso());
@@ -111,7 +103,7 @@ pub fn SharedWorkspace(
     #[prop(into)] on_home: Callback<()>,
 ) -> impl IntoView {
     let editor = opened.editor();
-    let access = StoredValue::new(DeviceAccess { space_id: opened.space.id.clone(), token: open_token(&opened.store) });
+    let access = StoredValue::new(DeviceAccess { space_id: opened.space.id.clone(), token: opened.store.token() });
     let plan = PlanDraft::new(editor.draft, opened.synced.document.clone());
     let is_empty = move || editor.draft.with(|p| p.assets.is_empty() && p.assumptions.monthly_net_salary == 0.0);
     let tab = RwSignal::new(Tab::Plan(if is_empty() { PlanView::Inputs } else { PlanView::Overview }));

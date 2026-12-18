@@ -7,6 +7,14 @@ Startbildschirm für alle meine Web-Apps.
 In Rust geschrieben: eine kleine [Leptos](https://leptos.dev)-Seite, die als WebAssembly
 im Browser läuft und mit [Trunk](https://trunkrs.dev) gebaut wird.
 
+## Admin
+
+Unter `https://stemstem5000.github.io/#admin` stehen alle Bereiche aller Apps im
+Daten-Repository: pro App mit letzter Änderung und, falls dieses Gerät den Bereich kennt,
+seinem Namen (die Namen sind verschlüsselt). Vergessene lassen sich dort löschen. Ohne
+eingetippten Token gilt der Zugang dieses Geräts. Die Apps stehen in `SPACE_APPS` in
+`web/src/main.rs`; ihre Einstellungen (`SPACE_APP`) liegen im `core` jeder App.
+
 ## Aufbau
 
 | Ordner | Inhalt |
@@ -39,6 +47,8 @@ trunk serve          # http://localhost:8080
    `Cargo.toml` im Hauptordner eintragen. `scripts/build.sh` baut sie nach `/<pfad>/`.
 2. Icon (quadratisches PNG, z. B. `icon-192.png` der App) nach `assets/icons/` kopieren.
 3. In `core/src/lib.rs` einen Eintrag in `APPS` ergänzen. Die Tests prüfen, dass das Icon existiert.
+4. Hat die App gemeinsame Bereiche: ihr `SPACE_APP` in `SPACE_APPS` (`web/src/main.rs`) eintragen,
+   dann erscheint sie in der Admin-Übersicht.
 
 ## Veröffentlichen
 

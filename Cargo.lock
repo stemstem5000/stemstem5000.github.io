@@ -770,9 +770,13 @@ version = "0.1.0"
 name = "hub-web"
 version = "0.1.0"
 dependencies = [
+ "budget-core",
  "console_error_panic_hook",
+ "finanzapp-core",
  "hub-core",
  "leptos",
+ "mahlzeiten-core",
+ "spaces-web",
 ]
 
 [[package]]

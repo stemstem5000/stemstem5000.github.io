@@ -17,41 +17,18 @@ mod working_copy;
 
 use leptos::prelude::*;
 use mahlzeiten_core::links::{SpaceRequest, parse_request};
-use mahlzeiten_core::storage::REGISTRY_FORMAT;
 use mahlzeiten_core::storage::plan_document::{create_document, file_name_for};
 use mahlzeiten_core::{MealPlan, create_empty_plan};
 use spaces_web::components::admin::AdminView;
 use spaces_web::components::gate::Starter;
 use spaces_web::components::switcher::{SpaceNav, SpaceSwitcher, provide_space_nav};
 use spaces_web::state::{Arrival, Spaces, active_space, path_only, take_link_from_url};
-use spaces_web::{SpaceApp, Words};
 
 use browser::{load_setting, location_hash, now_iso, replace_url, store_setting};
 use components::local_workspace::LocalWorkspace;
 use components::shared_workspace::SharedWorkspace;
 use components::start_screen::StartScreen;
 use doc_editor::Session;
-
-/// The same repository, keys and storage as before the shared code moved to `spaces-web`.
-static APP: SpaceApp = SpaceApp {
-    title: "Mahlzeitenplan",
-    storage_prefix: "meal-plan-app",
-    repo_owner: "stemstem5000",
-    repo_name: "app-data",
-    data_dir: "meals",
-    registry_format: REGISTRY_FORMAT,
-    admin_key: ("2NmzGh9nMk8sJcW8bzJ69SrQqWL13Xv4eucPrsJll80", "TJVpRU0DTXWoOPvLSIJHVUKooGYolEmKEr0XS6eDZrc"),
-    words: Words {
-        space: "Haushalt",
-        spaces: "Haushalte",
-        of_space: "eures Haushalts",
-        content: "euren Plan",
-        example: "WG Bern",
-        this_space: "Dieser Haushalt",
-        a_new_space: "einen neuen Haushalt",
-        a_space: "einem Haushalt",
-    },
-};
 
 /// Online households start empty; the example dishes are only offered for a plan in a file.
 const STARTER: Starter<MealPlan> = Starter { option: None, document: |_| create_empty_plan() };
@@ -185,7 +162,7 @@ fn App() -> impl IntoView {
 
 fn main() {
     console_error_panic_hook::set_once();
-    spaces_web::configure(&APP);
+    spaces_web::configure(&mahlzeiten_core::SPACE_APP);
     browser::install_unload_warning();
     leptos::mount::mount_to_body(App);
 }

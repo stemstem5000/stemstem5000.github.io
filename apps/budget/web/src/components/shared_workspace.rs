@@ -15,7 +15,6 @@ use spaces_web::components::workspace::{
     delete_section, invite_section, leave_section, name_section, sync_notices, sync_status,
 };
 use spaces_web::editor::SpaceEditor;
-use spaces_web::store::Store;
 
 use super::workspace::{inputs_tab, overview_tab};
 use crate::browser::{confirm, describe_js_error, now_iso};
@@ -32,13 +31,6 @@ enum Tab {
 const TABS: [(Tab, &str); 3] = [(Tab::Overview, "Übersicht"), (Tab::Inputs, "Eingaben"), (Tab::More, "Mehr")];
 
 /// The token the store was opened with, for invitations.
-fn open_token(store: &Store) -> String {
-    match store {
-        Store::Github { token } => token.clone(),
-        Store::Browser => "dev".into(),
-    }
-}
-
 /// The current state as a budget file, like the ones the local mode opens and saves.
 fn download_copy(name: String, budget: Budget) {
     let document = create_document(&name, budget, "Kopie aus gemeinsamem Budget", &now_iso());
@@ -112,7 +104,7 @@ pub fn SharedWorkspace(
     #[prop(into)] on_home: Callback<()>,
 ) -> impl IntoView {
     let editor = opened.editor();
-    let access = StoredValue::new(DeviceAccess { space_id: opened.space.id.clone(), token: open_token(&opened.store) });
+    let access = StoredValue::new(DeviceAccess { space_id: opened.space.id.clone(), token: opened.store.token() });
     let fallback = opened.synced.document.clone();
     let starts_empty = fallback.incomes.is_empty();
     let inputs =

@@ -12,7 +12,6 @@ mod editor;
 mod file_access;
 mod working_copy;
 
-use budget_core::shared::REGISTRY_FORMAT;
 use budget_core::storage::{create_document, file_name_for};
 use budget_core::{Budget, create_empty_budget};
 use leptos::prelude::*;
@@ -22,7 +21,6 @@ use spaces_web::components::admin::AdminView;
 use spaces_web::components::gate::Starter;
 use spaces_web::components::switcher::{SpaceNav, provide_space_nav};
 use spaces_web::state::{Arrival, Spaces, active_space, path_only, take_link_from_url};
-use spaces_web::{SpaceApp, Words};
 
 use browser::{load_setting, store_setting};
 use components::shared_workspace::SharedWorkspace;
@@ -30,27 +28,6 @@ use components::start_screen::StartScreen;
 use components::wizard::BudgetWizard;
 use components::workspace::DocumentWorkspace;
 use editor::Session;
-
-/// Same admin key as the meal planner; the registry's format keeps the apps apart.
-static APP: SpaceApp = SpaceApp {
-    title: "Budget",
-    storage_prefix: "budget-app",
-    repo_owner: "stemstem5000",
-    repo_name: "app-data",
-    data_dir: "budget",
-    registry_format: REGISTRY_FORMAT,
-    admin_key: ("2NmzGh9nMk8sJcW8bzJ69SrQqWL13Xv4eucPrsJll80", "TJVpRU0DTXWoOPvLSIJHVUKooGYolEmKEr0XS6eDZrc"),
-    words: Words {
-        space: "Budget",
-        spaces: "Budgets",
-        of_space: "des Budgets",
-        content: "das Budget",
-        example: "Haushalt Bern",
-        this_space: "Dieses Budget",
-        a_new_space: "ein neues Budget",
-        a_space: "einem Budget",
-    },
-};
 
 const STARTER: Starter<Budget> = Starter { option: None, document: |_| create_empty_budget() };
 
@@ -195,7 +172,7 @@ fn App() -> impl IntoView {
 
 fn main() {
     console_error_panic_hook::set_once();
-    spaces_web::configure(&APP);
+    spaces_web::configure(&budget_core::SPACE_APP);
     browser::install_unload_warning();
     leptos::mount::mount_to_body(App);
 }

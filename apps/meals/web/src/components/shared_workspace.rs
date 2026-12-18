@@ -8,7 +8,6 @@ use spaces_web::components::gate::Opened;
 use spaces_web::components::workspace::{
     delete_section, invite_section, leave_section, name_section, sync_notices, sync_status,
 };
-use spaces_web::store::Store;
 
 use super::plan_editor::{PlanEditor, download_plan_copy, today_signal};
 use crate::photos::PhotoSource;
@@ -16,13 +15,6 @@ use crate::plan_ctx::PlanCtx;
 use crate::public_api::{PublicRecipes, PublicState};
 
 /// The token the store was opened with, for invitations.
-fn open_token(store: &Store) -> String {
-    match store {
-        Store::Github { token } => token.clone(),
-        Store::Browser => "dev".into(),
-    }
-}
-
 #[component]
 fn BackupCopy(label: String, plan: RwSignal<MealPlan>, photos: PhotoSource) -> impl IntoView {
     let photos = StoredValue::new_local(photos);
@@ -44,7 +36,7 @@ pub fn SharedWorkspace(
 ) -> impl IntoView {
     let editor = opened.editor();
     let Opened { store, space: household, .. } = opened;
-    let access = DeviceAccess { space_id: household.id.clone(), token: open_token(&store) };
+    let access = DeviceAccess { space_id: household.id.clone(), token: store.token() };
     let today = today_signal();
     let ctx = PlanCtx::new(editor.draft, editor.validation, today, Some(Callback::new(move |()| editor.step_done())));
     let photos = PhotoSource::Shared { store: store.clone(), household: household.clone() };

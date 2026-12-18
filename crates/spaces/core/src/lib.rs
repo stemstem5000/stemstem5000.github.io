@@ -11,6 +11,7 @@
 //! and [`DataStore`]: the browser implements them with WebCrypto and the
 //! GitHub API (`spaces-web`), the tests with pure Rust and memory.
 
+pub mod app;
 pub mod crypto;
 pub mod dates;
 pub mod device;
@@ -26,6 +27,7 @@ pub mod store;
 pub mod testing;
 mod validation;
 
+pub use app::{SpaceApp, Words};
 pub use crypto::{Crypto, KdfParams, PublicJwk};
 pub use error::Error;
 pub use space::{Space, SpaceDocument, Synced};

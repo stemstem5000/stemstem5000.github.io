@@ -14,9 +14,9 @@ use spaces_core::{DataStore, Error};
 use wasm_bindgen::JsCast;
 
 use crate::browser::{app_url, can_share, confirm, copy_to_clipboard, format_date_time, share};
-use crate::config::app;
-use crate::device::{load_access, load_spaces};
-use crate::store::open_data_store;
+use crate::config::{SpaceApp, app};
+use crate::device::{known_spaces, load_access_of};
+use crate::store::open_data_store_of;
 
 fn select_on_focus(ev: leptos::ev::FocusEvent) {
     if let Some(t) = ev.target().and_then(|t| t.dyn_into::<web_sys::HtmlTextAreaElement>().ok()) {
@@ -65,9 +65,9 @@ struct Listed {
     label: Option<String>,
 }
 
-async fn list_all(token: &str) -> Result<Vec<Listed>, Error> {
-    let store = open_data_store(token);
-    let known = load_spaces();
+async fn list_all(app: &'static SpaceApp, token: &str) -> Result<Vec<Listed>, Error> {
+    let store = open_data_store_of(app, token);
+    let known = known_spaces(app);
     let mut listed = Vec::new();
     for id in list_spaces(&*store).await? {
         let changed = store.history(&space_path(&id), 1).await?.first().map(|c| c.date.clone()).unwrap_or_default();
@@ -80,26 +80,39 @@ async fn list_all(token: &str) -> Result<Vec<Listed>, Error> {
 }
 
 /// Removes the file. Its people see that it is gone and can bring it back from the history.
-async fn remove_space(token: &str, id: &str) -> Result<(), Error> {
-    let store = open_data_store(token);
+async fn remove_space(app: &'static SpaceApp, token: &str, id: &str) -> Result<(), Error> {
+    let store = open_data_store_of(app, token);
     let path = space_path(id);
     let Some(file) = store.read(&path).await? else { return Ok(()) };
     store.remove(&path, &file.sha, &format!("Bereich {id} vom Admin gelöscht")).await
 }
 
-/// The app's spaces in the repository, for cleaning up.
+/// The spaces of `app` in the repository, for cleaning up. Uses `token`, or
+/// this device's access if it is empty.
 #[component]
-fn SpaceOverview(#[prop(into)] token: Signal<String>) -> impl IntoView {
-    let words = app().words;
+pub fn SpaceOverview(
+    app: &'static SpaceApp,
+    #[prop(into)] token: Signal<String>,
+    /// Heading instead of «Budgets im Repository»; the explanation is then left
+    /// out (the page around it gives it once for all apps).
+    #[prop(optional, into)]
+    heading: Option<String>,
+    /// Loads the list at once if a token is known, and again whenever it changes.
+    #[prop(optional, into)]
+    refresh: Option<Signal<u32>>,
+) -> impl IntoView {
+    let words = app.words;
+    let explain = heading.is_none();
+    let heading = heading.unwrap_or_else(|| format!("{} im Repository", words.spaces));
     let spaces = RwSignal::new(None::<Vec<Listed>>);
     let busy = RwSignal::new(false);
     let error = RwSignal::new(None::<String>);
     // The token entered above, or else this device's access.
     let token_to_use = move || {
         let entered = token.get_untracked().trim().to_owned();
-        if entered.is_empty() { load_access() } else { Some(entered) }
+        if entered.is_empty() { load_access_of(app) } else { Some(entered) }
     };
-    let load = move |_| {
+    let load = move || {
         let Some(token) = token_to_use() else {
             error.set(Some("Füge oben einen Token ein.".into()));
             return;
@@ -107,7 +120,7 @@ fn SpaceOverview(#[prop(into)] token: Signal<String>) -> impl IntoView {
         busy.set(true);
         error.set(None);
         spawn_local(async move {
-            match list_all(&token).await {
+            match list_all(app, &token).await {
                 Ok(list) => {
                     spaces.try_set(Some(list));
                 }
@@ -127,7 +140,7 @@ fn SpaceOverview(#[prop(into)] token: Signal<String>) -> impl IntoView {
         }
         let Some(token) = token_to_use() else { return };
         spawn_local(async move {
-            match remove_space(&token, &entry.id).await {
+            match remove_space(app, &token, &entry.id).await {
                 Ok(()) => {
                     spaces.try_update(|l| {
                         if let Some(l) = l {
@@ -142,16 +155,25 @@ fn SpaceOverview(#[prop(into)] token: Signal<String>) -> impl IntoView {
         });
     };
 
+    if let Some(refresh) = refresh {
+        Effect::new(move |_| {
+            refresh.track();
+            if token_to_use().is_some() {
+                load();
+            }
+        });
+    }
+
     view! {
         <section class="card stack">
-            <h2>{words.spaces} " im Repository"</h2>
-            <p class="muted">
+            <h2>{heading}</h2>
+            <p class="muted" hidden=!explain>
                 "Namen sind verschlüsselt, darum steht hier nur das Datum der letzten Änderung "
                 "und der Name, falls dieses Gerät ihn kennt. Lange Unverändertes ohne bekannten Namen ist meist ein "
                 "vergessener Versuch. Wer dabei ist, kann selbst unter «Mehr» löschen."
             </p>
             <div class="button-row">
-                <button type="button" class="button" on:click=load disabled=move || busy.get()>
+                <button type="button" class="button" on:click=move |_| load() disabled=move || busy.get()>
                     {move || if busy.get() { "Lade …" } else if spaces.with(Option::is_some) { "Neu laden" } else { "Anzeigen" }}
                 </button>
             </div>
@@ -252,7 +274,7 @@ pub fn AdminView(
                     </p>
                 </Show>
             </section>
-            <SpaceOverview token />
+            <SpaceOverview app=app() token />
         </main>
     }
 }

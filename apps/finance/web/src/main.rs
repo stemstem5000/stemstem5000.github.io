@@ -12,7 +12,6 @@ mod editor;
 mod file_access;
 mod working_copy;
 
-use finanzapp_core::shared::REGISTRY_FORMAT;
 use finanzapp_core::storage::{create_document, file_name_for};
 use finanzapp_core::{FinancialPlan, create_empty_plan};
 use leptos::prelude::*;
@@ -22,7 +21,6 @@ use spaces_web::components::admin::AdminView;
 use spaces_web::components::gate::Starter;
 use spaces_web::components::switcher::{SpaceNav, SpaceSwitcher, provide_space_nav};
 use spaces_web::state::{Arrival, Spaces, active_space, path_only, take_link_from_url};
-use spaces_web::{SpaceApp, Words};
 
 use browser::{load_setting, store_setting, today};
 use components::shared_workspace::SharedWorkspace;
@@ -30,27 +28,6 @@ use components::start_screen::StartScreen;
 use components::wizard::NewClientWizard;
 use components::workspace::DocumentWorkspace;
 use editor::Session;
-
-/// Same data repository and admin key as the other apps; the folder keeps them apart.
-static APP: SpaceApp = SpaceApp {
-    title: "Finanzplan",
-    storage_prefix: "finanzapp",
-    repo_owner: "stemstem5000",
-    repo_name: "app-data",
-    data_dir: "finance",
-    registry_format: REGISTRY_FORMAT,
-    admin_key: ("2NmzGh9nMk8sJcW8bzJ69SrQqWL13Xv4eucPrsJll80", "TJVpRU0DTXWoOPvLSIJHVUKooGYolEmKEr0XS6eDZrc"),
-    words: Words {
-        space: "Finanzplan",
-        spaces: "Finanzpläne",
-        of_space: "des Finanzplans",
-        content: "den Finanzplan",
-        example: "Vorsorge Anna",
-        this_space: "Dieser Finanzplan",
-        a_new_space: "einen neuen Finanzplan",
-        a_space: "einem Finanzplan",
-    },
-};
 
 const STARTER: Starter<FinancialPlan> = Starter { option: None, document: |_| create_empty_plan(today().year) };
 
@@ -191,7 +168,7 @@ fn App() -> impl IntoView {
 
 fn main() {
     console_error_panic_hook::set_once();
-    spaces_web::configure(&APP);
+    spaces_web::configure(&finanzapp_core::SPACE_APP);
     browser::install_unload_warning();
     leptos::mount::mount_to_body(App);
 }

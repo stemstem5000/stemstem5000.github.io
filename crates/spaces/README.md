@@ -38,8 +38,9 @@ im Browser sind dieselben geblieben, so bleiben Geräte angemeldet und Dateien l
   eintippen). Vorher wird eine letzte Version verschlüsselt als gelöscht markiert: Die Geräte der
   anderen erkennen daran ein absichtliches Löschen (statt einer von Fremden entfernten Datei),
   bieten «Von diesem Gerät entfernen» an und können die letzte Version noch zurückholen.
-- **Admin-Übersicht** (`#admin`): alle Bereiche der App im Repository mit letzter Änderung und,
-  falls das Gerät ihn kennt, dem Namen; vergessene lassen sich dort löschen.
+- **Admin-Übersicht** (`#admin` jeder App, für alle Apps zusammen im Hub): alle Bereiche im
+  Repository mit letzter Änderung und, falls das Gerät ihn kennt, dem Namen; vergessene lassen
+  sich dort löschen.
 - **Links** (alles im Fragment, nie an einen Server): Zugang (Token), Einladungen
   (Bereich, Token, Name) und Anfragen für einen Zugang.
 - **Gerät**: Liste der Bereiche mit Token und Namen, offener Bereich. Den einzelnen Zugang
@@ -72,8 +73,9 @@ im Browser sind dieselben geblieben, so bleiben Geräte angemeldet und Dateien l
    }
    ```
 
-2. Beim Start einmal `spaces_web::configure(&APP)` mit Namen, Speicherpräfix,
-   Daten-Repository und Ordner darin, Format des Verzeichnisses und öffentlichem Admin-Schlüssel.
+2. Im `core` der App ein `pub const SPACE_APP: SpaceApp` (aus `spaces-core`), beim Start
+   einmal `spaces_web::configure(&SPACE_APP)`. Es enthält Namen, Speicherpräfix,
+   Daten-Repository und Ordner darin, Format des Verzeichnisses und den öffentlichen Admin-Schlüssel.
 3. `space_gate` öffnet den aktiven Bereich, `SpaceEditor` speichert, `SpaceSwitcher` wechselt.
 
 Die Apps im selben Monorepo hängen über den Pfad davon ab (`[workspace.dependencies]` der

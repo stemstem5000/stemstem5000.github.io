@@ -8,5 +8,10 @@ publish.workspace = true
 
 [dependencies]
 hub-core.workspace = true
+# The admin overview (#admin) lists the spaces of every app.
+spaces-web.workspace = true
+budget-core.workspace = true
+finanzapp-core.workspace = true
+mahlzeiten-core.workspace = true
 leptos = { version = "0.8", features = ["csr"] }
 console_error_panic_hook = "0.1"

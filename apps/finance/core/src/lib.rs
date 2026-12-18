@@ -44,3 +44,26 @@ pub fn evaluate_plan(plan: &FinancialPlan, as_of: CalendarDate) -> PlanEvaluatio
         summary,
     }
 }
+
+use spaces_core::{SpaceApp, Words};
+
+/// How this app keeps its shared spaces (crate spaces).
+pub const SPACE_APP: SpaceApp = SpaceApp {
+    title: "Finanzplan",
+    storage_prefix: "finanzapp",
+    repo_owner: "stemstem5000",
+    repo_name: "app-data",
+    data_dir: "finance",
+    registry_format: crate::shared::REGISTRY_FORMAT,
+    admin_key: ("2NmzGh9nMk8sJcW8bzJ69SrQqWL13Xv4eucPrsJll80", "TJVpRU0DTXWoOPvLSIJHVUKooGYolEmKEr0XS6eDZrc"),
+    words: Words {
+        space: "Finanzplan",
+        spaces: "Finanzpläne",
+        of_space: "des Finanzplans",
+        content: "den Finanzplan",
+        example: "Vorsorge Anna",
+        this_space: "Dieser Finanzplan",
+        a_new_space: "einen neuen Finanzplan",
+        a_space: "einem Finanzplan",
+    },
+};

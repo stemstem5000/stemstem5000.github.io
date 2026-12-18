@@ -10,7 +10,7 @@ use wasm_bindgen::JsCast;
 use web_sys::CryptoKey;
 
 use crate::browser::{load_setting, remove_setting, store_setting};
-use crate::config::app;
+use crate::config::{SpaceApp, app};
 use crate::idb::KeyValueDb;
 
 // The list of spaces
@@ -23,6 +23,11 @@ pub fn load_spaces() -> SpaceList {
         remove_setting(&legacy_key);
     }
     list
+}
+
+/// The spaces of any app on this device, read only (e.g. for the overview on the home screen).
+pub fn known_spaces(app: &SpaceApp) -> SpaceList {
+    SpaceList::load(load_setting(&app.key("spaces")).as_deref(), load_setting(&app.key("access")).as_deref())
 }
 
 pub fn store_spaces(list: &SpaceList) {
@@ -39,6 +44,13 @@ pub fn load_access() -> Option<String> {
     load_setting(ACCESS_KEY)
         .filter(|t| !t.trim().is_empty())
         .or_else(|| load_spaces().spaces.into_iter().map(|s| s.token).find(|t| !t.is_empty()))
+}
+
+/// Like [`load_access`], for any app (without taking over the storage of earlier versions).
+pub fn load_access_of(app: &SpaceApp) -> Option<String> {
+    load_setting(ACCESS_KEY)
+        .filter(|t| !t.trim().is_empty())
+        .or_else(|| known_spaces(app).spaces.into_iter().map(|s| s.token).find(|t| !t.is_empty()))
 }
 
 pub fn store_access(token: &str) {

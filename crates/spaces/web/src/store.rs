@@ -15,7 +15,7 @@ use wasm_bindgen_futures::JsFuture;
 use web_sys::{Headers, RequestCache, RequestInit, Response};
 
 use crate::browser::{load_setting, now_iso, now_millis, setting_keys, store_setting, window};
-use crate::config::app;
+use crate::config::{SpaceApp, app};
 
 const REPO_BRANCH: &str = "main";
 
@@ -28,18 +28,14 @@ fn dev_key_storage() -> String {
     app().key("dev-admin-public-key")
 }
 
-fn dev_repo_prefix() -> String {
-    app().key("dev-repo:")
+fn dev_repo_prefix(app: &SpaceApp) -> String {
+    app.key("dev-repo:")
 }
 
 /// Development only: while local storage has `<prefix>:dev-offline`, the
 /// development store fails like GitHub without a connection.
-fn dev_offline() -> Result<(), Error> {
-    if cfg!(debug_assertions) && load_setting(&app().key("dev-offline")).is_some() {
-        Err(Error::Offline)
-    } else {
-        Ok(())
-    }
+fn dev_offline(app: &SpaceApp) -> Result<(), Error> {
+    if cfg!(debug_assertions) && load_setting(&app.key("dev-offline")).is_some() { Err(Error::Offline) } else { Ok(()) }
 }
 
 /// Public half of the admin key: only registries signed with the matching private key are accepted.
@@ -59,20 +55,43 @@ pub fn set_dev_admin_key(key: &PublicJwk) {
     }
 }
 
+/// The data of this app (see [`crate::configure`]).
 pub fn open_data_store(token: &str) -> Rc<Store> {
-    Rc::new(if cfg!(debug_assertions) && token == DEV_TOKEN {
-        Store::Browser
-    } else {
-        Store::Github { token: token.to_owned() }
-    })
+    open_data_store_of(app(), token)
 }
 
-pub enum Store {
+/// The data of any app, e.g. for an overview of all apps.
+pub fn open_data_store_of(app: &'static SpaceApp, token: &str) -> Rc<Store> {
+    let backend = if cfg!(debug_assertions) && token == DEV_TOKEN {
+        Backend::Browser
+    } else {
+        Backend::Github { token: token.to_owned() }
+    };
+    Rc::new(Store { app, backend })
+}
+
+/// The files of one app in the data repository: in its folder there.
+pub struct Store {
+    pub app: &'static SpaceApp,
+    backend: Backend,
+}
+
+enum Backend {
     Github {
         token: String,
     },
     /// Development: kept in this browser's local storage.
     Browser,
+}
+
+impl Store {
+    /// The token it reads and writes with («dev» for the development store).
+    pub fn token(&self) -> String {
+        match &self.backend {
+            Backend::Github { token } => token.clone(),
+            Backend::Browser => DEV_TOKEN.into(),
+        }
+    }
 }
 
 // GitHub
@@ -83,20 +102,20 @@ fn encode(text: &str) -> String {
     encode_uri_component(text).into()
 }
 
-fn base_url() -> String {
-    format!("{API}/repos/{}/{}", encode(app().repo_owner), encode(app().repo_name))
+fn base_url(app: &SpaceApp) -> String {
+    format!("{API}/repos/{}/{}", encode(app.repo_owner), encode(app.repo_name))
 }
 
 /// The path in the repository: inside the app's folder.
-fn repo_path(path: &str) -> String {
-    let dir = app().data_dir;
+fn repo_path(app: &SpaceApp, path: &str) -> String {
+    let dir = app.data_dir;
     if dir.is_empty() { path.to_owned() } else { format!("{dir}/{path}") }
 }
 
-fn contents_url(path: &str) -> String {
-    let path = repo_path(path);
+fn contents_url(app: &SpaceApp, path: &str) -> String {
+    let path = repo_path(app, path);
     let encoded: Vec<String> = path.split('/').map(encode).collect();
-    format!("{}/contents/{}", base_url(), encoded.join("/"))
+    format!("{}/contents/{}", base_url(app), encoded.join("/"))
 }
 
 async fn json_of(response: &Response) -> Option<Value> {
@@ -133,8 +152,8 @@ async fn call(token: &str, url: &str, method: &str, body: Option<Value>) -> Resu
 }
 
 /// A private repository answers 404 to anyone without access, so a 404 needs a second look.
-async fn ensure_repo_access(token: &str) -> Result<(), Error> {
-    let response = call(token, &base_url(), "GET", None).await?;
+async fn ensure_repo_access(app: &SpaceApp, token: &str) -> Result<(), Error> {
+    let response = call(token, &base_url(app), "GET", None).await?;
     if response.status() == 404 {
         return Err(Error::Access);
     }
@@ -144,10 +163,10 @@ async fn ensure_repo_access(token: &str) -> Result<(), Error> {
     Ok(())
 }
 
-async fn read_ref(token: &str, path: &str, reference: &str) -> Result<Option<RemoteFile>, Error> {
-    let response = call(token, &format!("{}?ref={}", contents_url(path), encode(reference)), "GET", None).await?;
+async fn read_ref(app: &SpaceApp, token: &str, path: &str, reference: &str) -> Result<Option<RemoteFile>, Error> {
+    let response = call(token, &format!("{}?ref={}", contents_url(app, path), encode(reference)), "GET", None).await?;
     if response.status() == 404 {
-        ensure_repo_access(token).await?;
+        ensure_repo_access(app, token).await?;
         return Ok(None);
     }
     if !response.ok() {
@@ -166,51 +185,51 @@ async fn read_ref(token: &str, path: &str, reference: &str) -> Result<Option<Rem
 
 // Development store in local storage.
 
-fn dev_key(path: &str) -> String {
-    format!("{}{path}", dev_repo_prefix())
+fn dev_key(app: &SpaceApp, path: &str) -> String {
+    format!("{}{path}", dev_repo_prefix(app))
 }
 
-fn dev_versions(path: &str) -> Vec<StoredVersion> {
-    load_setting(&dev_key(path)).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+fn dev_versions(app: &SpaceApp, path: &str) -> Vec<StoredVersion> {
+    load_setting(&dev_key(app, path)).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
 }
 
-fn dev_store(path: &str, versions: &[StoredVersion]) -> Result<(), Error> {
+fn dev_store(app: &SpaceApp, path: &str, versions: &[StoredVersion]) -> Result<(), Error> {
     let text = serde_json::to_string(versions).unwrap_or_default();
-    if store_setting(&dev_key(path), &text) { Ok(()) } else { Err(Error::Remote("Lokaler Speicher voll".into())) }
+    if store_setting(&dev_key(app, path), &text) { Ok(()) } else { Err(Error::Remote("Lokaler Speicher voll".into())) }
 }
 
 fn dev_sha() -> String {
     format!("{:x}{:04x}", now_millis() as u64, (js_sys::Math::random() * 65536.0) as u32)
 }
 
-fn dev_paths() -> Vec<String> {
-    let prefix = dev_repo_prefix();
+fn dev_paths(app: &SpaceApp) -> Vec<String> {
+    let prefix = dev_repo_prefix(app);
     setting_keys(&prefix).into_iter().map(|k| k[prefix.len()..].to_owned()).collect()
 }
 
 impl DataStore for Store {
     async fn read(&self, path: &str) -> Result<Option<RemoteFile>, Error> {
-        match self {
-            Store::Github { token } => read_ref(token, path, REPO_BRANCH).await,
-            Store::Browser => dev_offline().map(|()| live(&dev_versions(path))),
+        match &self.backend {
+            Backend::Github { token } => read_ref(self.app, token, path, REPO_BRANCH).await,
+            Backend::Browser => dev_offline(self.app).map(|()| live(&dev_versions(self.app, path))),
         }
     }
 
     async fn write(&self, path: &str, text: &str, sha: Option<&str>, message: &str) -> Result<String, Error> {
-        match self {
-            Store::Github { token } => {
+        match &self.backend {
+            Backend::Github { token } => {
                 let mut body =
                     json!({ "message": message, "content": bytes_to_base64(text.as_bytes()), "branch": REPO_BRANCH });
                 if let Some(sha) = sha {
                     body["sha"] = sha.into();
                 }
-                let response = call(token, &contents_url(path), "PUT", Some(body)).await?;
+                let response = call(token, &contents_url(self.app, path), "PUT", Some(body)).await?;
                 // 409: sha no longer current; 422: file exists but no sha given.
                 if response.status() == 409 || response.status() == 422 {
                     return Err(Error::Conflict);
                 }
                 if response.status() == 404 {
-                    ensure_repo_access(token).await?;
+                    ensure_repo_access(self.app, token).await?;
                 }
                 if !response.ok() {
                     return Err(failure(&response).await);
@@ -221,9 +240,9 @@ impl DataStore for Store {
                     .map(str::to_owned)
                     .ok_or_else(|| Error::Remote("Unerwartete Antwort von GitHub".into()))
             }
-            Store::Browser => {
-                dev_offline()?;
-                let mut versions = dev_versions(path);
+            Backend::Browser => {
+                dev_offline(self.app)?;
+                let mut versions = dev_versions(self.app, path);
                 if live(&versions).as_ref().map(|f| f.sha.as_str()) != sha {
                     return Err(Error::Conflict);
                 }
@@ -234,23 +253,23 @@ impl DataStore for Store {
                     deleted: false,
                     date: now_iso(),
                 });
-                dev_store(path, &versions)?;
+                dev_store(self.app, path, &versions)?;
                 Ok(sha)
             }
         }
     }
 
     async fn history(&self, path: &str, page: usize) -> Result<Vec<Commit>, Error> {
-        match self {
-            Store::Github { token } => {
+        match &self.backend {
+            Backend::Github { token } => {
                 let query = format!(
                     "path={}&sha={}&per_page={HISTORY_PAGE_SIZE}&page={page}",
-                    encode(&repo_path(path)),
+                    encode(&repo_path(self.app, path)),
                     encode(REPO_BRANCH)
                 );
-                let response = call(token, &format!("{}/commits?{query}", base_url()), "GET", None).await?;
+                let response = call(token, &format!("{}/commits?{query}", base_url(self.app)), "GET", None).await?;
                 if response.status() == 404 {
-                    ensure_repo_access(token).await?;
+                    ensure_repo_access(self.app, token).await?;
                     return Ok(Vec::new());
                 }
                 if !response.ok() {
@@ -266,24 +285,25 @@ impl DataStore for Store {
                     })
                     .collect())
             }
-            Store::Browser => dev_offline().map(|()| history_page(&dev_versions(path), page)),
+            Backend::Browser => dev_offline(self.app).map(|()| history_page(&dev_versions(self.app, path), page)),
         }
     }
 
     async fn read_at(&self, path: &str, commit_sha: &str) -> Result<Option<String>, Error> {
-        match self {
-            Store::Github { token } => Ok(read_ref(token, path, commit_sha).await?.map(|f| f.text)),
-            Store::Browser => dev_offline().map(|()| read_version(&dev_versions(path), commit_sha)),
+        match &self.backend {
+            Backend::Github { token } => Ok(read_ref(self.app, token, path, commit_sha).await?.map(|f| f.text)),
+            Backend::Browser => dev_offline(self.app).map(|()| read_version(&dev_versions(self.app, path), commit_sha)),
         }
     }
 
     async fn list(&self, dir: &str) -> Result<Vec<DirEntry>, Error> {
-        match self {
-            Store::Github { token } => {
+        match &self.backend {
+            Backend::Github { token } => {
                 let response =
-                    call(token, &format!("{}?ref={}", contents_url(dir), encode(REPO_BRANCH)), "GET", None).await?;
+                    call(token, &format!("{}?ref={}", contents_url(self.app, dir), encode(REPO_BRANCH)), "GET", None)
+                        .await?;
                 if response.status() == 404 {
-                    ensure_repo_access(token).await?;
+                    ensure_repo_access(self.app, token).await?;
                     return Ok(Vec::new());
                 }
                 if !response.ok() {
@@ -303,19 +323,20 @@ impl DataStore for Store {
                     })
                     .collect())
             }
-            Store::Browser => {
-                dev_offline()?;
-                let paths: Vec<String> = dev_paths().into_iter().filter(|p| live(&dev_versions(p)).is_some()).collect();
+            Backend::Browser => {
+                dev_offline(self.app)?;
+                let paths: Vec<String> =
+                    dev_paths(self.app).into_iter().filter(|p| live(&dev_versions(self.app, p)).is_some()).collect();
                 Ok(list_of(paths.iter().map(String::as_str), dir))
             }
         }
     }
 
     async fn remove(&self, path: &str, sha: &str, message: &str) -> Result<(), Error> {
-        match self {
-            Store::Github { token } => {
+        match &self.backend {
+            Backend::Github { token } => {
                 let body = json!({ "message": message, "sha": sha, "branch": REPO_BRANCH });
-                let response = call(token, &contents_url(path), "DELETE", Some(body)).await?;
+                let response = call(token, &contents_url(self.app, path), "DELETE", Some(body)).await?;
                 if response.status() == 409 || response.status() == 422 {
                     return Err(Error::Conflict);
                 }
@@ -327,15 +348,15 @@ impl DataStore for Store {
                 }
                 Ok(())
             }
-            Store::Browser => {
-                dev_offline()?;
-                let mut versions = dev_versions(path);
+            Backend::Browser => {
+                dev_offline(self.app)?;
+                let mut versions = dev_versions(self.app, path);
                 let Some(current) = live(&versions) else { return Ok(()) };
                 if current.sha != sha {
                     return Err(Error::Conflict);
                 }
                 versions.push(StoredVersion { sha: dev_sha(), text: String::new(), deleted: true, date: now_iso() });
-                dev_store(path, &versions)
+                dev_store(self.app, path, &versions)
             }
         }
     }

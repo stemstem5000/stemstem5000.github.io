@@ -36,3 +36,26 @@ pub fn evaluate_budget(budget: &Budget) -> BudgetEvaluation {
     let summary = summarize_budget(budget);
     BudgetEvaluation { flow: build_flow(budget, &summary), checks: run_checks(&summary), summary }
 }
+
+use spaces_core::{SpaceApp, Words};
+
+/// How this app keeps its shared spaces (crate spaces).
+pub const SPACE_APP: SpaceApp = SpaceApp {
+    title: "Budget",
+    storage_prefix: "budget-app",
+    repo_owner: "stemstem5000",
+    repo_name: "app-data",
+    data_dir: "budget",
+    registry_format: crate::shared::REGISTRY_FORMAT,
+    admin_key: ("2NmzGh9nMk8sJcW8bzJ69SrQqWL13Xv4eucPrsJll80", "TJVpRU0DTXWoOPvLSIJHVUKooGYolEmKEr0XS6eDZrc"),
+    words: Words {
+        space: "Budget",
+        spaces: "Budgets",
+        of_space: "des Budgets",
+        content: "das Budget",
+        example: "Haushalt Bern",
+        this_space: "Dieses Budget",
+        a_new_space: "ein neues Budget",
+        a_space: "einem Budget",
+    },
+};
