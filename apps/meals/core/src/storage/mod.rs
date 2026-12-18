@@ -8,16 +8,13 @@ pub mod public_recipes;
 
 pub use spaces_core::space as household;
 pub use spaces_core::{Crypto, DataStore, DirEntry, Error, KdfParams, MemoryStore, RemoteFile};
-pub use spaces_core::{crypto, encoding, registry, store};
+pub use spaces_core::{crypto, encoding, store};
 
 use serde_json::Value;
 use spaces_core::{SpaceDocument, ValidationIssue};
 
 use crate::model::MealPlan;
 use crate::validation::{validate_meal_plan, validate_meal_plan_value};
-
-/// The format of the registry of households; the admin signs it with this name.
-pub const REGISTRY_FORMAT: &str = "meal-plan-registry";
 
 /// A household's plan is a space: same file format as before the code moved to `spaces-core`.
 impl SpaceDocument for MealPlan {

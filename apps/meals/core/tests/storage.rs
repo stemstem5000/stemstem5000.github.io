@@ -443,7 +443,7 @@ fn public_photos_must_match_their_id() {
     assert_eq!(block_on(read_public_photo(&store, "0000000000000000")).unwrap(), None);
 }
 
-// Registry
+// Publishing
 
 #[test]
 fn every_household_with_a_public_key_publishes() {

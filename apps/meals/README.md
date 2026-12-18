@@ -5,7 +5,7 @@ Repertoire, als WebAssembly direkt im Browser.
 
 Sie ersetzt die frühere TypeScript-Version (in der Git-Historie dieses Repositorys).
 Funktionen, Texte, Aussehen und Dateiformate sind gleich geblieben.
-Plan-Dateien, Kopien, Haushaltsdateien, das Haushaltsverzeichnis und veröffentlichte
+Plan-Dateien, Kopien, Haushaltsdateien und veröffentlichte
 Rezepte sind dieselben: Beide Apps können dieselben Dateien und dasselbe
 Daten-Repository verwenden. Tests prüfen das mit Dateien, die die TypeScript-App
 erzeugt hat (`core/tests/compat.rs`).

@@ -91,6 +91,23 @@ pub fn space_path(space_id: &str) -> String {
     format!("{SPACES_DIR}/{space_id}.json")
 }
 
+/// The name in plain text of a space file, if it has one; reads any app's file.
+pub fn listed_name(text: &str) -> Option<String> {
+    let raw: Value = serde_json::from_str(text).ok()?;
+    raw["name"].as_str().map(str::trim).filter(|n| !n.is_empty()).map(str::to_owned)
+}
+
+/// The plain-text names of these spaces, as far as their files have one.
+pub async fn listed_names(store: &impl DataStore, ids: &[String]) -> Result<Vec<(String, String)>, Error> {
+    let mut names = Vec::new();
+    for id in ids {
+        if let Some(name) = store.read(&space_path(id)).await?.and_then(|f| listed_name(&f.text)) {
+            names.push((id.clone(), name));
+        }
+    }
+    Ok(names)
+}
+
 fn invalid(path: &str, message: &str) -> Error {
     Error::InvalidSpaceFile(vec![ValidationIssue::new(path, message)])
 }

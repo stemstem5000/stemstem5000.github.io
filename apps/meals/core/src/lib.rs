@@ -34,8 +34,6 @@ pub const SPACE_APP: SpaceApp = SpaceApp {
     repo_owner: "stemstem5000",
     repo_name: "app-data",
     data_dir: "meals",
-    registry_format: crate::storage::REGISTRY_FORMAT,
-    admin_key: ("2NmzGh9nMk8sJcW8bzJ69SrQqWL13Xv4eucPrsJll80", "TJVpRU0DTXWoOPvLSIJHVUKooGYolEmKEr0XS6eDZrc"),
     words: Words {
         space: "Haushalt",
         spaces: "Haushalte",

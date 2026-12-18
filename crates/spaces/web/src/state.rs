@@ -4,11 +4,11 @@
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use spaces_core::device::{KnownSpace, SpaceList};
-use spaces_core::links::{DeviceAccess, invite_name, parse_access, parse_invite};
+use spaces_core::links::{DeviceAccess, invite_expiry, invite_name, parse_access, parse_invite};
 
 use crate::browser::{location_hash, replace_url, window};
 use crate::components::gate::{Opened, Starter, space_gate};
-use crate::device::{clear_key, load_access, load_spaces, store_access, store_spaces};
+use crate::device::{clear_key, load_access, load_spaces, store_access, store_grant, store_spaces, store_token_expiry};
 use crate::editor::Doc;
 use crate::offline::clear_copy;
 
@@ -38,6 +38,17 @@ impl Spaces {
             store_access(&access.token);
         }
         self.change(|l| l.add(access));
+    }
+
+    /// Joins the space of an invitation link (or its fragment) with what the
+    /// link tells: the space's name and when the token expires. Its id; None if it is no invitation.
+    pub fn join_link(&self, text: &str) -> Option<String> {
+        let access = parse_invite(text)?;
+        if let Some(expires) = invite_expiry(text) {
+            store_token_expiry(&access.token, &expires);
+        }
+        self.join_named(&access, invite_name(text).as_deref());
+        Some(access.space_id)
     }
 
     /// Like [`Spaces::join`], with the name the invitation gave, until the space tells its own.
@@ -107,11 +118,10 @@ pub enum Arrival {
 /// Takes an invite or access link from the address bar (removing the secret from it).
 pub fn take_link_from_url(spaces: Spaces) -> Option<Arrival> {
     let hash = location_hash();
-    let arrival = if let Some(access) = parse_invite(&hash) {
-        spaces.join_named(&access, invite_name(&hash).as_deref());
+    let arrival = if spaces.join_link(&hash).is_some() {
         Arrival::Invite
     } else {
-        store_access(&parse_access(&hash)?);
+        store_grant(&parse_access(&hash)?);
         Arrival::Access
     };
     replace_url(&path_only());

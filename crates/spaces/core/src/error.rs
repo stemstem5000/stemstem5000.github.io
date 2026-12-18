@@ -25,7 +25,6 @@ pub enum Error {
     MissingSpace,
     /// One of the space's people deleted it.
     Deleted,
-    InvalidRegistry(String),
     /// Content of the app (a photo, a published recipe …) is damaged or forged; the message says what.
     InvalidContent(String),
     InvalidDocument(Vec<ValidationIssue>),
@@ -42,10 +41,7 @@ impl fmt::Display for Error {
                 "Kein Zugriff auf die Daten: Der Zugangsschlüssel (Token) ist ungültig oder abgelaufen. \
                  Bitte um einen neuen Einladungslink."
             ),
-            Error::Remote(message)
-            | Error::InvalidRegistry(message)
-            | Error::InvalidContent(message)
-            | Error::Other(message) => write!(f, "{message}"),
+            Error::Remote(message) | Error::InvalidContent(message) | Error::Other(message) => write!(f, "{message}"),
             Error::Offline => write!(f, "Keine Verbindung zu GitHub"),
             Error::Decryption => write!(f, "Entschlüsseln fehlgeschlagen: Passphrase falsch oder Daten verändert"),
             Error::InvalidSpaceFile(issues) => write!(f, "Ungültige Datei im Repository: {}", issues_text(issues)),

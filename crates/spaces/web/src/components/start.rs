@@ -7,8 +7,7 @@ use leptos::task::spawn_local;
 use spaces_core::crypto::{DEFAULT_ITERATIONS, new_kdf_params};
 use spaces_core::device::KnownSpace;
 use spaces_core::links::{
-    DeviceAccess, MAX_REQUEST_MESSAGE, MAX_REQUEST_NAME, SpaceRequest, invite_name, parse_access, parse_invite,
-    request_link,
+    DeviceAccess, MAX_REQUEST_MESSAGE, MAX_REQUEST_NAME, SpaceRequest, parse_access, request_link,
 };
 use spaces_core::space::{MAX_NAME, create_space, find_by_passphrase, new_space_id};
 use spaces_core::{Crypto, Error};
@@ -18,7 +17,7 @@ use super::gate::{MIN_PASSPHRASE, Starter};
 use super::switcher::space_name;
 use crate::browser::{app_url, can_share, copy_to_clipboard, now_iso, share};
 use crate::config::app;
-use crate::device::{load_access, store_access, store_key};
+use crate::device::{load_access, store_grant, store_key};
 use crate::editor::Doc;
 use crate::state::Spaces;
 use crate::store::open_data_store;
@@ -169,11 +168,10 @@ fn paste_card(spaces: Spaces, has_access: bool, on_access: Callback<()>, on_open
     let submit = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
         let pasted = text.get_untracked();
-        if let Some(access) = parse_invite(&pasted) {
-            spaces.join_named(&access, invite_name(&pasted).as_deref());
-            on_open.run(access.space_id);
-        } else if let Some(token) = parse_access(&pasted) {
-            store_access(&token);
+        if let Some(id) = spaces.join_link(&pasted) {
+            on_open.run(id);
+        } else if let Some(grant) = parse_access(&pasted) {
+            store_grant(&grant);
             text.set(String::new());
             on_access.run(());
         } else {

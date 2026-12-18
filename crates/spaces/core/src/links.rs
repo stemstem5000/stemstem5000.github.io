@@ -4,6 +4,7 @@
 
 use serde_json::{Value, json};
 
+use crate::dates::is_iso_date;
 use crate::encoding::{from_base64_url, to_base64_url};
 use crate::validation::{is_hex_id, js_length};
 
@@ -24,11 +25,29 @@ pub fn invite_link(access: &DeviceAccess, base: &str) -> String {
 /// An invitation that also carries the space's name, so it shows before the
 /// space is unlocked. The link goes only to the person invited.
 pub fn named_invite_link(access: &DeviceAccess, name: &str, base: &str) -> String {
+    invite_link_with(access, name, None, base)
+}
+
+/// Like [`named_invite_link`], with the day the token expires (`YYYY-MM-DD`),
+/// so the invited device can warn in time.
+pub fn invite_link_with(access: &DeviceAccess, name: &str, expires: Option<&str>, base: &str) -> String {
     let mut data = json!({ "h": access.space_id, "t": access.token });
     if !name.trim().is_empty() {
         data["n"] = name.trim().into();
     }
+    if let Some(expires) = expires.filter(|e| is_iso_date(e)) {
+        data["e"] = expires.into();
+    }
     format!("{base}{JOIN_PREFIX}{}", to_base64_url(&data.to_string()))
+}
+
+/// The day the token of an invitation expires, if the link says.
+pub fn invite_expiry(text: &str) -> Option<String> {
+    expiry_of(&payload(text, JOIN_PREFIX)?)
+}
+
+fn expiry_of(raw: &Value) -> Option<String> {
+    raw.get("e")?.as_str().filter(|e| is_iso_date(e)).map(str::to_owned)
 }
 
 /// The name in an invitation, if it has one.
@@ -55,19 +74,52 @@ pub fn parse_invite(text: &str) -> Option<DeviceAccess> {
 
 const ACCESS_PREFIX: &str = "#access=";
 
-/// Access for a person: the token for the data repository, valid in every app
-/// that uses it. With it, the person creates spaces and invites others.
-pub fn access_link(token: &str, base: &str) -> String {
-    let data = json!({ "t": token.trim() }).to_string();
-    format!("{base}{ACCESS_PREFIX}{}", to_base64_url(&data))
+/// Access for a person: the token for the data repository, valid in every
+/// app that uses it. With it, the person creates spaces and invites others.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AccessGrant {
+    pub token: String,
+    /// The day the token expires on GitHub (`YYYY-MM-DD`), if the admin noted it.
+    pub expires: Option<String>,
+    /// Whom the admin made it for; written into the history with each change.
+    pub name: Option<String>,
 }
 
-/// Reads an access link or just its fragment: its token; None if it is none.
-pub fn parse_access(text: &str) -> Option<String> {
+pub const MAX_PERSON_NAME: usize = 60;
+
+pub fn access_link(grant: &AccessGrant, base: &str) -> String {
+    let mut data = json!({ "t": grant.token.trim() });
+    if let Some(expires) = grant.expires.as_deref().filter(|e| is_iso_date(e)) {
+        data["e"] = expires.into();
+    }
+    if let Some(name) = grant.name.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
+        data["n"] = name.into();
+    }
+    format!("{base}{ACCESS_PREFIX}{}", to_base64_url(&data.to_string()))
+}
+
+/// Reads an access link or just its fragment; None if it is none.
+pub fn parse_access(text: &str) -> Option<AccessGrant> {
     let raw = payload(text, ACCESS_PREFIX)?;
     let token = raw.get("t")?.as_str()?.trim();
-    (!token.is_empty()).then(|| token.to_owned())
+    let name = raw
+        .get("n")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|n| !n.is_empty() && js_length(n) <= MAX_PERSON_NAME)
+        .map(str::to_owned);
+    (!token.is_empty()).then(|| AccessGrant { token: token.to_owned(), expires: expiry_of(&raw), name })
 }
+
+/// Whole days from `today` until the token expires (both `YYYY-MM-DD`);
+/// negative once it has expired.
+pub fn days_until(expires: &str, today: &str) -> Option<i64> {
+    let day = |d: &str| crate::dates::iso_datetime_millis(&format!("{d}T00:00:00Z")).map(|ms| ms / 86_400_000);
+    Some(day(expires)? - day(today)?)
+}
+
+/// Shown from this many days before a token expires.
+pub const EXPIRY_WARNING_DAYS: i64 = 30;
 
 /// A request for access. Whoever asks has no token yet and cannot write to
 /// the data repository, so the request travels as a link the person sends to
@@ -105,11 +157,32 @@ pub fn parse_request(text: &str) -> Option<SpaceRequest> {
 pub const SESSION_GAP_MS: i64 = 10 * 60_000;
 
 /// A commit of the data repository: one save.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Commit {
     pub sha: String,
     /// ISO 8601; empty if unknown.
     pub date: String,
+    /// Who saved it, as the device named its person (see [`sign_message`]); empty if unknown.
+    pub author: String,
+}
+
+const AUTHOR_PREFIX: &str = "Von: ";
+
+/// The commit message with the person's name on its last line. All tokens
+/// belong to the admin's account, so git alone cannot tell who it was.
+pub fn sign_message(message: &str, name: &str) -> String {
+    let name: String = name.trim().chars().filter(|c| !c.is_control()).collect();
+    if name.is_empty() { message.to_owned() } else { format!("{message}\n\n{AUTHOR_PREFIX}{name}") }
+}
+
+/// The name [`sign_message`] put into a commit message; empty if none.
+pub fn message_author(message: &str) -> String {
+    message
+        .lines()
+        .last()
+        .and_then(|line| line.strip_prefix(AUTHOR_PREFIX))
+        .map(|name| name.trim().to_owned())
+        .unwrap_or_default()
 }
 
 /// Saves close together count as one editing session; its newest save stands for it.

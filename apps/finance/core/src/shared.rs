@@ -8,9 +8,6 @@ use crate::plan::FinancialPlan;
 use crate::storage::migrations::migrate_plan;
 use crate::validation::{validate_plan, validate_plan_value};
 
-/// The format of the (old, signed) registry; finance plans never had one, but the apps share the setting.
-pub const REGISTRY_FORMAT: &str = "finance-registry";
-
 fn issues(found: Vec<crate::ValidationIssue>) -> Vec<ValidationIssue> {
     found.into_iter().map(|i| ValidationIssue::new(i.path, i.message)).collect()
 }

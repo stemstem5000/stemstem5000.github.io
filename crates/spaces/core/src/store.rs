@@ -30,7 +30,7 @@ pub struct DirEntry {
     pub kind: EntryType,
 }
 
-/// Where the files of the spaces and the registry are kept. Implemented by GitHub; tests use [`MemoryStore`].
+/// Where the files of the spaces are kept. Implemented by GitHub; tests use [`MemoryStore`].
 #[allow(async_fn_in_trait)]
 pub trait DataStore {
     async fn read(&self, path: &str) -> Result<Option<RemoteFile>, Error>;
@@ -55,6 +55,9 @@ pub struct StoredVersion {
     /// When it was written, ISO 8601; empty if unknown.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub date: String,
+    /// The commit message.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub message: String,
 }
 
 /// The current version of a file kept as a list of versions.
@@ -83,7 +86,7 @@ pub fn history_page(versions: &[StoredVersion], page: usize) -> Vec<Commit> {
         .rev()
         .skip(page.saturating_sub(1) * HISTORY_PAGE_SIZE)
         .take(HISTORY_PAGE_SIZE)
-        .map(|v| Commit { sha: v.sha.clone(), date: v.date.clone() })
+        .map(|v| Commit { sha: v.sha.clone(), date: v.date.clone(), author: crate::links::message_author(&v.message) })
         .collect()
 }
 
@@ -119,13 +122,19 @@ impl DataStore for MemoryStore {
         Ok(live(&self.versions(path)))
     }
 
-    async fn write(&self, path: &str, text: &str, sha: Option<&str>, _message: &str) -> Result<String, Error> {
+    async fn write(&self, path: &str, text: &str, sha: Option<&str>, message: &str) -> Result<String, Error> {
         let current = live(&self.versions(path));
         if current.as_ref().map(|f| f.sha.as_str()) != sha {
             return Err(Error::Conflict);
         }
         let sha = self.next_sha();
-        let version = StoredVersion { sha: sha.clone(), text: text.to_owned(), deleted: false, date: String::new() };
+        let version = StoredVersion {
+            sha: sha.clone(),
+            text: text.to_owned(),
+            deleted: false,
+            date: String::new(),
+            message: message.to_owned(),
+        };
         self.files.borrow_mut().entry(path.to_owned()).or_default().push(version);
         Ok(sha)
     }
@@ -144,12 +153,18 @@ impl DataStore for MemoryStore {
         Ok(list_of(paths, dir))
     }
 
-    async fn remove(&self, path: &str, sha: &str, _message: &str) -> Result<(), Error> {
+    async fn remove(&self, path: &str, sha: &str, message: &str) -> Result<(), Error> {
         let Some(current) = live(&self.versions(path)) else { return Ok(()) };
         if current.sha != sha {
             return Err(Error::Conflict);
         }
-        let version = StoredVersion { sha: self.next_sha(), text: String::new(), deleted: true, date: String::new() };
+        let version = StoredVersion {
+            sha: self.next_sha(),
+            text: String::new(),
+            deleted: true,
+            date: String::new(),
+            message: message.to_owned(),
+        };
         self.files.borrow_mut().entry(path.to_owned()).or_default().push(version);
         Ok(())
     }

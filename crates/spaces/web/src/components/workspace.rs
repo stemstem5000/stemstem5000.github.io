@@ -3,11 +3,12 @@
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use spaces_core::links::{DeviceAccess, named_invite_link};
+use spaces_core::links::{DeviceAccess, MAX_PERSON_NAME, invite_link_with};
 use spaces_core::space::delete_space;
 
 use crate::browser::{app_url, confirm, copy_to_clipboard, format_date_time, format_short_time, now_iso};
 use crate::config::app;
+use crate::device::{expiring_access, load_person, store_person, token_expiry};
 use crate::editor::{Doc, SpaceEditor, SyncStatus};
 use crate::web_crypto::WebCrypto;
 
@@ -92,10 +93,42 @@ pub fn sync_status<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
     }
 }
 
+/// «Your access expires on …», from a month before, as the access link told.
+fn expiry_notice() -> Option<String> {
+    let today: String = now_iso().chars().take(10).collect();
+    let (day, days) = expiring_access(&today)?;
+    let date = format_day(&day);
+    Some(if days < 0 {
+        format!("Dein Zugang ist am {date} abgelaufen. Bitte den Admin um einen neuen Zugangslink.")
+    } else if days == 0 {
+        "Dein Zugang läuft heute ab. Bitte den Admin um einen neuen Zugangslink.".to_owned()
+    } else {
+        format!(
+            "Dein Zugang läuft am {date} ab (in {days} Tagen). Bitte den Admin rechtzeitig um einen neuen Zugangslink."
+        )
+    })
+}
+
+/// `2027-03-01` → `1.3.2027`
+fn format_day(day: &str) -> String {
+    let parts: Vec<&str> = day.split('-').collect();
+    match parts.as_slice() {
+        [y, m, d] => format!("{}.{}.{y}", d.trim_start_matches('0'), m.trim_start_matches('0')),
+        _ => day.to_owned(),
+    }
+}
+
 /// Messages under the header, only when there is something to say: a failed
-/// save, changes from other devices, what offline means.
+/// save, changes from other devices, what offline means, an expiring access.
 pub fn sync_notices<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
+    let expiry = RwSignal::new(expiry_notice());
     view! {
+        {move || expiry.get().map(|text| view! {
+            <p class="banner" role="status">
+                {text} " "
+                <button type="button" class="link-button" on:click=move |_| expiry.set(None)>"OK"</button>
+            </p>
+        })}
         {move || editor.error.get().map(|error| view! {
             <div class="banner banner--error" role="alert">
                 <p>{error}</p>
@@ -118,7 +151,7 @@ pub fn sync_notices<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
 pub fn invite_section(access: DeviceAccess, name: String) -> impl IntoView {
     let show_link = RwSignal::new(false);
     let copied = RwSignal::new(false);
-    let link = named_invite_link(&access, &name, &app_url());
+    let link = invite_link_with(&access, &name, token_expiry(&access.token).as_deref(), &app_url());
     let copy = {
         let link = link.clone();
         move |_| {
@@ -186,6 +219,32 @@ pub fn name_section<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
     }
 }
 
+/// Who uses this device: their name goes into the history with each change.
+fn person_field() -> impl IntoView {
+    let saved = RwSignal::new(load_person());
+    let draft = RwSignal::new(saved.get_untracked());
+    let changed = move || draft.with(|d| saved.with(|s| d.trim() != s.trim()));
+    let submit = move |ev: leptos::ev::SubmitEvent| {
+        ev.prevent_default();
+        store_person(&draft.get_untracked());
+        saved.set(load_person());
+        draft.set(saved.get_untracked());
+    };
+    view! {
+        <form class="stack" on:submit=submit>
+            <label class="field">
+                <span class="field__label">"Dein Name im Verlauf"</span>
+                <div class="rename-row">
+                    <input autocomplete="off" maxlength=MAX_PERSON_NAME.to_string() placeholder="z. B. Anna"
+                        prop:value=move || draft.get() on:input=move |ev| draft.set(event_target_value(&ev)) />
+                    <button type="submit" class="button" disabled=move || !changed()>"Speichern"</button>
+                </div>
+                <span class="field__hint">"Steht bei jeder Änderung dieses Geräts im Verlauf (für alle Apps), damit der Admin sieht, wer zuletzt etwas geändert hat. Leer lassen geht auch."</span>
+            </label>
+        </form>
+    }
+}
+
 /// Log out of this space on this device.
 pub fn leave_section(label: String, on_leave: Callback<()>) -> impl IntoView {
     let words = app().words;
@@ -197,12 +256,15 @@ pub fn leave_section(label: String, on_leave: Callback<()>) -> impl IntoView {
         }
     };
     view! {
-        <div>
+        <div class="stack">
             <h2>"Dieses Gerät"</h2>
             <p class="muted">
                 "Abmelden entfernt Zugangsschlüssel und Passphrase " {words.of_space} " von diesem Gerät. Die Daten bleiben erhalten."
             </p>
-            <button type="button" class="button button--ghost button--danger" on:click=leave>"Auf diesem Gerät abmelden"</button>
+            <div>
+                <button type="button" class="button button--ghost button--danger" on:click=leave>"Auf diesem Gerät abmelden"</button>
+            </div>
+            {person_field()}
         </div>
     }
 }

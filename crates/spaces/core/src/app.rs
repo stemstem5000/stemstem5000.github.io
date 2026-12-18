@@ -1,8 +1,6 @@
-//! What differs between the apps: names, storage keys, the data repository and
-//! the admin key. Plain data, so each app's core can define its own and the
+//! What differs between the apps: names, storage keys and the data repository.
+//! Plain data, so each app's core can define its own and the
 //! home screen can list the spaces of every app.
-
-use crate::PublicJwk;
 
 /// How the app talks about a space, e.g. «Haushalt» in the meal planner.
 #[derive(Clone, Copy, Debug)]
@@ -36,19 +34,11 @@ pub struct SpaceApp {
     pub repo_name: &'static str,
     /// The app's folder in the data repository, without slashes.
     pub data_dir: &'static str,
-    /// Signed with the registry, so one app never accepts another's (e.g. `meal-plan-registry`).
-    pub registry_format: &'static str,
-    /// Public half of the admin key (JWK coordinates `x`, `y`).
-    pub admin_key: (&'static str, &'static str),
     pub words: Words,
 }
 
 impl SpaceApp {
     pub fn key(&self, name: &str) -> String {
         format!("{}:{name}", self.storage_prefix)
-    }
-
-    pub fn admin_public_key(&self) -> PublicJwk {
-        PublicJwk { kty: "EC".into(), crv: "P-256".into(), x: self.admin_key.0.into(), y: self.admin_key.1.into() }
     }
 }

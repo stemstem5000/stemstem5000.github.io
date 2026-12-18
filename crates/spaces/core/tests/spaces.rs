@@ -7,24 +7,23 @@ use spaces_core::crypto::{encrypt_text, new_kdf_params};
 use spaces_core::device::{KnownSpace, SpaceList};
 use spaces_core::encoding::{from_base64_url, to_base64_url};
 use spaces_core::links::{
-    Commit, DeviceAccess, SESSION_GAP_MS, SpaceRequest, access_link, group_commits, invite_link, invite_name,
-    named_invite_link, parse_access, parse_invite, parse_request, request_link,
+    AccessGrant, Commit, DeviceAccess, SESSION_GAP_MS, SpaceRequest, access_link, days_until, group_commits,
+    invite_expiry, invite_link, invite_link_with, invite_name, message_author, named_invite_link, parse_access,
+    parse_invite, parse_request, request_link, sign_message,
 };
-use spaces_core::registry::{REGISTRY_PATH, RegistryEntry, keys_match, load_registry, sign_registry, verify_registry};
 use spaces_core::space::{
     Cipher, SpaceContent, SpaceFile, create_space, delete_space, deleted_on_purpose, encrypt_space, find_by_passphrase,
     find_restorable, load_space, load_version, restore_space, save_space, serialize_space_file, space_path,
 };
 use spaces_core::testing::{TestCrypto, block_on};
 use spaces_core::{
-    Crypto, DataStore, DirEntry, Error, KdfParams, MemoryStore, PublicJwk, RemoteFile, Space, SpaceDocument, Synced,
+    Crypto, DataStore, DirEntry, Error, KdfParams, MemoryStore, RemoteFile, Space, SpaceDocument, Synced,
     ValidationIssue,
 };
 
 const NOW: &str = "2026-12-13T10:00:00.000Z";
 const ID: &str = "0123456789abcdef";
 const OTHER: &str = "fedcba9876543210";
-const FORMAT: &str = "notes-registry";
 type Key = [u8; 32];
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -519,69 +518,7 @@ fn a_deleted_space_can_be_brought_back_from_the_history() {
     assert_eq!(restored.name, "Notizen");
 }
 
-// The signed registry
-
-fn entry(crypto: &TestCrypto) -> RegistryEntry {
-    RegistryEntry { id: crypto.random_hex(8), label: "Familie A".into(), created_at: NOW.into() }
-}
-
-fn admin_keys(crypto: &TestCrypto) -> (<TestCrypto as Crypto>::SignKey, PublicJwk) {
-    let (private, public) = block_on(crypto.generate_signing_key()).unwrap();
-    (block_on(crypto.import_sign_key(&private)).unwrap(), public)
-}
-
-#[test]
-fn registry_signed_with_the_admin_key_is_accepted() {
-    let crypto = TestCrypto::new();
-    let entry = entry(&crypto);
-    let (private, public) = admin_keys(&crypto);
-    let text = block_on(sign_registry(&crypto, &private, FORMAT, std::slice::from_ref(&entry))).unwrap();
-    let verify_key = block_on(crypto.import_verify_key(&public)).unwrap();
-    assert_eq!(block_on(verify_registry(&crypto, &verify_key, FORMAT, &text)).unwrap(), [entry]);
-    assert!(block_on(keys_match(&crypto, &private, &public)));
-}
-
-#[test]
-fn registry_of_another_app_is_rejected_even_with_the_same_key() {
-    let crypto = TestCrypto::new();
-    let (private, public) = admin_keys(&crypto);
-    let text = block_on(sign_registry(&crypto, &private, "meal-plan-registry", &[entry(&crypto)])).unwrap();
-    let verify_key = block_on(crypto.import_verify_key(&public)).unwrap();
-    let relabelled = text.replace("meal-plan-registry", FORMAT);
-    assert!(matches!(block_on(verify_registry(&crypto, &verify_key, FORMAT, &text)), Err(Error::InvalidRegistry(_))));
-    assert!(matches!(
-        block_on(verify_registry(&crypto, &verify_key, FORMAT, &relabelled)),
-        Err(Error::InvalidRegistry(_))
-    ));
-}
-
-#[test]
-fn registry_changed_without_the_admin_key_is_rejected() {
-    let crypto = TestCrypto::new();
-    let entry = entry(&crypto);
-    let (private, public) = admin_keys(&crypto);
-    let signed = block_on(sign_registry(&crypto, &private, FORMAT, std::slice::from_ref(&entry))).unwrap();
-    let mut signed: Value = serde_json::from_str(&signed).unwrap();
-    let intruder = RegistryEntry { id: crypto.random_hex(8), label: "Eindringling".into(), ..entry };
-    signed["households"].as_array_mut().unwrap().push(serde_json::to_value(intruder).unwrap());
-    let verify_key = block_on(crypto.import_verify_key(&public)).unwrap();
-    assert!(matches!(
-        block_on(verify_registry(&crypto, &verify_key, FORMAT, &signed.to_string())),
-        Err(Error::InvalidRegistry(_))
-    ));
-}
-
-#[test]
-fn registry_signed_with_another_key_is_rejected() {
-    let crypto = TestCrypto::new();
-    let entry = entry(&crypto);
-    let (_, admin) = admin_keys(&crypto);
-    let (other, _) = admin_keys(&crypto);
-    let text = block_on(sign_registry(&crypto, &other, FORMAT, &[entry])).unwrap();
-    let verify_key = block_on(crypto.import_verify_key(&admin)).unwrap();
-    assert!(matches!(block_on(verify_registry(&crypto, &verify_key, FORMAT, &text)), Err(Error::InvalidRegistry(_))));
-    assert!(!block_on(keys_match(&crypto, &other, &admin)));
-}
+// Links
 
 #[test]
 fn space_ids_and_url_safe_invite_data() {
@@ -592,59 +529,6 @@ fn space_ids_and_url_safe_invite_data() {
     assert_eq!(from_base64_url(&to_base64_url(&text)).as_deref(), Some(text.as_str()));
     assert!(to_base64_url(&text).chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'));
 }
-
-#[test]
-fn registry_falls_back_to_the_last_validly_signed_version_when_the_newest_is_forged() {
-    let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
-    let entry = entry(&crypto);
-    let (private, public) = admin_keys(&crypto);
-    let key = block_on(crypto.import_verify_key(&public)).unwrap();
-    let valid = block_on(sign_registry(&crypto, &private, FORMAT, std::slice::from_ref(&entry))).unwrap();
-    let sha = overwrite(&store, REGISTRY_PATH, &valid);
-    let loaded = block_on(load_registry(&store, &crypto, &key, FORMAT, None)).unwrap().unwrap();
-    assert_eq!((loaded.spaces, loaded.tampered, loaded.sha), (vec![entry.clone()], false, sha));
-
-    let mut forged: Value = serde_json::from_str(&valid).unwrap();
-    let extra = RegistryEntry { id: crypto.random_hex(8), ..entry.clone() };
-    forged["households"].as_array_mut().unwrap().push(serde_json::to_value(extra).unwrap());
-    let forged_sha = overwrite(&store, REGISTRY_PATH, &forged.to_string());
-    let loaded = block_on(load_registry(&store, &crypto, &key, FORMAT, None)).unwrap().unwrap();
-    assert_eq!((loaded.spaces, loaded.tampered, loaded.sha), (vec![entry], true, forged_sha));
-}
-
-fn forge_many(count: usize) -> (TestCrypto, MemoryStore, <TestCrypto as Crypto>::VerifyKey, RegistryEntry, String) {
-    let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
-    let entry = entry(&crypto);
-    let (private, public) = admin_keys(&crypto);
-    let key = block_on(crypto.import_verify_key(&public)).unwrap();
-    let valid = block_on(sign_registry(&crypto, &private, FORMAT, std::slice::from_ref(&entry))).unwrap();
-    overwrite(&store, REGISTRY_PATH, &valid);
-    let mut forged: Value = serde_json::from_str(&valid).unwrap();
-    forged["households"] = json!([]);
-    for _ in 0..count {
-        overwrite(&store, REGISTRY_PATH, &forged.to_string());
-    }
-    (crypto, store, key, entry, valid)
-}
-
-#[test]
-fn registry_looks_further_back_than_one_page_of_history() {
-    let (crypto, store, key, entry, _) = forge_many(150);
-    let loaded = block_on(load_registry(&store, &crypto, &key, FORMAT, None)).unwrap().unwrap();
-    assert_eq!((loaded.spaces, loaded.tampered), (vec![entry], true));
-}
-
-#[test]
-fn registry_falls_back_to_the_registry_the_device_checked_before() {
-    let (crypto, store, key, entry, valid) = forge_many(520);
-    assert!(matches!(block_on(load_registry(&store, &crypto, &key, FORMAT, None)), Err(Error::InvalidRegistry(_))));
-    let loaded = block_on(load_registry(&store, &crypto, &key, FORMAT, Some(&valid))).unwrap().unwrap();
-    assert_eq!((loaded.spaces, loaded.tampered, loaded.text), (vec![entry], true, valid));
-    let forged = block_on(load_registry(&store, &crypto, &key, FORMAT, Some("{\"forged\":true}")));
-    assert!(matches!(forged, Err(Error::InvalidRegistry(_))));
-}
-
-// Links
 
 #[test]
 fn requests_travel_as_links() {
@@ -661,14 +545,52 @@ fn requests_travel_as_links() {
 }
 
 #[test]
-fn access_links_carry_only_the_token() {
-    let link = access_link("github_pat_123", "https://example.org/budget/");
+fn access_links_carry_the_token() {
+    let grant = AccessGrant { token: "github_pat_123".into(), ..AccessGrant::default() };
+    let link = access_link(&grant, "https://example.org/budget/");
     assert!(link.starts_with("https://example.org/budget/#access="));
-    assert_eq!(parse_access(&link).as_deref(), Some("github_pat_123"));
-    assert_eq!(parse_access(&link["https://example.org/budget/".len()..]).as_deref(), Some("github_pat_123"));
+    assert_eq!(parse_access(&link), Some(grant.clone()));
+    assert_eq!(parse_access(&link["https://example.org/budget/".len()..]), Some(grant));
     assert_eq!(parse_access("https://example.org/#join=abc"), None);
     let invite = invite_link(&DeviceAccess { space_id: ID.into(), token: "t".into() }, "https://example.org/");
     assert_eq!(parse_access(&invite), None);
+}
+
+#[test]
+fn access_links_may_carry_expiry_and_person() {
+    let grant =
+        AccessGrant { token: "github_pat_123".into(), expires: Some("2027-03-01".into()), name: Some(" Anna ".into()) };
+    let parsed = parse_access(&access_link(&grant, "")).unwrap();
+    assert_eq!((parsed.expires.as_deref(), parsed.name.as_deref()), (Some("2027-03-01"), Some("Anna")));
+    // A date that is not one is left out rather than breaking the link.
+    let odd = AccessGrant { expires: Some("bald".into()), name: Some("  ".into()), ..grant };
+    let parsed = parse_access(&access_link(&odd, "")).unwrap();
+    assert_eq!((parsed.expires, parsed.name), (None, None));
+}
+
+#[test]
+fn invitations_pass_on_when_the_token_expires() {
+    let access = DeviceAccess { space_id: ID.into(), token: "t".into() };
+    let link = invite_link_with(&access, "Ferien", Some("2027-03-01"), "");
+    assert_eq!(parse_invite(&link), Some(access.clone()));
+    assert_eq!(invite_expiry(&link).as_deref(), Some("2027-03-01"));
+    assert_eq!(invite_expiry(&named_invite_link(&access, "Ferien", "")), None);
+    assert_eq!(days_until("2027-03-01", "2027-02-27"), Some(2));
+    assert_eq!(days_until("2027-01-01", "2026-12-31"), Some(1));
+    assert_eq!(days_until("2026-12-01", "2026-12-18"), Some(-17));
+}
+
+#[test]
+fn commits_tell_who_saved() {
+    let message = sign_message("Budget 92caa759 gespeichert", " Anna ");
+    assert_eq!(message, "Budget 92caa759 gespeichert\n\nVon: Anna");
+    assert_eq!(message_author(&message), "Anna");
+    assert_eq!(sign_message("x", " "), "x");
+    assert_eq!(message_author("x"), "");
+    assert_eq!(message_author(&sign_message("x", "A\nVon: B")), "AVon: B");
+    let store = MemoryStore::new();
+    block_on(store.write("a.json", "{}", None, &message)).unwrap();
+    assert_eq!(block_on(store.history("a.json", 1)).unwrap()[0].author, "Anna");
 }
 
 #[test]
@@ -698,13 +620,14 @@ fn invitations_carry_space_and_token() {
 
 #[test]
 fn version_groups_put_saves_close_together_into_one_session() {
-    let at = |sha: &str, time: &str| Commit { sha: sha.into(), date: format!("2026-12-13T{time}:00Z") };
+    let at =
+        |sha: &str, time: &str| Commit { sha: sha.into(), date: format!("2026-12-13T{time}:00Z"), ..Commit::default() };
     let commits =
         [at("f", "19:15"), at("e", "19:14"), at("d", "18:54"), at("c", "18:53"), at("b", "18:47"), at("a", "18:20")];
     let groups: Vec<(String, usize)> =
         group_commits(&commits, SESSION_GAP_MS).iter().map(|g| (g.latest().sha.clone(), g.commits.len())).collect();
     assert_eq!(groups, [("f".into(), 2), ("d".into(), 3), ("a".into(), 1)]);
-    let undated = [Commit { sha: "b".into(), date: String::new() }, Commit { sha: "a".into(), date: String::new() }];
+    let undated = [Commit { sha: "b".into(), ..Commit::default() }, Commit { sha: "a".into(), ..Commit::default() }];
     assert_eq!(group_commits(&undated, SESSION_GAP_MS).len(), 2);
 }
 

@@ -1,11 +1,14 @@
 //! What a device remembers about its spaces: the list with tokens (local
 //! storage), the key of each space (IndexedDB, stored as a non-extractable
-//! CryptoKey: usable, but not readable), the newest revision seen and the last
-//! valid registry. Keys and layout are those of the first app, so devices stay
+//! CryptoKey: usable, but not readable), the newest revision seen, who uses the
+//! device and when its token expires. Keys and layout are those of the first app, so devices stay
 //! logged in.
+
+use std::collections::BTreeMap;
 
 use js_sys::{Object, Reflect};
 use spaces_core::device::SpaceList;
+use spaces_core::links::{AccessGrant, EXPIRY_WARNING_DAYS, MAX_PERSON_NAME, days_until};
 use wasm_bindgen::JsCast;
 use web_sys::CryptoKey;
 
@@ -84,13 +87,67 @@ pub fn store_seen_revision(space_id: &str, salt: &str, revision: u64) {
     store_setting(&revision_key(space_id), &value.to_string());
 }
 
-/// The last validly signed registry, as a fallback if the one in the repository is forged.
-pub fn load_cached_registry() -> Option<String> {
-    load_setting(&app().key("registry"))
+// Who uses this device, and when its tokens expire. Shared by all apps.
+
+const PERSON_KEY: &str = "spaces:person";
+const EXPIRY_KEY: &str = "spaces:token-expiry";
+
+/// The name this device writes into the history with each change; empty if none.
+pub fn load_person() -> String {
+    load_setting(PERSON_KEY).unwrap_or_default()
 }
 
-pub fn store_cached_registry(text: &str) {
-    store_setting(&app().key("registry"), text);
+pub fn store_person(name: &str) {
+    let name: String = name.trim().chars().take(MAX_PERSON_NAME).collect();
+    if name.is_empty() {
+        remove_setting(PERSON_KEY);
+    } else {
+        store_setting(PERSON_KEY, &name);
+    }
+}
+
+/// Expiry days by the token's last characters: enough to tell this device's few tokens apart.
+fn expiries() -> BTreeMap<String, String> {
+    load_setting(EXPIRY_KEY).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
+fn token_tag(token: &str) -> String {
+    let token = token.trim();
+    token.chars().skip(token.chars().count().saturating_sub(8)).collect()
+}
+
+/// The day the token expires (`YYYY-MM-DD`), if a link told this device.
+pub fn token_expiry(token: &str) -> Option<String> {
+    expiries().remove(&token_tag(token))
+}
+
+pub fn store_token_expiry(token: &str, expires: &str) {
+    let mut all = expiries();
+    all.insert(token_tag(token), expires.to_owned());
+    store_setting(EXPIRY_KEY, &serde_json::to_string(&all).unwrap_or_default());
+}
+
+/// Takes over an access link: the token, when it expires and whom it is for.
+pub fn store_grant(grant: &AccessGrant) {
+    store_access(&grant.token);
+    if let Some(expires) = &grant.expires {
+        store_token_expiry(&grant.token, expires);
+    }
+    if let Some(name) = &grant.name {
+        store_person(name);
+    }
+}
+
+/// The soonest expiry among the tokens this device uses, if it is near or past.
+pub fn expiring_access(today: &str) -> Option<(String, i64)> {
+    let mut tokens: Vec<String> = load_access().into_iter().collect();
+    tokens.extend(load_spaces().spaces.into_iter().map(|s| s.token).filter(|t| !t.is_empty()));
+    tokens
+        .iter()
+        .filter_map(|t| token_expiry(t))
+        .filter_map(|day| Some((day.clone(), days_until(&day, today)?)))
+        .filter(|(_, days)| *days <= EXPIRY_WARNING_DAYS)
+        .min_by_key(|(_, days)| *days)
 }
 
 // Keys of the spaces in IndexedDB

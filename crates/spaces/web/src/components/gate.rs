@@ -1,7 +1,6 @@
 //! From the device's access to an open space: reads its file, then unlocks
 //! it, repairs it or opens it. Spaces are created by their people (see
-//! `start::create_card`); the signed registry of earlier versions only still
-//! gives older spaces their name.
+//! `start::create_card`).
 
 use std::marker::PhantomData;
 use std::rc::Rc;
@@ -11,7 +10,6 @@ use leptos::task::spawn_local;
 use spaces_core::crypto::{DEFAULT_ITERATIONS, new_kdf_params};
 use spaces_core::device::KnownSpace;
 use spaces_core::offline::open_copy;
-use spaces_core::registry::load_registry;
 use spaces_core::space::{
     SpaceFile, create_space, deleted_on_purpose, find_restorable, open_space_file, parse_space_file, restore_space,
     space_path,
@@ -22,13 +20,10 @@ use web_sys::CryptoKey;
 use super::switcher::space_name;
 use crate::browser::now_iso;
 use crate::config::app;
-use crate::device::{
-    StoredKey, clear_key, load_access, load_cached_registry, load_key, load_seen_revision, store_cached_registry,
-    store_key,
-};
+use crate::device::{StoredKey, clear_key, load_access, load_key, load_seen_revision, store_key};
 use crate::editor::{Doc, SpaceEditor};
 use crate::offline::load_copy;
-use crate::store::{Store, admin_public_key, open_data_store};
+use crate::store::{Store, open_data_store};
 use crate::web_crypto::WebCrypto;
 
 pub const MIN_PASSPHRASE: usize = 10;
@@ -158,16 +153,6 @@ impl<D: Doc> Opened<D> {
     }
 }
 
-/// The space in the signed registry of earlier versions, if it is listed there; None on any failure.
-async fn listed_entry(store: &Store, id: &str) -> Option<SpaceEntry> {
-    let admin = WebCrypto.import_verify_key(&admin_public_key()).await.ok()?;
-    let cached = load_cached_registry();
-    let registry =
-        load_registry(store, &WebCrypto, &admin, app().registry_format, cached.as_deref()).await.ok().flatten()?;
-    store_cached_registry(&registry.text);
-    registry.spaces.into_iter().find(|h| h.id == id).map(|h| SpaceEntry { id: h.id, label: h.label })
-}
-
 async fn resolve<D: Doc>(store: &Rc<Store>, known: &KnownSpace) -> Result<Phase<D>, Error> {
     let mut entry = SpaceEntry { id: known.id.clone(), label: known.label.clone() };
     let path = space_path(&entry.id);
@@ -186,20 +171,11 @@ async fn resolve<D: Doc>(store: &Rc<Store>, known: &KnownSpace) -> Result<Phase<
             }
             return Ok(Phase::Damaged { entry, damage: Damage::Deleted, sha: None });
         }
-        // Listed by the admin in earlier versions, but never set up.
-        if let Some(listed) = listed_entry(store, &entry.id).await {
-            return Ok(Phase::Setup(listed));
-        }
         return Ok(Phase::Error {
             message: format!("{} gibt es nicht (mehr). Bitte um einen neuen Einladungslink.", app().words.this_space),
             access_problem: true,
         });
     };
-    if entry.label.is_empty()
-        && let Some(listed) = listed_entry(store, &entry.id).await
-    {
-        entry.label = listed.label;
-    }
     let file = match parse_space_file::<D>(&remote.text, &entry.id) {
         Ok(file) => file,
         Err(Error::InvalidSpaceFile(_)) => {
@@ -207,6 +183,12 @@ async fn resolve<D: Doc>(store: &Rc<Store>, known: &KnownSpace) -> Result<Phase<
         }
         Err(error) => return Err(error),
     };
+    // The name in plain text shows before the space is unlocked.
+    if entry.label.is_empty()
+        && let Some(name) = &file.name
+    {
+        entry.label = name.clone();
+    }
 
     let Some(stored) = load_key(&entry.id).await else { return Ok(Phase::Unlock { entry, file, sha: remote.sha }) };
     // This device opened the space before: the file must still open with the same key and must not be older.

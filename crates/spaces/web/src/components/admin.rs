@@ -8,8 +8,8 @@
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use spaces_core::links::{SpaceRequest, access_link};
-use spaces_core::space::{list_spaces, space_path};
+use spaces_core::links::{AccessGrant, MAX_PERSON_NAME, SpaceRequest, access_link};
+use spaces_core::space::{list_spaces, listed_name, space_path};
 use spaces_core::{DataStore, Error};
 use wasm_bindgen::JsCast;
 
@@ -61,6 +61,8 @@ struct Listed {
     id: String,
     /// When its file last changed, ISO 8601; empty if unknown.
     changed: String,
+    /// Who changed it last, as their device names them; empty if unknown.
+    changed_by: String,
     /// Its name in plain text in the file, else the one this device knows;
     /// None for files from before names were listed, until someone opens the space.
     name: Option<String>,
@@ -68,22 +70,16 @@ struct Listed {
     known: bool,
 }
 
-/// The name in plain text of a space file, if it has one.
-fn listed_name(text: &str) -> Option<String> {
-    let raw: serde_json::Value = serde_json::from_str(text).ok()?;
-    raw["name"].as_str().map(str::trim).filter(|n| !n.is_empty()).map(str::to_owned)
-}
-
 async fn list_all(app: &'static SpaceApp, token: &str) -> Result<Vec<Listed>, Error> {
     let store = open_data_store_of(app, token);
     let known = known_spaces(app);
     let mut listed = Vec::new();
     for id in list_spaces(&*store).await? {
-        let changed = store.history(&space_path(&id), 1).await?.first().map(|c| c.date.clone()).unwrap_or_default();
+        let last = store.history(&space_path(&id), 1).await?.into_iter().next().unwrap_or_default();
         let known_label = known.get(&id).map(|k| k.label.clone()).filter(|l| !l.is_empty());
         let file = store.read(&space_path(&id)).await?;
         let name = file.as_ref().and_then(|f| listed_name(&f.text)).or(known_label);
-        listed.push(Listed { known: known.contains(&id), id, changed, name });
+        listed.push(Listed { known: known.contains(&id), id, changed: last.date, changed_by: last.author, name });
     }
     // Newest first; ISO dates sort as text.
     listed.sort_by(|a, b| b.changed.cmp(&a.changed));
@@ -200,13 +196,14 @@ pub fn SpaceOverview(
                                 Some(name) => format!("«{name}»"),
                                 None => "Name noch unbekannt".to_owned(),
                             };
+                            let by = if entry.changed_by.is_empty() { String::new() } else { format!(" von {}", entry.changed_by) };
                             let on_device = if entry.known { " · auf diesem Gerät" } else { "" };
                             let id = entry.id.clone();
                             view! {
                                 <li class="space-overview__item">
                                     <div>
                                         <strong>{label}</strong>
-                                        <div class="muted">"Zuletzt geändert: " {changed} {on_device} " · " <code>{id}</code></div>
+                                        <div class="muted">"Zuletzt geändert: " {changed} {by} {on_device} " · " <code>{id}</code></div>
                                     </div>
                                     <button type="button" class="button button--ghost button--danger"
                                         on:click=move |_| delete(entry.clone())>"Löschen"</button>
@@ -230,8 +227,18 @@ pub fn AdminView(
     #[prop(into)] on_back: Callback<()>,
 ) -> impl IntoView {
     let token = RwSignal::new(String::new());
+    // Whom the link is for: their requests name them.
+    let person = RwSignal::new(request.as_ref().map(|r| r.name.clone()).unwrap_or_default());
+    let expires = RwSignal::new(String::new());
     let request = RwSignal::new(request);
-    let link = Signal::derive(move || access_link(&token.get(), &app_url()));
+    let link = Signal::derive(move || {
+        let grant = AccessGrant {
+            token: token.get(),
+            expires: Some(expires.get()).filter(|e| !e.is_empty()),
+            name: Some(person.get()).filter(|n| !n.trim().is_empty()),
+        };
+        access_link(&grant, &app_url())
+    });
     let has_token = move || !token.with(|t| t.trim().is_empty());
     let repo = format!("{}/{}", app().repo_owner, app().repo_name);
     let dismiss = move |_| {
@@ -269,13 +276,24 @@ pub fn AdminView(
                         ": Fine-grained, nur Repository " <code>{repo.clone()}</code>
                         ", Berechtigung «Contents: Read and write». Ein Token pro Person."
                     </li>
-                    <li>"Token hier einfügen und den Link der Person schicken."</li>
+                    <li>"Token, Ablaufdatum und Name hier eintragen und den Link der Person schicken."</li>
                 </ol>
                 <label class="field">
                     <span class="field__label">"Token für " {repo}</span>
                     <input type="password" autocomplete="off" spellcheck="false"
                         placeholder=if cfg!(debug_assertions) { "Entwicklung: dev" } else { "github_pat_…" }
                         prop:value=move || token.get() on:input=move |ev| token.set(event_target_value(&ev)) />
+                </label>
+                <label class="field">
+                    <span class="field__label">"Läuft ab am (wie auf GitHub gewählt)"</span>
+                    <input type="date" prop:value=move || expires.get() on:input=move |ev| expires.set(event_target_value(&ev)) />
+                    <span class="field__hint">"Die App erinnert die Person einen Monat vorher, um einen neuen Link zu bitten."</span>
+                </label>
+                <label class="field">
+                    <span class="field__label">"Name der Person"</span>
+                    <input autocomplete="off" maxlength=MAX_PERSON_NAME.to_string() placeholder="z. B. Anna"
+                        prop:value=move || person.get() on:input=move |ev| person.set(event_target_value(&ev)) />
+                    <span class="field__hint">"Steht bei jeder Änderung im Verlauf, so siehst du hier, wer zuletzt etwas gemacht hat. Die Person kann ihn unter «Mehr» ändern."</span>
                 </label>
                 <Show when=has_token>
                     <CopyField label="Zugangslink" value=link />

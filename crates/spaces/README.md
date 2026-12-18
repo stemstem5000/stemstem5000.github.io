@@ -19,8 +19,11 @@ zum Laufen.
 Alle Apps teilen sich ein Daten-Repository; jede legt ihre Dateien in einem eigenen Ordner
 ab (`data_dir`: `meals/`, `budget/`, `finance/`).
 
-Der Code stammt aus dem Mahlzeitenplan. Dateiformat, Verzeichnis und Speicherschlüssel
-im Browser sind dieselben geblieben, so bleiben Geräte angemeldet und Dateien lesbar.
+Der Code stammt aus dem Mahlzeitenplan. Dateiformat und Speicherschlüssel im Browser sind
+dieselben geblieben, so bleiben Geräte angemeldet und Dateien lesbar. Das vom Admin signierte
+Verzeichnis der Bereiche (`registry.json`) ist seit 2026-12-18 entfernt: Bereiche legen ihre
+Leute selbst an, und der Name steht lesbar in jeder Datei. Die alte Datei im Ordner `meals/`
+liest keine App mehr.
 
 ## Was die Crates können
 
@@ -35,16 +38,22 @@ im Browser sind dieselben geblieben, so bleiben Geräte angemeldet und Dateien l
   die Umbenennung. Seit 2026-12-18 steht er zusätzlich lesbar in der Datei (`name`), damit der
   Admin die Bereiche auseinanderhält; lesen kann ihn jede Person mit Zugang zum Repository.
   Massgebend für die Leute im Bereich bleibt der verschlüsselte. Dateien ohne lesbaren Namen
-  bekommen ihn, sobald jemand den Bereich öffnet. Bereiche aus der Zeit des signierten Verzeichnisses übernehmen ihren
-  Namen von dort beim nächsten Speichern.
+  bekommen ihn, sobald jemand den Bereich öffnet.
 - **Löschen**: Wer dabei ist, löscht einen Bereich unter «Mehr» für alle (Name zur Bestätigung
   eintippen). Vorher wird eine letzte Version verschlüsselt als gelöscht markiert: Die Geräte der
   anderen erkennen daran ein absichtliches Löschen (statt einer von Fremden entfernten Datei),
   bieten «Von diesem Gerät entfernen» an und können die letzte Version noch zurückholen.
 - **Admin-Übersicht** (`#admin` jeder App, für alle Apps zusammen im Hub): alle Bereiche im
-  Repository mit Namen und letzter Änderung; vergessene lassen sich dort löschen.
-- **Links** (alles im Fragment, nie an einen Server): Zugang (Token), Einladungen
-  (Bereich, Token, Name) und Anfragen für einen Zugang.
+  Repository mit Namen, letzter Änderung und wer sie gemacht hat; vergessene lassen sich dort löschen.
+- **Wer was geändert hat**: Alle Tokens laufen über das Konto des Admins, git allein zeigt also
+  nicht, wer gespeichert hat. Jedes Gerät hängt deshalb den Namen seiner Person an die
+  Commit-Nachricht (`Von: Anna`). Er kommt aus dem Zugangslink und lässt sich unter «Mehr» →
+  «Dieses Gerät» ändern. Das ist eine Angabe des Geräts, kein Beweis.
+- **Ablauf des Tokens**: GitHub gibt das Ablaufdatum eines Tokens nicht an Browser heraus. Der
+  Admin trägt es deshalb beim Zugangslink ein; Einladungen geben es weiter. Ab 30 Tagen vorher
+  erinnert die App daran, um einen neuen Zugangslink zu bitten.
+- **Links** (alles im Fragment, nie an einen Server): Zugang (Token, Ablaufdatum, Name der
+  Person), Einladungen (Bereich, Token, Name, Ablaufdatum) und Anfragen für einen Zugang.
 - **Gerät**: Liste der Bereiche mit Token und Namen, offener Bereich. Den einzelnen Zugang
   früherer Versionen übernimmt sie automatisch.
 - **Ohne Verbindung**: Jedes Gerät hält pro Bereich eine verschlüsselte Kopie (IndexedDB
@@ -77,7 +86,7 @@ im Browser sind dieselben geblieben, so bleiben Geräte angemeldet und Dateien l
 
 2. Im `core` der App ein `pub const SPACE_APP: SpaceApp` (aus `spaces-core`), beim Start
    einmal `spaces_web::configure(&SPACE_APP)`. Es enthält Namen, Speicherpräfix,
-   Daten-Repository und Ordner darin, Format des Verzeichnisses und den öffentlichen Admin-Schlüssel.
+   Daten-Repository und Ordner darin.
 3. `space_gate` öffnet den aktiven Bereich, `SpaceEditor` speichert, `SpaceSwitcher` wechselt.
 
 Die Apps im selben Monorepo hängen über den Pfad davon ab (`[workspace.dependencies]` der

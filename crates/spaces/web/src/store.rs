@@ -5,9 +5,8 @@ use std::rc::Rc;
 
 use js_sys::encode_uri_component;
 use serde_json::{Value, json};
-use spaces_core::PublicJwk;
 use spaces_core::encoding::{base64_to_bytes, bytes_to_base64};
-use spaces_core::links::Commit;
+use spaces_core::links::{Commit, message_author, sign_message};
 use spaces_core::store::{EntryType, HISTORY_PAGE_SIZE, StoredVersion, history_page, list_of, live, read_version};
 use spaces_core::{DataStore, DirEntry, Error, RemoteFile};
 use wasm_bindgen::JsCast;
@@ -16,6 +15,7 @@ use web_sys::{Headers, RequestCache, RequestInit, Response};
 
 use crate::browser::{load_setting, now_iso, now_millis, setting_keys, store_setting, window};
 use crate::config::{SpaceApp, app};
+use crate::device::load_person;
 
 const REPO_BRANCH: &str = "main";
 
@@ -23,10 +23,6 @@ const REPO_BRANCH: &str = "main";
 /// instead of GitHub, and a public key can be set in local storage, so the
 /// whole flow can be tried without the real repository. Release builds drop it.
 const DEV_TOKEN: &str = "dev";
-
-fn dev_key_storage() -> String {
-    app().key("dev-admin-public-key")
-}
 
 fn dev_repo_prefix(app: &SpaceApp) -> String {
     app.key("dev-repo:")
@@ -36,23 +32,6 @@ fn dev_repo_prefix(app: &SpaceApp) -> String {
 /// development store fails like GitHub without a connection.
 fn dev_offline(app: &SpaceApp) -> Result<(), Error> {
     if cfg!(debug_assertions) && load_setting(&app.key("dev-offline")).is_some() { Err(Error::Offline) } else { Ok(()) }
-}
-
-/// Public half of the admin key: only registries signed with the matching private key are accepted.
-pub fn admin_public_key() -> PublicJwk {
-    if cfg!(debug_assertions)
-        && let Some(key) = load_setting(&dev_key_storage()).and_then(|text| serde_json::from_str(&text).ok())
-    {
-        return key;
-    }
-    app().admin_public_key()
-}
-
-/// Development only: sets the public key the app accepts (see the admin area).
-pub fn set_dev_admin_key(key: &PublicJwk) {
-    if cfg!(debug_assertions) {
-        store_setting(&dev_key_storage(), &serde_json::to_string(key).unwrap_or_default());
-    }
 }
 
 /// The data of this app (see [`crate::configure`]).
@@ -70,7 +49,8 @@ pub fn open_data_store_of(app: &'static SpaceApp, token: &str) -> Rc<Store> {
     Rc::new(Store { app, backend })
 }
 
-/// The files of one app in the data repository: in its folder there.
+/// The files of one app in the data repository: in its folder there. Every
+/// commit names the person of this device (see [`load_person`]).
 pub struct Store {
     pub app: &'static SpaceApp,
     backend: Backend,
@@ -216,6 +196,7 @@ impl DataStore for Store {
     }
 
     async fn write(&self, path: &str, text: &str, sha: Option<&str>, message: &str) -> Result<String, Error> {
+        let message = &sign_message(message, &load_person());
         match &self.backend {
             Backend::Github { token } => {
                 let mut body =
@@ -252,6 +233,7 @@ impl DataStore for Store {
                     text: text.to_owned(),
                     deleted: false,
                     date: now_iso(),
+                    message: message.clone(),
                 });
                 dev_store(self.app, path, &versions)?;
                 Ok(sha)
@@ -281,7 +263,11 @@ impl DataStore for Store {
                     .iter()
                     .filter_map(|c| {
                         let date = c["commit"]["committer"]["date"].as_str().or(c["commit"]["author"]["date"].as_str());
-                        Some(Commit { sha: c["sha"].as_str()?.to_owned(), date: date.unwrap_or_default().to_owned() })
+                        Some(Commit {
+                            sha: c["sha"].as_str()?.to_owned(),
+                            date: date.unwrap_or_default().to_owned(),
+                            author: message_author(c["commit"]["message"].as_str().unwrap_or_default()),
+                        })
                     })
                     .collect())
             }
@@ -333,6 +319,7 @@ impl DataStore for Store {
     }
 
     async fn remove(&self, path: &str, sha: &str, message: &str) -> Result<(), Error> {
+        let message = &sign_message(message, &load_person());
         match &self.backend {
             Backend::Github { token } => {
                 let body = json!({ "message": message, "sha": sha, "branch": REPO_BRANCH });
@@ -355,7 +342,13 @@ impl DataStore for Store {
                 if current.sha != sha {
                     return Err(Error::Conflict);
                 }
-                versions.push(StoredVersion { sha: dev_sha(), text: String::new(), deleted: true, date: now_iso() });
+                versions.push(StoredVersion {
+                    sha: dev_sha(),
+                    text: String::new(),
+                    deleted: true,
+                    date: now_iso(),
+                    message: message.clone(),
+                });
                 dev_store(self.app, path, &versions)
             }
         }

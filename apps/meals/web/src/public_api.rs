@@ -7,28 +7,26 @@ use std::rc::Rc;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use mahlzeiten_core::storage::Crypto;
-use mahlzeiten_core::storage::REGISTRY_FORMAT;
 use mahlzeiten_core::storage::public_recipes::{
     ListedRecipe, ensure_signing_key, first_public_key, list_recipes, publish_recipe, publishing_households,
     rename_author, withdraw_recipe,
 };
 use mahlzeiten_core::{Meal, Publication, changed_since_published, update_meal};
 use spaces_core::Space as Household;
-use spaces_core::registry::load_registry;
+use spaces_core::space::listed_names;
 use web_sys::CryptoKey;
 
 use crate::browser::{compare_names, now_iso};
 use crate::device::{load_key_pins, store_key_pin};
 use crate::photos::PhotoSource;
 use crate::plan_ctx::PlanCtx;
-use spaces_web::device::{load_cached_registry, store_cached_registry};
-use spaces_web::store::{Store, admin_public_key};
+use spaces_web::store::Store;
 use spaces_web::web_crypto::WebCrypto;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PublicEntry {
     pub listed: ListedRecipe,
-    /// The household's name, if known on this device or from the old registry.
+    /// The household's name: as signed in its recipes, else as known on this device or listed in its file.
     pub author: String,
     pub own: bool,
 }
@@ -72,19 +70,6 @@ pub struct PublicRecipes {
 }
 
 /// Each household's key: the one this device saw first, otherwise the first one stored in the repository.
-/// Household names from the old signed registry (best effort; households made since are not in it).
-async fn registry_labels(store: &Store) -> HashMap<String, String> {
-    let Ok(key) = WebCrypto.import_verify_key(&admin_public_key()).await else { return HashMap::new() };
-    let cached = load_cached_registry();
-    match load_registry(store, &WebCrypto, &key, REGISTRY_FORMAT, cached.as_deref()).await {
-        Ok(Some(registry)) => {
-            store_cached_registry(&registry.text);
-            registry.spaces.into_iter().map(|h| (h.id, h.label)).collect()
-        }
-        _ => HashMap::new(),
-    }
-}
-
 async fn trusted_keys(store: &Store, household_ids: &[String]) -> HashMap<String, CryptoKey> {
     let pins = load_key_pins();
     let mut keys = HashMap::new();
@@ -214,8 +199,9 @@ impl PublicRecipes {
                     return;
                 }
             };
-            // Names of the authors: the households on this device, then the old signed registry.
-            let mut labels = registry_labels(&store).await;
+            // Names of the authors: the households on this device, else the name in plain text in their files.
+            let mut labels: HashMap<String, String> =
+                listed_names(&*store, &ids).await.unwrap_or_default().into_iter().collect();
             labels.extend(device_labels);
             let keys = trusted_keys(&store, &ids).await;
             match list_recipes(&*store, &WebCrypto, &keys).await {
@@ -250,7 +236,7 @@ impl PublicRecipes {
         self.round.update(|r| *r += 1);
     }
 
-    /// The household's name: as signed in its recipes, else as known on this device or from the registry.
+    /// The household's name: as signed in its recipes, else as known on this device or listed in its file.
     pub fn author_of(&self, household_id: &str) -> String {
         let signed = self.state.with(|s| match s {
             PublicState::Ready { entries, .. } => entries

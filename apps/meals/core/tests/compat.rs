@@ -4,7 +4,6 @@
 mod common;
 
 use common::{MONDAY, TestCrypto, block_on, large_plan, test_plan};
-use mahlzeiten_core::storage::REGISTRY_FORMAT;
 use mahlzeiten_core::storage::crypto::{PublicJwk, decrypt_text};
 use mahlzeiten_core::storage::household::SpaceFile;
 use mahlzeiten_core::storage::household::{SpaceContent, decrypt_space, encrypt_space, serialize_space_file};
@@ -13,7 +12,6 @@ use mahlzeiten_core::storage::plan_document::{export_plan, parse_document, seria
 use mahlzeiten_core::storage::public_recipes::{
     content_photo_id, parse_key_file, public_photo_path, read_public_photo, verify_recipe,
 };
-use mahlzeiten_core::storage::registry::{sign_registry, verify_registry};
 use mahlzeiten_core::storage::{Crypto, DataStore, Error, MemoryStore};
 use mahlzeiten_core::{MealPlan, create_example_plan, suggest_plan};
 use serde_json::Value;
@@ -93,28 +91,6 @@ fn shared_photos_open() {
     let key = block_on(crypto.derive_key("geheim", &file.kdf)).unwrap();
     let photo = block_on(decrypt_photo(&crypto, &key, ID, "aaaaaaaaaaaaaaaa", &fixture("photo.json"))).unwrap();
     assert_eq!(photo, PHOTO);
-}
-
-#[test]
-fn signed_registries_are_accepted_and_signed_the_same_way() {
-    let crypto = TestCrypto::new();
-    let public: PublicJwk = serde_json::from_str(&fixture("admin-public.json")).unwrap();
-    let key = block_on(crypto.import_verify_key(&public)).unwrap();
-    let text = fixture("registry.json");
-    let households = block_on(verify_registry(&crypto, &key, REGISTRY_FORMAT, &text)).unwrap();
-    assert_eq!(households[0].label, "Familie Müller");
-
-    // Signatures are random, so compare everything but the signature.
-    let (private, _) = block_on(crypto.generate_signing_key()).unwrap();
-    let ours = block_on(sign_registry(
-        &crypto,
-        &block_on(crypto.import_sign_key(&private)).unwrap(),
-        REGISTRY_FORMAT,
-        &households,
-    ))
-    .unwrap();
-    let without_signature = |t: &str| t.lines().filter(|l| !l.contains("\"signature\"")).collect::<Vec<_>>().join("\n");
-    assert_eq!(without_signature(&ours), without_signature(&text));
 }
 
 #[test]
