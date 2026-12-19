@@ -6,7 +6,7 @@ use backen_core::{RecipeBook, SharedRecipe, apply_recipe_updates};
 use leptos::prelude::*;
 use spaces_web::components::gate::Opened;
 use spaces_web::components::workspace::{
-    access_section, delete_section, invite_section, leave_section, name_section, sync_notices, sync_status,
+    access_section, delete_section, invite_section, leave_section, members_section, name_section, sync_notices, sync_status,
 };
 
 use super::editor::{BookEditor, download_book_copy, today_signal};
@@ -64,6 +64,7 @@ pub fn SharedWorkspace(
             more=move || view! {
                 <section class="card stack">
                     {invite_section(access.clone(), editor.name.get_untracked())}
+                    {members_section(editor)}
                     {access_section()}
                     {name_section(editor)}
                     <BackupCopy label=editor.name.get_untracked() book=editor.draft photos=more_photos.get_value() />

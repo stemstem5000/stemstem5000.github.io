@@ -9,7 +9,7 @@ use std::time::Duration;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use spaces_core::offline::{Pending, make_copy, open_copy, reapply};
-use spaces_core::space::{load_space, save_space};
+use spaces_core::space::{Member, load_space, save_space, with_member};
 use spaces_core::{Error, Space, SpaceDocument, Synced, ValidationIssue};
 use web_sys::CryptoKey;
 
@@ -67,6 +67,8 @@ pub struct SpaceEditor<D: Doc> {
     busy: StoredValue<bool>,
     pub store: StoredValue<Rc<Store>, LocalStorage>,
     pub space: StoredValue<Space<CryptoKey>, LocalStorage>,
+    /// This device's person, written into the space's list of members with the next save.
+    member: StoredValue<Option<Member>>,
 }
 
 impl<D: Doc> Clone for SpaceEditor<D> {
@@ -117,6 +119,7 @@ impl<D: Doc> SpaceEditor<D> {
             busy: StoredValue::new(false),
             store: StoredValue::new_local(store),
             space: StoredValue::new_local(space),
+            member: StoredValue::new(None),
         };
 
         // Remember the newest revision seen, so an older file is noticed later, also after a restart.
@@ -194,6 +197,23 @@ impl<D: Doc> SpaceEditor<D> {
         Effect::new(move |_| set_unsaved_work(dirty.get()));
         on_cleanup(|| set_unsaved_work(false));
         editor
+    }
+
+    /// Notes who uses this device; true if the space's list of members lacks them (then save once).
+    pub fn set_member(&self, member: Option<Member>) -> bool {
+        self.member.set_value(member);
+        self.missing_member(&self.synced.get_untracked()).is_some()
+    }
+
+    /// The list of members with this device's person in it, if they are missing.
+    fn missing_member(&self, synced: &Synced<D>) -> Option<Vec<Member>> {
+        self.member.with_value(|m| m.as_ref().and_then(|m| with_member(&synced.members, m)))
+    }
+
+    /// The space has a new key (see `rekey_space`): what is saved from now on uses it.
+    pub fn rekeyed(&self, space: Space<CryptoKey>, synced: Synced<D>) {
+        self.space.set_value(space);
+        self.synced.set(synced);
     }
 
     /// A step is finished (dialog closed, click in the plan): save soon instead of waiting.
@@ -290,9 +310,14 @@ impl<D: Doc> SpaceEditor<D> {
         let Some(document) = self.draft.try_get_untracked() else { return };
         let Ok(valid) = document.check() else { return };
         let name = self.name.get_untracked().trim().to_owned();
-        let base = self.synced.get_untracked();
-        // Unchanged, but the file lacks the name in plain text: save once to write it.
-        let unchanged = document == base.document && name == base.name && !base.needs_listed_name();
+        let mut base = self.synced.get_untracked();
+        let joining = self.missing_member(&base);
+        // Unchanged, but the file lacks the name in plain text or this person: save once to write it.
+        let unchanged =
+            document == base.document && name == base.name && !base.needs_listed_name() && joining.is_none();
+        if let Some(members) = joining {
+            base.members = members;
+        }
         if self.busy.get_value() || unchanged {
             return;
         }

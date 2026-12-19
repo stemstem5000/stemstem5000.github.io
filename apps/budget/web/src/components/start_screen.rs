@@ -166,7 +166,7 @@ pub fn StartScreen(
             <h2 class="start-heading">"Online"</h2>
             <p class="muted start-intro">
                 "Verschlüsselt gespeichert und auf allen deinen Geräten – für dich allein oder mit anderen geteilt. "
-                "Ohne Passphrase kann es niemand lesen."
+                "Ohne den Schlüssel in deinem Konto kann es niemand lesen."
             </p>
             <div class="start-grid">{online_cards(spaces, starter, on_open_shared)}</div>
             <h2 class="start-heading">"Datei auf diesem Gerät"</h2>

@@ -197,7 +197,7 @@ pub fn StartScreen(
                     <h2>"Online"</h2>
                     <p class="muted">
                         "Eure Rezepte auf allen Geräten, für dich allein oder mit anderen geteilt, automatisch abgeglichen. "
-                        "Verschlüsselt mit eurer Passphrase – ohne sie kann sie niemand lesen."
+                        "Verschlüsselt auf deinem Gerät – ohne euren Schlüssel kann sie niemand lesen."
                     </p>
                 </div>
                 <div class="start-grid">{online_cards(spaces, starter, on_open_shared)}</div>

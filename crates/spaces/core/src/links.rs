@@ -5,7 +5,7 @@
 use serde_json::{Value, json};
 
 use crate::dates::is_iso_date;
-use crate::encoding::{from_base64_url, to_base64_url};
+use crate::encoding::{from_base64_url, base64_url_to_bytes, to_base64_url, bytes_to_base64_url};
 use crate::validation::{is_hex_id, js_length};
 
 /// What a device needs to open a shared space.
@@ -33,6 +33,26 @@ pub fn named_invite_link(access: &DeviceAccess, name: &str, base: &str) -> Strin
 /// Like [`named_invite_link`], with the day the token expires (`YYYY-MM-DD`),
 /// so the invited device can warn in time.
 pub fn invite_link_with(access: &DeviceAccess, name: &str, expires: Option<&str>, base: &str) -> String {
+    format!("{base}{JOIN_PREFIX}{}", to_base64_url(&invite_data(access, name, expires).to_string()))
+}
+
+/// An invitation that carries the space's key (32 bytes): whoever opens it
+/// with an account of their own is in, without a passphrase. Like the key
+/// itself, it belongs only in an end-to-end encrypted message.
+pub fn invite_link_with_key(access: &DeviceAccess, name: &str, key: &[u8], base: &str) -> String {
+    let mut data = invite_data(access, name, None);
+    data["k"] = bytes_to_base64_url(key).into();
+    format!("{base}{JOIN_PREFIX}{}", to_base64_url(&data.to_string()))
+}
+
+/// The space's key in an invitation, if it carries one.
+pub fn invite_key(text: &str) -> Option<Vec<u8>> {
+    let raw = payload(text, JOIN_PREFIX)?;
+    let key = base64_url_to_bytes(raw.get("k")?.as_str()?)?;
+    (key.len() == 32).then_some(key)
+}
+
+fn invite_data(access: &DeviceAccess, name: &str, expires: Option<&str>) -> Value {
     let mut data = json!({ "h": access.space_id });
     if !access.token.is_empty() {
         data["t"] = access.token.clone().into();
@@ -43,7 +63,7 @@ pub fn invite_link_with(access: &DeviceAccess, name: &str, expires: Option<&str>
     if let Some(expires) = expires.filter(|e| is_iso_date(e)) {
         data["e"] = expires.into();
     }
-    format!("{base}{JOIN_PREFIX}{}", to_base64_url(&data.to_string()))
+    data
 }
 
 /// The day the token of an invitation expires, if the link says.

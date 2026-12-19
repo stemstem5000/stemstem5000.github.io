@@ -22,6 +22,10 @@ pub struct KdfParams {
     pub iterations: u32,
     /// base64, 16 random bytes
     pub salt: String,
+    /// The key is random, not derived from a passphrase: the salt only names
+    /// the key (a new key gets a new salt), and no passphrase opens it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub random: bool,
 }
 
 /// The public half of an ECDSA P-256 key as JSON Web Key.
@@ -91,7 +95,20 @@ pub fn new_kdf_params(crypto: &impl Crypto, iterations: u32) -> KdfParams {
         hash: "SHA-256".into(),
         iterations,
         salt: bytes_to_base64(&crypto.random_bytes(16)),
+        random: false,
     }
+}
+
+/// The parameters written for a random key (see [`KdfParams::random`]).
+pub fn random_key_params(crypto: &impl Crypto) -> KdfParams {
+    KdfParams { random: true, ..new_kdf_params(crypto, 1000) }
+}
+
+/// A new random AES-GCM key: its 32 raw bytes and the key, ready to use.
+pub async fn new_random_key<C: Crypto>(crypto: &C) -> Result<(Vec<u8>, C::Key), Error> {
+    let raw = crypto.random_bytes(32);
+    let key = crypto.import_key(&raw).await?;
+    Ok((raw, key))
 }
 
 /// Ciphertext and its random IV, both base64.

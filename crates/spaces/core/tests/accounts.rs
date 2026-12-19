@@ -1,7 +1,8 @@
 //! Accounts: username, password and the keyring of a person's spaces.
 
 use spaces_core::account::{
-    Keyring, account_path, create_account, entry_key, find_account, keyring_entry, list_accounts, load_account,
+    Keyring, change_password, change_username, normalize_recovery_key, recover_account, renew_recovery_key,
+    show_recovery_key, sign_in_with, account_path, create_account, entry_key, find_account, keyring_entry, list_accounts, load_account,
     merge_keyrings, normalize_username, save_account, sign_in, token_fingerprint,
 };
 use spaces_core::crypto::{Crypto, new_kdf_params};
@@ -110,7 +111,7 @@ fn two_devices_adding_spaces_at_once_keep_both() {
     let (a, b) = (entry(&crypto, ID, "A", NOW), entry(&crypto, OTHER, "B", NOW));
     block_on(save_account(&store, &crypto, &mut phone, |k| k.put(a.clone()))).unwrap();
     block_on(save_account(&store, &crypto, &mut laptop, |k| k.put(b.clone()))).unwrap();
-    let reloaded = block_on(load_account(&store, &crypto, "anna", laptop.key)).unwrap();
+    let reloaded = block_on(load_account(&store, &crypto, "anna", laptop.key)).unwrap().unwrap();
     assert!(reloaded.keyring.get("budget", ID).is_some() && reloaded.keyring.get("budget", OTHER).is_some());
 }
 
@@ -174,4 +175,124 @@ fn only_listed_accounts_are_admins() {
     assert!(is_admin("stemstem5000"));
     assert!(!is_admin("anna"));
     assert!(!is_admin("StemStem5000"));
+}
+
+// The account's own key, the recovery key and the settings.
+
+fn first_version_account(store: &MemoryStore, crypto: &TestCrypto, keyring: &Keyring) {
+    use spaces_core::crypto::encrypt_text;
+    let kdf = new_kdf_params(crypto, 1000);
+    let key = block_on(crypto.derive_key(PASSWORD, &kdf)).unwrap();
+    let plain = serde_json::to_string(keyring).unwrap();
+    let encrypted = block_on(encrypt_text(crypto, &key, &plain, "spaces-account:v1:anna")).unwrap();
+    let fingerprint = block_on(token_fingerprint(crypto, "github_pat_anna")).unwrap();
+    let file = serde_json::json!({
+        "format": "spaces-account", "formatVersion": 1, "username": "anna", "tokens": [fingerprint],
+        "kdf": kdf, "cipher": { "name": "AES-GCM", "iv": encrypted.iv }, "data": encrypted.data,
+    });
+    block_on(store.write(&account_path("anna"), &file.to_string(), None, "v1")).unwrap();
+}
+
+#[test]
+fn a_new_account_has_an_id_and_a_recovery_key() {
+    let (store, crypto) = (MemoryStore::new(), TestCrypto::new());
+    let account = anna(&store, &crypto);
+    assert_eq!(account.keyring.account_id.len(), 16);
+    let code = &account.keyring.recovery_key;
+    assert_eq!(code.len(), 39, "eight groups of four with dashes: {code}");
+    let text = block_on(store.read(&account_path("anna"))).unwrap().unwrap().text;
+    assert!(text.contains("\"formatVersion\": 2"));
+    assert!(!text.contains(code.as_str()) && !text.contains(&normalize_recovery_key(code)));
+    assert_eq!(account.member().unwrap().name, "anna");
+}
+
+#[test]
+fn the_recovery_key_sets_a_new_password() {
+    let (store, crypto) = (MemoryStore::new(), TestCrypto::new());
+    let mut account = anna(&store, &crypto);
+    let added = entry(&crypto, ID, "Budget 27", NOW);
+    block_on(save_account(&store, &crypto, &mut account, |k| k.put(added.clone()))).unwrap();
+    let code = account.keyring.recovery_key.to_lowercase().replace('-', " ");
+
+    let wrong = block_on(recover_account(&store, &crypto, "anna", "AAAA-BBBB", "ein ganz neues passwort", "t", 1000));
+    assert!(wrong.is_err());
+    let recovered =
+        block_on(recover_account(&store, &crypto, "anna", &code, "ein ganz neues passwort", "github_pat_neu", 1000))
+            .unwrap();
+    assert!(recovered.keyring.get("budget", ID).is_some());
+    assert!(block_on(sign_in(&store, &crypto, "anna", PASSWORD, "github_pat_anna")).is_err());
+    let again = block_on(sign_in(&store, &crypto, "anna", "ein ganz neues passwort", "github_pat_anna")).unwrap();
+    assert!(again.keyring.get("budget", ID).is_some());
+    assert_eq!(block_on(find_account(&store, &crypto, "github_pat_neu")).unwrap().as_deref(), Some("anna"));
+}
+
+#[test]
+fn a_new_password_keeps_other_devices_signed_in() {
+    let (store, crypto) = (MemoryStore::new(), TestCrypto::new());
+    let phone = anna(&store, &crypto);
+    let mut laptop = block_on(change_password(&store, &crypto, "anna", PASSWORD, "noch ein passwort", 1000)).unwrap();
+    assert!(block_on(change_password(&store, &crypto, "anna", PASSWORD, "noch ein passwort", 1000)).is_err());
+    // The phone still has the account's key.
+    let mut reloaded = block_on(load_account(&store, &crypto, "anna", phone.key)).unwrap().unwrap();
+    let added = entry(&crypto, ID, "A", NOW);
+    block_on(save_account(&store, &crypto, &mut reloaded, |k| k.put(added.clone()))).unwrap();
+    // A save on the laptop that conflicts takes the new state of the file.
+    let other = entry(&crypto, OTHER, "B", NOW);
+    block_on(save_account(&store, &crypto, &mut laptop, |k| k.put(other.clone()))).unwrap();
+    let signed_in = block_on(sign_in(&store, &crypto, "anna", "noch ein passwort", "github_pat_anna")).unwrap();
+    assert!(signed_in.keyring.get("budget", ID).is_some() && signed_in.keyring.get("budget", OTHER).is_some());
+}
+
+#[test]
+fn the_recovery_key_can_be_shown_and_renewed() {
+    let (store, crypto) = (MemoryStore::new(), TestCrypto::new());
+    let account = anna(&store, &crypto);
+    assert!(block_on(show_recovery_key(&store, &crypto, "anna", "falsches passwort", 1000)).is_err());
+    let shown = block_on(show_recovery_key(&store, &crypto, "anna", PASSWORD, 1000)).unwrap();
+    assert_eq!(shown.keyring.recovery_key, account.keyring.recovery_key);
+    let renewed = block_on(renew_recovery_key(&store, &crypto, "anna", PASSWORD, 1000)).unwrap();
+    assert_ne!(renewed.keyring.recovery_key, account.keyring.recovery_key);
+    let old = &account.keyring.recovery_key;
+    assert!(block_on(recover_account(&store, &crypto, "anna", old, "ein ganz neues passwort", "t", 1000)).is_err());
+    let new = &renewed.keyring.recovery_key;
+    assert!(block_on(recover_account(&store, &crypto, "anna", new, "ein ganz neues passwort", "t", 1000)).is_ok());
+}
+
+#[test]
+fn a_new_username_moves_the_account() {
+    let (store, crypto) = (MemoryStore::new(), TestCrypto::new());
+    let phone = anna(&store, &crypto);
+    block_on(create_account(&store, &crypto, "berta", PASSWORD, "github_pat_berta", 1000)).unwrap();
+    assert!(block_on(change_username(&store, &crypto, "anna", PASSWORD, "berta", 1000)).is_err());
+    let renamed = block_on(change_username(&store, &crypto, "anna", PASSWORD, "Anna.B", 1000)).unwrap();
+    assert_eq!(renamed.username, "anna.b");
+    assert_eq!(renamed.keyring.account_id, phone.keyring.account_id);
+    assert!(block_on(store.read(&account_path("anna"))).unwrap().is_none());
+    assert!(block_on(load_account(&store, &crypto, "anna", phone.key)).unwrap().is_none());
+    assert_eq!(block_on(find_account(&store, &crypto, "github_pat_anna")).unwrap().as_deref(), Some("anna.b"));
+    assert!(block_on(load_account(&store, &crypto, "anna.b", phone.key)).unwrap().is_some());
+    assert!(block_on(change_username(&store, &crypto, "stemstem5000", PASSWORD, "x1", 1000)).is_err());
+}
+
+#[test]
+fn a_first_version_account_gets_its_own_key_when_signing_in() {
+    let (store, crypto) = (MemoryStore::new(), TestCrypto::new());
+    let mut keyring = Keyring::default();
+    keyring.put(entry(&crypto, ID, "Alt", NOW));
+    first_version_account(&store, &crypto, &keyring);
+    // A device still signed in with the password's key reads it as before.
+    let file = block_on(store.read(&account_path("anna"))).unwrap().unwrap().text;
+    let kdf: spaces_core::KdfParams = serde_json::from_value(serde_json::from_str::<serde_json::Value>(&file).unwrap()["kdf"].clone()).unwrap();
+    let old_key = block_on(crypto.derive_key(PASSWORD, &kdf)).unwrap();
+    assert!(block_on(load_account(&store, &crypto, "anna", old_key)).unwrap().is_some());
+
+    let account = block_on(sign_in_with(&store, &crypto, "anna", PASSWORD, "github_pat_anna", 1000)).unwrap();
+    assert!(account.keyring.get("budget", ID).is_some());
+    assert!(!account.keyring.recovery_key.is_empty() && !account.keyring.account_id.is_empty());
+    let text = block_on(store.read(&account_path("anna"))).unwrap().unwrap().text;
+    assert!(text.contains("\"formatVersion\": 2"));
+    // The old device's key opens the account's key and goes on working.
+    let reloaded = block_on(load_account(&store, &crypto, "anna", old_key)).unwrap().unwrap();
+    assert_eq!(reloaded.key, account.key);
+    assert!(reloaded.keyring.get("budget", ID).is_some());
 }

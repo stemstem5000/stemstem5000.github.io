@@ -3,29 +3,52 @@
 Gemeinsame, verschlüsselte Bereiche für die Web-Apps (Backen, Budget, Finanzen, Kochen),
 in Rust, als WebAssembly im Browser.
 
-Ein **Bereich** ist eine verschlüsselte Datei mit eigener Passphrase in einem privaten
+Ein **Bereich** ist eine verschlüsselte Datei mit eigenem Schlüssel in einem privaten
 Daten-Repository auf GitHub, für eine Person oder mehrere. Ein Gerät kann mehrere Bereiche
 kennen und oben in der App zwischen ihnen wechseln.
+
+**Schlüssel der Bereiche** (seit 2026-12-19): Ein neuer Bereich bekommt einen zufälligen
+Schlüssel, keine Passphrase. Er liegt im Konto der Person, also geschützt durch ihr Passwort.
+Geteilt wird mit einem **Einladungslink, der den Schlüssel enthält** (nur über einen
+Ende-zu-Ende-verschlüsselten Messenger schicken). Die Datei sagt mit `kdf.random: true`, dass
+keine Passphrase sie öffnet; der Salt benennt dann nur den Schlüssel. Im verschlüsselten Inhalt
+steht, **wer dabei ist** (`members`: Konto-Id und Benutzername), eingetragen beim Öffnen.
+**Schlüssel erneuern** (unter «Mehr») verschlüsselt den Bereich mit einem neuen Schlüssel:
+Alle anderen sind draussen, bis sie einen neuen Einladungslink bekommen; ihre Geräte erkennen
+den Wechsel an der Commit-Nachricht («… mit neuem Schlüssel») und bitten um den Link. Ältere
+Versionen im Verlauf bleiben mit dem alten Schlüssel lesbar. Bereiche von früher behalten ihre
+Passphrase («Mit Passphrase hinzufügen»), lassen sich aber ebenso per Link teilen und erneuern.
 
 **Zugang und Konto** (seit 2026-12-18): Der Admin erstellt pro Person einen eigenen Token für
 das Daten-Repository und schickt ihn als persönlichen Zugangslink (`#admin` im Hub oder in
 jeder App). Alle Apps laufen unter derselben Adresse und teilen ihn, ein Link reicht für alle.
 Beim ersten Öffnen legt die Person ein **Konto** an: Benutzername und Passwort. Das Konto
-(`users/<name>.json`) ist mit einem Schlüssel aus dem Passwort verschlüsselt und enthält den
-**Schlüsselbund**: die Schlüssel all ihrer Bereiche in allen Apps. Lesbar darin stehen nur der
-Benutzername und Fingerabdrücke (SHA-256) ihrer Tokens, nicht die Tokens selbst.
+(`users/<name>.json`, `formatVersion` 2) hat einen eigenen zufälligen Schlüssel, mit dem der
+**Schlüsselbund** verschlüsselt ist: die Schlüssel all ihrer Bereiche in allen Apps. Dieser
+Kontoschlüssel steht zweimal verschlüsselt in der Datei: mit dem Passwort und mit dem
+**Wiederherstellungsschlüssel** (32 Zeichen, Crockford-Base32, in Achtergruppen). Lesbar stehen
+nur der Benutzername und Fingerabdrücke (SHA-256) ihrer Tokens, nicht die Tokens selbst. Konten
+der Version 1 (Schlüsselbund direkt mit dem Passwort verschlüsselt) werden beim nächsten
+Anmelden oder in den Einstellungen umgestellt; Geräte, die noch den Passwort-Schlüssel halten,
+kommen damit an den Kontoschlüssel und bleiben angemeldet.
 
 - **Neues Gerät**: denselben Zugangslink noch einmal öffnen (der Admin kann ihn wieder
   schicken); der Fingerabdruck findet das Konto, es braucht nur das Passwort. Alle Bereiche
   aller Apps sind da und öffnen sich ohne Passphrase.
 - **Neuer Token** (abgelaufen): mit Benutzername und Passwort anmelden, der neue Fingerabdruck
   kommt dazu. Ein Token gehört zu höchstens einem Konto.
-- **Teilen**: Ein Einladungslink enthält nur den Bereich, keinen Token. Wer eingeladen ist,
-  braucht ein eigenes Konto und einmal die Passphrase; danach liegt der Schlüssel im Konto.
-- **Bestehende Bereiche** fragen auf jedem Konto einmal nach der Passphrase, «Mit Passphrase
-  hinzufügen» probiert sie an allen Bereichen einer App aus.
-- **Passwort vergessen**: lässt sich nicht zurücksetzen. Der Admin löscht das Konto, die Person
-  legt ein neues an und gibt die Passphrasen ihrer Bereiche noch einmal ein.
+- **Teilen**: Ein Einladungslink enthält den Bereich und seinen Schlüssel, keinen Token. Wer
+  eingeladen ist, braucht ein eigenes Konto; danach liegt der Schlüssel in seinem Konto.
+- **Bereiche von früher** mit Passphrase: «Mit Passphrase hinzufügen» probiert sie an allen
+  Bereichen einer App aus.
+- **Einstellungen** (Hub, `#einstellungen`): Wiederherstellungsschlüssel anzeigen oder neu
+  erzeugen, Passwort ändern, Benutzername ändern. Alles fragt nach dem Passwort. Ein neues
+  Passwort lässt die anderen Geräte angemeldet (der Kontoschlüssel bleibt); ein neuer
+  Benutzername verschiebt die Datei, die anderen Geräte finden sie über ihren Token wieder.
+  Admin-Konten (`ADMINS`) behalten ihren Namen.
+- **Passwort vergessen**: Beim Anmelden «Passwort vergessen?», mit dem
+  Wiederherstellungsschlüssel ein neues setzen. Ohne Passwort und ohne ihn sind Bereiche, die
+  die Person mit niemandem teilt, verloren.
 - Ändern zwei Geräte das Konto gleichzeitig, wird der Schlüsselbund zusammengeführt (pro
   Bereich gewinnt die neuere Änderung, Entferntes bleibt entfernt).
 
@@ -40,7 +63,7 @@ liest keine App mehr.
 
 ## Was die Crates können
 
-- **Verschlüsselung**: Schlüssel aus der Passphrase (PBKDF2-SHA-256, 600 000 Durchgänge),
+- **Verschlüsselung**: zufälliger Schlüssel (ältere Bereiche: aus der Passphrase, PBKDF2-SHA-256, 600 000 Durchgänge),
   AES-GCM. Das Format der App und die ID des Bereichs sind an den Geheimtext gebunden.
   GitHub sieht nur Geheimtext.
 - **Speichern ohne Überschreiben**: Jede Speicherung ist ein Commit. Hat jemand anderes
@@ -119,7 +142,7 @@ Bewusst so entschieden:
 - «Persönlich» und «Haushalt» sind kein eigenes Konzept: Ob einen Bereich eine Person nutzt
   oder mehrere, hängt nur davon ab, wer eingeladen ist.
 - Ein Token gilt für das ganze Daten-Repository, nicht für eine Datei. Die Bereiche
-  trennen die Passphrasen, die Konten die Passwörter. Wer einen Token hat, kann Dateien
+  trennen ihre Schlüssel, die Konten die Passwörter. Wer einen Token hat, kann Dateien
   löschen; den Verlauf schützt die Regel gegen Force-Push im Daten-Repository.
 - Im Debug-Build (`trunk serve`) speichern die Tokens `dev` und `dev-…` (eine pro
   Testperson) im local storage statt auf GitHub.

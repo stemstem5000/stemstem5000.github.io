@@ -3,17 +3,17 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use spaces_core::crypto::{encrypt_text, new_kdf_params};
+use spaces_core::crypto::{encrypt_text, new_kdf_params, new_random_key, random_key_params};
 use spaces_core::device::{KnownSpace, SpaceList};
 use spaces_core::encoding::{from_base64_url, to_base64_url};
 use spaces_core::links::{
     AccessGrant, Commit, DeviceAccess, SESSION_GAP_MS, SpaceRequest, access_link, days_until, group_commits,
-    invite_expiry, invite_link, invite_link_with, invite_name, message_author, named_invite_link, parse_access,
+    invite_expiry, invite_key, invite_link, invite_link_with, invite_link_with_key, invite_name, message_author, named_invite_link, parse_access,
     parse_invite, parse_request, request_link, sign_message,
 };
 use spaces_core::space::{
-    Cipher, SpaceContent, SpaceFile, create_space, delete_space, deleted_on_purpose, encrypt_space, find_by_passphrase,
-    find_restorable, load_space, load_version, restore_space, save_space, serialize_space_file, space_path,
+    Cipher, Member, SpaceContent, SpaceFile, create_space, create_space_with, delete_space, deleted_on_purpose, encrypt_space, find_by_passphrase,
+    find_restorable, load_space, load_version, rekey_space, restore_space, save_space, serialize_space_file, space_path, with_member,
 };
 use spaces_core::testing::{TestCrypto, block_on};
 use spaces_core::{
@@ -186,6 +186,7 @@ fn reads_files_without_a_name() {
         saved_at: NOW.into(),
         revision: 1,
         deleted: false,
+        members: Vec::new(),
     };
     let file = block_on(encrypt_space(&crypto, &space.key, &kdf, ID, &content)).unwrap();
     overwrite(&store, &space_path(ID), &serialize_space_file(&file));
@@ -360,6 +361,7 @@ fn a_file_without_the_name_in_plain_text_needs_it() {
         saved_at: NOW.into(),
         revision: 1,
         deleted: false,
+        members: Vec::new(),
     };
     let mut file = block_on(encrypt_space(&crypto, &space.key, &kdf, ID, &content)).unwrap();
     file.name = None; // as written before names were listed
@@ -406,6 +408,7 @@ fn ignores_files_made_with_another_passphrase_and_broken_files() {
         saved_at: String::new(),
         revision: 99,
         deleted: false,
+        members: Vec::new(),
     };
     let forged = block_on(encrypt_space(&t.crypto, &intruder.key, &intruder_kdf, ID, &content)).unwrap();
     overwrite(&t.store, &path, &serialize_space_file(&forged));
@@ -503,6 +506,7 @@ fn a_version_marked_as_deleted_does_not_open() {
         saved_at: NOW.into(),
         revision: 4,
         deleted: true,
+        members: Vec::new(),
     };
     let marked = block_on(encrypt_space(&t.crypto, &t.space.key, &t.kdf, ID, &content)).unwrap();
     overwrite(&t.store, &path, &serialize_space_file(&marked));
@@ -867,4 +871,89 @@ fn swiss_dates_are_read_and_written() {
     }
     assert_eq!(format_swiss_date("2027-03-01"), "01.03.2027");
     assert_eq!(format_swiss_date("bald"), "bald");
+}
+
+// Random keys, members and a new key
+
+fn random_space(crypto: &TestCrypto, id: &str) -> (KdfParams, Space<Key>, Vec<u8>) {
+    let (raw, key) = block_on(new_random_key(crypto)).unwrap();
+    (random_key_params(crypto), Space { id: id.into(), key }, raw)
+}
+
+fn member(id: &str, name: &str) -> Member {
+    Member { id: id.into(), name: name.into() }
+}
+
+#[test]
+fn a_space_with_a_random_key_opens_with_no_passphrase() {
+    let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
+    let (kdf, space, _) = random_space(&crypto, ID);
+    block_on(create_space(&store, &crypto, &space, &kdf, "Privat", Notes::of(&["x"]), NOW)).unwrap();
+    let text = read(&store, &space_path(ID)).text;
+    assert!(text.contains("\"random\": true"));
+    assert_eq!(load(&store, &crypto, &space, 0).unwrap().document, Notes::of(&["x"]));
+    let found = block_on(find_by_passphrase::<_, Notes>(&store, &crypto, "", &[])).unwrap();
+    assert!(found.is_empty());
+}
+
+#[test]
+fn an_invitation_can_carry_the_key() {
+    let crypto = TestCrypto::new();
+    let (_, _, raw) = random_space(&crypto, ID);
+    let access = DeviceAccess { space_id: ID.into(), token: String::new() };
+    let link = invite_link_with_key(&access, "WG", &raw, "https://example.org/app/");
+    assert_eq!(parse_invite(&link).unwrap().space_id, ID);
+    assert_eq!(invite_name(&link).as_deref(), Some("WG"));
+    assert_eq!(invite_key(&link), Some(raw));
+    assert_eq!(invite_key(&named_invite_link(&access, "WG", "https://example.org/app/")), None);
+}
+
+#[test]
+fn members_are_kept_and_merged() {
+    let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
+    let (kdf, space, _) = random_space(&crypto, ID);
+    let anna = member("aaaaaaaaaaaaaaaa", "anna");
+    let base = block_on(create_space_with(
+        &store, &crypto, &space, &kdf, "WG", Notes::default(), vec![anna.clone()], NOW,
+    ))
+    .unwrap();
+    assert_eq!(base.members, std::slice::from_ref(&anna));
+    assert_eq!(with_member(&base.members, &anna), None);
+
+    // Berta joins while Anna edits: both changes stay.
+    let mut joined = base.clone();
+    joined.members = with_member(&base.members, &member("bbbbbbbbbbbbbbbb", "berta")).unwrap();
+    block_on(save_space(&store, &crypto, &space, &joined, "WG", Notes::default(), NOW)).unwrap();
+    block_on(save_space(&store, &crypto, &space, &base, "WG", Notes::of(&["a"]), NOW)).unwrap();
+    let latest = load(&store, &crypto, &space, 0).unwrap();
+    assert_eq!(latest.members.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), ["anna", "berta"]);
+    assert_eq!(latest.document, Notes::of(&["a"]));
+
+    // A new username replaces the old one.
+    let renamed = with_member(&latest.members, &member("bbbbbbbbbbbbbbbb", "berta.b")).unwrap();
+    assert_eq!(renamed.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), ["anna", "berta.b"]);
+}
+
+#[test]
+fn a_new_key_locks_out_the_old_one() {
+    let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
+    let (kdf, space, _) = random_space(&crypto, ID);
+    let members = vec![member("aaaaaaaaaaaaaaaa", "anna"), member("bbbbbbbbbbbbbbbb", "berta")];
+    let base =
+        block_on(create_space_with(&store, &crypto, &space, &kdf, "WG", Notes::of(&["a"]), members, NOW)).unwrap();
+
+    let (_, new_key) = block_on(new_random_key(&crypto)).unwrap();
+    let new_kdf = random_key_params(&crypto);
+    let anna = Some(member("aaaaaaaaaaaaaaaa", "anna"));
+    let (next, synced) =
+        block_on(rekey_space(&store, &crypto, &space, &base, new_key, &new_kdf, anna.clone(), NOW)).unwrap();
+    assert_eq!(synced.members.len(), 1);
+    assert_eq!(synced.kdf.salt, new_kdf.salt);
+    assert_eq!(synced.revision, base.revision + 1);
+    assert_eq!(load(&store, &crypto, &next, 0).unwrap().document, Notes::of(&["a"]));
+    assert_eq!(load(&store, &crypto, &space, 0).unwrap_err(), Error::Decryption);
+    // Based on an old version: someone saved meanwhile.
+    let (_, other_key) = block_on(new_random_key(&crypto)).unwrap();
+    let stale = block_on(rekey_space(&store, &crypto, &next, &base, other_key, &new_kdf, anna, NOW));
+    assert_eq!(stale.unwrap_err(), Error::Conflict);
 }

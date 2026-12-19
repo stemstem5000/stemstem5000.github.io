@@ -48,6 +48,7 @@ pub async fn make_copy<C: Crypto, D: SpaceDocument>(
             saved_at: synced.saved_at.clone(),
             revision: synced.revision,
             deleted: false,
+            members: synced.members.clone(),
         };
         let mut file = encrypt_space(crypto, &space.key, &synced.kdf, &space.id, &content).await?;
         // The device keeps nothing readable; the name in plain text is only for the repository.
@@ -83,6 +84,7 @@ pub async fn open_copy<C: Crypto, D: SpaceDocument>(
         revision: content.revision,
         // The copy does not keep it; whether the repository lacks it is checked once online.
         listed_name: content.name,
+        members: content.members,
     };
     let pending = match &copy.draft {
         Some(text) => {

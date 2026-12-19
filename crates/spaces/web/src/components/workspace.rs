@@ -3,13 +3,15 @@
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use spaces_core::links::{DeviceAccess, invite_link_with};
-use spaces_core::space::delete_space;
+use spaces_core::Error;
+use spaces_core::crypto::{new_random_key, random_key_params};
+use spaces_core::links::{DeviceAccess, invite_link_with, invite_link_with_key};
+use spaces_core::space::{delete_space, rekey_space};
 
-use crate::account::signed_in_user;
+use crate::account::{add_space, cached_member, signed_in_user, space_raw_key};
 use crate::browser::{app_url, confirm, copy_to_clipboard, format_date_time, format_short_time, now_iso};
 use crate::config::app;
-use crate::device::{access_expiry, expiring_access};
+use crate::device::{access_expiry, expiring_access, store_key};
 use crate::editor::{Doc, SpaceEditor, SyncStatus};
 use crate::web_crypto::WebCrypto;
 
@@ -168,33 +170,54 @@ pub fn sync_notices<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
     }
 }
 
-/// Invite someone else to this space. The link carries only the space, no
-/// access: the person needs their own account, and the passphrase.
+/// The invitation to a space: with its key from the account, so the person
+/// invited needs no passphrase. Made anew each time, since the key can change.
+async fn invitation(space_id: &str, name: &str) -> String {
+    let space_only = DeviceAccess { space_id: space_id.to_owned(), token: String::new() };
+    match space_raw_key(space_id).await {
+        Some(key) => invite_link_with_key(&space_only, name, &key, &app_url()),
+        // Not in the account (e.g. offline): the link without key still names the space.
+        None => invite_link_with(&space_only, name, None, &app_url()),
+    }
+}
+
+/// Invite someone else to this space. The link carries the space's key, no
+/// access: the person needs their own account.
 pub fn invite_section(access: DeviceAccess, name: String) -> impl IntoView {
     let show_link = RwSignal::new(false);
     let copied = RwSignal::new(false);
-    let space_only = DeviceAccess { space_id: access.space_id, token: String::new() };
-    let link = invite_link_with(&space_only, &name, None, &app_url());
-    let copy = {
-        let link = link.clone();
-        move |_| {
-            let link = link.clone();
-            spawn_local(async move {
-                if copy_to_clipboard(&link).await {
-                    copied.set(true);
-                } else {
-                    show_link.set(true);
-                }
-            });
-        }
+    let link = RwSignal::new(String::new());
+    let data = StoredValue::new((access.space_id, name));
+    let refresh = move || {
+        spawn_local(async move {
+            let (id, name) = data.get_value();
+            link.try_set(invitation(&id, &name).await);
+        });
+    };
+    let copy = move |_| {
+        spawn_local(async move {
+            let (id, name) = data.get_value();
+            let text = invitation(&id, &name).await;
+            link.try_set(text.clone());
+            if copy_to_clipboard(&text).await {
+                copied.try_set(true);
+            } else {
+                show_link.try_set(true);
+            }
+        });
     };
     view! {
         <div>
             <h2>"Jemanden einladen"</h2>
             <p class="muted">
-                "Schicke diesen Link an die Person, die mitmachen soll, und sag ihr die Passphrase separat. "
-                "Der Link enthält keinen Zugang: Sie braucht ein eigenes Konto (Zugangslink vom Admin). "
-                "Nach der Passphrase liegt der Bereich in ihrem Konto. "
+                "Schick diesen Link der Person, die mitmachen soll. Er enthält den Schlüssel " {app().words.of_space}
+                ": Wer ihn hat und ein eigenes Konto (Zugangslink vom Admin), kommt hinein, ohne Passphrase. "
+            </p>
+            <p class="banner" role="note">
+                "Schick ihn nur über einen Ende-zu-Ende-verschlüsselten Messenger wie Signal, Threema, WhatsApp oder "
+                "iMessage – nicht per Mail oder SMS – und gib ihn niemandem sonst."
+            </p>
+            <p class="muted">
                 "Auf dem iPhone in der App vom Home-Bildschirm: Link unter «Einladung einfügen» einfügen. "
                 "Deine eigenen Geräte brauchen keine Einladung: Dort reicht die Anmeldung."
             </p>
@@ -202,17 +225,141 @@ pub fn invite_section(access: DeviceAccess, name: String) -> impl IntoView {
                 <button type="button" class="button" on:click=copy>
                     {move || if copied.get() { "Kopiert ✓" } else { "Einladungslink kopieren" }}
                 </button>
-                <button type="button" class="button button--ghost" on:click=move |_| show_link.update(|v| *v = !*v)>
+                <button type="button" class="button button--ghost"
+                    on:click=move |_| { if !show_link.get_untracked() { refresh(); } show_link.update(|v| *v = !*v); }>
                     {move || if show_link.get() { "Verbergen" } else { "Anzeigen" }}
                 </button>
             </div>
             <Show when=move || show_link.get()>
-                <textarea class="invite-link" readonly rows="3" prop:value=link.clone()
+                <textarea class="invite-link" readonly rows="3" prop:value=move || link.get()
                     on:focus=move |ev| {
                         use wasm_bindgen::JsCast;
                         if let Some(t) = ev.target().and_then(|t| t.dyn_into::<web_sys::HtmlTextAreaElement>().ok()) { t.select(); }
                     }></textarea>
             </Show>
+        </div>
+    }
+}
+
+/// Who is in the space, and a new key for it: everyone else (also whoever got
+/// a link meant for someone else) loses access until they get a new invitation.
+pub fn members_section<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
+    let words = app().words;
+    let busy = RwSignal::new(false);
+    let error = RwSignal::new(None::<String>);
+    let done = RwSignal::new(false);
+    // A new key that did not get into the account yet: kept here to try again.
+    let unsaved = StoredValue::new(None::<(String, Vec<u8>, String, String)>);
+    let me = cached_member().map(|m| m.id);
+    let rows = move || {
+        let me = me.clone();
+        editor.synced.with(|s| {
+            s.members
+                .iter()
+                .map(|m| {
+                    let you = me.as_deref() == Some(m.id.as_str());
+                    view! { <li>{m.name.clone()}{you.then_some(" (du)")}</li> }
+                })
+                .collect_view()
+        })
+    };
+    let empty = move || editor.synced.with(|s| s.members.is_empty());
+    let save_key = move || {
+        spawn_local(async move {
+            let Some((id, raw, salt, name)) = unsaved.get_value() else { return };
+            match add_space(&id, &raw, &salt, &name).await {
+                Ok(()) => {
+                    unsaved.set_value(None);
+                    error.try_set(None);
+                    done.try_set(true);
+                }
+                Err(e) => {
+                    error.try_set(Some(format!(
+                        "Der neue Schlüssel ist noch nicht in deinem Konto ({e}). Lass diese Seite offen und versuch es erneut – sonst öffnet nur dieses Gerät {}.",
+                        words.content
+                    )));
+                }
+            }
+        });
+    };
+    let renew = move |_| {
+        if busy.get_untracked() {
+            return;
+        }
+        if editor.status.get_untracked() != SyncStatus::Saved {
+            error.set(Some("Warte, bis alles gespeichert ist, und versuch es dann noch einmal.".into()));
+            return;
+        }
+        if !confirm(&format!(
+            "Schlüssel erneuern? Alle anderen verlieren den Zugang, bis du ihnen einen neuen Einladungslink schickst. Deine eigenen Geräte öffnen {} weiter.",
+            words.content
+        )) {
+            return;
+        }
+        busy.set(true);
+        error.set(None);
+        done.set(false);
+        let store = editor.store.get_value();
+        let space = editor.space.get_value();
+        let base = editor.synced.get_untracked();
+        spawn_local(async move {
+            let result = async {
+                let kdf = random_key_params(&WebCrypto);
+                let (raw, key) = new_random_key(&WebCrypto).await?;
+                let (next, synced) =
+                    rekey_space(&*store, &WebCrypto, &space, &base, key.clone(), &kdf, cached_member(), &now_iso())
+                        .await?;
+                store_key(&next.id, &kdf.salt, &key).await;
+                unsaved.set_value(Some((next.id.clone(), raw, kdf.salt.clone(), synced.name.clone())));
+                editor.rekeyed(next, synced);
+                Ok::<_, Error>(())
+            }
+            .await;
+            busy.try_set(false);
+            match result {
+                Ok(()) => save_key(),
+                Err(Error::Conflict) => {
+                    editor.refresh();
+                    error.try_set(Some("Inzwischen hat jemand etwas geändert. Versuch es gleich noch einmal.".into()));
+                }
+                Err(e) => {
+                    error.try_set(Some(e.to_string()));
+                }
+            }
+        });
+    };
+    view! {
+        <div class="stack">
+            <h2>"Wer dabei ist"</h2>
+            {move || if empty() {
+                view! { <p class="muted">"Noch niemand eingetragen: Wer " {words.content} " öffnet, erscheint hier."</p> }
+                    .into_any()
+            } else {
+                view! { <ul class="member-list">{rows()}</ul> }.into_any()
+            }}
+            <p class="muted">
+                "Soll jemand nicht mehr dabei sein, oder ist ein Einladungslink in falsche Hände geraten? Erneuere den "
+                "Schlüssel: Dann kommt niemand mehr mit dem alten hinein. Wer dabei bleiben soll, bekommt von dir einen "
+                "neuen Einladungslink. Ältere Versionen im Verlauf bleiben mit dem alten Schlüssel verschlüsselt."
+            </p>
+            <div>
+                <button type="button" class="button button--ghost" on:click=renew disabled=move || busy.get()>
+                    {move || if busy.get() { "Erneuere …" } else { "Schlüssel erneuern …" }}
+                </button>
+            </div>
+            <Show when=move || done.get()>
+                <p class="banner" role="status">
+                    "Neuer Schlüssel gespeichert. Schick allen, die dabei bleiben sollen, einen neuen Einladungslink."
+                </p>
+            </Show>
+            {move || error.get().map(|e| view! {
+                <div class="banner banner--error" role="alert">
+                    <p>{e}</p>
+                    {unsaved.with_value(Option::is_some).then(|| view! {
+                        <button type="button" class="button" on:click=move |_| save_key()>"Erneut versuchen"</button>
+                    })}
+                </div>
+            })}
         </div>
     }
 }
@@ -248,7 +395,7 @@ pub fn leave_section(label: String, on_leave: Callback<()>) -> impl IntoView {
     let leave = move |_| {
         if confirm(&format!(
             "«{label}» aus deinem Konto entfernen? Es verschwindet auf allen deinen Geräten; die Daten bleiben für die \
-             anderen erhalten. Zurück kommst du mit einer Einladung und der Passphrase."
+             anderen erhalten. Zurück kommst du mit einem neuen Einladungslink."
         )) {
             on_leave.run(());
         }
@@ -309,7 +456,7 @@ pub fn delete_section<D: Doc>(editor: SpaceEditor<D>, on_deleted: Callback<()>) 
             <p class="muted">
                 "Löscht " {words.content} " für alle, die dabei sind – nicht nur auf diesem Gerät. "
                 "Ihre Geräte zeigen danach, dass gelöscht wurde. Wer dabei war, kann die letzte Version "
-                "mit der Passphrase noch zurückholen."
+                "noch zurückholen."
             </p>
             <Show when=move || open.get() fallback=move || view! {
                 <button type="button" class="button button--ghost button--danger" on:click=move |_| open.set(true)>

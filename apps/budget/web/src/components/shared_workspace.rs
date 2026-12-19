@@ -12,7 +12,7 @@ use spaces_core::links::DeviceAccess;
 use spaces_web::components::gate::Opened;
 use spaces_web::components::switcher::SpaceSwitcher;
 use spaces_web::components::workspace::{
-    access_section, delete_section, invite_section, leave_section, name_section, sync_notices, sync_status,
+    access_section, delete_section, invite_section, leave_section, members_section, name_section, sync_notices, sync_status,
 };
 use spaces_web::editor::SpaceEditor;
 
@@ -160,6 +160,7 @@ pub fn SharedWorkspace(
         Tab::More => view! {
             <section class="card stack">
                 {invite_section(access.get_value(), editor.name.get_untracked())}
+                {members_section(editor)}
                 {access_section()}
                 {name_section(editor)}
                 <div class="stack">

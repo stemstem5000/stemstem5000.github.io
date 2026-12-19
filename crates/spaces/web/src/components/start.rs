@@ -6,19 +6,20 @@
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use spaces_core::account::{MAX_USERNAME, MIN_PASSWORD};
-use spaces_core::crypto::{DEFAULT_ITERATIONS, new_kdf_params};
+use spaces_core::crypto::{new_random_key, random_key_params};
 use spaces_core::device::KnownSpace;
 use spaces_core::links::{
     DeviceAccess, MAX_REQUEST_MESSAGE, MAX_REQUEST_NAME, SpaceRequest, parse_access, parse_invite, request_link,
 };
-use spaces_core::space::{MAX_NAME, create_space, find_by_passphrase, new_space_id};
+use spaces_core::space::{MAX_NAME, create_space_with, find_by_passphrase, new_space_id};
 use spaces_core::{Crypto, Error};
 use wasm_bindgen::JsCast;
 
-use super::gate::{MIN_PASSPHRASE, Starter};
+use super::gate::Starter;
 use super::switcher::space_name;
 use crate::account::{
-    add_space, create as create_account, derive_space_key, sign_in_with, sign_out, signed_in_user, token_owner,
+    add_space, cached_member, create as create_account, recover_with, sign_in_with, sign_out, signed_in_user,
+    token_owner,
 };
 use crate::browser::{app_url, can_share, confirm, copy_to_clipboard, now_iso, share, window};
 use crate::config::app;
@@ -69,17 +70,14 @@ fn capitalize(text: &str) -> String {
     chars.next().map(|c| c.to_uppercase().chain(chars).collect()).unwrap_or_default()
 }
 
-/// Creates a space: its name, a passphrase, and the app's start option.
+/// Creates a space: its name and the app's start option. Its key is random
+/// and lives in the account; sharing it is an invitation with the key.
 fn create_card<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callback<String>) -> impl IntoView {
     let name = RwSignal::new(String::new());
-    let passphrase = RwSignal::new(String::new());
-    let repeat = RwSignal::new(String::new());
     let option = RwSignal::new(true);
     let busy = RwSignal::new(false);
     let error = RwSignal::new(None::<String>);
-    let too_short = move || passphrase.with(|p| p.chars().count() < MIN_PASSPHRASE);
-    let mismatch = move || repeat.with(|r| !r.is_empty() && *r != passphrase.get());
-    let ready = move || !name.with(|n| n.trim().is_empty()) && !too_short() && passphrase.get() == repeat.get();
+    let ready = move || !name.with(|n| n.trim().is_empty());
     let words = app().words;
 
     let submit = move |ev: leptos::ev::SubmitEvent| {
@@ -90,17 +88,22 @@ fn create_card<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callback<St
         let Some(token) = load_access() else { return };
         busy.set(true);
         error.set(None);
-        let (label, phrase) = (name.get_untracked().trim().to_owned(), passphrase.get_untracked());
+        let label = name.get_untracked().trim().to_owned();
         let document = (starter.document)(starter.option.is_some() && option.get_untracked());
         spawn_local(async move {
             let store = open_data_store(&token);
             let result = async {
-                let kdf = new_kdf_params(&WebCrypto, DEFAULT_ITERATIONS);
-                let (key, raw) = derive_space_key(&phrase, &kdf).await?;
+                let kdf = random_key_params(&WebCrypto);
+                let (raw, key) = new_random_key(&WebCrypto).await?;
+                let members: Vec<_> = cached_member().into_iter().collect();
                 // A new id is free, unless chance strikes: then another one.
                 for _ in 0..3 {
                     let space = spaces_core::Space { id: new_space_id(&WebCrypto), key: key.clone() };
-                    match create_space(&*store, &WebCrypto, &space, &kdf, &label, document.clone(), &now_iso()).await {
+                    let created = create_space_with(
+                        &*store, &WebCrypto, &space, &kdf, &label, document.clone(), members.clone(), &now_iso(),
+                    )
+                    .await;
+                    match created {
                         Ok(_) => {
                             store_key(&space.id, &kdf.salt, &key).await;
                             add_space(&space.id, &raw, &kdf.salt, &label).await?;
@@ -133,27 +136,15 @@ fn create_card<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callback<St
         <form class="card start-card setup" on:submit=submit>
             <h2>{format!("{} anlegen", capitalize(words.a_new_space))}</h2>
             <p class="muted">
-                "Für dich allein oder zum Teilen: Andere lädst du danach unter «Mehr» ein. Die Passphrase verschlüsselt "
-                {words.content} " auf deinem Gerät – ohne sie kann niemand die Daten lesen, auch nicht der Admin. "
-                "Lege sie in einem Passwortmanager ab; wer sie vergisst, kommt nicht mehr an die Daten. "
-                "Du selbst brauchst sie danach nicht mehr: Dein Konto merkt sich den Schlüssel."
+                "Für dich allein oder zum Teilen: Andere lädst du danach unter «Mehr» ein. Die App verschlüsselt "
+                {words.content} " auf deinem Gerät mit einem eigenen Schlüssel, der in deinem Konto liegt – "
+                "niemand sonst kann die Daten lesen, auch nicht der Admin."
             </p>
             <label class="field">
                 <span class="field__label">"Name"</span>
                 <input maxlength=MAX_NAME.to_string() placeholder=format!("z. B. {}", words.example)
                     prop:value=move || name.get() on:input=move |ev| name.set(event_target_value(&ev)) />
                 <span class="field__hint">"Der Name ist nicht verschlüsselt: Der Admin und alle mit einem Zugangslink können ihn sehen, den Inhalt nicht."</span>
-            </label>
-            <label class="field" class:field--invalid=move || !passphrase.with(String::is_empty) && too_short()>
-                <span class="field__label">"Passphrase (mindestens " {MIN_PASSPHRASE} " Zeichen, z. B. vier Wörter)"</span>
-                <input type="password" autocomplete="new-password"
-                    prop:value=move || passphrase.get() on:input=move |ev| passphrase.set(event_target_value(&ev)) />
-            </label>
-            <label class="field" class:field--invalid=mismatch>
-                <span class="field__label">"Passphrase wiederholen"</span>
-                <input type="password" autocomplete="new-password"
-                    prop:value=move || repeat.get() on:input=move |ev| repeat.set(event_target_value(&ev)) />
-                <Show when=mismatch><span class="field__error">"Stimmt nicht überein"</span></Show>
             </label>
             {starter.option.map(|label| view! {
                 <label class="checkbox">
@@ -176,6 +167,8 @@ fn account_card(spaces: Spaces) -> impl IntoView {
         Checking,
         Create,
         SignIn,
+        /// Forgot the password: the recovery key sets a new one.
+        Recover,
     }
     let mode = RwSignal::new(Mode::Checking);
     // The account this device's token belongs to, if it has one.
@@ -183,6 +176,7 @@ fn account_card(spaces: Spaces) -> impl IntoView {
     let username = RwSignal::new(suggested_username().to_lowercase());
     let password = RwSignal::new(String::new());
     let repeat = RwSignal::new(String::new());
+    let recovery_key = RwSignal::new(String::new());
     let busy = RwSignal::new(false);
     let error = RwSignal::new(None::<String>);
     spawn_local(async move {
@@ -207,8 +201,17 @@ fn account_card(spaces: Spaces) -> impl IntoView {
         Mode::Checking => false,
         Mode::Create => !username.with(|u| u.trim().is_empty()) && !too_short() && password.get() == repeat.get(),
         Mode::SignIn => !username.with(|u| u.trim().is_empty()) && !password.with(String::is_empty),
+        Mode::Recover => {
+            !username.with(|u| u.trim().is_empty())
+                && !recovery_key.with(|k| k.trim().is_empty())
+                && !too_short()
+                && password.get() == repeat.get()
+        }
     };
     let creating = move || mode.get() == Mode::Create;
+    let recovering = move || mode.get() == Mode::Recover;
+    // A new password is chosen when creating the account and when recovering it.
+    let new_password = move || matches!(mode.get(), Mode::Create | Mode::Recover);
     let submit = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
         if !ready() || busy.get_untracked() {
@@ -216,9 +219,14 @@ fn account_card(spaces: Spaces) -> impl IntoView {
         }
         busy.set(true);
         error.set(None);
-        let (name, secret, create) = (username.get_untracked(), password.get_untracked(), creating());
+        let (name, secret, current) = (username.get_untracked(), password.get_untracked(), mode.get_untracked());
+        let code = recovery_key.get_untracked();
         spawn_local(async move {
-            let result = if create { create_account(&name, &secret).await } else { sign_in_with(&name, &secret).await };
+            let result = match current {
+                Mode::Create => create_account(&name, &secret).await,
+                Mode::Recover => recover_with(&name, &code, &secret).await,
+                _ => sign_in_with(&name, &secret).await,
+            };
             busy.try_set(false);
             match result {
                 Ok(user) => spaces.signed_in(user),
@@ -232,11 +240,19 @@ fn account_card(spaces: Spaces) -> impl IntoView {
         error.set(None);
         mode.update(|m| *m = if *m == Mode::SignIn { Mode::Create } else { Mode::SignIn });
     };
+    let forgot = move |_| {
+        error.set(None);
+        password.set(String::new());
+        mode.update(|m| *m = if *m == Mode::Recover { Mode::SignIn } else { Mode::Recover });
+    };
     let intro = move || match mode.get() {
         Mode::Checking => "Lade …".to_owned(),
         Mode::Create => "Einmal Benutzername und Passwort wählen. Dein Konto merkt sich die Schlüssel all deiner \
             Bereiche, in allen Apps: Auf einem neuen Gerät öffnest du deinen Zugangslink und gibst nur noch das \
             Passwort ein. Niemand sonst kann das Konto lesen, auch der Admin nicht."
+            .to_owned(),
+        Mode::Recover => "Passwort vergessen? Mit deinem Wiederherstellungsschlüssel setzt du ein neues. Du findest \
+            ihn dort, wo du ihn aufgeschrieben hast (angezeigt wird er auf der Startseite unter «Einstellungen»)."
             .to_owned(),
         Mode::SignIn => match owner.get() {
             Some(name) => format!("Dein Zugang gehört zum Konto «{name}». Gib dein Passwort ein."),
@@ -248,9 +264,13 @@ fn account_card(spaces: Spaces) -> impl IntoView {
     let checking = move || mode.get() == Mode::Checking;
     view! {
         <form class="card start-card setup" on:submit=submit>
-            <h2>{move || if creating() { "Konto anlegen" } else { "Anmelden" }}</h2>
+            <h2>{move || match mode.get() {
+                Mode::Create => "Konto anlegen",
+                Mode::Recover => "Neues Passwort setzen",
+                _ => "Anmelden",
+            }}</h2>
             <p class="muted">{intro}</p>
-            <label class="field" hidden=move || checking() || owner.with(Option::is_some)>
+            <label class="field" hidden=move || checking() || (owner.with(Option::is_some) && !recovering())>
                 <span class="field__label">"Benutzername"</span>
                 <input autocomplete="username" autocapitalize="none" spellcheck="false"
                     maxlength=MAX_USERNAME.to_string() placeholder="z. B. anna"
@@ -261,32 +281,55 @@ fn account_card(spaces: Spaces) -> impl IntoView {
                     </span>
                 </Show>
             </label>
+            <Show when=recovering>
+                <label class="field">
+                    <span class="field__label">"Wiederherstellungsschlüssel"</span>
+                    <input autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-…"
+                        prop:value=move || recovery_key.get() on:input=move |ev| recovery_key.set(event_target_value(&ev)) />
+                </label>
+            </Show>
             <label class="field" hidden=checking
-                class:field--invalid=move || creating() && !password.with(String::is_empty) && too_short()>
-                <span class="field__label">{move || if creating() {
-                    format!("Passwort (mindestens {MIN_PASSWORD} Zeichen, z. B. vier Wörter)")
+                class:field--invalid=move || new_password() && !password.with(String::is_empty) && too_short()>
+                <span class="field__label">{move || if new_password() {
+                    format!("{} (mindestens {MIN_PASSWORD} Zeichen, z. B. vier Wörter)", if recovering() { "Neues Passwort" } else { "Passwort" })
                 } else {
                     "Passwort".to_owned()
                 }}</span>
-                <input type="password" autocomplete=move || if creating() { "new-password" } else { "current-password" }
+                <input type="password" autocomplete=move || if new_password() { "new-password" } else { "current-password" }
                     prop:value=move || password.get() on:input=move |ev| password.set(event_target_value(&ev)) />
             </label>
-            <Show when=creating>
+            <Show when=new_password>
                 <label class="field" class:field--invalid=mismatch>
                     <span class="field__label">"Passwort wiederholen"</span>
                     <input type="password" autocomplete="new-password"
                         prop:value=move || repeat.get() on:input=move |ev| repeat.set(event_target_value(&ev)) />
                     <Show when=mismatch><span class="field__error">"Stimmt nicht überein"</span></Show>
                 </label>
+            </Show>
+            <Show when=creating>
                 <p class="muted">
-                    "Lege das Passwort im Passwortmanager ab: Zurücksetzen lässt es sich nicht. "
-                    "Deine Bereiche öffnen sich dann aber weiter mit ihren eigenen Passphrasen."
+                    "Lege das Passwort im Passwortmanager ab. Für den Fall, dass du es vergisst, bekommt dein Konto "
+                    "einen Wiederherstellungsschlüssel: Auf der Startseite unter «Einstellungen» kannst du ihn anzeigen "
+                    "und aufschreiben. Ohne Passwort und ohne ihn kommt niemand mehr an deine Bereiche."
                 </p>
             </Show>
             <button type="submit" class="button button--primary" hidden=checking disabled=move || busy.get() || !ready()>
-                {move || if busy.get() { "Einen Moment …" } else if creating() { "Konto anlegen" } else { "Anmelden" }}
+                {move || if busy.get() {
+                    "Einen Moment …"
+                } else {
+                    match mode.get() {
+                        Mode::Create => "Konto anlegen",
+                        Mode::Recover => "Passwort setzen und anmelden",
+                        _ => "Anmelden",
+                    }
+                }}
             </button>
-            <Show when=move || !checking() && owner.with(Option::is_none)>
+            <Show when=move || matches!(mode.get(), Mode::SignIn | Mode::Recover)>
+                <button type="button" class="link-button" on:click=forgot>
+                    {move || if recovering() { "Zurück zur Anmeldung" } else { "Passwort vergessen?" }}
+                </button>
+            </Show>
+            <Show when=move || !checking() && !recovering() && owner.with(Option::is_none)>
                 <button type="button" class="link-button" on:click=switch>
                     {move || if creating() { "Ich habe schon ein Konto" } else { "Ich habe noch kein Konto" }}
                 </button>
@@ -442,8 +485,9 @@ fn recover_card<D: Doc>(spaces: Spaces, on_open: Callback<String>) -> impl IntoV
         <form class="card start-card" on:submit=submit>
             <h2>"Mit Passphrase hinzufügen"</h2>
             <p class="muted">
-                "Fehlt etwas in deinem Konto? Mit der Passphrase findet die App alle " {words.spaces}
-                ", die sich damit öffnen, und legt sie in dein Konto. Das dauert einen Moment."
+                "Für ältere " {words.spaces} " mit Passphrase: Fehlt einer in deinem Konto, findet die App mit der "
+                "Passphrase alle, die sich damit öffnen, und legt sie in dein Konto. Das dauert einen Moment. "
+                "Neue haben keine Passphrase mehr; zu ihnen kommst du mit einem Einladungslink."
             </p>
             <label class="field">
                 <span class="field__label">"Passphrase"</span>

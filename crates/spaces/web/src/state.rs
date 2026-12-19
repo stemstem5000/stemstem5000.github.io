@@ -6,14 +6,15 @@
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use spaces_core::device::{KnownSpace, SpaceList};
-use spaces_core::links::{DeviceAccess, invite_expiry, invite_name, parse_access, parse_invite};
+use spaces_core::links::{DeviceAccess, invite_expiry, invite_key, invite_name, parse_access, parse_invite};
 
 use crate::account::{current, remove_space, rename_space, signed_in_user};
 use crate::browser::{load_setting, location_hash, remove_setting, replace_url, store_setting, window};
 use crate::components::gate::{Opened, Starter, space_gate};
 use crate::config::app;
 use crate::device::{
-    clear_key, load_access, load_own_access, load_spaces, store_access, store_grant, store_spaces, store_token_expiry,
+    clear_key, load_access, load_own_access, load_spaces, store_access, store_grant, store_invite_key, store_spaces,
+    store_token_expiry,
 };
 use crate::editor::Doc;
 use crate::offline::clear_copy;
@@ -101,6 +102,10 @@ impl Spaces {
         let access = parse_invite(text)?;
         if let Some(expires) = invite_expiry(text).filter(|_| !access.token.is_empty()) {
             store_token_expiry(&access.token, &expires);
+        }
+        // The space opens with the key once (see the gate), which then goes into the account.
+        if let Some(key) = invite_key(text) {
+            store_invite_key(&access.space_id, &key);
         }
         self.join_named(&access, invite_name(text).as_deref()).then_some(access.space_id)
     }

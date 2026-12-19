@@ -48,7 +48,7 @@ pub const FOOTER: &[(&str, &str)] = &[
     (
         "Online und verschlüsselt.",
         "Alle Apps speichern deine Daten online, für dich allein oder mit anderen geteilt, zum Beispiel ein \
-         gemeinsames Haushaltsbudget. Verschlüsselt wird auf deinem Gerät: Ohne Passphrase liest niemand mit, \
+         gemeinsames Haushaltsbudget. Verschlüsselt wird auf deinem Gerät: Ohne den Schlüssel liest niemand mit, \
          auch GitHub nicht, wo die Daten liegen. Lesbar ist nur der Name eines Bereichs.",
     ),
     (

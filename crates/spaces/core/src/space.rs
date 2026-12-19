@@ -68,6 +68,31 @@ pub struct SpaceFile {
     pub name: Option<String>,
 }
 
+/// Someone who opened the space (since its key was last renewed), by account.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Member {
+    /// The account's id (see `account::Keyring::account_id`): stays when the username changes.
+    pub id: String,
+    /// The username, as the account last told it.
+    pub name: String,
+}
+
+/// Both lists in one: everyone in either; for someone in both, the name `mine` gives.
+pub fn merge_members(theirs: &[Member], mine: &[Member]) -> Vec<Member> {
+    let mut merged: Vec<Member> = theirs.iter().filter(|t| !mine.iter().any(|m| m.id == t.id)).cloned().collect();
+    merged.extend(mine.iter().cloned());
+    merged.sort_by(|a, b| a.name.cmp(&b.name));
+    merged
+}
+
+/// `members` with `member` in it, under their current name; None if it is in already like that.
+pub fn with_member(members: &[Member], member: &Member) -> Option<Vec<Member>> {
+    if members.contains(member) {
+        return None;
+    }
+    Some(merge_members(members, std::slice::from_ref(member)))
+}
+
 /// What is encrypted.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SpaceContent<D> {
@@ -82,6 +107,8 @@ pub struct SpaceContent<D> {
     pub revision: u64,
     /// The last version of a space one of its people deleted (see [`delete_space`]).
     pub deleted: bool,
+    /// Who opened the space since its key was last renewed (see [`rekey_space`]).
+    pub members: Vec<Member>,
 }
 
 /// Where the spaces' files are (the name comes from the meal planner).
@@ -168,6 +195,9 @@ pub async fn encrypt_space<C: Crypto, D: SpaceDocument>(
     if content.deleted {
         fields.insert("deleted".into(), true.into());
     }
+    if !content.members.is_empty() {
+        fields.insert("members".into(), serde_json::to_value(&content.members).expect("members serialize"));
+    }
     let text = Value::Object(fields).to_string();
     let encrypted = encrypt_text(crypto, key, &text, &context::<D>(space_id)).await?;
     Ok(SpaceFile {
@@ -200,7 +230,16 @@ pub async fn decrypt_space<C: Crypto, D: SpaceDocument>(
     let name = raw.get("name").and_then(Value::as_str).map(str::trim).unwrap_or("");
     let name = if js_length(name) <= MAX_NAME { name.to_owned() } else { String::new() };
     let deleted = raw.get("deleted").and_then(Value::as_bool).unwrap_or(false);
-    Ok(SpaceContent { document, name, saved_at, revision, deleted })
+    // Only a list for those who see it: a broken one is left out, not an error.
+    let members = raw
+        .get_mut("members")
+        .map(Value::take)
+        .and_then(|m| serde_json::from_value::<Vec<Member>>(m).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|m| is_hex_id(&m.id) && !m.name.is_empty() && m.name.len() <= 60)
+        .collect();
+    Ok(SpaceContent { document, name, saved_at, revision, deleted, members })
 }
 
 // Loading and saving. Saving never overwrites a change made elsewhere: on a
@@ -226,6 +265,8 @@ pub struct Synced<D> {
     pub revision: u64,
     /// The name in plain text in the file (see [`SpaceFile::name`]); empty if it has none.
     pub listed_name: String,
+    /// Who opened the space since its key was last renewed.
+    pub members: Vec<Member>,
 }
 
 impl<D> Synced<D> {
@@ -269,6 +310,7 @@ pub async fn open_space_file<C: Crypto, D: SpaceDocument>(
         kdf: file.kdf.clone(),
         revision: content.revision,
         listed_name: file.name.clone().unwrap_or_default(),
+        members: content.members,
     })
 }
 
@@ -292,8 +334,29 @@ pub async fn create_space<C: Crypto, D: SpaceDocument>(
     document: D,
     now: &str,
 ) -> Result<Synced<D>, Error> {
-    let content =
-        SpaceContent { document, name: name.trim().to_owned(), saved_at: now.to_owned(), revision: 1, deleted: false };
+    create_space_with(store, crypto, space, kdf, name, document, Vec::new(), now).await
+}
+
+/// [`create_space`] with its first members.
+#[allow(clippy::too_many_arguments)]
+pub async fn create_space_with<C: Crypto, D: SpaceDocument>(
+    store: &impl DataStore,
+    crypto: &C,
+    space: &Space<C::Key>,
+    kdf: &KdfParams,
+    name: &str,
+    document: D,
+    members: Vec<Member>,
+    now: &str,
+) -> Result<Synced<D>, Error> {
+    let content = SpaceContent {
+        document,
+        name: name.trim().to_owned(),
+        saved_at: now.to_owned(),
+        revision: 1,
+        deleted: false,
+        members,
+    };
     let file = encrypt_space(crypto, &space.key, kdf, &space.id, &content).await?;
     let message = format!("Bereich {} eingerichtet", space.id);
     let sha = store.write(&space_path(&space.id), &serialize_space_file(&file), None, &message).await?;
@@ -305,6 +368,7 @@ pub async fn create_space<C: Crypto, D: SpaceDocument>(
         kdf: kdf.clone(),
         revision: 1,
         listed_name: file.name.unwrap_or_default(),
+        members: content.members,
     })
 }
 
@@ -328,6 +392,7 @@ pub async fn save_space<C: Crypto, D: SpaceDocument>(
     let mut current = base.clone();
     let mut next = document;
     let mut name = name.trim().to_owned();
+    let mut members = base.members.clone();
     let mut merged = false;
     let path = space_path(&space.id);
     let message = format!("Bereich {} aktualisiert", space.id);
@@ -338,6 +403,7 @@ pub async fn save_space<C: Crypto, D: SpaceDocument>(
             saved_at: now.to_owned(),
             revision: current.revision + 1,
             deleted: false,
+            members: members.clone(),
         };
         let file = encrypt_space(crypto, &space.key, &current.kdf, &space.id, &content).await?;
         match store.write(&path, &serialize_space_file(&file), Some(&current.sha), &message).await {
@@ -350,6 +416,7 @@ pub async fn save_space<C: Crypto, D: SpaceDocument>(
                     kdf: current.kdf,
                     revision: content.revision,
                     listed_name: file.name.unwrap_or_default(),
+                    members,
                 };
                 return Ok(SaveResult { synced, merged });
             }
@@ -361,6 +428,7 @@ pub async fn save_space<C: Crypto, D: SpaceDocument>(
                 if name == current.name {
                     name = latest.name.clone();
                 }
+                members = merge_members(&latest.members, &members);
                 current = latest;
                 merged = true;
             }
@@ -394,6 +462,7 @@ pub async fn delete_space<C: Crypto, D: SpaceDocument>(
             saved_at: now.to_owned(),
             revision: current.revision + 1,
             deleted: true,
+            members: current.members.clone(),
         };
         let file = encrypt_space(crypto, &space.key, &current.kdf, &space.id, &content).await?;
         let message = format!("Bereich {} zum Löschen markiert", space.id);
@@ -436,6 +505,61 @@ pub async fn load_version<C: Crypto, D: SpaceDocument>(
     let Some(text) = store.read_at(&space_path(&space.id), commit_sha).await? else { return Ok(None) };
     let file = parse_space_file::<D>(&text, &space.id)?;
     decrypt_space(crypto, &space.key, &file).await.map(Some)
+}
+
+// A new key: whoever had the old one (a link passed on, someone who left)
+// cannot open the space any more. Older versions in the history stay
+// encrypted with the old key.
+
+/// How the commit of a new key ends (see [`rekeyed_by`]).
+pub const REKEY_TITLE: &str = "mit neuem Schlüssel";
+
+/// Whether one of the newest versions of the space was a new key, and who
+/// made it (as the commit message says; empty if it does not). The commit
+/// message is no proof, but tells a device whose key stopped working what most
+/// likely happened.
+pub async fn rekeyed_by(store: &impl DataStore, space_id: &str) -> Result<Option<String>, Error> {
+    let commits = store.history(&space_path(space_id), 1).await?;
+    Ok(commits.into_iter().find(|c| c.title.ends_with(REKEY_TITLE)).map(|c| c.author))
+}
+
+/// Encrypts the space anew with `key` (named by the salt in `kdf`), on top of
+/// `base`; the members start over with `me`. `Error::Conflict` if someone
+/// saved meanwhile: load the newest version and try again.
+#[allow(clippy::too_many_arguments)]
+pub async fn rekey_space<C: Crypto, D: SpaceDocument>(
+    store: &impl DataStore,
+    crypto: &C,
+    space: &Space<C::Key>,
+    base: &Synced<D>,
+    key: C::Key,
+    kdf: &KdfParams,
+    me: Option<Member>,
+    now: &str,
+) -> Result<(Space<C::Key>, Synced<D>), Error> {
+    let content = SpaceContent {
+        document: base.document.clone(),
+        name: base.name.clone(),
+        saved_at: now.to_owned(),
+        revision: base.revision + 1,
+        deleted: false,
+        members: me.into_iter().collect(),
+    };
+    let next = Space { id: space.id.clone(), key };
+    let file = encrypt_space(crypto, &next.key, kdf, &space.id, &content).await?;
+    let message = format!("Bereich {} {REKEY_TITLE}", space.id);
+    let sha = store.write(&space_path(&space.id), &serialize_space_file(&file), Some(&base.sha), &message).await?;
+    let synced = Synced {
+        document: content.document,
+        name: content.name,
+        sha,
+        saved_at: content.saved_at,
+        kdf: kdf.clone(),
+        revision: content.revision,
+        listed_name: file.name.unwrap_or_default(),
+        members: content.members,
+    };
+    Ok((next, synced))
 }
 
 // Repair: bring back the newest genuine version after the file was deleted, damaged or reset.
@@ -574,6 +698,10 @@ pub async fn find_by_passphrase<C: Crypto, D: SpaceDocument>(
         }
         // Files of other apps or damaged ones simply do not match.
         let Ok(Some((file, _))) = read_space_file::<D>(store, &id).await else { continue };
+        // A random key opens with no passphrase.
+        if file.kdf.random {
+            continue;
+        }
         let key = crypto.derive_key(passphrase, &file.kdf).await?;
         if let Ok(content) = decrypt_space::<C, D>(crypto, &key, &file).await {
             found.push(Found { space: Space { id, key }, kdf: file.kdf, name: content.name });

@@ -147,7 +147,7 @@ pub fn SpaceOverview(
     let delete = move |entry: Listed| {
         let name = entry.name.clone().unwrap_or_else(|| entry.id.clone());
         if !confirm(&format!(
-            "«{name}» aus dem Repository löschen? Wer dabei ist, sieht danach, dass die Datei fehlt, und kann sie mit der Passphrase aus dem Verlauf zurückholen."
+            "«{name}» aus dem Repository löschen? Wer dabei ist, sieht danach, dass die Datei fehlt, und kann sie aus dem Verlauf zurückholen."
         )) {
             return;
         }
@@ -394,7 +394,7 @@ pub fn AccessLinkForm(
             <p class="muted">
                 "Jede Person bekommt ihren eigenen Token als persönlichen Zugangslink. Damit legt sie einmal ihr Konto "
                 "an (Benutzername und Passwort) und danach eigene Bereiche, in allen Apps. Lesen kann sie nur Bereiche, "
-                "deren Passphrase sie kennt. Braucht sie ihn auf einem neuen Gerät, schickst du denselben Link noch einmal."
+                "zu denen sie eingeladen ist. Braucht sie ihn auf einem neuen Gerät, schickst du denselben Link noch einmal."
             </p>
             <ol class="steps">
                 <li>
@@ -514,8 +514,9 @@ pub fn AccountOverview(
     };
     let delete = move |username: String| {
         if !confirm(&format!(
-            "Konto «{username}» löschen? Die Person verliert ihren Schlüsselbund; ihre Bereiche bleiben erhalten und \
-             öffnen sich weiter mit ihren Passphrasen. Den Token löschst du auf GitHub."
+            "Konto «{username}» löschen? Die Person verliert ihren Schlüsselbund: Bereiche, die sie mit niemandem teilt, \
+             kann danach niemand mehr öffnen. Hat sie nur ihr Passwort vergessen, setzt sie mit ihrem \
+             Wiederherstellungsschlüssel selbst ein neues. Den Token löschst du auf GitHub."
         )) {
             return;
         }

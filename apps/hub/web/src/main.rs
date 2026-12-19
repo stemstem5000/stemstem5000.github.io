@@ -1,5 +1,7 @@
-//! Home screen in the browser: a Leptos view of the apps in `hub-core`, and
-//! at `#admin` personal access links, the accounts and the spaces of every app.
+//! Home screen in the browser: a Leptos view of the apps in `hub-core`, at
+//! `#einstellungen` the settings of the account (recovery key, password,
+//! username), and at `#admin` personal access links, the accounts and the
+//! spaces of every app.
 //! A personal access link (`#access=…`) opened here is kept for every app.
 
 use hub_core::{APPS, FOOTER, INSTALL, INSTALL_INTRO, INSTALL_NOTE, INSTALL_TITLE};
@@ -9,6 +11,7 @@ use spaces_web::SpaceApp;
 use spaces_web::account::signed_in_user;
 use spaces_web::browser::{app_url, location_hash, replace_url, window};
 use spaces_web::components::admin::{AccessLinkForm, AccountOverview, AdminGate, SpaceOverview};
+use spaces_web::components::settings::AccountSettings;
 use spaces_web::components::start::mark_hub_shown;
 use spaces_web::device::store_grant;
 
@@ -23,8 +26,20 @@ fn main() {
     mount_to_body(Root);
 }
 
-fn is_admin() -> bool {
-    location_hash() == "#admin"
+/// Which page the address shows.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Page {
+    Home,
+    Settings,
+    Admin,
+}
+
+fn page() -> Page {
+    match location_hash().as_str() {
+        "#admin" => Page::Admin,
+        "#einstellungen" => Page::Settings,
+        _ => Page::Home,
+    }
 }
 
 /// Keeps a personal access link from the address bar (and removes the token from it).
@@ -37,21 +52,38 @@ fn take_access() -> bool {
 
 #[component]
 fn Root() -> impl IntoView {
-    let admin = RwSignal::new(is_admin());
+    let current = RwSignal::new(page());
     let welcomed = RwSignal::new(take_access());
     let listener = window_event_listener_untyped("hashchange", move |_| {
         if take_access() {
             welcomed.set(true);
         }
-        admin.set(is_admin());
+        current.set(page());
     });
     on_cleanup(move || listener.remove());
     let leave = move || {
         replace_url(&window().location().pathname().unwrap_or_default());
-        admin.set(false);
+        current.set(Page::Home);
     };
-    move || {
-        if admin.get() { view! { <Admin on_back=leave /> }.into_any() } else { view! { <Home welcomed /> }.into_any() }
+    move || match current.get() {
+        Page::Admin => view! { <Admin on_back=leave /> }.into_any(),
+        Page::Settings => view! { <Settings on_back=leave /> }.into_any(),
+        Page::Home => view! { <Home welcomed /> }.into_any(),
+    }
+}
+
+/// The account's settings.
+#[component]
+fn Settings(#[prop(into)] on_back: Callback<()>) -> impl IntoView {
+    let back = move |_| on_back.run(());
+    view! {
+        <main class="screen admin settings">
+            <header class="admin__header">
+                <button type="button" class="button button--ghost" on:click=back>"← Zurück"</button>
+                <h1>"Einstellungen"</h1>
+            </header>
+            <AccountSettings app=SPACE_APPS[0] />
+        </main>
     }
 }
 
@@ -162,7 +194,12 @@ fn Home(welcomed: RwSignal<bool>) -> impl IntoView {
                         .map(|(lead, text)| view! { <p><strong>{*lead}</strong> " " {*text}</p> })
                         .collect_view()}
                 </div>
-                {user.map(|user| view! { <p class="signed-in">"Angemeldet als " <strong>{user}</strong></p> })}
+                {user.map(|user| view! {
+                    <p class="signed-in">
+                        "Angemeldet als " <strong>{user}</strong> " · "
+                        <a class="signed-in__settings" href="#einstellungen">"Einstellungen"</a>
+                    </p>
+                })}
             </footer>
         </main>
     }

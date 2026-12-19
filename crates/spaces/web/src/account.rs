@@ -12,9 +12,12 @@ use std::rc::Rc;
 
 use spaces_core::Error;
 use spaces_core::account::{
-    Account, Keyring, create_account, entry_key, find_account, keyring_entry, load_account, save_account, sign_in,
+    Account, Keyring, change_password, change_username, create_account, entry_key, find_account, keyring_entry,
+    load_account, recover_account, renew_recovery_key, save_account, show_recovery_key, sign_in,
 };
 use spaces_core::crypto::{Crypto, DEFAULT_ITERATIONS, KdfParams};
+use spaces_core::encoding::base64_to_bytes;
+use spaces_core::space::Member;
 use spaces_core::device::SpaceList;
 use wasm_bindgen::JsCast;
 use web_sys::CryptoKey;
@@ -91,6 +94,59 @@ pub async fn sign_in_with(username: &str, password: &str) -> Result<String, Erro
     Ok(remember(account).await)
 }
 
+/// Signs this device in with the recovery key and sets a new password. The username.
+pub async fn recover_with(username: &str, recovery_key: &str, new_password: &str) -> Result<String, Error> {
+    let token = load_own_access().ok_or(Error::Access)?;
+    let store = store()?;
+    let account =
+        recover_account(&*store, &WebCrypto, username, recovery_key, new_password, &token, DEFAULT_ITERATIONS).await?;
+    Ok(remember(account).await)
+}
+
+// Settings (in the hub). Each needs the password and works on the newest
+// version of the account; `app` gives the data repository.
+
+fn signed_in_or_fail() -> Result<String, Error> {
+    signed_in_user().ok_or_else(|| Error::Other("Auf diesem Gerät ist niemand angemeldet.".into()))
+}
+
+/// The recovery key, after checking the password.
+pub async fn reveal_recovery_key(app: &'static SpaceApp, password: &str) -> Result<String, Error> {
+    let username = signed_in_or_fail()?;
+    let account = show_recovery_key(&*store_of(app)?, &WebCrypto, &username, password, DEFAULT_ITERATIONS).await?;
+    let key = account.keyring.recovery_key.clone();
+    remember(account).await;
+    Ok(key)
+}
+
+/// A new recovery key; the old one no longer works.
+pub async fn new_recovery_key(app: &'static SpaceApp, password: &str) -> Result<String, Error> {
+    let username = signed_in_or_fail()?;
+    let account = renew_recovery_key(&*store_of(app)?, &WebCrypto, &username, password, DEFAULT_ITERATIONS).await?;
+    let key = account.keyring.recovery_key.clone();
+    remember(account).await;
+    Ok(key)
+}
+
+/// A new password; the person's other devices stay signed in.
+pub async fn set_new_password(app: &'static SpaceApp, old: &str, new: &str) -> Result<(), Error> {
+    let username = signed_in_or_fail()?;
+    let account = change_password(&*store_of(app)?, &WebCrypto, &username, old, new, DEFAULT_ITERATIONS).await?;
+    remember(account).await;
+    Ok(())
+}
+
+/// A new username. The person's other devices find the account again by their token.
+pub async fn set_new_username(app: &'static SpaceApp, password: &str, new_name: &str) -> Result<String, Error> {
+    let username = signed_in_or_fail()?;
+    let account =
+        change_username(&*store_of(app)?, &WebCrypto, &username, password, new_name, DEFAULT_ITERATIONS).await?;
+    if account.username != username {
+        let _ = account_keys().delete(&username).await;
+    }
+    Ok(remember(account).await)
+}
+
 /// The signed-in account, read once per page. None if nobody is signed in,
 /// or if the device's key no longer opens it (the password was changed).
 pub async fn current() -> Result<Option<Account<CryptoKey>>, Error> {
@@ -127,10 +183,39 @@ async fn current_in(app: &'static SpaceApp) -> Result<Option<Account<CryptoKey>>
         remove_setting(USER_KEY);
         return Ok(None);
     };
-    match load_account(&*store_of(app)?, &WebCrypto, &username, key).await {
-        Ok(account) => {
-            CURRENT.with(|c| *c.borrow_mut() = Some(account.clone()));
+    let store = store_of(app)?;
+    let mut loaded = load_account(&*store, &WebCrypto, &username, key.clone()).await;
+    if let Ok(None) = loaded {
+        // A new username, chosen on another device: the token still finds the account.
+        if let Some(token) = load_own_access()
+            && let Some(renamed) = find_account(&*store, &WebCrypto, &token).await?
+        {
+            loaded = load_account(&*store, &WebCrypto, &renamed, key).await;
+        }
+    }
+    match loaded {
+        Ok(Some(mut account)) => {
+            if account.keyring.account_id.is_empty() {
+                // Accounts of the first version get an id for the spaces' lists of members.
+                let id = WebCrypto.random_hex(8);
+                let _ = save_account(&*store, &WebCrypto, &mut account, |k| {
+                    if k.account_id.is_empty() {
+                        k.account_id = id.clone();
+                    }
+                })
+                .await;
+            }
+            if account.username != username {
+                let _ = account_keys().delete(&username).await;
+            }
+            // The key may have changed (see `load_account`): keep the current one.
+            remember(account.clone()).await;
             Ok(Some(account))
+        }
+        Ok(None) => {
+            remove_setting(USER_KEY);
+            let _ = account_keys().delete(&username).await;
+            Ok(None)
         }
         Err(Error::Decryption) => {
             remove_setting(USER_KEY);
@@ -139,6 +224,17 @@ async fn current_in(app: &'static SpaceApp) -> Result<Option<Account<CryptoKey>>
         }
         Err(error) => Err(error),
     }
+}
+
+/// How this account appears in a space's list of members, as last read on this page.
+pub fn cached_member() -> Option<Member> {
+    CURRENT.with(|c| c.borrow().as_ref().and_then(Account::member))
+}
+
+/// The raw key of a space of this app, from the account (for an invitation).
+pub async fn space_raw_key(id: &str) -> Option<Vec<u8>> {
+    let account = current().await.ok()??;
+    base64_to_bytes(&account.keyring.get(app().data_dir, id)?.key)
 }
 
 /// The keyring as last read on this page, without asking the repository.
@@ -224,7 +320,8 @@ pub async fn sign_out() {
             let _ = copies.delete(&format!("{prefix}:{}", space.id)).await;
         }
         for key in setting_keys(&format!("{prefix}:")) {
-            if key == list_key || key.starts_with(&format!("{prefix}:revision:")) || key == format!("{prefix}:access") {
+            let per_space = key.starts_with(&format!("{prefix}:revision:")) || key.starts_with(&format!("{prefix}:invite-key:"));
+            if key == list_key || per_space || key == format!("{prefix}:access") {
                 remove_setting(&key);
             }
         }
