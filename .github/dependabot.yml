@@ -1,4 +1,6 @@
 # Weekly pull requests for dependency and security updates.
+# The actions in .github/workflows are pinned to commit SHAs; Dependabot
+# moves those SHAs (and the version comment next to them) forward.
 version: 2
 updates:
   - package-ecosystem: cargo
@@ -12,3 +14,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Wait a week after a release, so a bad or hijacked one is noticed first.
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ['*']
