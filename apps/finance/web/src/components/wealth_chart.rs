@@ -206,6 +206,10 @@ pub fn WealthChart(
                             {s.name} ": " {format_chf(value)}
                         </p>
                     }).collect_view()}
+                    <p class="chart__tooltip-total">
+                        <span class="legend__swatch" aria-hidden="true"></span>
+                        "Total: " {format_chf(row.total)}
+                    </p>
                 </div>
             })
         })
