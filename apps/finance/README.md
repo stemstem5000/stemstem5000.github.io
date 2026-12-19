@@ -33,6 +33,7 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
 - **Eingaben**: Anlagen (Säule 3a, frei investiert, Liquidität) mit Stand, Sparrate,
   Rendite und optional einem Kurs. AHV- und PK-Rente pro Monat; leer geschätzt aus dem
   Lohn (AHV-Rentenformel 2025/26, PK 25 % des Lohns), die 13. AHV-Rente eingerechnet.
+  3a-Maximum pro Jahr (vorgegeben 7'258), mit Hinweis, wenn die 3a-Sparrate darüber liegt.
   Annahmen zu Pensionierung, Lohn, Entnahmerate,
   Inflation und Renten. Historie vergangener Jahre mit «Jahr abschliessen».
 - **Auswertung**: Zuoberst, ob die Vorsorgelücke geschlossen ist: wie viel Prozent des

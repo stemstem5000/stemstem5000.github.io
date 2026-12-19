@@ -1,7 +1,10 @@
 //! Edit operations on a plan. They keep cross-references consistent
 //! (e.g. removing an asset also removes it from all snapshots).
 
-use crate::plan::{Amounts, Asset, AssetCategory, Assumptions, CalendarDate, FinancialPlan, YearEndSnapshot};
+use crate::plan::{
+    Amounts, Asset, AssetCategory, Assumptions, CalendarDate, DEFAULT_PILLAR3A_MAX_YEARLY, FinancialPlan,
+    YearEndSnapshot,
+};
 
 /// Common starting values for the general assumptions; users adjust them.
 pub const DEFAULT_WITHDRAWAL_RATE: f64 = 0.04;
@@ -24,6 +27,7 @@ pub fn create_empty_plan(current_year: i32) -> FinancialPlan {
             inflation: DEFAULT_INFLATION,
             ahv_monthly: None,
             pension_fund_monthly: None,
+            pillar3a_max_yearly: DEFAULT_PILLAR3A_MAX_YEARLY,
             target_replacement_rate: DEFAULT_TARGET_REPLACEMENT_RATE,
         },
         assets: Vec::new(),

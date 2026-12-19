@@ -24,10 +24,11 @@ struct AssumptionInput {
     field: AssumptionField,
     unit: Option<&'static str>,
     percent: bool,
+    hint: &'static str,
 }
 
 const fn input(field: AssumptionField, unit: Option<&'static str>, percent: bool) -> AssumptionInput {
-    AssumptionInput { field, unit, percent }
+    AssumptionInput { field, unit, percent, hint: "" }
 }
 
 const ASSUMPTION_GROUPS: [(&str, &[AssumptionInput]); 3] = [
@@ -40,6 +41,10 @@ const ASSUMPTION_GROUPS: [(&str, &[AssumptionInput]); 3] = [
         &[
             input(AssumptionField::MonthlyNetSalary, Some("CHF"), false),
             input(AssumptionField::SalaryPaymentsPerYear, None, false),
+            AssumptionInput {
+                hint: "Höchstbetrag für die Säule 3a mit Pensionskasse, 2026: 7'258. Der Bund passt ihn ab und zu an.",
+                ..input(AssumptionField::Pillar3aMaxYearly, Some("CHF"), false)
+            },
         ],
     ),
     (
@@ -103,6 +108,7 @@ fn AssumptionsSection(editor: PlanDraft) -> impl IntoView {
                                 path=format!("assumptions.{}", field.key())
                                 unit=f.unit.unwrap_or_default()
                                 percent=f.percent
+                                hint=f.hint
                                 value=Signal::derive(move || Some(draft.with(|p| field.get(&p.assumptions))))
                                 error=error_at(editor, format!("assumptions.{}", field.key()))
                                 on_change={move |v: Option<f64>| draft.update(|p| field.set(&mut p.assumptions, v.unwrap_or(f64::NAN)))}
@@ -224,6 +230,13 @@ fn AssetsSection(editor: PlanDraft) -> impl IntoView {
                 key=|id| id.clone()
                 children=move |id| view! { <AssetRow editor id /> }
             />
+            {move || draft.with(|p| p.pillar3a_excess().map(|excess| view! {
+                <p class="form-note" role="status">
+                    "In die Säule 3a sind " {format_amount(p.pillar3a_yearly_contribution())} " pro Jahr geplant, "
+                    {format_amount(excess)} " mehr als das Maximum von " {format_amount(p.assumptions.pillar3a_max_yearly)}
+                    ". Mehr lässt sich nicht einzahlen: Senke die Sparrate oder spare den Rest frei an."
+                </p>
+            }))}
             <button type="button" class="button" on:click=move |_| draft.update(add_asset)>"+ Anlage hinzufügen"</button>
         </div>
     }

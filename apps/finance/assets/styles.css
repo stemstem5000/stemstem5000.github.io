@@ -420,3 +420,4 @@ p.pension__next { padding: 10px 14px; }
   text-decoration: underline; text-underline-offset: 2px; cursor: pointer; text-align: left; }
 .link-button:hover { text-decoration-thickness: 2px; }
 .pension__detail { margin: 6px 0 0; font-size: 0.85rem; }
+.form-note, .wizard-note--warning { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--warning-wash); font-size: 0.9rem; }

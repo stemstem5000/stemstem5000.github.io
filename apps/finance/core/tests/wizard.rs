@@ -36,6 +36,7 @@ fn derives_the_years_and_takes_over_income_and_assumptions() {
             ahv_monthly: None,
             pension_fund_monthly: Some(1500.0),
             target_replacement_rate: 0.8,
+            pillar3a_max_yearly: 7258.0,
         }
     );
     assert!(plan.history.is_empty());

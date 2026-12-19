@@ -4,8 +4,9 @@
 
 use finanzapp_core::pensions::{ahv_pension_for_net_salary, pension_fund_for_net_salary};
 use finanzapp_core::{
-    DEFAULT_INFLATION, DEFAULT_RETIREMENT_AGE, DEFAULT_TARGET_REPLACEMENT_RATE, DEFAULT_WITHDRAWAL_RATE, FinancialPlan,
-    InvestmentAnswer, SavingsAnswer, WizardAnswers, evaluate_plan, plan_from_wizard, retirement_year_of, validate_plan,
+    DEFAULT_INFLATION, DEFAULT_PILLAR3A_MAX_YEARLY, DEFAULT_RETIREMENT_AGE, DEFAULT_TARGET_REPLACEMENT_RATE,
+    DEFAULT_WITHDRAWAL_RATE, FinancialPlan, InvestmentAnswer, SavingsAnswer, WizardAnswers, evaluate_plan,
+    plan_from_wizard, retirement_year_of, validate_plan,
 };
 use leptos::prelude::*;
 
@@ -355,8 +356,17 @@ fn step_pillar3a(draft: RwSignal<Draft>) -> impl IntoView {
         <Show when=move || has() == Some(true)>
             {savings_fields(draft, |d| Some(&mut d.pillar3a), "Erwartete Rendite p.a.", SavingsHints {
                 balance: Some("Zusammen über alle deine 3a-Konten und -Depots."),
-                monthly_contribution: Some("Pro Jahr gilt ein Maximalbetrag; den aktuellen Wert kennt deine Bank."),
+                monthly_contribution: Some("Mit Pensionskasse höchstens 7'258 pro Jahr (2026), also rund 605 pro Monat."),
                 expected_return: Some("Ein 3a-Konto bringt meist nur einen tiefen Zins, eine Wertschriftenlösung je nach Aktienanteil mehr – mit Schwankungen."),
+            })}
+            {move || draft.with(|d| {
+                let yearly = d.pillar3a.monthly_contribution.filter(|v| v.is_finite())? * 12.0;
+                (yearly > DEFAULT_PILLAR3A_MAX_YEARLY + 0.5).then(|| view! {
+                    <p class="wizard-note wizard-note--warning" role="status">
+                        "Das wären " {format_amount(yearly)} " pro Jahr. In die Säule 3a darfst du höchstens "
+                        {format_amount(DEFAULT_PILLAR3A_MAX_YEARLY)} " einzahlen; spar den Rest besser im nächsten Schritt als freie Anlage."
+                    </p>
+                })
             })}
         </Show>
         <Show when=move || has() == Some(false)>

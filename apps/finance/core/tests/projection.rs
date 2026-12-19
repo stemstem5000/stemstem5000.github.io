@@ -14,6 +14,7 @@ fn simple_plan() -> FinancialPlan {
             inflation: 0.0,
             ahv_monthly: Some(1500.0),
             pension_fund_monthly: Some(1000.0),
+            pillar3a_max_yearly: 7258.0,
             target_replacement_rate: 0.8,
         },
         assets: vec![

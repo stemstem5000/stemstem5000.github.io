@@ -157,6 +157,7 @@ pub(crate) fn check_plan(plan: &FinancialPlan, prefix: &str, issues: &mut Issues
         }
     }
     issues.number(at("assumptions.targetReplacementRate"), a.target_replacement_rate, &SHARE);
+    issues.number(at("assumptions.pillar3aMaxYearly"), a.pillar3a_max_yearly, &CHF);
 
     for (i, (asset, out)) in plan.assets.iter().zip(normalized.assets.iter_mut()).enumerate() {
         let at = |field: &str| at(&format!("assets.{i}.{field}"));

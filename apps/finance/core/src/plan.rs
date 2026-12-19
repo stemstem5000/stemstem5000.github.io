@@ -96,6 +96,17 @@ pub struct Assumptions {
     pub pension_fund_monthly: Option<f64>,
     /// Required retirement income as share of the net salary (averaged over the year), e.g. 0.8.
     pub target_replacement_rate: f64,
+    /// Most that may be paid into the pillar 3a per year; changes from time to time.
+    /// Plans written before the field existed get today's value.
+    #[serde(default = "default_pillar3a_max_yearly")]
+    pub pillar3a_max_yearly: f64,
+}
+
+/// Maximum pillar 3a payment per year for employees with a pension fund (2025/26).
+pub const DEFAULT_PILLAR3A_MAX_YEARLY: f64 = 7258.0;
+
+fn default_pillar3a_max_yearly() -> f64 {
+    DEFAULT_PILLAR3A_MAX_YEARLY
 }
 
 impl Assumptions {
@@ -106,6 +117,23 @@ impl Assumptions {
 
     pub fn retirement_year(&self) -> i32 {
         self.retirement_year as i32
+    }
+}
+
+impl FinancialPlan {
+    /// Planned payments into all pillar 3a assets per year.
+    pub fn pillar3a_yearly_contribution(&self) -> f64 {
+        self.assets
+            .iter()
+            .filter(|a| a.category == AssetCategory::Pillar3a)
+            .map(|a| a.monthly_contribution * 12.0)
+            .sum()
+    }
+
+    /// How much the planned pillar 3a payments exceed the yearly maximum, if they do.
+    pub fn pillar3a_excess(&self) -> Option<f64> {
+        let excess = self.pillar3a_yearly_contribution() - self.assumptions.pillar3a_max_yearly;
+        (excess > 0.5).then_some(excess)
     }
 }
 
@@ -127,10 +155,11 @@ pub enum AssumptionField {
     WithdrawalRate,
     Inflation,
     TargetReplacementRate,
+    Pillar3aMaxYearly,
 }
 
 impl AssumptionField {
-    pub const ALL: [AssumptionField; 7] = [
+    pub const ALL: [AssumptionField; 8] = [
         Self::CurrentYear,
         Self::RetirementYear,
         Self::MonthlyNetSalary,
@@ -138,6 +167,7 @@ impl AssumptionField {
         Self::WithdrawalRate,
         Self::Inflation,
         Self::TargetReplacementRate,
+        Self::Pillar3aMaxYearly,
     ];
 
     /// The label of the input, also used in messages.
@@ -150,6 +180,7 @@ impl AssumptionField {
             Self::WithdrawalRate => "Entnahmerate",
             Self::Inflation => "Inflation",
             Self::TargetReplacementRate => "Nötige Rente (vom Lohn)",
+            Self::Pillar3aMaxYearly => "3a-Maximum / Jahr",
         }
     }
 
@@ -163,6 +194,7 @@ impl AssumptionField {
             Self::WithdrawalRate => "withdrawalRate",
             Self::Inflation => "inflation",
             Self::TargetReplacementRate => "targetReplacementRate",
+            Self::Pillar3aMaxYearly => "pillar3aMaxYearly",
         }
     }
 
@@ -175,6 +207,7 @@ impl AssumptionField {
             Self::WithdrawalRate => a.withdrawal_rate,
             Self::Inflation => a.inflation,
             Self::TargetReplacementRate => a.target_replacement_rate,
+            Self::Pillar3aMaxYearly => a.pillar3a_max_yearly,
         }
     }
 
@@ -187,6 +220,7 @@ impl AssumptionField {
             Self::WithdrawalRate => &mut a.withdrawal_rate,
             Self::Inflation => &mut a.inflation,
             Self::TargetReplacementRate => &mut a.target_replacement_rate,
+            Self::Pillar3aMaxYearly => &mut a.pillar3a_max_yearly,
         };
         *field = value;
     }

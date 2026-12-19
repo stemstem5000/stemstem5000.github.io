@@ -36,6 +36,7 @@ pub fn test_plan() -> FinancialPlan {
             inflation: 0.02,
             ahv_monthly: None,
             pension_fund_monthly: None,
+            pillar3a_max_yearly: 7258.0,
             target_replacement_rate: 0.8,
         },
         assets: vec![

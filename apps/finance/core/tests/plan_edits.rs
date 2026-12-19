@@ -123,3 +123,16 @@ fn year_is_over_once_the_calendar_year_has_passed() {
     assert!(!year_is_over(&plan, CalendarDate::new(2026, 12)));
     assert!(year_is_over(&plan, CalendarDate::new(2027, 1)));
 }
+
+#[test]
+fn reports_pillar3a_payments_above_the_yearly_maximum() {
+    let mut plan = create_empty_plan(2026);
+    assert_eq!(plan.assumptions.pillar3a_max_yearly, 7258.0);
+    plan.assets.push(common::asset("3a", "3a Konto", AssetCategory::Pillar3a, 0.0, 500.0, 0.01));
+    plan.assets.push(common::asset("etf", "ETF", AssetCategory::Free, 0.0, 1000.0, 0.05));
+    assert_eq!(plan.pillar3a_excess(), None); // 6'000 ≤ 7'258
+    plan.assets.push(common::asset("3a-2", "3a Depot", AssetCategory::Pillar3a, 0.0, 200.0, 0.04));
+    assert_eq!(plan.pillar3a_excess(), Some(8400.0 - 7258.0));
+    plan.assumptions.pillar3a_max_yearly = 8400.0;
+    assert_eq!(plan.pillar3a_excess(), None);
+}
