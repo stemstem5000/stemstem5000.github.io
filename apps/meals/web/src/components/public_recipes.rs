@@ -57,7 +57,12 @@ impl Order {
 
 /// The published recipes of all households.
 #[component]
-pub fn PublicRecipeList(#[prop(into)] on_taken: Callback<String>) -> impl IntoView {
+pub fn PublicRecipeList(
+    #[prop(into)] on_taken: Callback<String>,
+    /// Open an own published recipe in the editor (by its id here).
+    #[prop(into)]
+    on_edit: Callback<String>,
+) -> impl IntoView {
     let ctx = use_plan();
     let api = expect_context::<PublicRecipes>();
     let query = RwSignal::new(String::new());
@@ -171,7 +176,9 @@ pub fn PublicRecipeList(#[prop(into)] on_taken: Callback<String>) -> impl IntoVi
     let detail = move || {
         let (household_id, recipe_id) = open.get()?;
         let entry = api.find(&household_id, &recipe_id)?;
-        Some(view! { <PublicRecipeDetail entry take on_close=move || open.set(None) /> })
+        Some(
+            view! { <PublicRecipeDetail entry take on_edit=move |id: String| { open.set(None); on_edit.run(id); } on_close=move || open.set(None) /> },
+        )
     };
 
     view! { {content} {detail} }
@@ -181,6 +188,7 @@ pub fn PublicRecipeList(#[prop(into)] on_taken: Callback<String>) -> impl IntoVi
 fn PublicRecipeDetail(
     entry: PublicEntry,
     take: impl Fn(PublicEntry, bool) + Copy + Send + Sync + 'static,
+    #[prop(into)] on_edit: Callback<String>,
     #[prop(into)] on_close: Callback<()>,
 ) -> impl IntoView {
     let ctx = use_plan();
@@ -189,7 +197,7 @@ fn PublicRecipeDetail(
         ctx.plan.with_untracked(|p| imported_meal(p, &recipe.household_id, &recipe.recipe_id).map(|m| m.name.clone()));
     let author = if entry.own { format!("{} (ihr)", entry.author) } else { entry.author.clone() };
     let note = if entry.own {
-        "Das ist euer Rezept. Ändern könnt ihr es unter «Eigene» beim Gericht.".to_owned()
+        "Das ist euer Rezept. Änderungen werden mit «Fertig» im Bearbeiten für alle veröffentlicht.".to_owned()
     } else if let Some(name) = &imported {
         format!("Ist in eurem Repertoire als «{name}». Neue Versionen kommen von selbst.")
     } else {
@@ -200,6 +208,18 @@ fn PublicRecipeDetail(
         )
     };
     let tags = recipe.tags.iter().map(|t| view! { <span class="tag">{t.clone()}</span> }).collect_view();
+    // The own recipe this was published from, to change it right here.
+    let own_id = entry
+        .own
+        .then(|| {
+            ctx.plan.with_untracked(|p| {
+                p.meals
+                    .iter()
+                    .find(|r| r.published.as_ref().is_some_and(|published| published.recipe_id == recipe.recipe_id))
+                    .map(|r| r.id.clone())
+            })
+        })
+        .flatten();
     let (own, can_import) = (entry.own, !entry.own && imported.is_none());
     let (import_entry, copy_entry) = (entry.clone(), entry.clone());
     view! {
@@ -218,6 +238,9 @@ fn PublicRecipeDetail(
                 <RecipeView ingredients=recipe.ingredients.clone() recipe=recipe.recipe.clone() empty="Ohne Rezepttext." />
                 <p class="muted">{note}</p>
                 <div class="modal__actions">
+                    {own_id.map(|id| view! {
+                        <button type="button" class="button button--primary" on:click=move |_| on_edit.run(id.clone())>"Bearbeiten"</button>
+                    })}
                     {can_import.then(|| view! {
                         <button type="button" class="button button--primary" on:click=move |_| take(import_entry.clone(), false)>"Übernehmen"</button>
                     })}

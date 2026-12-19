@@ -275,7 +275,7 @@ pub fn MealList() -> impl IntoView {
                     <PublicRecipeList on_taken=move |id: String| {
                         public_view.set(false);
                         open.set(Some((id, Mode::View)));
-                    } />
+                    } on_edit=move |id: String| open.set(Some((id, Mode::Edit))) />
                 }.into_any()
             } else {
                 own_list().into_any()
