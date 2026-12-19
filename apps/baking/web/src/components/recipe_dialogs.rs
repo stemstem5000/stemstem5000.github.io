@@ -5,6 +5,7 @@ use backen_core::validation::{MAX_NOTE_LENGTH, MAX_RECIPE_LENGTH, MAX_SHORT_LENG
 use backen_core::{CATEGORIES, Category, Recipe, parse_tags, remove_recipe, update_recipe};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use spaces_web::components::date_field::SwissDateInput;
 use wasm_bindgen::JsCast;
 
 use super::parts::{LinkedText, Modal, RecipePhoto, RecipeView, baked_text};
@@ -320,6 +321,9 @@ pub fn RecipeEditor(
         }
     });
 
+    let last_day = Signal::derive(move || recipe.with(|r| r.as_ref().and_then(|r| r.last_baked.clone())));
+    let set_last_day = move |day: Option<String>| up_last(Box::new(move |r| r.last_baked = day));
+
     view! {
         <Modal label=format!("{} bearbeiten", initial.name) on_close=on_done>
             <div class="meal-detail meal-editor">
@@ -337,11 +341,7 @@ pub fn RecipeEditor(
 
                 <label class="field">
                     <span class="field__label">"Zuletzt gebacken"</span>
-                    <input type="date" prop:value=move || recipe.with(|r| r.as_ref().and_then(|r| r.last_baked.clone()).unwrap_or_default())
-                        on:change=move |ev| {
-                            let v = event_target_value(&ev);
-                            up_last(Box::new(move |r| r.last_baked = (!v.is_empty()).then_some(v)));
-                        } />
+                    <SwissDateInput value=last_day on_change=set_last_day />
                 </label>
                 <div class="field">
                     <span class="field__label">"Favorit"</span>

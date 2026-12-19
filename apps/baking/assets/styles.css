@@ -464,3 +464,6 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
   .add-meal input { flex: 1 1 100%; }
   .add-meal select { flex: 1 1 0; }
 }
+
+/* A day typed as TT.MM.JJJJ (spaces_web SwissDateInput). */
+.date-input--invalid { border-color: var(--critical); }

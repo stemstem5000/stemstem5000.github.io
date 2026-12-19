@@ -6,6 +6,7 @@ use mahlzeiten_core::labels::{EFFORTS, FREQUENCIES};
 use mahlzeiten_core::recipe_text::MAX_INGREDIENTS_LENGTH;
 use mahlzeiten_core::validation::{MAX_NOTE_LENGTH, MAX_RECIPE_LENGTH};
 use mahlzeiten_core::{Effort, Frequency, Meal, MealStatus, parse_tags, remove_meal, update_meal};
+use spaces_web::components::date_field::SwissDateInput;
 use wasm_bindgen::JsCast;
 
 use super::parts::{LinkedText, MealPhoto, Modal, PhotoOf, RecipeView, is_due, slot_names, status_text};
@@ -369,6 +370,9 @@ pub fn MealEditor(
     };
     let (up_freq, up_last, up_note, up_active) = (up.clone(), up.clone(), up.clone(), up);
 
+    let last_day = Signal::derive(move || meal.with(|m| m.as_ref().and_then(|m| m.last_cooked.clone())));
+    let set_last_day = move |day: Option<String>| up_last(Box::new(move |m| m.last_cooked = day));
+
     view! {
         <Modal label=format!("{} bearbeiten", initial.name) on_close=on_done>
             <div class="meal-detail meal-editor">
@@ -391,11 +395,7 @@ pub fn MealEditor(
 
                 <label class="field">
                     <span class="field__label">"Zuletzt gekocht (vor dem Plan)"</span>
-                    <input type="date" prop:value=move || meal.with(|m| m.as_ref().and_then(|m| m.last_cooked.clone()).unwrap_or_default())
-                        on:change=move |ev| {
-                            let v = event_target_value(&ev);
-                            up_last(Box::new(move |m| m.last_cooked = (!v.is_empty()).then_some(v)));
-                        } />
+                    <SwissDateInput value=last_day on_change=set_last_day />
                     <span class="field__hint">"Damit der erste Vorschlag weiss, was länger her ist. Danach zählt der Plan."</span>
                 </label>
 
