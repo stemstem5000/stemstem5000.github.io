@@ -7,7 +7,6 @@ use crate::crypto::{Crypto, KdfParams, PublicJwk};
 use crate::encoding::{base64_to_bytes, base64_url_to_bytes, bytes_to_base64_url};
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Nonce};
-use p256::EncodedPoint;
 use p256::ecdsa::signature::{Signer, Verifier};
 use p256::ecdsa::{Signature, SigningKey, VerifyingKey};
 use serde_json::{Value, json};
@@ -81,13 +80,11 @@ impl Crypto for TestCrypto {
                 break key;
             }
         };
-        let point = key.verifying_key().to_encoded_point(false);
-        let public = PublicJwk {
-            kty: "EC".into(),
-            crv: "P-256".into(),
-            x: bytes_to_base64_url(point.x().expect("x")),
-            y: bytes_to_base64_url(point.y().expect("y")),
-        };
+        // Uncompressed SEC1: 0x04, then x and y with 32 bytes each.
+        let point = key.verifying_key().to_sec1_point(false);
+        let (x, y) = point.as_bytes()[1..].split_at(32);
+        let public =
+            PublicJwk { kty: "EC".into(), crv: "P-256".into(), x: bytes_to_base64_url(x), y: bytes_to_base64_url(y) };
         // The order WebCrypto exports a private key in.
         let private = json!({
             "crv": "P-256", "d": bytes_to_base64_url(&key.to_bytes()), "ext": true, "key_ops": ["sign"],
@@ -108,8 +105,8 @@ impl Crypto for TestCrypto {
         if x.len() != 32 || y.len() != 32 {
             return Err(bad());
         }
-        let point = EncodedPoint::from_affine_coordinates(x.as_slice().into(), y.as_slice().into(), false);
-        VerifyingKey::from_encoded_point(&point).map_err(|_| bad())
+        let point = [&[0x04][..], &x, &y].concat();
+        VerifyingKey::from_sec1_bytes(&point).map_err(|_| bad())
     }
 
     async fn sign(&self, key: &SigningKey, data: &[u8]) -> Result<Vec<u8>, Error> {
