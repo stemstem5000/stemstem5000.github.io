@@ -1,14 +1,16 @@
 //! Everything for one client's file: overview, inputs, projection, returns and versions.
 
 use finanzapp_core::storage::{Revision, latest_revision};
+use finanzapp_core::year_is_over;
 use leptos::prelude::*;
 
+use super::close_year::CloseYearDialog;
 use super::overview::{
     AssetSummaryTable, ChecksPanel, KpiTiles, PensionBadge, PensionStatus, ProjectionTable, ReturnsView,
 };
 use super::plan_form::PlanForm;
 use super::wealth_chart::WealthChart;
-use crate::browser::{confirm, format_date_time};
+use crate::browser::{confirm, format_date_time, today};
 use crate::draft::PlanDraft;
 use crate::editor::{Editor, SaveProblem, Session};
 use crate::working_copy::clear_working_copy;
@@ -44,9 +46,13 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
     let retirement_year = move || plan.evaluated.with(|(p, _)| p.assumptions.retirement_year());
     let target_rate = move || plan.evaluated.with(|(p, _)| p.assumptions.target_replacement_rate);
     let issues: Signal<_> = plan.issues.into();
+    let year_over =
+        Signal::derive(move || plan.draft.with(|p| year_is_over(p, today()).then(|| p.assumptions.current_year())));
+    let on_close_year = Callback::new(move |()| plan.closing_year.set(true));
     match view {
         PlanView::Overview => view! {
-            <ChecksPanel checks issues />
+            <CloseYearDialog plan />
+            <ChecksPanel checks issues year_over on_close_year />
             {move || view! {
                 <PensionStatus summary=summary.get() retirement_year=retirement_year() target_replacement_rate=target_rate() />
             }}
@@ -56,8 +62,9 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
         }
         .into_any(),
         PlanView::Inputs => view! {
+            <CloseYearDialog plan />
             <PensionBadge summary />
-            <ChecksPanel checks issues />
+            <ChecksPanel checks issues year_over on_close_year />
             <PlanForm editor=plan />
         }
         .into_any(),

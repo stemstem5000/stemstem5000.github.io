@@ -58,6 +58,7 @@ pub struct Editor {
     pub evaluated: Memo<Evaluated>,
     pub is_dirty: Memo<bool>,
     pub has_unsaved_work: Memo<bool>,
+    closing_year: RwSignal<bool>,
     target: StoredValue<Option<FileTarget>, LocalStorage>,
     /// The state last read from or written to the file, for conflict detection.
     baseline: StoredValue<Option<PlanDocument>>,
@@ -103,6 +104,7 @@ impl Editor {
             evaluated,
             is_dirty,
             has_unsaved_work,
+            closing_year: RwSignal::new(false),
             target: StoredValue::new_local(session.target),
             baseline,
         };
@@ -117,7 +119,12 @@ impl Editor {
 
     /// The inputs and figures, as the plan form and the overview use them.
     pub fn plan_draft(&self) -> crate::draft::PlanDraft {
-        crate::draft::PlanDraft { draft: self.draft, issues: self.issues, evaluated: self.evaluated }
+        crate::draft::PlanDraft {
+            draft: self.draft,
+            issues: self.issues,
+            evaluated: self.evaluated,
+            closing_year: self.closing_year,
+        }
     }
 
     pub fn discard(&self) {

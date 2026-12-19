@@ -13,6 +13,8 @@ pub struct PlanDraft {
     pub issues: Memo<Vec<ValidationIssue>>,
     /// While the draft is invalid, the figures of the last valid state.
     pub evaluated: Memo<Evaluated>,
+    /// Whether the year-end closing dialog is open.
+    pub closing_year: RwSignal<bool>,
 }
 
 impl PlanDraft {
@@ -30,6 +32,6 @@ impl PlanDraft {
                 (fallback.clone(), evaluation)
             }),
         });
-        PlanDraft { draft, issues, evaluated }
+        PlanDraft { draft, issues, evaluated, closing_year: RwSignal::new(false) }
     }
 }

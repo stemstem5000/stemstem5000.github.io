@@ -1,7 +1,7 @@
 //! Edit operations on a plan. They keep cross-references consistent
 //! (e.g. removing an asset also removes it from all snapshots).
 
-use crate::plan::{Amounts, Asset, AssetCategory, Assumptions, FinancialPlan, YearEndSnapshot};
+use crate::plan::{Amounts, Asset, AssetCategory, Assumptions, CalendarDate, FinancialPlan, YearEndSnapshot};
 
 /// Common starting values for the general assumptions; users adjust them.
 pub const DEFAULT_WITHDRAWAL_RATE: f64 = 0.04;
@@ -106,18 +106,50 @@ pub fn remove_snapshot(plan: &mut FinancialPlan, year: i32) {
     plan.history.retain(|s| s.year != year);
 }
 
-/// Year-end closing: records the current balances as actual values of the
-/// current year and moves the plan to the next year. Contributions are
-/// prefilled with the planned savings of the year and can be corrected.
-pub fn close_year(plan: &mut FinancialPlan) {
+/// Starting values for closing the current year, for the user to correct: the
+/// values already recorded for that year if any, else the current balances and
+/// the planned savings of the year.
+pub fn year_end_proposal(plan: &FinancialPlan) -> YearEndSnapshot {
+    let year = plan.assumptions.current_year();
+    let recorded = plan.history.iter().find(|s| s.year == year);
+    let value = |amounts: Option<&Amounts>, asset: &Asset, fallback: f64| {
+        amounts.and_then(|a| a.get(&asset.id).copied()).unwrap_or(fallback)
+    };
+    YearEndSnapshot {
+        year,
+        balances: per_asset(plan, |asset| value(recorded.map(|s| &s.balances), asset, asset.balance)),
+        contributions: per_asset(plan, |asset| {
+            value(recorded.map(|s| &s.contributions), asset, asset.monthly_contribution * 12.0)
+        }),
+    }
+}
+
+/// Year-end closing with the actual values the user entered: records them for
+/// the current year, takes the year-end balances as the new current balances
+/// and moves the plan to the next year.
+pub fn close_year_with(plan: &mut FinancialPlan, actual: &YearEndSnapshot) {
     let current_year = plan.assumptions.current_year();
     let snapshot = YearEndSnapshot {
         year: current_year,
-        balances: per_asset(plan, |asset| asset.balance),
-        contributions: per_asset(plan, |asset| asset.monthly_contribution * 12.0),
+        balances: per_asset(plan, |asset| actual.balances.get(&asset.id).copied().unwrap_or(asset.balance)),
+        contributions: per_asset(plan, |asset| actual.contributions.get(&asset.id).copied().unwrap_or(0.0)),
     };
+    for asset in &mut plan.assets {
+        asset.balance = snapshot.balances[&asset.id];
+    }
     plan.assumptions.current_year = f64::from(current_year + 1);
     plan.history.retain(|s| s.year != current_year);
     plan.history.push(snapshot);
     plan.history.sort_by_key(|s| s.year);
+}
+
+/// Year-end closing without corrections: the proposal as it is.
+pub fn close_year(plan: &mut FinancialPlan) {
+    let proposal = year_end_proposal(plan);
+    close_year_with(plan, &proposal);
+}
+
+/// Whether the plan's year is over, so it should be closed before planning on.
+pub fn year_is_over(plan: &FinancialPlan, today: CalendarDate) -> bool {
+    plan.assumptions.current_year() < today.year
 }

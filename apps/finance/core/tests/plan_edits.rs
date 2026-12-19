@@ -74,3 +74,52 @@ fn close_year_records_balances_and_planned_contributions_and_advances_the_year()
     );
     assert!(validate_plan(&plan).is_ok());
 }
+
+#[test]
+fn year_end_proposal_uses_current_balances_and_planned_savings() {
+    let plan = test_plan();
+    let proposal = year_end_proposal(&plan);
+    assert_eq!(proposal.year, 2026);
+    assert_eq!(proposal.balances["etf"], 15000.0);
+    assert_eq!(proposal.contributions["etf"], 6000.0);
+}
+
+#[test]
+fn year_end_proposal_prefers_values_already_recorded_for_the_year() {
+    let mut plan = test_plan();
+    plan.assumptions.current_year = 2025.0;
+    plan.history.retain(|s| s.year < 2025);
+    plan.history.push(YearEndSnapshot {
+        year: 2025,
+        balances: amounts(&[("etf", 9000.0)]),
+        contributions: amounts(&[("etf", 5500.0)]),
+    });
+    let proposal = year_end_proposal(&plan);
+    assert_eq!(proposal.balances["etf"], 9000.0);
+    assert_eq!(proposal.contributions["etf"], 5500.0);
+    // Assets without a recorded value fall back to the plan.
+    assert_eq!(proposal.balances["3a"], 20000.0);
+}
+
+#[test]
+fn close_year_with_records_the_entered_values_and_takes_them_as_new_balances() {
+    let mut plan = test_plan();
+    let mut actual = year_end_proposal(&plan);
+    actual.balances.insert("etf".to_owned(), 16_500.0);
+    actual.contributions.insert("etf".to_owned(), 5_000.0);
+    close_year_with(&mut plan, &actual);
+
+    assert_eq!(plan.assumptions.current_year, 2027.0);
+    let closed = plan.history.iter().find(|s| s.year == 2026).unwrap();
+    assert_eq!(closed.balances["etf"], 16_500.0);
+    assert_eq!(closed.contributions["etf"], 5_000.0);
+    assert_eq!(asset_mut(&mut plan, "etf").unwrap().balance, 16_500.0);
+    assert!(validate_plan(&plan).is_ok());
+}
+
+#[test]
+fn year_is_over_once_the_calendar_year_has_passed() {
+    let plan = test_plan();
+    assert!(!year_is_over(&plan, CalendarDate::new(2026, 12)));
+    assert!(year_is_over(&plan, CalendarDate::new(2027, 1)));
+}

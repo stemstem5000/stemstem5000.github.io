@@ -264,13 +264,42 @@ pub fn StatusIcon(passed: bool) -> impl IntoView {
 pub fn ChecksPanel(
     #[prop(into)] checks: Signal<Vec<CheckResult>>,
     #[prop(into)] issues: Signal<Vec<ValidationIssue>>,
+    /// The plan's year if it is over and should be closed.
+    #[prop(into)]
+    year_over: Signal<Option<i32>>,
+    /// Opens the year-end closing.
+    #[prop(into)]
+    on_close_year: Callback<()>,
 ) -> impl IntoView {
     move || {
         let issues = issues.get();
+        let year_over = year_over.get();
         // The pension gap is a result, not a fault: it has its own card (PensionStatus).
-        let failed: Vec<_> =
-            checks.get().into_iter().filter(|check| !check.passed && check.kind == CheckKind::Integrity).collect();
-        (!issues.is_empty() || !failed.is_empty()).then(|| view! {
+        // A year that is over gets its own line with the way out, below.
+        let failed: Vec<_> = checks
+            .get()
+            .into_iter()
+            .filter(|check| !check.passed && check.kind == CheckKind::Integrity)
+            .filter(|check| !(year_over.is_some() && check.id == "current-year-matches-date"))
+            .collect();
+        let closing = year_over.map(|year| view! {
+            <li class="check">
+                <StatusIcon passed=false />
+                <span class="stack stack--tight">
+                    <span>
+                        <strong>"Das Jahr " {year} " ist vorbei."</strong>
+                        " Schliesse es ab: Du trägst die Stände am 31.12." {year} " ein, danach rechnet der Plan ab "
+                        {year + 1} " weiter."
+                    </span>
+                    <span>
+                        <button type="button" class="button button--primary" on:click=move |_| on_close_year.run(())>
+                            "Jahr " {year} " abschliessen …"
+                        </button>
+                    </span>
+                </span>
+            </li>
+        });
+        (!issues.is_empty() || !failed.is_empty() || closing.is_some()).then(|| view! {
             <section class="card checks-notice" role="status">
                 <h2>"Bitte prüfen"</h2>
                 <ul class="checks">
@@ -280,6 +309,7 @@ pub fn ChecksPanel(
                             <span><strong>"Ungültige Eingabe"</strong> " " <code>{issue.path}</code> ": " {issue.message}</span>
                         </li>
                     }).collect_view()}
+                    {closing}
                     {failed.into_iter().map(|check| view! {
                         <li class="check">
                             <StatusIcon passed=false />

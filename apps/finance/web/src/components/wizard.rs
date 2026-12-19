@@ -144,7 +144,11 @@ fn blocker(step: usize, d: &Draft, current_year: i32) -> Option<&'static str> {
             }
             None
         }
-        1 => amount(d.monthly_net_salary).is_none().then_some("Bitte gib deinen Nettolohn pro Monat ein."),
+        1 => match d.monthly_net_salary {
+            None => Some("Bitte gib deinen Nettolohn pro Monat ein."),
+            Some(v) if v.is_nan() => Some("Bitte gib den Nettolohn als Zahl ein, z. B. 6500 oder 6'500."),
+            value => amount(value).is_none().then_some("Der Nettolohn darf nicht negativ sein."),
+        },
         2 => savings(&d.emergency_fund).is_none().then_some("Bitte fülle alle Felder aus – 0 ist erlaubt."),
         3 => match d.has_pillar3a {
             None => Some("Bitte wähle, ob du eine Säule 3a hast."),

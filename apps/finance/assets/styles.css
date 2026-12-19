@@ -393,3 +393,23 @@ p.pension__next { padding: 10px 14px; }
   .pension__coverage-value { font-size: 1.5rem; }
 }
 .chart__tooltip-total { font-weight: 600; margin-top: 4px !important; padding-top: 4px; border-top: 1px solid var(--grid); }
+
+/* Dialogs (year-end closing) */
+.stack--tight { gap: 8px; }
+.modal { border: 0; padding: 0; border-radius: 16px; width: min(640px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
+  background: var(--surface-1); color: var(--text-primary); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3); }
+.modal::backdrop { background: rgba(0, 0, 0, 0.45); }
+.modal__content { display: flex; flex-direction: column; }
+.modal__actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 8px; }
+.close-year { padding: 20px 22px 22px; }
+.close-year h2 { margin: 0; }
+.close-year p { margin: 0; }
+.close-year__assets { display: flex; flex-direction: column; gap: 12px; }
+.close-year__asset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0;
+  border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 14px 14px; }
+.close-year__asset legend { font-weight: 600; padding: 0 4px; }
+@media (max-width: 700px) {
+  .modal { width: 100vw; max-width: 100vw; max-height: 100dvh; height: 100dvh; border-radius: 0; margin: 0; }
+  .close-year { padding: 16px; }
+  .close-year__asset { grid-template-columns: 1fr; }
+}

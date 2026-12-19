@@ -4,12 +4,13 @@
 //! (and the cursor stays where it is).
 
 use finanzapp_core::{
-    AssetCategory, AssumptionField, FinancialPlan, add_asset, add_past_year, asset_mut, close_year, next_past_year,
-    remove_asset, remove_snapshot, set_snapshot_balance, set_snapshot_contribution,
+    AssetCategory, AssumptionField, FinancialPlan, add_asset, add_past_year, asset_mut, next_past_year, remove_asset,
+    remove_snapshot, set_snapshot_balance, set_snapshot_contribution,
 };
 use leptos::prelude::*;
 
 use super::number_field::NumberField;
+use crate::browser::confirm;
 use crate::draft::PlanDraft;
 
 fn error_at(editor: PlanDraft, path: String) -> Signal<Option<String>> {
@@ -171,7 +172,11 @@ fn AssetRow(editor: PlanDraft, id: String) -> impl IntoView {
                 type="button"
                 class="button button--ghost"
                 aria-label=move || format!("{} entfernen", name_for_label())
-                on:click=move |_| draft.update(|p| remove_asset(p, &id_remove))
+                on:click=move |_| {
+                    if confirm(&remove_asset_question(&draft.get_untracked(), &id_remove)) {
+                        draft.update(|p| remove_asset(p, &id_remove));
+                    }
+                }
             >
                 "Entfernen"
             </button>
@@ -191,6 +196,22 @@ fn AssetsSection(editor: PlanDraft) -> impl IntoView {
             />
             <button type="button" class="button" on:click=move |_| draft.update(add_asset)>"+ Anlage hinzufügen"</button>
         </div>
+    }
+}
+
+/// The question before removing an asset, saying how many recorded years go with it.
+fn remove_asset_question(plan: &FinancialPlan, id: &str) -> String {
+    let name = plan.assets.iter().find(|a| a.id == id).map(|a| a.name.trim()).unwrap_or_default();
+    let name = if name.is_empty() { "Diese Anlage" } else { name };
+    let years = plan
+        .history
+        .iter()
+        .filter(|s| [&s.balances, &s.contributions].iter().any(|m| m.get(id).is_some_and(|v| *v != 0.0)))
+        .count();
+    match years {
+        0 => format!("«{name}» entfernen?"),
+        1 => format!("«{name}» entfernen? Auch die Werte in der Historie (1 Jahr) werden gelöscht."),
+        n => format!("«{name}» entfernen? Auch die Werte in der Historie ({n} Jahre) werden gelöscht."),
     }
 }
 
@@ -262,8 +283,8 @@ fn HistorySection(editor: PlanDraft) -> impl IntoView {
             <p class="muted">
                 "Tatsächliche Werte vergangener Jahre: Stand am Jahresende und im Jahr eingezahlter Betrag "
                 "(Entnahmen negativ). Daraus berechnet der Reiter «Rendite» die erzielte Rendite. "
-                "«Jahr abschliessen» übernimmt die aktuellen Stände und die geplanten Sparraten für " {current_year}
-                " und wechselt ins Folgejahr. Frühere Jahre fügst du mit «Jahr " {past_year} " hinzufügen» nachträglich ein."
+                "«Jahr abschliessen» fragt die Stände am 31.12." {current_year}
+                " und die Einzahlungen ab und wechselt ins Folgejahr. Frühere Jahre fügst du mit «Jahr " {past_year} " hinzufügen» nachträglich ein."
             </p>
             <div class="table-scroll">
                 <table class="table history-table">
@@ -288,7 +309,11 @@ fn HistorySection(editor: PlanDraft) -> impl IntoView {
                                     />
                                     <td class="history-table__actions">
                                         <button type="button" class="button button--ghost"
-                                            on:click=move |_| draft.update(|p| remove_snapshot(p, year))>
+                                            on:click=move |_| {
+                                                if confirm(&format!("Die Werte von {year} aus der Historie löschen?")) {
+                                                    draft.update(|p| remove_snapshot(p, year));
+                                                }
+                                            }>
                                             "Entfernen"
                                         </button>
                                     </td>
@@ -302,8 +327,8 @@ fn HistorySection(editor: PlanDraft) -> impl IntoView {
                 <button type="button" class="button" on:click=move |_| draft.update(add_past_year)>
                     "+ Jahr " {past_year} " hinzufügen"
                 </button>
-                <button type="button" class="button" on:click=move |_| draft.update(close_year)>
-                    "Jahr " {current_year} " abschliessen"
+                <button type="button" class="button" on:click=move |_| editor.closing_year.set(true)>
+                    "Jahr " {current_year} " abschliessen …"
                 </button>
             </div>
         </div>

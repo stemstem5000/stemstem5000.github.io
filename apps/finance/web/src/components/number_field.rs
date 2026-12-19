@@ -1,20 +1,47 @@
 use leptos::prelude::*;
 
-fn to_display(value: Option<f64>, percent: bool) -> String {
+/// Thousands separator as `Intl` writes it for de-CH (`1’234`), like the rest of the app.
+const GROUP_SEPARATOR: char = '’';
+
+/// Writes `40000` as `40’000` and `-1234.5` as `-1’234.5`; the decimals stay as they are.
+fn group_thousands(text: &str) -> String {
+    let (sign, digits) = text.strip_prefix('-').map_or(("", text), |rest| ("-", rest));
+    let (whole, fraction) = digits.split_once('.').map_or((digits, None), |(w, f)| (w, Some(f)));
+    if !whole.bytes().all(|b| b.is_ascii_digit()) {
+        return text.to_owned();
+    }
+    let mut grouped = String::new();
+    for (i, digit) in whole.chars().enumerate() {
+        if i > 0 && (whole.len() - i) % 3 == 0 {
+            grouped.push(GROUP_SEPARATOR);
+        }
+        grouped.push(digit);
+    }
+    match fraction {
+        Some(fraction) => format!("{sign}{grouped}.{fraction}"),
+        None => format!("{sign}{grouped}"),
+    }
+}
+
+fn to_display(value: Option<f64>, percent: bool, grouped: bool) -> String {
     match value {
         None => String::new(),
         Some(v) if percent => format!("{}", (v * 100.0 * 1e6).round() / 1e6),
+        Some(v) if grouped && v.is_finite() => group_thousands(&format!("{v}")),
         Some(v) => format!("{v}"),
     }
 }
 
-/// Parses user input; a comma counts as decimal point. Empty is None if optional, else NaN.
+/// Parses user input. A comma counts as decimal point; apostrophes and spaces
+/// (Swiss thousands separators such as `6'500` or `6 500`) are ignored.
+/// Empty is None if optional, else NaN.
 fn parse(raw: &str, percent: bool, optional: bool) -> Option<f64> {
-    let raw = raw.trim();
-    if raw.is_empty() {
+    let cleaned: String =
+        raw.chars().filter(|c| !matches!(c, '\'' | '’' | '‘' | '`' | '´') && !c.is_whitespace()).collect();
+    if cleaned.is_empty() {
         return if optional { None } else { Some(f64::NAN) };
     }
-    let parsed = raw.replacen(',', ".", 1).parse::<f64>().unwrap_or(f64::NAN);
+    let parsed = cleaned.replacen(',', ".", 1).parse::<f64>().unwrap_or(f64::NAN);
     Some(if percent { parsed / 100.0 } else { parsed })
 }
 
@@ -28,7 +55,8 @@ fn same(a: Option<f64>, b: Option<f64>) -> bool {
 }
 
 /// Numeric input that keeps the raw text while typing and commits parsed numbers.
-/// Percent fields store fractions (0.07) but display 7.
+/// Percent fields store fractions (0.07) but display 7. Amounts in CHF show
+/// thousands separators once the field is left.
 #[component]
 pub fn NumberField(
     label: &'static str,
@@ -47,15 +75,25 @@ pub fn NumberField(
     hint: &'static str,
 ) -> impl IntoView {
     let suffix = if percent { Some("%") } else { Some(unit).filter(|u| !u.is_empty()) };
-    let text = RwSignal::new(to_display(value.get_untracked(), percent));
+    let grouped = !percent && unit == "CHF";
+    let text = RwSignal::new(to_display(value.get_untracked(), percent, grouped));
 
     // Re-sync the text only when the value was changed from outside (reload, discard, restore).
     Effect::new(move |_| {
         let current = value.get();
         if !same(parse(&text.get_untracked(), percent, optional), current) {
-            text.set(to_display(current, percent));
+            text.set(to_display(current, percent, grouped));
         }
     });
+
+    // Leaving the field shows a valid amount the way the app writes amounts.
+    let tidy = move |_| {
+        if let Some(parsed) = parse(&text.get_untracked(), percent, optional)
+            && parsed.is_finite()
+        {
+            text.set(to_display(Some(parsed), percent, grouped));
+        }
+    };
 
     let has_error = move || error.get().is_some();
     view! {
@@ -72,6 +110,7 @@ pub fn NumberField(
                         text.set(raw);
                         on_change.run(parsed);
                     }
+                    on:blur=tidy
                 />
                 {suffix.map(|s| view! { <span class="field__unit">{s}</span> })}
             </span>
@@ -98,10 +137,31 @@ mod tests {
     }
 
     #[test]
+    fn parses_swiss_thousands_separators() {
+        assert_eq!(parse("6'500", false, false), Some(6500.0));
+        assert_eq!(parse("6’500", false, false), Some(6500.0));
+        assert_eq!(parse("1 250 000", false, false), Some(1_250_000.0));
+        assert_eq!(parse("6\u{a0}500,50", false, false), Some(6500.5));
+        assert_eq!(parse("-1'200", false, false), Some(-1200.0));
+        assert!(parse("'", false, false).unwrap().is_nan());
+    }
+
+    #[test]
     fn displays_percentages_without_float_noise() {
-        assert_eq!(to_display(Some(0.07), true), "7");
-        assert_eq!(to_display(Some(0.005), true), "0.5");
-        assert_eq!(to_display(Some(2026.0), false), "2026");
-        assert_eq!(to_display(None, false), "");
+        assert_eq!(to_display(Some(0.07), true, false), "7");
+        assert_eq!(to_display(Some(0.005), true, false), "0.5");
+        assert_eq!(to_display(Some(2026.0), false, false), "2026");
+        assert_eq!(to_display(None, false, false), "");
+    }
+
+    #[test]
+    fn displays_amounts_with_thousands_separators() {
+        assert_eq!(to_display(Some(40000.0), false, true), "40’000");
+        assert_eq!(to_display(Some(1_234_567.25), false, true), "1’234’567.25");
+        assert_eq!(to_display(Some(-1200.0), false, true), "-1’200");
+        assert_eq!(to_display(Some(999.0), false, true), "999");
+        assert_eq!(to_display(Some(0.0), false, true), "0");
+        // Display and parsing round-trip.
+        assert_eq!(parse(&to_display(Some(1_234_567.25), false, true), false, false), Some(1_234_567.25));
     }
 }
