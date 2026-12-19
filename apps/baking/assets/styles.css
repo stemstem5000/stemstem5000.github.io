@@ -457,4 +457,10 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 .badge--favorite { background: #fde68a; color: #78350f; }
 .favorite-toggle { font-size: 1.3rem; line-height: 1; color: var(--text-muted); margin-left: auto; }
 .favorite-toggle--on { color: #d97706; }
-.add-meal select { flex: 0 0 auto; }
+.add-meal select { flex: 0 1 auto; min-width: 0; }
+/* Narrow screens: name on its own row, category and button below. */
+@media (max-width: 640px) {
+  .add-meal { flex-wrap: wrap; flex-basis: 100%; max-width: none; }
+  .add-meal input { flex: 1 1 100%; }
+  .add-meal select { flex: 1 1 0; }
+}

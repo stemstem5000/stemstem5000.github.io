@@ -18,12 +18,6 @@ pub struct App {
 /// The apps, in the order they appear.
 pub const APPS: &[App] = &[
     App {
-        name: "Backen",
-        hint: "Backrezepte sammeln",
-        href: "https://stemstem5000.github.io/baking/",
-        icon: "./icons/backen.png",
-    },
-    App {
         name: "Budget",
         hint: "Monatsbudget, allein oder geteilt",
         href: "https://stemstem5000.github.io/budget/",
@@ -40,6 +34,12 @@ pub const APPS: &[App] = &[
         hint: "Essensplan für den Haushalt",
         href: "https://stemstem5000.github.io/meals/",
         icon: "./icons/mahlzeiten.png",
+    },
+    App {
+        name: "Backen",
+        hint: "Backrezepte sammeln",
+        href: "https://stemstem5000.github.io/baking/",
+        icon: "./icons/backen.png",
     },
 ];
 

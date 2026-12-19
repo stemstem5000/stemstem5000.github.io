@@ -7,8 +7,8 @@ Website mit eigener Adresse, eigenem Symbol auf dem Home-Bildschirm und eigenem 
 | App | Adresse | Ordner |
 |---|---|---|
 | Home (Startbildschirm) | https://stemstem5000.github.io/ | [`apps/hub`](apps/hub) |
-| Backen (Backrezepte) | https://stemstem5000.github.io/baking/ | [`apps/baking`](apps/baking) |
 | Kochen (Mahlzeitenplan) | https://stemstem5000.github.io/meals/ | [`apps/meals`](apps/meals) |
+| Backen (Backrezepte) | https://stemstem5000.github.io/baking/ | [`apps/baking`](apps/baking) |
 | Budget | https://stemstem5000.github.io/budget/ | [`apps/budget`](apps/budget) |
 | Finanzen (Finanzplan) | https://stemstem5000.github.io/finance/ | [`apps/finance`](apps/finance) |
 
