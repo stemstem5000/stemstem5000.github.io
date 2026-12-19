@@ -234,20 +234,17 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 .topbar__settings:hover { color: var(--text-primary); background: var(--surface); }
-.topbar__settings:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-
-/* Right after opening an access link. */
-.welcome {
-  margin: 0 auto 2rem;
-  max-width: 34rem;
-  padding: 0.75rem 1rem;
+.topbar__sign-in {
+  padding: 0.35rem 0.9rem;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: 999px;
   background: var(--surface);
-  color: var(--text-secondary);
+  color: var(--text-primary);
   font-size: 0.85rem;
-  text-align: center;
+  text-decoration: none;
 }
+.topbar__sign-in:hover { border-color: var(--text-muted); }
+.topbar__settings:focus-visible, .topbar__sign-in:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) {
   .app-icon {
@@ -303,3 +300,9 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 
 .space-overview { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .space-overview__item { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.6rem 0; border-top: 1px solid var(--border); }
+
+/* The account form from spaces-web on the sign-in page. */
+.admin .start-card { display: flex; flex-direction: column; gap: 0.75rem; align-items: flex-start; }
+.admin .start-card .field { align-self: stretch; }
+.admin .button--primary { background: var(--text-primary); color: var(--page); border-color: transparent; }
+.admin .button--primary:disabled { background: var(--surface); color: var(--text-secondary); border-color: var(--border); }

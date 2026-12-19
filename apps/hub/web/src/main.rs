@@ -2,7 +2,9 @@
 //! `#einstellungen` the settings of the account (recovery key, password,
 //! username), and at `#admin` personal access links, the accounts and the
 //! spaces of every app.
-//! A personal access link (`#access=…`) opened here is kept for every app.
+//! At `#anmelden` signing in (or creating the account) without opening an app.
+//! A personal access link (`#access=…`) opened here is kept for every app and
+//! leads to signing in.
 
 use hub_core::{APPS, FOOTER, INSTALL, INSTALL_INTRO, INSTALL_NOTE, INSTALL_TITLE};
 use leptos::prelude::*;
@@ -12,8 +14,8 @@ use spaces_web::account::signed_in_user;
 use spaces_web::browser::{app_url, location_hash, replace_url, window};
 use spaces_web::components::admin::{AccessLinkForm, AccountOverview, AdminGate, SpaceOverview};
 use spaces_web::components::settings::AccountSettings;
-use spaces_web::components::start::{gear_icon, mark_hub_shown};
-use spaces_web::device::store_grant;
+use spaces_web::components::start::{AccountForm, gear_icon, mark_hub_shown};
+use spaces_web::device::{load_own_access, store_grant};
 
 /// The apps with shared spaces. The first one (Budget) also opens the admin area, so it stays first.
 const SPACE_APPS: [&SpaceApp; 4] =
@@ -23,6 +25,8 @@ fn main() {
     console_error_panic_hook::set_once();
     // «← Alle Apps» in the apps goes back here instead of opening the hub anew.
     mark_hub_shown();
+    // Signing in here works like in Budget: same accounts, same data repository.
+    spaces_web::configure(SPACE_APPS[0]);
     mount_to_body(Root);
 }
 
@@ -30,6 +34,7 @@ fn main() {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Page {
     Home,
+    SignIn,
     Settings,
     Admin,
 }
@@ -38,6 +43,7 @@ fn page() -> Page {
     match location_hash().as_str() {
         "#admin" => Page::Admin,
         "#einstellungen" => Page::Settings,
+        "#anmelden" => Page::SignIn,
         _ => Page::Home,
     }
 }
@@ -52,13 +58,16 @@ fn take_access() -> bool {
 
 #[component]
 fn Root() -> impl IntoView {
-    let current = RwSignal::new(page());
+    // An access link just opened: straight on to signing in.
     let welcomed = RwSignal::new(take_access());
+    let current = RwSignal::new(if welcomed.get_untracked() { Page::SignIn } else { page() });
     let listener = window_event_listener_untyped("hashchange", move |_| {
         if take_access() {
             welcomed.set(true);
+            current.set(Page::SignIn);
+        } else {
+            current.set(page());
         }
-        current.set(page());
     });
     on_cleanup(move || listener.remove());
     let leave = move || {
@@ -68,7 +77,91 @@ fn Root() -> impl IntoView {
     move || match current.get() {
         Page::Admin => view! { <Admin on_back=leave /> }.into_any(),
         Page::Settings => view! { <Settings on_back=leave /> }.into_any(),
-        Page::Home => view! { <Home welcomed /> }.into_any(),
+        Page::SignIn => view! { <SignIn welcomed on_back=leave /> }.into_any(),
+        Page::Home => view! { <Home /> }.into_any(),
+    }
+}
+
+/// Signing in (or creating the account) with this device's access link; without
+/// one, pasting it first.
+#[component]
+fn SignIn(welcomed: RwSignal<bool>, #[prop(into)] on_back: Callback<()>) -> impl IntoView {
+    let back = move |_| on_back.run(());
+    let has_access = RwSignal::new(load_own_access().is_some());
+    let pasted = RwSignal::new(String::new());
+    let bad = RwSignal::new(false);
+    let paste = move |ev: leptos::ev::SubmitEvent| {
+        ev.prevent_default();
+        match parse_access(pasted.get_untracked().trim()) {
+            Some(grant) => {
+                store_grant(&grant);
+                pasted.set(String::new());
+                bad.set(false);
+                welcomed.set(true);
+                has_access.set(true);
+            }
+            None => bad.set(true),
+        }
+    };
+    let done = Callback::new(|_user: String| {
+        let _ = window().location().assign("/");
+    });
+    view! {
+        <main class="screen admin settings">
+            <header class="admin__header">
+                <button type="button" class="button button--ghost" on:click=back>"← Zurück"</button>
+                <h1>"Anmelden"</h1>
+            </header>
+            {move || {
+                if signed_in_user().is_some() {
+                    view! {
+                        <p class="banner">"Du bist schon angemeldet als " <strong>{signed_in_user()}</strong> "."</p>
+                    }
+                    .into_any()
+                } else if has_access.get() {
+                    view! {
+                        <Show when=move || welcomed.get()>
+                            <p class="banner" role="status">"Dein Zugang ist gespeichert, für alle Apps."</p>
+                        </Show>
+                        <AccountForm on_signed_in=done />
+                    }
+                    .into_any()
+                } else {
+                    view! {
+                        <form class="card stack" on:submit=paste>
+                            <h2>"Zugangslink einfügen"</h2>
+                            <p class="muted">
+                                "Zum Anmelden brauchst du deinen persönlichen Zugangslink, den du vom Admin bekommen hast. "
+                                "Öffne ihn auf diesem Gerät oder füge ihn hier ein. Danach meldest du dich mit "
+                                "Benutzername und Passwort an, oder legst beim ersten Mal dein Konto an."
+                            </p>
+                            <label class="field" class:field--invalid=move || bad.get()>
+                                <span class="field__label">"Zugangslink"</span>
+                                <input
+                                    type="text"
+                                    autocomplete="off"
+                                    spellcheck="false"
+                                    prop:value=move || pasted.get()
+                                    on:input=move |ev| {
+                                        pasted.set(event_target_value(&ev));
+                                        bad.set(false);
+                                    }
+                                />
+                                <Show when=move || bad.get()>
+                                    <span class="field__error">"Das ist kein Zugangslink."</span>
+                                </Show>
+                            </label>
+                            <div>
+                                <button type="submit" class="button" disabled=move || pasted.with(|p| p.trim().is_empty())>
+                                    "Weiter"
+                                </button>
+                            </div>
+                        </form>
+                    }
+                    .into_any()
+                }
+            }}
+        </main>
     }
 }
 
@@ -145,24 +238,26 @@ fn AdminContent() -> impl IntoView {
 }
 
 #[component]
-fn Home(welcomed: RwSignal<bool>) -> impl IntoView {
+fn Home() -> impl IntoView {
     let user = signed_in_user();
     view! {
         <main class="screen">
-            {user.map(|user| view! {
-                <header class="topbar">
-                    <p class="topbar__user">"Angemeldet als " <strong>{user}</strong></p>
-                    <a class="topbar__settings" href="#einstellungen" aria-label="Einstellungen" title="Einstellungen">
-                        {gear_icon()}
-                    </a>
-                </header>
-            })}
-            <Show when=move || welcomed.get()>
-                <p class="welcome" role="status">
-                    "Dein Zugang ist gespeichert. Öffne eine App, um dein Konto anzulegen oder dich anzumelden; "
-                    "danach gilt es für alle Apps."
-                </p>
-            </Show>
+            <header class="topbar">
+                {match user {
+                    Some(user) => view! {
+                        <p class="topbar__user">"Angemeldet als " <strong>{user}</strong></p>
+                        <a class="topbar__settings" href="#einstellungen" aria-label="Einstellungen" title="Einstellungen">
+                            {gear_icon()}
+                        </a>
+                    }
+                    .into_any(),
+                    None => view! {
+                        <p class="topbar__user">"Nicht angemeldet"</p>
+                        <a class="topbar__sign-in" href="#anmelden">"Anmelden"</a>
+                    }
+                    .into_any(),
+                }}
+            </header>
             <nav class="apps" aria-label="Applikationen">
                 {APPS
                     .iter()

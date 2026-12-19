@@ -40,6 +40,9 @@ kommen damit an den Kontoschlüssel und bleiben angemeldet.
   kommt dazu. Ein Token gehört zu höchstens einem Konto.
 - **Teilen**: Ein Einladungslink enthält den Bereich und seinen Schlüssel, keinen Token. Wer
   eingeladen ist, braucht ein eigenes Konto; danach liegt der Schlüssel in seinem Konto.
+- **Anmelden im Hub** (`#anmelden`, Knopf oben rechts): Zugangslink einfügen, falls das Gerät
+  noch keinen hat, dann Konto anlegen oder anmelden. Ein im Hub geöffneter Zugangslink führt
+  direkt dorthin.
 - **Einstellungen** (Hub, `#einstellungen`; das Zahnrad oben rechts im Hub und auf den
   Startseiten der Apps): Wiederherstellungsschlüssel anzeigen oder neu
   erzeugen, Passwort ändern, Benutzername ändern. Alles fragt nach dem Passwort. Ein neues

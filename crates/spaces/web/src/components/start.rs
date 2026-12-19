@@ -162,6 +162,17 @@ fn create_card<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callback<St
 
 /// Without an account: create it with the person's access link, or sign in.
 fn account_card(spaces: Spaces) -> impl IntoView {
+    account_form(Callback::new(move |user| spaces.signed_in(user)))
+}
+
+/// Creating the account or signing in, also with the recovery key, for the
+/// person whose access link this device has. `on_signed_in` gets the username.
+#[component]
+pub fn AccountForm(#[prop(into)] on_signed_in: Callback<String>) -> impl IntoView {
+    account_form(on_signed_in)
+}
+
+fn account_form(on_signed_in: Callback<String>) -> impl IntoView {
     #[derive(Clone, Copy, PartialEq, Eq)]
     enum Mode {
         Checking,
@@ -229,7 +240,7 @@ fn account_card(spaces: Spaces) -> impl IntoView {
             };
             busy.try_set(false);
             match result {
-                Ok(user) => spaces.signed_in(user),
+                Ok(user) => on_signed_in.run(user),
                 Err(e) => {
                     error.try_set(Some(e.to_string()));
                 }
