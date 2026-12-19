@@ -7,8 +7,10 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use spaces_core::account::{MAX_USERNAME, MIN_PASSWORD};
 
-use crate::account::{new_recovery_key, reveal_recovery_key, set_new_password, set_new_username, signed_in_user};
-use crate::browser::{confirm, copy_to_clipboard};
+use crate::account::{
+    new_recovery_key, reveal_recovery_key, set_new_password, set_new_username, sign_out, signed_in_user,
+};
+use crate::browser::{confirm, copy_to_clipboard, window};
 use crate::config::SpaceApp;
 
 fn password_input(value: RwSignal<String>, label: &'static str, autocomplete: &'static str) -> impl IntoView {
@@ -246,10 +248,25 @@ pub fn AccountSettings(app: &'static SpaceApp) -> impl IntoView {
         }
         .into_any();
     }
+    let leave = move |_| {
+        if !confirm(
+            "Auf diesem Gerät abmelden? Es vergisst deinen Zugang und die Schlüssel deiner Bereiche, in allen Apps. \
+             Zum Anmelden brauchst du wieder deinen Zugangslink und dein Passwort.",
+        ) {
+            return;
+        }
+        spawn_local(async move {
+            sign_out().await;
+            let _ = window().location().assign("/");
+        });
+    };
     view! {
         <section class="card stack">
             <h2>"Dein Konto"</h2>
             <p class="muted">"Angemeldet als " <strong>{move || user.get()}</strong> "."</p>
+            <div>
+                <button type="button" class="button button--ghost" on:click=leave>"Auf diesem Gerät abmelden"</button>
+            </div>
         </section>
         {recovery_card(app)}
         {password_card(app)}

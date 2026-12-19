@@ -7,7 +7,7 @@ use mahlzeiten_core::storage::Error;
 use mahlzeiten_core::storage::plan_document::{OpenedPlan, latest_revision, read_plan_file};
 use mahlzeiten_core::{MealPlan, create_empty_plan, create_example_plan};
 use spaces_web::components::gate::Starter;
-use spaces_web::components::start::{BackToApps, online_cards};
+use spaces_web::components::start::{AccountCorner, BackToApps, online_cards};
 use spaces_web::state::Spaces;
 use wasm_bindgen::JsCast;
 
@@ -190,6 +190,7 @@ pub fn StartScreen(
                     <BackToApps />
                     <h1>"Kochen"</h1>
                 </div>
+                <AccountCorner />
             </header>
 
             <section class="mode">

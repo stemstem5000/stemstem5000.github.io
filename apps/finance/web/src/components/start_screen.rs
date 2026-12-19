@@ -7,7 +7,7 @@ use leptos::task::spawn_local;
 use wasm_bindgen::JsValue;
 
 use spaces_web::components::gate::Starter;
-use spaces_web::components::start::{BackToApps, online_cards};
+use spaces_web::components::start::{AccountCorner, BackToApps, online_cards};
 use spaces_web::state::Spaces;
 
 use crate::browser::{confirm, describe_js_error, format_date_time, now_iso, today};
@@ -162,6 +162,7 @@ pub fn StartScreen(
                     <BackToApps />
                     <h1>"Finanzen"</h1>
                 </div>
+                <AccountCorner />
             </header>
             <h2 class="start-heading">"Online"</h2>
             <p class="muted start-intro">

@@ -12,7 +12,7 @@ use spaces_web::account::signed_in_user;
 use spaces_web::browser::{app_url, location_hash, replace_url, window};
 use spaces_web::components::admin::{AccessLinkForm, AccountOverview, AdminGate, SpaceOverview};
 use spaces_web::components::settings::AccountSettings;
-use spaces_web::components::start::mark_hub_shown;
+use spaces_web::components::start::{gear_icon, mark_hub_shown};
 use spaces_web::device::store_grant;
 
 /// The apps with shared spaces. The first one (Budget) also opens the admin area, so it stays first.
@@ -149,6 +149,14 @@ fn Home(welcomed: RwSignal<bool>) -> impl IntoView {
     let user = signed_in_user();
     view! {
         <main class="screen">
+            {user.map(|user| view! {
+                <header class="topbar">
+                    <p class="topbar__user">"Angemeldet als " <strong>{user}</strong></p>
+                    <a class="topbar__settings" href="#einstellungen" aria-label="Einstellungen" title="Einstellungen">
+                        {gear_icon()}
+                    </a>
+                </header>
+            })}
             <Show when=move || welcomed.get()>
                 <p class="welcome" role="status">
                     "Dein Zugang ist gespeichert. Öffne eine App, um dein Konto anzulegen oder dich anzumelden; "
@@ -194,12 +202,6 @@ fn Home(welcomed: RwSignal<bool>) -> impl IntoView {
                         .map(|(lead, text)| view! { <p><strong>{*lead}</strong> " " {*text}</p> })
                         .collect_view()}
                 </div>
-                {user.map(|user| view! {
-                    <p class="signed-in">
-                        "Angemeldet als " <strong>{user}</strong> " · "
-                        <a class="signed-in__settings" href="#einstellungen">"Einstellungen"</a>
-                    </p>
-                })}
             </footer>
         </main>
     }

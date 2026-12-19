@@ -433,3 +433,9 @@ p.pension__next { padding: 10px 14px; }
 .setting { display: flex; flex-direction: column; gap: 4px; }
 .setting .checkbox { align-items: flex-start; }
 .setting .checkbox input { margin-top: 3px; }
+
+/* Start page: who is signed in, and the settings in the hub */
+.account-corner { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.account-corner__user { font-size: 0.85rem; }
+.account-corner__settings { display: inline-flex; padding: 7px; border-radius: 999px; color: var(--text-secondary); }
+.account-corner__settings:hover { color: var(--text-primary); background: var(--surface-1); }

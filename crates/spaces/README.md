@@ -17,7 +17,8 @@ steht, **wer dabei ist** (`members`: Konto-Id und Benutzername), eingetragen bei
 Alle anderen sind draussen, bis sie einen neuen Einladungslink bekommen; ihre Geräte erkennen
 den Wechsel an der Commit-Nachricht («… mit neuem Schlüssel») und bitten um den Link. Ältere
 Versionen im Verlauf bleiben mit dem alten Schlüssel lesbar. Bereiche von früher behalten ihre
-Passphrase («Mit Passphrase hinzufügen»), lassen sich aber ebenso per Link teilen und erneuern.
+Passphrase: Wer sie noch nicht im Konto hat, gibt sie beim Öffnen einmal ein (oder nimmt einen
+Einladungslink). Sie lassen sich ebenso per Link teilen und erneuern.
 
 **Zugang und Konto** (seit 2026-12-18): Der Admin erstellt pro Person einen eigenen Token für
 das Daten-Repository und schickt ihn als persönlichen Zugangslink (`#admin` im Hub oder in
@@ -39,13 +40,12 @@ kommen damit an den Kontoschlüssel und bleiben angemeldet.
   kommt dazu. Ein Token gehört zu höchstens einem Konto.
 - **Teilen**: Ein Einladungslink enthält den Bereich und seinen Schlüssel, keinen Token. Wer
   eingeladen ist, braucht ein eigenes Konto; danach liegt der Schlüssel in seinem Konto.
-- **Bereiche von früher** mit Passphrase: «Mit Passphrase hinzufügen» probiert sie an allen
-  Bereichen einer App aus.
-- **Einstellungen** (Hub, `#einstellungen`): Wiederherstellungsschlüssel anzeigen oder neu
+- **Einstellungen** (Hub, `#einstellungen`; das Zahnrad oben rechts im Hub und auf den
+  Startseiten der Apps): Wiederherstellungsschlüssel anzeigen oder neu
   erzeugen, Passwort ändern, Benutzername ändern. Alles fragt nach dem Passwort. Ein neues
   Passwort lässt die anderen Geräte angemeldet (der Kontoschlüssel bleibt); ein neuer
   Benutzername verschiebt die Datei, die anderen Geräte finden sie über ihren Token wieder.
-  Admin-Konten (`ADMINS`) behalten ihren Namen.
+  Admin-Konten (`ADMINS`) behalten ihren Namen. Abmelden geht ebenfalls dort.
 - **Passwort vergessen**: Beim Anmelden «Passwort vergessen?», mit dem
   Wiederherstellungsschlüssel ein neues setzen. Ohne Passwort und ohne ihn sind Bereiche, die
   die Person mit niemandem teilt, verloren.

@@ -212,23 +212,29 @@ body {
   font-weight: 600;
 }
 
-/* Who is signed in: a quiet line under the note. */
-.dock .signed-in {
-  margin: 0.6rem 0 0;
-  text-align: center;
-  padding: 0;
-  border: 0;
-  background: none;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  color: var(--text-muted);
-  font-size: 0.8rem;
+/* Top bar of the home screen: who is signed in, and the settings. */
+.screen { position: relative; }
+.topbar {
+  position: absolute;
+  top: max(1rem, env(safe-area-inset-top) + 0.5rem);
+  left: 1.5rem;
+  right: 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
 }
-
-.dock .signed-in strong {
+.topbar__user { margin: 0; color: var(--text-muted); font-size: 0.85rem; }
+.topbar__user strong { color: var(--text-secondary); font-weight: 600; }
+.topbar__settings {
+  display: inline-flex;
+  padding: 0.45rem;
+  border-radius: 999px;
   color: var(--text-secondary);
-  font-weight: 600;
+  -webkit-tap-highlight-color: transparent;
 }
+.topbar__settings:hover { color: var(--text-primary); background: var(--surface); }
+.topbar__settings:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 /* Right after opening an access link. */
 .welcome {
@@ -294,7 +300,6 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
   word-break: break-all;
   user-select: all;
 }
-.dock .signed-in__settings { color: inherit; }
 
 .space-overview { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .space-overview__item { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.6rem 0; border-top: 1px solid var(--border); }

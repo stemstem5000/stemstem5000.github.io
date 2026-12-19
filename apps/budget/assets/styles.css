@@ -449,3 +449,9 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
   .budget-status__share-value { font-size: 1.5rem; }
   .budget-status__sub { order: 2; flex-basis: 100%; }
 }
+
+/* Start page: who is signed in, and the settings in the hub */
+.account-corner { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.account-corner__user { font-size: 0.85rem; }
+.account-corner__settings { display: inline-flex; padding: 7px; border-radius: 999px; color: var(--text-secondary); }
+.account-corner__settings:hover { color: var(--text-primary); background: var(--surface-1); }

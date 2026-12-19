@@ -1,7 +1,7 @@
 //! The online part of an app's start page. Without access: pasting the
 //! person's access link, or asking for one. With it but not signed in:
 //! creating the account, or signing in. Signed in: the account's spaces,
-//! creating a new one, pasting an invitation, adding one by its passphrase.
+//! creating a new one, pasting an invitation.
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -11,17 +11,17 @@ use spaces_core::device::KnownSpace;
 use spaces_core::links::{
     DeviceAccess, MAX_REQUEST_MESSAGE, MAX_REQUEST_NAME, SpaceRequest, parse_access, parse_invite, request_link,
 };
-use spaces_core::space::{MAX_NAME, create_space_with, find_by_passphrase, new_space_id};
-use spaces_core::{Crypto, Error};
+use spaces_core::space::{MAX_NAME, create_space_with, new_space_id};
+use spaces_core::Error;
 use wasm_bindgen::JsCast;
 
 use super::gate::Starter;
 use super::switcher::space_name;
 use crate::account::{
-    add_space, cached_member, create as create_account, recover_with, sign_in_with, sign_out, signed_in_user,
+    add_space, cached_member, create as create_account, recover_with, sign_in_with, signed_in_user,
     token_owner,
 };
-use crate::browser::{app_url, can_share, confirm, copy_to_clipboard, now_iso, share, window};
+use crate::browser::{app_url, can_share, copy_to_clipboard, now_iso, share, window};
 use crate::config::app;
 use crate::device::{load_access, load_own_access, store_grant, store_key, suggested_username};
 use crate::editor::Doc;
@@ -339,9 +339,6 @@ fn account_card(spaces: Spaces) -> impl IntoView {
     }
 }
 
-const SIGN_OUT_QUESTION: &str = "Auf diesem Gerät abmelden? Es vergisst deinen Zugang und die Schlüssel deiner \
-    Bereiche, in allen Apps. Zum Anmelden brauchst du wieder deinen Zugangslink und dein Passwort.";
-
 /// Set by the hub in this tab: the pages send no referrer, so this is how an
 /// app knows that going back leads to the hub and not off the site.
 const FROM_HUB: &str = "spaces.fromHub";
@@ -375,22 +372,33 @@ pub fn BackToApps() -> impl IntoView {
     view! { <button type="button" class="button button--ghost" on:click=back>"← Alle Apps"</button> }
 }
 
-/// Who is signed in, and signing out of this device.
-fn account_line(user: String) -> impl IntoView {
-    let leave = move |_| {
-        if !confirm(SIGN_OUT_QUESTION) {
-            return;
-        }
-        spawn_local(async move {
-            sign_out().await;
-            let _ = window().location().reload();
-        });
-    };
+/// For the right of an app's header: who is signed in, and the gear that
+/// opens the account's settings in the hub (also where to sign out).
+#[component]
+pub fn AccountCorner() -> impl IntoView {
+    let user = use_context::<Spaces>().map(|s| s.user).unwrap_or_else(|| RwSignal::new(signed_in_user()));
+    move || {
+        user.get().map(|user| {
+            view! {
+                <div class="account-corner">
+                    <span class="account-corner__user muted">"Angemeldet als " <strong>{user}</strong></span>
+                    <a class="account-corner__settings" href="/#einstellungen" aria-label="Einstellungen" title="Einstellungen">
+                        {gear_icon()}
+                    </a>
+                </div>
+            }
+        })
+    }
+}
+
+/// A gear (settings), drawn in the text colour.
+pub fn gear_icon() -> impl IntoView {
     view! {
-        <p class="account-line muted">
-            "Angemeldet als " <strong>{user}</strong> " · "
-            <button type="button" class="link-button" on:click=leave>"Abmelden"</button>
-        </p>
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none"
+            stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        </svg>
     }
 }
 
@@ -439,73 +447,6 @@ fn paste_card(spaces: Spaces, has_access: bool, on_access: Callback<()>, on_open
             </label>
             <button type="submit" class="button button--primary" disabled=move || text.with(|t| t.trim().is_empty())>"Weiter"</button>
             {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
-        </form>
-    }
-}
-
-/// A person on a new device (or who lost the link) finds their spaces with the passphrase.
-fn recover_card<D: Doc>(spaces: Spaces, on_open: Callback<String>) -> impl IntoView {
-    let passphrase = RwSignal::new(String::new());
-    let busy = RwSignal::new(false);
-    let result = RwSignal::new(None::<Result<Vec<String>, String>>);
-    let words = app().words;
-    let submit = move |ev: leptos::ev::SubmitEvent| {
-        ev.prevent_default();
-        let Some(token) = load_access() else { return };
-        let phrase = passphrase.get_untracked();
-        busy.set(true);
-        result.set(None);
-        spawn_local(async move {
-            let store = open_data_store(&token);
-            let known: Vec<String> = spaces.all().into_iter().map(|k| k.id).collect();
-            let outcome = match find_by_passphrase::<_, D>(&*store, &WebCrypto, &phrase, &known).await {
-                Ok(found) => {
-                    let mut names = Vec::new();
-                    for f in &found {
-                        store_key(&f.space.id, &f.kdf.salt, &f.space.key).await;
-                        if let Ok(raw) = WebCrypto.derive_bits(&phrase, &f.kdf).await {
-                            let _ = add_space(&f.space.id, &raw, &f.kdf.salt, &f.name).await;
-                        }
-                        let access = DeviceAccess { space_id: f.space.id.clone(), token: token.clone() };
-                        spaces.add_created(&access, &f.name);
-                        names.push(space_name(&f.name, &f.space.id));
-                    }
-                    if let Some(first) = found.first() {
-                        on_open.run(first.space.id.clone());
-                    }
-                    Ok(names)
-                }
-                Err(e) => Err(e.to_string()),
-            };
-            busy.try_set(false);
-            result.try_set(Some(outcome));
-        });
-    };
-    view! {
-        <form class="card start-card" on:submit=submit>
-            <h2>"Mit Passphrase hinzufügen"</h2>
-            <p class="muted">
-                "Für ältere " {words.spaces} " mit Passphrase: Fehlt einer in deinem Konto, findet die App mit der "
-                "Passphrase alle, die sich damit öffnen, und legt sie in dein Konto. Das dauert einen Moment. "
-                "Neue haben keine Passphrase mehr; zu ihnen kommst du mit einem Einladungslink."
-            </p>
-            <label class="field">
-                <span class="field__label">"Passphrase"</span>
-                <input type="password" autocomplete="current-password"
-                    prop:value=move || passphrase.get() on:input=move |ev| passphrase.set(event_target_value(&ev)) />
-            </label>
-            <button type="submit" class="button" disabled=move || busy.get() || passphrase.with(String::is_empty)>
-                {move || if busy.get() { "Suche …" } else { "Suchen" }}
-            </button>
-            {move || result.get().map(|r| match r {
-                Ok(names) if names.is_empty() => view! {
-                    <p class="banner" role="status">
-                        "Keine weiteren " {words.spaces} " mit dieser Passphrase gefunden."
-                    </p>
-                }.into_any(),
-                Ok(names) => view! { <p class="banner" role="status">"Gefunden: " {names.join(", ")}</p> }.into_any(),
-                Err(e) => view! { <p class="banner banner--error" role="alert">{e}</p> }.into_any(),
-            })}
         </form>
     }
 }
@@ -582,8 +523,7 @@ pub fn online_cards<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callba
         spaces.user.set(signed_in_user());
     }
     move || match (has_access.get(), spaces.user.get()) {
-        (true, Some(user)) => view! {
-            {account_line(user)}
+        (true, Some(_)) => view! {
             // Two stacks, not four grid cells: the cards differ a lot in
             // height, and in a grid row the short ones leave holes.
             <div class="start-stack">
@@ -592,7 +532,6 @@ pub fn online_cards<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callba
             </div>
             <div class="start-stack">
                 {paste_card(spaces, true, on_access, on_open)}
-                {recover_card::<D>(spaces, on_open)}
             </div>
         }
         .into_any(),

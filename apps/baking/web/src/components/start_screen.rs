@@ -7,7 +7,7 @@ use backen_core::{RecipeBook, create_empty_book, create_example_book};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use spaces_web::components::gate::Starter;
-use spaces_web::components::start::{BackToApps, online_cards};
+use spaces_web::components::start::{AccountCorner, BackToApps, online_cards};
 use spaces_web::state::Spaces;
 use wasm_bindgen::JsCast;
 
@@ -190,6 +190,7 @@ pub fn StartScreen(
                     <BackToApps />
                     <h1>"Backen"</h1>
                 </div>
+                <AccountCorner />
             </header>
 
             <section class="mode">
