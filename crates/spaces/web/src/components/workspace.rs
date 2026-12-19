@@ -9,7 +9,7 @@ use spaces_core::space::delete_space;
 use crate::account::signed_in_user;
 use crate::browser::{app_url, confirm, copy_to_clipboard, format_date_time, format_short_time, now_iso};
 use crate::config::app;
-use crate::device::expiring_access;
+use crate::device::{access_expiry, expiring_access};
 use crate::editor::{Doc, SpaceEditor, SyncStatus};
 use crate::web_crypto::WebCrypto;
 
@@ -108,6 +108,26 @@ fn expiry_notice() -> Option<String> {
             "Dein Zugang läuft am {date} ab (in {days} Tagen). Bitte den Admin rechtzeitig um einen neuen Zugangslink."
         )
     })
+}
+
+/// «Dein Zugang»: who is signed in and until when the access is valid, for «Mehr».
+pub fn access_section() -> impl IntoView {
+    let today: String = now_iso().chars().take(10).collect();
+    let validity = match access_expiry(&today) {
+        Some((day, days)) if days < 0 => format!("Abgelaufen am {}.", format_day(&day)),
+        Some((_, 0)) => "Läuft heute ab.".to_owned(),
+        Some((day, 1)) => format!("Gültig bis {} (noch 1 Tag).", format_day(&day)),
+        Some((day, days)) => format!("Gültig bis {} (noch {days} Tage).", format_day(&day)),
+        None => "Ablaufdatum unbekannt: Dein Zugangslink hat keines mitgebracht. Der Admin kennt es.".to_owned(),
+    };
+    let renew = expiring_access(&today).is_some().then_some(" Bitte den Admin um einen neuen Zugangslink.");
+    view! {
+        <div class="stack">
+            <h2>"Dein Zugang"</h2>
+            {signed_in_user().map(|user| view! { <p>"Angemeldet als " <strong>{user}</strong> "."</p> })}
+            <p>{validity}{renew}</p>
+        </div>
+    }
 }
 
 /// `2027-03-01` → `1.3.2027`

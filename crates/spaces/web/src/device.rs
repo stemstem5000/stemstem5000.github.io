@@ -158,16 +158,21 @@ pub fn store_grant(grant: &AccessGrant) {
     }
 }
 
-/// The soonest expiry among the tokens this device uses, if it is near or past.
-pub fn expiring_access(today: &str) -> Option<(String, i64)> {
+/// The soonest expiry among the tokens this device uses, as day and days from
+/// `today`; None if no access link told this device.
+pub fn access_expiry(today: &str) -> Option<(String, i64)> {
     let mut tokens: Vec<String> = load_access().into_iter().collect();
     tokens.extend(load_spaces().spaces.into_iter().map(|s| s.token).filter(|t| !t.is_empty()));
     tokens
         .iter()
         .filter_map(|t| token_expiry(t))
         .filter_map(|day| Some((day.clone(), days_until(&day, today)?)))
-        .filter(|(_, days)| *days <= EXPIRY_WARNING_DAYS)
         .min_by_key(|(_, days)| *days)
+}
+
+/// Like [`access_expiry`], only if it is near or past.
+pub fn expiring_access(today: &str) -> Option<(String, i64)> {
+    access_expiry(today).filter(|(_, days)| *days <= EXPIRY_WARNING_DAYS)
 }
 
 // Keys of the spaces in IndexedDB
