@@ -32,6 +32,7 @@ use crate::web_crypto::WebCrypto;
 const USER_KEY: &str = "spaces:user";
 /// The storage prefixes of the apps used on this device, to sign out of all of them.
 const APPS_KEY: &str = "spaces:apps";
+const APP_DIRS_KEY: &str = "spaces:app-dirs";
 
 thread_local! {
     /// The account as read from the repository, once per page.
@@ -47,13 +48,25 @@ pub fn signed_in_user() -> Option<String> {
     load_setting(USER_KEY).filter(|u| !u.is_empty())
 }
 
-/// Notes that `app` is used on this device (see [`sign_out`]).
+/// Notes that `app` is used on this device (see [`sign_out`]), and where it
+/// keeps its spaces (see [`noted_apps`]).
 pub fn note_app(app: &SpaceApp) {
     let mut apps: Vec<String> = load_setting(APPS_KEY).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     if !apps.iter().any(|a| a == app.storage_prefix) {
         apps.push(app.storage_prefix.to_owned());
         store_setting(APPS_KEY, &serde_json::to_string(&apps).unwrap_or_default());
     }
+    let mut dirs = noted_apps();
+    if !dirs.iter().any(|(prefix, dir)| prefix == app.storage_prefix && dir == app.data_dir) {
+        dirs.retain(|(prefix, _)| prefix != app.storage_prefix);
+        dirs.push((app.storage_prefix.to_owned(), app.data_dir.to_owned()));
+        store_setting(APP_DIRS_KEY, &serde_json::to_string(&dirs).unwrap_or_default());
+    }
+}
+
+/// The apps used on this device: storage prefix and folder in the data repository.
+pub fn noted_apps() -> Vec<(String, String)> {
+    load_setting(APP_DIRS_KEY).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
 }
 
 fn store() -> Result<Rc<Store>, Error> {
@@ -321,7 +334,9 @@ pub async fn sign_out() {
         }
         for key in setting_keys(&format!("{prefix}:")) {
             let per_space = key.starts_with(&format!("{prefix}:revision:")) || key.starts_with(&format!("{prefix}:invite-key:"));
-            if key == list_key || per_space || key == format!("{prefix}:access") {
+            // What an app keeps from the repository for showing it at once (e.g. published recipes).
+            let kept = key == format!("{prefix}:public-recipes");
+            if key == list_key || per_space || kept || key == format!("{prefix}:access") {
                 remove_setting(&key);
             }
         }

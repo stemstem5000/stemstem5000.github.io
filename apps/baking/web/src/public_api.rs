@@ -12,18 +12,19 @@ use backen_core::storage::public::{
 use backen_core::{Publication, Recipe, changed_since_published, update_recipe};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use serde::{Deserialize, Serialize};
 use spaces_core::Space;
 use spaces_core::space::listed_names;
 use web_sys::CryptoKey;
 
 use crate::book_ctx::BookCtx;
 use crate::browser::{compare_names, now_iso};
-use crate::device::{load_key_pins, store_key_pin};
-use crate::photos::PhotoSource;
+use crate::device::{load_key_pins, load_public_list, store_key_pin, store_public_list};
+use crate::photos::{PhotoSource, cached_photo};
 use spaces_web::store::Store;
 use spaces_web::web_crypto::WebCrypto;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PublicEntry {
     pub listed: ListedRecipe,
     /// The book's name: as signed in its recipes, else as known on this device or listed in its file.
@@ -67,6 +68,35 @@ pub struct PublicRecipes {
     name: RwSignal<String>,
     /// Recipes are being published again under a new name.
     renaming: StoredValue<bool>,
+}
+
+/// The listing as kept on this device: shown at once, then checked again.
+#[derive(Serialize, Deserialize)]
+struct KeptListing {
+    entries: Vec<PublicEntry>,
+    rejected: usize,
+    labels: HashMap<String, String>,
+}
+
+/// The last listing of this device, with `own` set for the open book.
+fn kept_listing(own: &str) -> Option<KeptListing> {
+    let mut kept: KeptListing = serde_json::from_str(&load_public_list()?).ok()?;
+    for entry in &mut kept.entries {
+        entry.own = entry.listed.public.recipe.space_id == own;
+    }
+    Some(kept)
+}
+
+/// Loads the photos of the published recipes into this device's cache, one
+/// after the other in the background, so they show at once next time.
+fn prefetch_photos(photos: PhotoSource, ids: Vec<String>) {
+    spawn_local(async move {
+        for id in ids {
+            if cached_photo(&id).await.is_none() {
+                let _ = photos.load(&id).await;
+            }
+        }
+    });
 }
 
 /// Each book's key: the one this device saw first, otherwise the first one stored in the repository.
@@ -116,10 +146,16 @@ impl PublicRecipes {
         book: BookCtx,
         name: RwSignal<String>,
     ) -> Self {
+        // What this device listed last time shows at once; the list is then checked again.
+        let kept = kept_listing(&space.id);
+        let (state, labels) = match kept {
+            Some(k) => (PublicState::Ready { entries: k.entries, rejected: k.rejected }, k.labels),
+            None => (PublicState::Loading, HashMap::new()),
+        };
         let api = PublicRecipes {
             space_id: StoredValue::new(space.id.clone()),
-            state: RwSignal::new(PublicState::Loading),
-            labels: RwSignal::new(HashMap::new()),
+            state: RwSignal::new(state),
+            labels: RwSignal::new(labels),
             round: RwSignal::new(0),
             sign_key: StoredValue::new_local(None),
             store: StoredValue::new_local(store),
@@ -233,8 +269,21 @@ impl PublicRecipes {
                         })
                         .collect();
                     entries.sort_by(|a, b| compare_names(&a.listed.public.recipe.name, &b.listed.public.recipe.name));
-                    self.labels.set(labels);
-                    self.state.set(PublicState::Ready { entries, rejected: listing.rejected });
+                    let kept = KeptListing { entries, rejected: listing.rejected, labels };
+                    if let Ok(json) = serde_json::to_string(&kept) {
+                        store_public_list(&json);
+                    }
+                    prefetch_photos(
+                        self.photos.get_value(),
+                        kept.entries.iter().filter_map(|e| e.listed.public.recipe.photo_id.clone()).collect(),
+                    );
+                    let changed = self.state.with_untracked(|s| {
+                        !matches!(s, PublicState::Ready { entries, rejected } if *entries == kept.entries && *rejected == kept.rejected)
+                    });
+                    self.labels.set(kept.labels);
+                    if changed {
+                        self.state.set(PublicState::Ready { entries: kept.entries, rejected: kept.rejected });
+                    }
                 }
                 Err(error) => self.state.set(PublicState::Error(error.to_string())),
             }

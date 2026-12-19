@@ -13,6 +13,7 @@
 
 use std::collections::HashMap;
 
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use spaces_core::Space;
@@ -200,7 +201,7 @@ pub async fn ensure_signing_key<C: Crypto>(
 // Recipes
 
 /// A published recipe as it is listed.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PublicRecipe {
     pub recipe: SharedRecipe,
     pub published_at: String,
@@ -305,7 +306,7 @@ pub async fn verify_recipe<C: Crypto>(
     Ok(public)
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ListedRecipe {
     pub public: PublicRecipe,
     /// Needed to publish the next version or to withdraw it.

@@ -79,7 +79,7 @@ pub struct Publication {
 }
 
 /// A recipe as one household publishes it for the others.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SharedRecipe {
     pub household_id: String,
     pub recipe_id: String,

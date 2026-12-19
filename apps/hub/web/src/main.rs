@@ -10,7 +10,8 @@ use hub_core::{APPS, FOOTER, INSTALL, INSTALL_INTRO, INSTALL_NOTE, INSTALL_TITLE
 use leptos::prelude::*;
 use spaces_core::links::parse_access;
 use spaces_web::SpaceApp;
-use spaces_web::account::signed_in_user;
+use spaces_web::account::{note_app, signed_in_user};
+use spaces_web::state::fill_space_lists;
 use spaces_web::browser::{app_url, location_hash, replace_url, window};
 use spaces_web::components::admin::{AccessLinkForm, AccountOverview, AdminGate, SpaceOverview};
 use spaces_web::components::settings::AccountSettings;
@@ -27,6 +28,9 @@ fn main() {
     mark_hub_shown();
     // Signing in here works like in Budget: same accounts, same data repository.
     spaces_web::configure(SPACE_APPS[0]);
+    for app in SPACE_APPS {
+        note_app(app);
+    }
     mount_to_body(Root);
 }
 
@@ -58,6 +62,10 @@ fn take_access() -> bool {
 
 #[component]
 fn Root() -> impl IntoView {
+    // The apps then list the account's spaces at once, also those added on another device.
+    if signed_in_user().is_some() {
+        leptos::task::spawn_local(fill_space_lists());
+    }
     // An access link just opened: straight on to signing in.
     let welcomed = RwSignal::new(take_access());
     let current = RwSignal::new(if welcomed.get_untracked() { Page::SignIn } else { page() });
@@ -104,7 +112,10 @@ fn SignIn(welcomed: RwSignal<bool>, #[prop(into)] on_back: Callback<()>) -> impl
         }
     };
     let done = Callback::new(|_user: String| {
-        let _ = window().location().assign("/");
+        leptos::task::spawn_local(async {
+            fill_space_lists().await;
+            let _ = window().location().assign("/");
+        });
     });
     view! {
         <main class="screen admin settings">

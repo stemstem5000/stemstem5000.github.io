@@ -8,7 +8,9 @@ use leptos::task::spawn_local;
 use spaces_core::device::{KnownSpace, SpaceList};
 use spaces_core::links::{DeviceAccess, invite_expiry, invite_key, invite_name, parse_access, parse_invite};
 
-use crate::account::{current, remove_space, rename_space, signed_in_user};
+use spaces_core::account::Keyring;
+
+use crate::account::{current, noted_apps, remove_space, rename_space, signed_in_user};
 use crate::browser::{load_setting, location_hash, remove_setting, replace_url, store_setting, window};
 use crate::components::gate::{Opened, Starter, space_gate};
 use crate::config::app;
@@ -18,6 +20,46 @@ use crate::device::{
 };
 use crate::editor::Doc;
 use crate::offline::clear_copy;
+
+/// Adds the keyring's spaces of one app (`data_dir`) a device list lacks and
+/// drops those taken out of the account.
+fn merge_keyring(list: &mut SpaceList, keyring: &Keyring, data_dir: &str, token: &str) {
+    for entry in keyring.spaces.iter().filter(|e| e.app == data_dir) {
+        if entry.removed {
+            if list.contains(&entry.id) {
+                list.remove(&entry.id);
+            }
+        } else if !list.contains(&entry.id) {
+            let active = list.active.clone();
+            list.add(&DeviceAccess { space_id: entry.id.clone(), token: token.to_owned() });
+            list.set_label(&entry.id, &entry.name);
+            list.active = active.or_else(|| Some(entry.id.clone()));
+        }
+    }
+}
+
+/// Brings the lists of the other apps used on this device up to date with the keyring.
+fn fill_other_lists(keyring: &Keyring, token: &str) {
+    for (prefix, dir) in noted_apps().into_iter().filter(|(p, _)| p != app().storage_prefix) {
+        let key = format!("{prefix}:spaces");
+        let mut list = SpaceList::load(load_setting(&key).as_deref(), None);
+        let before = list.to_json();
+        merge_keyring(&mut list, keyring, &dir, token);
+        if list.to_json() != before {
+            store_setting(&key, &list.to_json());
+        }
+    }
+}
+
+/// Fills the space lists of all apps used on this device from the signed-in
+/// account (the hub does this, so the apps show their spaces at once).
+pub async fn fill_space_lists() {
+    let (Ok(Some(account)), Some(token)) = (current().await, load_access()) else { return };
+    let mut list = load_spaces();
+    merge_keyring(&mut list, &account.keyring, app().data_dir, &token);
+    store_spaces(&list);
+    fill_other_lists(&account.keyring, &token);
+}
 
 /// The list of spaces, kept in local storage on every change.
 #[derive(Clone, Copy)]
@@ -49,22 +91,10 @@ impl Spaces {
             let Ok(account) = current().await else { return }; // offline: the list stays as it is
             spaces.user.try_set(account.as_ref().map(|a| a.username.clone()));
             let (Some(account), Some(token)) = (account, load_access()) else { return };
-            let data_dir = app().data_dir;
-            spaces.list.try_update(|list| {
-                for entry in account.keyring.spaces.iter().filter(|e| e.app == data_dir) {
-                    if entry.removed {
-                        if list.contains(&entry.id) {
-                            list.remove(&entry.id);
-                        }
-                    } else if !list.contains(&entry.id) {
-                        let active = list.active.clone();
-                        list.add(&DeviceAccess { space_id: entry.id.clone(), token: token.clone() });
-                        list.set_label(&entry.id, &entry.name);
-                        list.active = active.or_else(|| Some(entry.id.clone()));
-                    }
-                }
-            });
+            spaces.list.try_update(|list| merge_keyring(list, &account.keyring, app().data_dir, &token));
             store_spaces(&spaces.list.get_untracked());
+            // The other apps then show their spaces at once, too.
+            fill_other_lists(&account.keyring, &token);
         });
     }
 
