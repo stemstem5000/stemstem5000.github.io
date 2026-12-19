@@ -89,7 +89,11 @@ impl Spaces {
         let spaces = *self;
         spawn_local(async move {
             let Ok(account) = current().await else { return }; // offline: the list stays as it is
-            spaces.user.try_set(account.as_ref().map(|a| a.username.clone()));
+            // Set only on a change: the open space is built anew when it changes.
+            let user = account.as_ref().map(|a| a.username.clone());
+            if spaces.user.try_with_untracked(|u| *u != user) == Some(true) {
+                spaces.user.try_set(user);
+            }
             let (Some(account), Some(token)) = (account, load_access()) else { return };
             spaces.list.try_update(|list| merge_keyring(list, &account.keyring, app().data_dir, &token));
             store_spaces(&spaces.list.get_untracked());
@@ -241,10 +245,12 @@ pub fn active_space<D: Doc, V: IntoView + 'static>(
     workspace: impl Fn(Opened<D>, Callback<()>) -> V + Copy + Send + Sync + 'static,
 ) -> impl IntoView {
     let active_id = Memo::new(move |_| spaces.list.with(|l| l.active.clone()));
+    // Only signing in or out counts here: the open space is not built anew when the account is checked again.
+    let signed_in = Memo::new(move |_| spaces.user.with(Option::is_some));
     move || {
         // `get`, not `track`: a memo that was never read is never computed, so it would never change.
         // Online spaces need an account: without, the start page signs in first.
-        if active_id.get().is_none() || spaces.user.get().is_none() {
+        if active_id.get().is_none() || !signed_in.get() {
             return on_none();
         }
         let Some(known) = spaces.active() else { return on_none() };
