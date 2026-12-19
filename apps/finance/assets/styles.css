@@ -15,6 +15,8 @@
   --warning-wash: #fdf3dc;
 
   --series-neutral: #c3c2b7;
+  /* Cash such as the emergency fund: a calm blue-grey, apart from the grey of AHV + PK. */
+  --series-cash: #9ab8c8;
   --series-1: #2a78d6;
   --series-2: #eb6834;
   --series-3: #1baf7a;
@@ -46,6 +48,7 @@
     --warning-wash: #3a2f12;
 
     --series-neutral: #5d5c57;
+    --series-cash: #4f7486;
     --series-1: #3987e5;
     --series-2: #d95926;
     --series-3: #199e70;
@@ -116,6 +119,11 @@ code { font-size: 0.85em; color: var(--text-secondary); }
 .savebar__status { color: var(--text-secondary); font-size: 0.9rem; margin-right: auto; }
 .savebar__error { color: var(--critical); font-size: 0.9rem; }
 .savebar__note { min-width: 220px; }
+/* Mid widths: the status gets its own line, the note and the buttons share the next. */
+@media (max-width: 960px) {
+  .savebar:not(.savebar--sync) .savebar__status { width: 100%; margin-right: 0; }
+  .savebar:not(.savebar--sync) .savebar__note { flex: 1; min-width: 0; }
+}
 
 input, select { font: inherit; color: var(--text-primary); background: var(--page); border: 1px solid var(--axis); border-radius: 8px; padding: 6px 8px; min-width: 0; }
 input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }

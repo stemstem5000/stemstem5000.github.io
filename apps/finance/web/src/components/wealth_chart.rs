@@ -27,11 +27,11 @@ struct Series {
     color: String,
 }
 
-/// Cash at the bottom of the stack in neutral grey; invested assets keep their colour slot.
+/// Cash at the bottom of the stack in its own blue-grey; invested assets keep their colour slot.
 fn series_of(assets: &[Asset]) -> Vec<Series> {
     let cash = assets.iter().filter(|a| a.category == AssetCategory::Cash);
     let invested = assets.iter().filter(|a| a.category != AssetCategory::Cash);
-    cash.map(|a| Series { id: a.id.clone(), name: a.name.clone(), color: "var(--series-neutral)".into() })
+    cash.map(|a| Series { id: a.id.clone(), name: a.name.clone(), color: "var(--series-cash)".into() })
         .chain(invested.enumerate().map(|(i, a)| Series {
             id: a.id.clone(),
             name: a.name.clone(),

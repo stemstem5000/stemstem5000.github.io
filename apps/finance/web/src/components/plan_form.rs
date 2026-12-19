@@ -57,6 +57,27 @@ const ASSUMPTION_GROUPS: [(&str, &[AssumptionInput]); 3] = [
     ),
 ];
 
+/// 12, 13 or 14 salaries a year; only these are valid.
+#[component]
+fn SalaryPaymentsSelect(editor: PlanDraft) -> impl IntoView {
+    let draft = editor.draft;
+    let payments = move || draft.with(|p| p.assumptions.salary_payments_per_year);
+    view! {
+        <label class="field">
+            <span class="field__label">{AssumptionField::SalaryPaymentsPerYear.label()}</span>
+            <select data-path="assumptions.salaryPaymentsPerYear" on:change=move |ev| {
+                if let Ok(n) = event_target_value(&ev).parse::<f64>() {
+                    draft.update(|p| p.assumptions.salary_payments_per_year = n);
+                }
+            }>
+                {[(12.0, "12"), (13.0, "13 (mit 13. Monatslohn)"), (14.0, "14")].into_iter().map(|(n, label)| view! {
+                    <option value=n.to_string() prop:selected=move || payments() == n>{label}</option>
+                }).collect_view()}
+            </select>
+        </label>
+    }
+}
+
 /// AHV and PK per month; an empty field uses the estimate shown in it.
 #[component]
 fn PensionInputs(editor: PlanDraft) -> impl IntoView {
@@ -102,6 +123,9 @@ fn AssumptionsSection(editor: PlanDraft) -> impl IntoView {
                     <legend>{*title}</legend>
                     {fields.iter().map(|f| {
                         let field = f.field;
+                        if field == AssumptionField::SalaryPaymentsPerYear {
+                            return view! { <SalaryPaymentsSelect editor /> }.into_any();
+                        }
                         view! {
                             <NumberField
                                 label=field.label()
@@ -113,7 +137,7 @@ fn AssumptionsSection(editor: PlanDraft) -> impl IntoView {
                                 error=error_at(editor, format!("assumptions.{}", field.key()))
                                 on_change={move |v: Option<f64>| draft.update(|p| field.set(&mut p.assumptions, v.unwrap_or(f64::NAN)))}
                             />
-                        }
+                        }.into_any()
                     }).collect_view()}
                 </fieldset>
             }).collect_view()}
@@ -236,6 +260,7 @@ fn AssetRow(editor: PlanDraft, id: String) -> impl IntoView {
             <NumberField label="Rendite p.a." percent=true value=read(|a| Some(a.expected_return)) error=err("expectedReturn") path=path("expectedReturn")
                 on_change=write(|a, v| a.expected_return = v.unwrap_or(f64::NAN)) />
             <NumberField label="Kurs (optional)" unit="CHF" optional=true value=read(|a| a.unit_price) error=err("unitPrice") path=path("unitPrice")
+                hint="Preis pro Stück, z. B. für Bitcoin. Die Auswertung zeigt dann den Kurs bei der Pensionierung."
                 on_change=write(|a, v| a.unit_price = v) />
             <button
                 type="button"
