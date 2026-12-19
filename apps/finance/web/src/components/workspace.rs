@@ -43,15 +43,15 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
     let issues: Signal<_> = plan.issues.into();
     match view {
         PlanView::Overview => view! {
+            <ChecksPanel checks issues />
             {move || view! { <KpiTiles summary=summary.get() retirement_year=retirement_year() /> }}
             <WealthChart projection assets />
             {move || view! { <AssetSummaryTable summary=summary.get() retirement_year=retirement_year() /> }}
-            <ChecksPanel checks issues />
         }
         .into_any(),
         PlanView::Inputs => view! {
-            <PlanForm editor=plan />
             <ChecksPanel checks issues />
+            <PlanForm editor=plan />
         }
         .into_any(),
         PlanView::Projection => {

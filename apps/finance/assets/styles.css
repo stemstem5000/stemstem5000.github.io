@@ -107,6 +107,8 @@ code { font-size: 0.85em; color: var(--text-secondary); }
 .status-icon { flex: none; width: 20px; height: 20px; border-radius: 50%; display: inline-grid; place-items: center; color: #fff; font-size: 0.75rem; font-weight: 700; }
 .status-icon--good { background: var(--good); }
 .status-icon--critical { background: var(--critical); }
+.checks-notice { background: var(--warning-wash); border-color: transparent; }
+.checks-notice h2 { font-size: 1rem; }
 
 .banner { margin: 0; padding: 10px 14px; border-radius: 8px; background: var(--warning-wash); font-size: 0.9rem; }
 

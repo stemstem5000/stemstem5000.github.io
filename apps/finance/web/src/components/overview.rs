@@ -128,40 +128,35 @@ pub fn StatusIcon(passed: bool) -> impl IntoView {
     }
 }
 
-/// Shows validation errors of the draft and the consistency checks of the results.
+/// Says nothing while every check passes. Otherwise a notice with only the
+/// invalid inputs and the failed checks: they matter only when something is off.
 #[component]
 pub fn ChecksPanel(
     #[prop(into)] checks: Signal<Vec<CheckResult>>,
     #[prop(into)] issues: Signal<Vec<ValidationIssue>>,
 ) -> impl IntoView {
-    view! {
-        <section class="card">
-            <h2>"Konsistenz"</h2>
-            {move || {
-                let issues = issues.get();
-                (!issues.is_empty()).then(|| view! {
-                    <ul class="checks">
-                        {issues.into_iter().map(|issue| view! {
-                            <li class="check">
-                                <StatusIcon passed=false />
-                                <span><strong>"Ungültige Eingabe"</strong> " " <code>{issue.path}</code> ": " {issue.message}</span>
-                            </li>
-                        }).collect_view()}
-                    </ul>
-                })
-            }}
-            <ul class="checks">
-                {move || checks.get().into_iter().map(|check| view! {
-                    <li class="check">
-                        <StatusIcon passed=check.passed />
-                        <span>
-                            <strong>{check.label}</strong>
-                            <span class="muted">" — " {if check.passed { "OK" } else { "nicht erfüllt" }} " · " {check.detail}</span>
-                        </span>
-                    </li>
-                }).collect_view()}
-            </ul>
-        </section>
+    move || {
+        let issues = issues.get();
+        let failed: Vec<_> = checks.get().into_iter().filter(|check| !check.passed).collect();
+        (!issues.is_empty() || !failed.is_empty()).then(|| view! {
+            <section class="card checks-notice" role="status">
+                <h2>"Bitte prüfen"</h2>
+                <ul class="checks">
+                    {issues.into_iter().map(|issue| view! {
+                        <li class="check">
+                            <StatusIcon passed=false />
+                            <span><strong>"Ungültige Eingabe"</strong> " " <code>{issue.path}</code> ": " {issue.message}</span>
+                        </li>
+                    }).collect_view()}
+                    {failed.into_iter().map(|check| view! {
+                        <li class="check">
+                            <StatusIcon passed=false />
+                            <span><strong>{check.label}</strong><span class="muted">" — " {check.detail}</span></span>
+                        </li>
+                    }).collect_view()}
+                </ul>
+            </section>
+        })
     }
 }
 

@@ -174,12 +174,10 @@ pub fn overview_tab(inputs: BudgetDraft) -> impl IntoView {
     let checks = Signal::derive(move || inputs.evaluation.with(|e| e.checks.clone()));
     let issues: Signal<_> = inputs.issues.into();
     view! {
+        <ChecksPanel checks issues />
         <KpiTiles summary />
         <BudgetChart evaluation />
-        <div class="grid-2">
-            <CategoryTable summary />
-            <ChecksPanel checks issues />
-        </div>
+        <CategoryTable summary />
     }
 }
 
@@ -192,8 +190,8 @@ pub fn inputs_tab(inputs: BudgetDraft) -> impl IntoView {
         <div class="grid-2 grid-2--inputs">
             <BudgetForm editor=inputs />
             <div class="stack sticky-side">
-                <KpiTiles summary compact=true />
                 <ChecksPanel checks issues />
+                <KpiTiles summary compact=true />
             </div>
         </div>
     }
