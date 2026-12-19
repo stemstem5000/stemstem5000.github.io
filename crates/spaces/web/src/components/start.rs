@@ -507,10 +507,16 @@ pub fn online_cards<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callba
     move || match (has_access.get(), spaces.user.get()) {
         (true, Some(user)) => view! {
             {account_line(user)}
-            {move || spaces_card(spaces.list.with(|l| l.spaces.clone()), on_open)}
-            {create_card(spaces, starter, on_open)}
-            {paste_card(spaces, true, on_access, on_open)}
-            {recover_card::<D>(spaces, on_open)}
+            // Two stacks, not four grid cells: the cards differ a lot in
+            // height, and in a grid row the short ones leave holes.
+            <div class="start-stack">
+                {move || spaces_card(spaces.list.with(|l| l.spaces.clone()), on_open)}
+                {create_card(spaces, starter, on_open)}
+            </div>
+            <div class="start-stack">
+                {paste_card(spaces, true, on_access, on_open)}
+                {recover_card::<D>(spaces, on_open)}
+            </div>
         }
         .into_any(),
         (true, None) => account_card(spaces).into_any(),
