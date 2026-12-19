@@ -99,7 +99,7 @@ pub fn MealPhoto(
         }
     };
     let content = move || match state() {
-        PhotoState::Ready(url) => view! { <img src=url alt="" loading="lazy" /> }.into_any(),
+        PhotoState::Ready(url) => view! { <img src=url alt="" /> }.into_any(),
         other => {
             let (emoji, letter) = of.with(|m| {
                 let letter =

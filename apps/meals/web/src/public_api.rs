@@ -19,7 +19,7 @@ use web_sys::CryptoKey;
 
 use crate::browser::{compare_names, now_iso};
 use crate::device::{load_key_pins, load_public_list, store_key_pin, store_public_list};
-use crate::photos::{PhotoSource, cached_photo};
+use crate::photos::{PhotoSource, cached_photo, warm_cached_photos};
 use crate::plan_ctx::PlanCtx;
 use spaces_web::store::Store;
 use spaces_web::web_crypto::WebCrypto;
@@ -91,11 +91,12 @@ fn kept_listing(own: &str) -> Option<KeptListing> {
 /// after the other in the background, so they show at once next time.
 fn prefetch_photos(photos: PhotoSource, ids: Vec<String>) {
     spawn_local(async move {
-        for id in ids {
-            if cached_photo(&id).await.is_none() {
-                let _ = photos.load(&id).await;
+        for id in &ids {
+            if cached_photo(id).await.is_none() {
+                let _ = photos.load(id).await;
             }
         }
+        warm_cached_photos(ids);
     });
 }
 
@@ -138,7 +139,12 @@ impl PublicRecipes {
         name: RwSignal<String>,
     ) -> Self {
         // What this device listed last time shows at once; the list is then checked again.
-        let (state, labels) = match kept_listing(&household.id) {
+        let kept = kept_listing(&household.id);
+        // Their photos come from this device's cache too, before the list is first opened.
+        if let Some(k) = &kept {
+            warm_cached_photos(k.entries.iter().filter_map(|e| e.listed.public.recipe.photo_id.clone()).collect());
+        }
+        let (state, labels) = match kept {
             Some(k) => (PublicState::Ready { entries: k.entries, rejected: k.rejected }, k.labels),
             None => (PublicState::Loading, HashMap::new()),
         };

@@ -59,7 +59,7 @@ pub fn RecipePhoto(
         }
     };
     let content = move || match state() {
-        PhotoState::Ready(url) => view! { <img src=url alt="" loading="lazy" /> }.into_any(),
+        PhotoState::Ready(url) => view! { <img src=url alt="" /> }.into_any(),
         other => {
             let emoji = of.with(|r| r.as_ref().and_then(|r| recipe_emoji(&r.name, Some(r))).unwrap_or("🧁"));
             let text = if other == PhotoState::Loading { "" } else { emoji };

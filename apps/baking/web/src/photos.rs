@@ -195,6 +195,26 @@ pub fn photo_state(photo_id: &str, source: PhotoSource) -> ArcRwSignal<PhotoStat
     state
 }
 
+/// Reads the photos with these ids from this device's cache into this page's
+/// memory, so they show at once when a list or dialog asks for them.
+/// Photos not on the device are left for [`photo_state`] to load.
+pub fn warm_cached_photos(photo_ids: Vec<String>) {
+    spawn_local(async move {
+        for id in photo_ids {
+            if MEMORY.with(|m| m.borrow().get(&id).is_some_and(|s| matches!(s.get_untracked(), PhotoState::Ready(_)))) {
+                continue;
+            }
+            let Some(url) = cached_photo(&id).await else { continue };
+            // A list already waiting on this photo gets it through its own signal.
+            let waiting = MEMORY.with(|m| m.borrow().get(&id).cloned());
+            match waiting {
+                Some(state) => state.set(PhotoState::Ready(url)),
+                None => remember_photo(&id, &url),
+            }
+        }
+    });
+}
+
 /// Remembers a photo just added, so it shows at once.
 pub fn remember_photo(photo_id: &str, data_url: &str) {
     MEMORY
