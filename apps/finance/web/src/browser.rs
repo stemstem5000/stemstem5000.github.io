@@ -21,6 +21,22 @@ pub fn now_iso() -> String {
     Date::new_0().to_iso_string().into()
 }
 
+/// Scrolls to the input with the given `data-path` and focuses it; false if there is none.
+pub fn focus_field(path: &str) -> bool {
+    let selector = format!("[data-path=\"{}\"]", path.replace('\\', "\\\\").replace('"', "\\\""));
+    let Some(element) = window().document().and_then(|d| d.query_selector(&selector).ok().flatten()) else {
+        return false;
+    };
+    let call = |method: &str, argument: JsValue| {
+        if let Ok(function) = Reflect::get(&element, &method.into()).and_then(|f| f.dyn_into::<Function>()) {
+            let _ = function.call1(&element, &argument);
+        }
+    };
+    call("focus", options(&[("preventScroll", true.into())]).into());
+    call("scrollIntoView", options(&[("block", "center".into()), ("behavior", "smooth".into())]).into());
+    true
+}
+
 pub fn confirm(message: &str) -> bool {
     window().confirm_with_message(message).unwrap_or(false)
 }

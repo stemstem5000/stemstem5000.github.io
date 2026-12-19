@@ -21,42 +21,33 @@ fn error_at(editor: PlanDraft, path: String) -> Signal<Option<String>> {
 
 struct AssumptionInput {
     field: AssumptionField,
-    label: &'static str,
     unit: Option<&'static str>,
     percent: bool,
 }
 
-const fn input(
-    field: AssumptionField,
-    label: &'static str,
-    unit: Option<&'static str>,
-    percent: bool,
-) -> AssumptionInput {
-    AssumptionInput { field, label, unit, percent }
+const fn input(field: AssumptionField, unit: Option<&'static str>, percent: bool) -> AssumptionInput {
+    AssumptionInput { field, unit, percent }
 }
 
 const ASSUMPTION_GROUPS: [(&str, &[AssumptionInput]); 3] = [
     (
         "Zeitraum",
-        &[
-            input(AssumptionField::CurrentYear, "Aktuelles Jahr", None, false),
-            input(AssumptionField::RetirementYear, "Pensionierungsjahr", None, false),
-        ],
+        &[input(AssumptionField::CurrentYear, None, false), input(AssumptionField::RetirementYear, None, false)],
     ),
     (
         "Einkommen",
         &[
-            input(AssumptionField::MonthlyNetSalary, "Lohn netto / Monat", Some("CHF"), false),
-            input(AssumptionField::SalaryPaymentsPerYear, "Monatslöhne pro Jahr", None, false),
+            input(AssumptionField::MonthlyNetSalary, Some("CHF"), false),
+            input(AssumptionField::SalaryPaymentsPerYear, None, false),
         ],
     ),
     (
         "Pension",
         &[
-            input(AssumptionField::WithdrawalRate, "Entnahmerate", None, true),
-            input(AssumptionField::Inflation, "Inflation", None, true),
-            input(AssumptionField::StatePensionReplacementRate, "AHV + PK (vom Lohn)", None, true),
-            input(AssumptionField::TargetReplacementRate, "Nötige Rente (vom Lohn)", None, true),
+            input(AssumptionField::WithdrawalRate, None, true),
+            input(AssumptionField::Inflation, None, true),
+            input(AssumptionField::StatePensionReplacementRate, None, true),
+            input(AssumptionField::TargetReplacementRate, None, true),
         ],
     ),
 ];
@@ -73,7 +64,8 @@ fn AssumptionsSection(editor: PlanDraft) -> impl IntoView {
                         let field = f.field;
                         view! {
                             <NumberField
-                                label=f.label
+                                label=field.label()
+                                path=format!("assumptions.{}", field.key())
                                 unit=f.unit.unwrap_or_default()
                                 percent=f.percent
                                 value=Signal::derive(move || Some(draft.with(|p| field.get(&p.assumptions))))
@@ -95,9 +87,10 @@ fn AssetRow(editor: PlanDraft, id: String) -> impl IntoView {
         let id = id.clone();
         Memo::new(move |_| draft.with(|p| p.assets.iter().position(|a| a.id == id)))
     };
+    let path = move |field: &'static str| Signal::derive(move || Some(format!("assets.{}.{field}", index.get()?)));
     let err = move |field: &'static str| {
         Signal::derive(move || {
-            let path = format!("assets.{}.{field}", index.get()?);
+            let path = path(field).get()?;
             editor.issues.with(|issues| issues.iter().find(|i| i.path == path).map(|i| i.message.clone()))
         })
     };
@@ -140,6 +133,7 @@ fn AssetRow(editor: PlanDraft, id: String) -> impl IntoView {
             <label class="field" class:field--invalid=move || err("name").get().is_some()>
                 <span class="field__label">"Name"</span>
                 <input
+                    data-path=move || path("name").get()
                     prop:value=name
                     on:input=move |ev| {
                         let value = event_target_value(&ev);
@@ -149,7 +143,7 @@ fn AssetRow(editor: PlanDraft, id: String) -> impl IntoView {
             </label>
             <label class="field">
                 <span class="field__label">"Kategorie"</span>
-                <select on:change=move |ev| {
+                <select data-path=move || path("category").get() on:change=move |ev| {
                     if let Some(c) = AssetCategory::from_key(&event_target_value(&ev)) {
                         draft.update(|p| if let Some(a) = asset_mut(p, &id_category) { a.category = c });
                     }
@@ -160,13 +154,13 @@ fn AssetRow(editor: PlanDraft, id: String) -> impl IntoView {
                     }).collect_view()}
                 </select>
             </label>
-            <NumberField label="Stand heute" unit="CHF" value=read(|a| Some(a.balance)) error=err("balance")
+            <NumberField label="Stand heute" unit="CHF" value=read(|a| Some(a.balance)) error=err("balance") path=path("balance")
                 on_change=write(|a, v| a.balance = v.unwrap_or(f64::NAN)) />
-            <NumberField label="Sparen / Monat" unit="CHF" value=read(|a| Some(a.monthly_contribution)) error=err("monthlyContribution")
+            <NumberField label="Sparen / Monat" unit="CHF" value=read(|a| Some(a.monthly_contribution)) error=err("monthlyContribution") path=path("monthlyContribution")
                 on_change=write(|a, v| a.monthly_contribution = v.unwrap_or(f64::NAN)) />
-            <NumberField label="Rendite p.a." percent=true value=read(|a| Some(a.expected_return)) error=err("expectedReturn")
+            <NumberField label="Rendite p.a." percent=true value=read(|a| Some(a.expected_return)) error=err("expectedReturn") path=path("expectedReturn")
                 on_change=write(|a, v| a.expected_return = v.unwrap_or(f64::NAN)) />
-            <NumberField label="Kurs (optional)" unit="CHF" optional=true value=read(|a| a.unit_price) error=err("unitPrice")
+            <NumberField label="Kurs (optional)" unit="CHF" optional=true value=read(|a| a.unit_price) error=err("unitPrice") path=path("unitPrice")
                 on_change=write(|a, v| a.unit_price = v) />
             <button
                 type="button"
@@ -233,12 +227,19 @@ fn HistoryCell(editor: PlanDraft, year: i32, asset_id: String) -> impl IntoView 
             })
         }
     };
-    let field_error = {
+    let field_path = {
         let asset_id = asset_id.clone();
         move |field: &'static str| {
             let asset_id = asset_id.clone();
+            Signal::derive(move || Some(format!("history.{}.{field}.{asset_id}", index.get()?)))
+        }
+    };
+    let field_error = {
+        let field_path = field_path.clone();
+        move |field: &'static str| {
+            let path = field_path(field);
             Signal::derive(move || {
-                let path = format!("history.{}.{field}.{asset_id}", index.get()?);
+                let path = path.get()?;
                 editor.issues.with(|issues| issues.iter().find(|i| i.path == path).map(|i| i.message.clone()))
             })
         }
@@ -262,9 +263,9 @@ fn HistoryCell(editor: PlanDraft, year: i32, asset_id: String) -> impl IntoView 
     view! {
         <td data-label=label>
             <div class="history-cell">
-                <NumberField label="Stand Ende Jahr" unit="CHF" value=value_of(true) error=field_error("balances")
+                <NumberField label="Stand Ende Jahr" unit="CHF" value=value_of(true) error=field_error("balances") path=field_path("balances")
                     on_change={move |v: Option<f64>| draft.update(|p| set_snapshot_balance(p, year, &id_balance, v.unwrap_or(f64::NAN)))} />
-                <NumberField label="Eingezahlt" unit="CHF" value=value_of(false) error=field_error("contributions")
+                <NumberField label="Eingezahlt" unit="CHF" value=value_of(false) error=field_error("contributions") path=field_path("contributions")
                     on_change={move |v: Option<f64>| draft.update(|p| set_snapshot_contribution(p, year, &id_contribution, v.unwrap_or(f64::NAN)))} />
             </div>
         </td>

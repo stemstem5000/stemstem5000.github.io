@@ -127,6 +127,31 @@ pub enum AssumptionField {
 }
 
 impl AssumptionField {
+    pub const ALL: [AssumptionField; 8] = [
+        Self::CurrentYear,
+        Self::RetirementYear,
+        Self::MonthlyNetSalary,
+        Self::SalaryPaymentsPerYear,
+        Self::WithdrawalRate,
+        Self::Inflation,
+        Self::StatePensionReplacementRate,
+        Self::TargetReplacementRate,
+    ];
+
+    /// The label of the input, also used in messages.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::CurrentYear => "Aktuelles Jahr",
+            Self::RetirementYear => "Pensionierungsjahr",
+            Self::MonthlyNetSalary => "Lohn netto / Monat",
+            Self::SalaryPaymentsPerYear => "Monatslöhne pro Jahr",
+            Self::WithdrawalRate => "Entnahmerate",
+            Self::Inflation => "Inflation",
+            Self::StatePensionReplacementRate => "AHV + PK (vom Lohn)",
+            Self::TargetReplacementRate => "Nötige Rente (vom Lohn)",
+        }
+    }
+
     /// The key in the file, also used in validation paths.
     pub fn key(self) -> &'static str {
         match self {

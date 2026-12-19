@@ -2,8 +2,7 @@
 //! projection table and returns.
 
 use finanzapp_core::{
-    Asset, CheckKind, CheckResult, Performance, PerformanceSummary, PlanSummary, Projection, RowKind, ValidationIssue,
-    YearResult,
+    Asset, CheckKind, CheckResult, Performance, PerformanceSummary, PlanSummary, Projection, RowKind, YearResult,
 };
 use leptos::prelude::*;
 
@@ -258,12 +257,25 @@ pub fn StatusIcon(passed: bool) -> impl IntoView {
     }
 }
 
+/// An invalid input as the notice shows it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShownIssue {
+    /// The validation path, which also marks the input (`data-path`).
+    pub path: String,
+    /// Where it is, in words, e.g. «ETF – Stand heute».
+    pub place: String,
+    pub message: String,
+}
+
 /// Says nothing while every integrity check passes. Otherwise a notice with only the
 /// invalid inputs and the failed checks: they matter only when something is off.
 #[component]
 pub fn ChecksPanel(
     #[prop(into)] checks: Signal<Vec<CheckResult>>,
-    #[prop(into)] issues: Signal<Vec<ValidationIssue>>,
+    #[prop(into)] issues: Signal<Vec<ShownIssue>>,
+    /// Leads to the input of an issue, by its path.
+    #[prop(into)]
+    on_show_issue: Callback<String>,
     /// The plan's year if it is over and should be closed.
     #[prop(into)]
     year_over: Signal<Option<i32>>,
@@ -302,11 +314,21 @@ pub fn ChecksPanel(
         (!issues.is_empty() || !failed.is_empty() || closing.is_some()).then(|| view! {
             <section class="card checks-notice" role="status">
                 <h2>"Bitte prüfen"</h2>
+                {(!issues.is_empty()).then(|| view! {
+                    <p class="muted checks-notice__note">
+                        "Solange eine Eingabe ungültig ist, wird nichts gespeichert, und die Zahlen zeigen den letzten gültigen Stand."
+                    </p>
+                })}
                 <ul class="checks">
-                    {issues.into_iter().map(|issue| view! {
+                    {issues.into_iter().map(|ShownIssue { path, place, message }| view! {
                         <li class="check">
                             <StatusIcon passed=false />
-                            <span><strong>"Ungültige Eingabe"</strong> " " <code>{issue.path}</code> ": " {issue.message}</span>
+                            <span>
+                                <button type="button" class="link-button" on:click=move |_| on_show_issue.run(path.clone())>
+                                    {place}
+                                </button>
+                                ": " {message}
+                            </span>
                         </li>
                     }).collect_view()}
                     {closing}

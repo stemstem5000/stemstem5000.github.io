@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-use crate::plan::FinancialPlan;
+use crate::plan::{AssumptionField, FinancialPlan};
 
 const MIN_YEAR: f64 = 1900.0;
 const MAX_YEAR: f64 = 2200.0;
@@ -218,4 +218,52 @@ fn check_consistency(plan: &FinancialPlan, at: &dyn Fn(&str) -> String, issues: 
             }
         }
     }
+}
+
+/// Where an issue is, in the words of the form: «Inflation», «ETF – Stand heute»,
+/// «Historie 2024, ETF – Eingezahlt». Unknown paths are returned as they are.
+pub fn describe_path(plan: &FinancialPlan, path: &str) -> String {
+    let parts: Vec<&str> = path.split('.').collect();
+    let asset_name = |index: Option<usize>, id: Option<&str>| {
+        let asset = match (index, id) {
+            (Some(i), _) => plan.assets.get(i),
+            (None, Some(id)) => plan.assets.iter().find(|a| a.id == id),
+            _ => None,
+        };
+        let position = index.or_else(|| plan.assets.iter().position(|a| Some(a.id.as_str()) == id));
+        match (asset.map(|a| a.name.trim()), position) {
+            (Some(name), _) if !name.is_empty() => name.to_owned(),
+            (_, Some(i)) => format!("Anlage {}", i + 1),
+            _ => format!("Anlage «{}»", id.unwrap_or_default()),
+        }
+    };
+    let described = match parts.as_slice() {
+        ["assumptions", key] => {
+            AssumptionField::ALL.into_iter().find(|f| f.key() == *key).map(|f| f.label().to_owned())
+        }
+        ["assets", index, field] => index.parse::<usize>().ok().map(|i| {
+            let label = match *field {
+                "name" => "Name",
+                "id" => "Kennung",
+                "category" => "Kategorie",
+                "balance" => "Stand heute",
+                "monthlyContribution" => "Sparen / Monat",
+                "expectedReturn" => "Rendite p.a.",
+                "unitPrice" => "Kurs",
+                other => other,
+            };
+            format!("{} – {label}", asset_name(Some(i), None))
+        }),
+        ["history", index, rest @ ..] => index.parse::<usize>().ok().and_then(|i| {
+            let year = plan.history.get(i).map_or_else(|| format!("Zeile {}", i + 1), |s| s.year.to_string());
+            match rest {
+                ["year"] => Some(format!("Historie {year} – Jahr")),
+                ["balances", id] => Some(format!("Historie {year}, {} – Stand Ende Jahr", asset_name(None, Some(id)))),
+                ["contributions", id] => Some(format!("Historie {year}, {} – Eingezahlt", asset_name(None, Some(id)))),
+                _ => None,
+            }
+        }),
+        _ => None,
+    };
+    described.unwrap_or_else(|| path.to_owned())
 }

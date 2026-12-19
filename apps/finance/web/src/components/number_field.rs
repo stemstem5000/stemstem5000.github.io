@@ -25,7 +25,9 @@ fn group_thousands(text: &str) -> String {
 
 fn to_display(value: Option<f64>, percent: bool, grouped: bool) -> String {
     match value {
+        // An invalid entry from before (e.g. after switching tabs) shows as an empty field, not «NaN».
         None => String::new(),
+        Some(v) if v.is_nan() => String::new(),
         Some(v) if percent => format!("{}", (v * 100.0 * 1e6).round() / 1e6),
         Some(v) if grouped && v.is_finite() => group_thousands(&format!("{v}")),
         Some(v) => format!("{v}"),
@@ -73,6 +75,9 @@ pub fn NumberField(
     /// Short explanation shown below the field; empty for none.
     #[prop(optional)]
     hint: &'static str,
+    /// The field's path in validation messages, so a message can lead to it.
+    #[prop(into, optional)]
+    path: MaybeProp<String>,
 ) -> impl IntoView {
     let suffix = if percent { Some("%") } else { Some(unit).filter(|u| !u.is_empty()) };
     let grouped = !percent && unit == "CHF";
@@ -102,6 +107,7 @@ pub fn NumberField(
             <span class="field__control">
                 <input
                     inputmode="decimal"
+                    data-path=move || path.get()
                     prop:value=move || text.get()
                     aria-invalid=move || has_error().to_string()
                     on:input=move |ev| {
@@ -152,6 +158,8 @@ mod tests {
         assert_eq!(to_display(Some(0.005), true, false), "0.5");
         assert_eq!(to_display(Some(2026.0), false, false), "2026");
         assert_eq!(to_display(None, false, false), "");
+        assert_eq!(to_display(Some(f64::NAN), true, false), "");
+        assert_eq!(to_display(Some(f64::NAN), false, true), "");
     }
 
     #[test]

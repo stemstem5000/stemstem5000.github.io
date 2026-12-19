@@ -124,3 +124,25 @@ fn reports_the_path_of_wrong_types() {
     let issues = validate_plan_value(raw).unwrap_err();
     assert_eq!(issues[0].path, "assets.2.balance");
 }
+
+#[test]
+fn describe_path_names_fields_like_the_form() {
+    let plan = test_plan();
+    assert_eq!(describe_path(&plan, "assumptions.inflation"), "Inflation");
+    assert_eq!(describe_path(&plan, "assets.1.balance"), "ETF – Stand heute");
+    assert_eq!(describe_path(&plan, "history.0.contributions.etf"), "Historie 2024, ETF – Eingezahlt");
+    assert_eq!(describe_path(&plan, "history.1.balances.3a"), "Historie 2025, Säule 3a – Stand Ende Jahr");
+    assert_eq!(describe_path(&plan, "history.1.year"), "Historie 2025 – Jahr");
+    assert_eq!(describe_path(&plan, "irgendwas.anderes"), "irgendwas.anderes");
+}
+
+#[test]
+fn describe_path_numbers_assets_without_a_name() {
+    let mut plan = test_plan();
+    plan.assets[2].name = "  ".to_owned();
+    assert_eq!(describe_path(&plan, "assets.2.name"), "Anlage 3 – Name");
+    assert_eq!(
+        describe_path(&plan, "history.0.balances.unbekannt"),
+        "Historie 2024, Anlage «unbekannt» – Stand Ende Jahr"
+    );
+}

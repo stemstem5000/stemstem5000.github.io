@@ -21,7 +21,7 @@ pub use plan_edits::*;
 pub use projection::{Projection, ProjectionRow, RowKind, project_wealth, remaining_contribution_months};
 pub use returns::{AssetPerformance, Performance, PerformanceSummary, YearResult, average_rate, compute_performance};
 pub use summary::{PlanSummary, summarize_plan};
-pub use validation::{ValidationIssue, ValidationResult, validate_plan, validate_plan_value};
+pub use validation::{ValidationIssue, ValidationResult, describe_path, validate_plan, validate_plan_value};
 pub use wizard::*;
 
 #[derive(Clone, Debug, PartialEq)]

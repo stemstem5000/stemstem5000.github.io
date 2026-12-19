@@ -15,7 +15,7 @@ use spaces_web::components::workspace::{
 use spaces_web::editor::SpaceEditor;
 
 use super::wizard::NewClientWizard;
-use super::workspace::{PLAN_TABS, PlanView, plan_view};
+use super::workspace::{PLAN_TABS, PlanView, follow_field_requests, plan_view};
 use crate::browser::{confirm, describe_js_error, now_iso};
 use crate::draft::PlanDraft;
 use crate::file_access::{deliver_file, read_chosen_file};
@@ -107,7 +107,7 @@ pub fn SharedWorkspace(
     let plan = PlanDraft::new(editor.draft, opened.synced.document.clone());
     let is_empty = move || editor.draft.with(|p| p.assets.is_empty() && p.assumptions.monthly_net_salary == 0.0);
     let tab = RwSignal::new(Tab::Plan(if is_empty() { PlanView::Inputs } else { PlanView::Overview }));
-    let has_issues = move || plan.issues.with(|i| !i.is_empty());
+    follow_field_requests(plan, move || tab.set(Tab::Plan(PlanView::Inputs)));
     let wizard = RwSignal::new(false);
     let import_error = RwSignal::new(None::<String>);
     let take_over = take_over_file(editor, import_error);
@@ -197,11 +197,6 @@ pub fn SharedWorkspace(
                     </nav>
                 </header>
                 {sync_notices(editor)}
-                <Show when=has_issues>
-                    <p class="banner" role="status">
-                        "Eingaben ungültig – gespeichert wird erst, wenn alles stimmt. Angezeigt werden die Zahlen des letzten gültigen Stands."
-                    </p>
-                </Show>
                 {empty_card}
                 {content}
             </main>

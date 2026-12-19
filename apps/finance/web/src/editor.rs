@@ -59,6 +59,7 @@ pub struct Editor {
     pub is_dirty: Memo<bool>,
     pub has_unsaved_work: Memo<bool>,
     closing_year: RwSignal<bool>,
+    show_field: RwSignal<Option<String>>,
     target: StoredValue<Option<FileTarget>, LocalStorage>,
     /// The state last read from or written to the file, for conflict detection.
     baseline: StoredValue<Option<PlanDocument>>,
@@ -105,6 +106,7 @@ impl Editor {
             is_dirty,
             has_unsaved_work,
             closing_year: RwSignal::new(false),
+            show_field: RwSignal::new(None),
             target: StoredValue::new_local(session.target),
             baseline,
         };
@@ -124,6 +126,7 @@ impl Editor {
             issues: self.issues,
             evaluated: self.evaluated,
             closing_year: self.closing_year,
+            show_field: self.show_field,
         }
     }
 

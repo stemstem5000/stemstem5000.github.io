@@ -15,6 +15,8 @@ pub struct PlanDraft {
     pub evaluated: Memo<Evaluated>,
     /// Whether the year-end closing dialog is open.
     pub closing_year: RwSignal<bool>,
+    /// A field to show under «Eingaben», by its validation path.
+    pub show_field: RwSignal<Option<String>>,
 }
 
 impl PlanDraft {
@@ -32,6 +34,6 @@ impl PlanDraft {
                 (fallback.clone(), evaluation)
             }),
         });
-        PlanDraft { draft, issues, evaluated, closing_year: RwSignal::new(false) }
+        PlanDraft { draft, issues, evaluated, closing_year: RwSignal::new(false), show_field: RwSignal::new(None) }
     }
 }

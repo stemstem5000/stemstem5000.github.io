@@ -1,16 +1,16 @@
 //! Everything for one client's file: overview, inputs, projection, returns and versions.
 
 use finanzapp_core::storage::{Revision, latest_revision};
-use finanzapp_core::year_is_over;
+use finanzapp_core::{describe_path, year_is_over};
 use leptos::prelude::*;
 
 use super::close_year::CloseYearDialog;
 use super::overview::{
-    AssetSummaryTable, ChecksPanel, KpiTiles, PensionBadge, PensionStatus, ProjectionTable, ReturnsView,
+    AssetSummaryTable, ChecksPanel, KpiTiles, PensionBadge, PensionStatus, ProjectionTable, ReturnsView, ShownIssue,
 };
 use super::plan_form::PlanForm;
 use super::wealth_chart::WealthChart;
-use crate::browser::{confirm, format_date_time, today};
+use crate::browser::{confirm, focus_field, format_date_time, today};
 use crate::draft::PlanDraft;
 use crate::editor::{Editor, SaveProblem, Session};
 use crate::working_copy::clear_working_copy;
@@ -45,14 +45,28 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
     let assets = Signal::derive(move || plan.evaluated.with(|(p, _)| p.assets.clone()));
     let retirement_year = move || plan.evaluated.with(|(p, _)| p.assumptions.retirement_year());
     let target_rate = move || plan.evaluated.with(|(p, _)| p.assumptions.target_replacement_rate);
-    let issues: Signal<_> = plan.issues.into();
+    let issues = Signal::derive(move || {
+        plan.issues.with(|issues| {
+            plan.draft.with(|p| {
+                issues
+                    .iter()
+                    .map(|i| ShownIssue {
+                        path: i.path.clone(),
+                        place: describe_path(p, &i.path),
+                        message: i.message.clone(),
+                    })
+                    .collect::<Vec<_>>()
+            })
+        })
+    });
+    let on_show_issue = Callback::new(move |path: String| plan.show_field.set(Some(path)));
     let year_over =
         Signal::derive(move || plan.draft.with(|p| year_is_over(p, today()).then(|| p.assumptions.current_year())));
     let on_close_year = Callback::new(move |()| plan.closing_year.set(true));
     match view {
         PlanView::Overview => view! {
             <CloseYearDialog plan />
-            <ChecksPanel checks issues year_over on_close_year />
+            <ChecksPanel checks issues on_show_issue year_over on_close_year />
             {move || view! {
                 <PensionStatus summary=summary.get() retirement_year=retirement_year() target_replacement_rate=target_rate() />
             }}
@@ -64,18 +78,48 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
         PlanView::Inputs => view! {
             <CloseYearDialog plan />
             <PensionBadge summary />
-            <ChecksPanel checks issues year_over on_close_year />
+            <ChecksPanel checks issues on_show_issue year_over on_close_year />
             <PlanForm editor=plan />
+            <FieldFocus plan />
         }
         .into_any(),
-        PlanView::Projection => {
-            (move || view! { <ProjectionTable projection=projection.get() assets=assets.get() /> }).into_any()
+        PlanView::Projection => view! {
+            <ChecksPanel checks issues on_show_issue year_over on_close_year />
+            {move || view! { <ProjectionTable projection=projection.get() assets=assets.get() /> }}
         }
-        PlanView::Returns => {
-            (move || plan.evaluated.with(|(_, e)| view! { <ReturnsView performance=e.performance.clone() /> }))
-                .into_any()
+        .into_any(),
+        PlanView::Returns => view! {
+            <ChecksPanel checks issues on_show_issue year_over on_close_year />
+            {move || plan.evaluated.with(|(_, e)| view! { <ReturnsView performance=e.performance.clone() /> })}
         }
+        .into_any(),
     }
+}
+
+/// Under «Eingaben»: scrolls to and focuses the field a notice asked for.
+#[component]
+fn FieldFocus(plan: PlanDraft) -> impl IntoView {
+    Effect::new(move |_| {
+        if let Some(path) = plan.show_field.get() {
+            // After this render, so the field exists.
+            set_timeout(
+                move || {
+                    focus_field(&path);
+                    plan.show_field.set(None);
+                },
+                std::time::Duration::ZERO,
+            );
+        }
+    });
+}
+
+/// Switches to «Eingaben» whenever a field is to be shown.
+pub fn follow_field_requests(plan: PlanDraft, show_inputs: impl Fn() + 'static) {
+    Effect::new(move |_| {
+        if plan.show_field.with(Option::is_some) {
+            show_inputs();
+        }
+    });
 }
 
 fn file_status(editor: Editor) -> String {
@@ -157,7 +201,6 @@ fn SaveBar(editor: Editor) -> impl IntoView {
             <span class="savebar__status">
                 "Version " {move || editor.latest.with(|l| l.version)} " · " {move || file_status(editor)}
                 {move || editor.is_dirty.get().then_some(" · ungespeicherte Änderungen")}
-                {move || (!is_valid()).then_some(" · Eingaben ungültig")}
             </span>
             <input class="savebar__note" placeholder="Notiz zur Änderung (optional)" maxlength="200"
                 prop:value=move || note.get()
@@ -232,8 +275,8 @@ pub fn DocumentWorkspace(session: Session, #[prop(into)] on_close: Callback<()>)
         }
     };
 
-    let has_issues = move || editor.issues.with(|i| !i.is_empty());
     let plan = editor.plan_draft();
+    follow_field_requests(plan, move || tab.set(Tab::Plan(PlanView::Inputs)));
     let content = move || match tab.get() {
         Tab::Revisions => view! { <RevisionList editor /> }.into_any(),
         Tab::Plan(view) => plan_view(plan, view),
@@ -258,9 +301,6 @@ pub fn DocumentWorkspace(session: Session, #[prop(into)] on_close: Callback<()>)
                 </nav>
             </header>
             <SaveBar editor />
-            <Show when=has_issues>
-                <p class="banner" role="status">"Eingaben ungültig – angezeigt werden die Zahlen des letzten gültigen Stands."</p>
-            </Show>
             {content}
         </main>
     }
