@@ -295,6 +295,20 @@ impl<D: Doc> SpaceEditor<D> {
         spawn_local(async move { editor.save().await });
     }
 
+    /// Opened from the copy on this device: loads the newest state, then saves
+    /// once if `save` (see [`crate::components::gate::Opened::editor`]).
+    pub(crate) fn catch_up(&self, save: bool) {
+        let editor = *self;
+        spawn_local(async move {
+            editor.load_latest().await;
+            let reached = editor.offline.try_get_untracked() == Some(false)
+                && editor.error.try_with_untracked(Option::is_none) == Some(true);
+            if save && reached {
+                editor.save().await;
+            }
+        });
+    }
+
     pub fn refresh(&self) {
         let editor = *self;
         spawn_local(async move { editor.load_latest().await });

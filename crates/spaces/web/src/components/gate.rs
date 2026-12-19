@@ -132,6 +132,8 @@ pub struct Opened<D> {
     pub synced: Synced<D>,
     /// Opened from the copy on this device, because the repository could not be reached.
     pub offline: bool,
+    /// Opened from the copy on this device at once, while the repository is checked.
+    pub from_copy: bool,
 }
 
 impl<D: Clone> Clone for Opened<D> {
@@ -142,6 +144,7 @@ impl<D: Clone> Clone for Opened<D> {
             space: self.space.clone(),
             synced: self.synced.clone(),
             offline: self.offline,
+            from_copy: self.from_copy,
         }
     }
 }
@@ -159,7 +162,11 @@ impl<D: Doc> Opened<D> {
         // Files from before the name was listed in plain text get it now, for the admin;
         // and the space's list of members gets whoever opens it.
         let joining = editor.set_member(cached_member());
-        if !self.offline && (self.synced.needs_listed_name() || joining) {
+        let save = self.synced.needs_listed_name() || joining;
+        if self.from_copy {
+            // Shown from the copy: the newest state follows, and a needed save after it.
+            editor.catch_up(save);
+        } else if !self.offline && save {
             editor.save_now();
         }
         editor
@@ -225,7 +232,7 @@ async fn resolve<D: Doc>(store: &Rc<Store>, known: &KnownSpace, unlock: bool) ->
         match open_space_file::<_, D>(&WebCrypto, &space, &file, &remote.sha, seen).await {
             Ok(synced) => {
                 remember(&entry.id, &file.kdf, &key, &raw, &name_of(&entry, Some(&synced))).await;
-                return Ok(Phase::Ready(Opened { store: store.clone(), entry, space, synced, offline: false }));
+                return Ok(Phase::Ready(Opened { store: store.clone(), entry, space, synced, offline: false, from_copy: false }));
             }
             Err(Error::Decryption) => bad_link = true,
             Err(Error::Rollback { .. }) => {
@@ -253,7 +260,7 @@ async fn resolve<D: Doc>(store: &Rc<Store>, known: &KnownSpace, unlock: bool) ->
     let space = Space { id: entry.id.clone(), key: stored.key };
     let seen = load_seen_revision(&entry.id, &file.kdf.salt);
     match open_space_file(&WebCrypto, &space, &file, &remote.sha, seen).await {
-        Ok(synced) => Ok(Phase::Ready(Opened { store: store.clone(), entry, space, synced, offline: false })),
+        Ok(synced) => Ok(Phase::Ready(Opened { store: store.clone(), entry, space, synced, offline: false, from_copy: false })),
         Err(Error::Decryption) => Ok(Phase::Damaged { entry, damage: Damage::Foreign, sha: Some(remote.sha) }),
         Err(Error::Rollback { .. }) => Ok(Phase::Damaged { entry, damage: Damage::Rollback, sha: Some(remote.sha) }),
         Err(Error::Deleted) => Ok(Phase::Gone { entry, sha: Some(remote.sha) }),
@@ -270,7 +277,7 @@ async fn from_copy<D: Doc>(store: &Rc<Store>, entry: SpaceEntry) -> Result<Phase
     let seen = load_seen_revision(&entry.id, &stored.salt);
     // A copy that does not open (other key, older than seen) is no use; say there is no connection.
     let (synced, _) = open_copy::<_, D>(&WebCrypto, &space, &copy, seen).await.map_err(|_| Error::Offline)?;
-    Ok(Phase::Ready(Opened { store: store.clone(), entry, space, synced, offline: true }))
+    Ok(Phase::Ready(Opened { store: store.clone(), entry, space, synced, offline: true, from_copy: false }))
 }
 
 /// Keeps the key on this device and, with its raw bytes, in the account.
@@ -304,7 +311,7 @@ impl<D: Doc> Copy for Gate<D> {}
 impl<D: Doc> Gate<D> {
     fn ready(self, entry: SpaceEntry, space: Space<CryptoKey>, synced: Synced<D>) {
         let store = self.store.get_value();
-        self.phase.set(Phase::Ready(Opened { store, entry, space, synced, offline: false }));
+        self.phase.set(Phase::Ready(Opened { store, entry, space, synced, offline: false, from_copy: false }));
     }
 }
 
@@ -826,6 +833,15 @@ pub fn space_gate<D: Doc, V: IntoView + 'static>(
         let unlock = gate.unlock.get_value();
         gate.unlock.set_value(false);
         spawn_local(async move {
+            // A space this device has a copy of shows at once; the repository is checked meanwhile.
+            // Not when an invitation or the passphrase is to be used: that goes through the check.
+            let mut shown = false;
+            if !unlock && load_invite_key(&known.id).is_none() {
+                let entry = SpaceEntry { id: known.id.clone(), label: known.label.clone() };
+                if let Ok(Phase::Ready(opened)) = from_copy::<D>(&store, entry).await {
+                    shown = gate.phase.try_set(Phase::Ready(Opened { offline: false, from_copy: true, ..opened })).is_none();
+                }
+            }
             let phase = resolve::<D>(&store, &known, unlock).await.unwrap_or_else(|error| Phase::Error {
                 access_problem: matches!(error, Error::Access),
                 message: if error == Error::Offline {
@@ -837,6 +853,11 @@ pub fn space_gate<D: Doc, V: IntoView + 'static>(
                     error.to_string()
                 },
             });
+            // Already shown: the editor gets the newest state itself and says when the
+            // connection is missing. Only what the copy cannot answer replaces it.
+            if shown && matches!(phase, Phase::Ready(_) | Phase::Error { access_problem: false, .. }) {
+                return;
+            }
             gate.phase.try_set(phase);
         });
     };
@@ -862,7 +883,8 @@ pub fn space_gate<D: Doc, V: IntoView + 'static>(
 
     let content = move || {
         match gate.phase.get() {
-        Phase::Loading => view! { <p class="muted">"Lade …"</p> }.into_any(),
+        // Shown only if it takes a while, so a short wait does not flash.
+        Phase::Loading => view! { <p class="muted loading-note">"Lade …"</p> }.into_any(),
         Phase::Error { message, access_problem } => view! {
             <section class="card start-card">
                 <h2>"Das hat nicht geklappt"</h2>

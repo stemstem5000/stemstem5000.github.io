@@ -79,3 +79,13 @@
 @media (max-width: 640px) {
   .start-grid:has(> .start-stack) { grid-template-columns: 1fr; }
 }
+
+/* «Lade …» while a space opens: only after a moment, so a short wait shows nothing. */
+.loading-note {
+  animation: loading-note-appear 0s linear 0.6s both;
+}
+
+@keyframes loading-note-appear {
+  from { visibility: hidden; }
+  to { visibility: visible; }
+}
