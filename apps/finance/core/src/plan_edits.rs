@@ -28,6 +28,8 @@ pub fn create_empty_plan(current_year: i32) -> FinancialPlan {
             ahv_monthly: None,
             pension_fund_monthly: None,
             pillar3a_max_yearly: DEFAULT_PILLAR3A_MAX_YEARLY,
+            cash_counts_for_retirement: false,
+            contributions_grow_with_inflation: false,
             target_replacement_rate: DEFAULT_TARGET_REPLACEMENT_RATE,
         },
         assets: Vec::new(),

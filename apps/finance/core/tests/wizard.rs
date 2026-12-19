@@ -37,6 +37,8 @@ fn derives_the_years_and_takes_over_income_and_assumptions() {
             pension_fund_monthly: Some(1500.0),
             target_replacement_rate: 0.8,
             pillar3a_max_yearly: 7258.0,
+            cash_counts_for_retirement: false,
+            contributions_grow_with_inflation: false,
         }
     );
     assert!(plan.history.is_empty());

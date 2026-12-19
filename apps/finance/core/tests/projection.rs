@@ -15,6 +15,8 @@ fn simple_plan() -> FinancialPlan {
             ahv_monthly: Some(1500.0),
             pension_fund_monthly: Some(1000.0),
             pillar3a_max_yearly: 7258.0,
+            cash_counts_for_retirement: true,
+            contributions_grow_with_inflation: false,
             target_replacement_rate: 0.8,
         },
         assets: vec![
@@ -182,4 +184,30 @@ fn estimates_missing_pensions_from_the_salary() {
     // 5'000 × 12 net ≈ 68'966 gross: 1'310.40 + 8/600 × 68'966
     assert_close(pensions.ahv_monthly, 1310.4 + 8.0 / 600.0 * (60_000.0 / 0.87), 6);
     assert_close(pensions.pension_fund_monthly, 1250.0, 9);
+}
+
+#[test]
+fn cash_can_be_left_out_of_the_retirement_wealth() {
+    let mut plan = simple_plan();
+    let with_cash = evaluate_plan(&plan, AS_OF).summary;
+    plan.assumptions.cash_counts_for_retirement = false;
+    let without = evaluate_plan(&plan, AS_OF).summary;
+    // Same wealth, but the 1'000 reserve pays no pension.
+    assert_eq!(without.wealth.at_retirement_nominal, with_cash.wealth.at_retirement_nominal);
+    assert_close(with_cash.pension.own_monthly - without.pension.own_monthly, 1000.0 * 0.04 / 12.0, 9);
+}
+
+#[test]
+fn contributions_can_rise_with_inflation() {
+    let mut plan = simple_plan();
+    plan.assumptions.inflation = 0.02;
+    let flat = evaluate_plan(&plan, AS_OF).projection;
+    plan.assumptions.contributions_grow_with_inflation = true;
+    let indexed = evaluate_plan(&plan, AS_OF);
+    // The current year is unchanged; next year's contributions are 2 % higher, the year after 4.04 %.
+    assert_eq!(indexed.projection.rows[0].total, flat.rows[0].total);
+    assert_close(indexed.projection.rows[1].total - flat.rows[1].total, 1200.0 * 0.02, 9);
+    let second = 1200.0 * 0.02 * 1.1 + 1200.0 * (1.02f64.powi(2) - 1.0);
+    assert_close(indexed.projection.rows[2].total - flat.rows[2].total, second, 9);
+    assert!(indexed.checks.iter().all(|c| c.kind != CheckKind::Integrity || c.passed));
 }

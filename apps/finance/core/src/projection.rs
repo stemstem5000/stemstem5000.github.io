@@ -97,6 +97,17 @@ pub fn total_annual_contribution(assets: &[Asset]) -> f64 {
     sum(assets.iter().map(annual_contribution))
 }
 
+/// Factor on the contributions of `year`: 1 unless they rise with inflation,
+/// then the inflation since the current year.
+pub fn contribution_indexation(plan: &FinancialPlan, year: i32) -> f64 {
+    let a = &plan.assumptions;
+    if a.contributions_grow_with_inflation && year > a.current_year() {
+        growth_factor(a.inflation, f64::from(year - a.current_year()))
+    } else {
+        1.0
+    }
+}
+
 fn balances_from(assets: &[Asset], value_of: impl Fn(&Asset) -> f64) -> Amounts {
     assets.iter().map(|asset| (asset.id.clone(), value_of(asset))).collect()
 }
@@ -126,7 +137,10 @@ fn build_balance_rows(plan: &FinancialPlan, as_of: CalendarDate) -> Vec<BalanceR
 
     for year in current_year + 1..retirement_year {
         let previous = &rows.last().expect("at least the estimate row").balances;
-        let balances = balances_from(assets, |a| previous[&a.id] * (1.0 + a.expected_return) + annual_contribution(a));
+        let indexation = contribution_indexation(plan, year);
+        let balances = balances_from(assets, |a| {
+            previous[&a.id] * (1.0 + a.expected_return) + annual_contribution(a) * indexation
+        });
         rows.push(BalanceRow { year, kind: RowKind::Forecast, balances });
     }
     rows
@@ -168,7 +182,7 @@ pub fn project_wealth(plan: &FinancialPlan, as_of: CalendarDate) -> Projection {
                 (
                     change,
                     value_at_retirement_nominal - previous.value_at_retirement_nominal,
-                    safe_divide(planned_contribution, change),
+                    safe_divide(planned_contribution * contribution_indexation(plan, year), change),
                 )
             }
         };

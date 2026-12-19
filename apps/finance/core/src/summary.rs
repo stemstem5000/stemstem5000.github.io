@@ -94,7 +94,11 @@ pub fn summarize_plan(plan: &FinancialPlan, projection: &Projection) -> PlanSumm
     let at_retirement_real = at_retirement_nominal / growth_factor(a.inflation, years_until_retirement);
 
     let savings_annual = total_annual_contribution(assets);
-    let own_monthly = at_retirement_real * a.withdrawal_rate / 12.0;
+    // Cash left out of the retirement wealth stays a reserve and pays no pension.
+    let cash_at_retirement = if a.cash_counts_for_retirement { 0.0 } else { final_row.cash };
+    let retirement_capital_real =
+        (at_retirement_nominal - cash_at_retirement) / growth_factor(a.inflation, years_until_retirement);
+    let own_monthly = retirement_capital_real * a.withdrawal_rate / 12.0;
     let pensions = Pensions::of(a);
     let state_monthly = pensions.average_monthly();
     // The need is a share of the salary averaged over the year, so a 13th month's salary counts.

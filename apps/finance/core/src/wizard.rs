@@ -80,6 +80,8 @@ pub fn plan_from_wizard(answers: &WizardAnswers, current_year: i32) -> Financial
             ahv_monthly: answers.ahv_monthly,
             pension_fund_monthly: answers.pension_fund_monthly,
             pillar3a_max_yearly: crate::plan::DEFAULT_PILLAR3A_MAX_YEARLY,
+            cash_counts_for_retirement: false,
+            contributions_grow_with_inflation: false,
             target_replacement_rate: answers.target_replacement_rate,
         },
         assets,

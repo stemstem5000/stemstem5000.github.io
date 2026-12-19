@@ -118,7 +118,40 @@ fn AssumptionsSection(editor: PlanDraft) -> impl IntoView {
                 </fieldset>
             }).collect_view()}
             <PensionInputs editor />
+            <CalculationSettings editor />
         </div>
+    }
+}
+
+/// Two choices about how the projection counts.
+#[component]
+fn CalculationSettings(editor: PlanDraft) -> impl IntoView {
+    type Get = fn(&Assumptions) -> bool;
+    type Set = fn(&mut Assumptions, bool);
+    let draft = editor.draft;
+    let setting = move |label: &'static str, hint: &'static str, get: Get, set: Set| {
+        view! {
+            <div class="setting">
+                <label class="checkbox">
+                    <input type="checkbox"
+                        prop:checked=move || draft.with(|p| get(&p.assumptions))
+                        on:change=move |ev| draft.update(|p| set(&mut p.assumptions, event_target_checked(&ev))) />
+                    {label}
+                </label>
+                <span class="field__hint">{hint}</span>
+            </div>
+        }
+    };
+    view! {
+        <fieldset class="form-group">
+            <legend>"Rechnung"</legend>
+            {setting("Liquidität fürs Alter einrechnen",
+                "Angehakt: Notgroschen und andere Liquidität zählen zum Vermögen, aus dem deine Rente kommt. Sonst bleiben sie Reserve.",
+                |a| a.cash_counts_for_retirement, |a, v| a.cash_counts_for_retirement = v)}
+            {setting("Sparraten steigen mit der Inflation",
+                "Angehakt: Du sparst jedes Jahr um die Inflation mehr, z. B. weil dein Lohn mitwächst. Sonst bleibt der Betrag gleich.",
+                |a| a.contributions_grow_with_inflation, |a, v| a.contributions_grow_with_inflation = v)}
+        </fieldset>
     }
 }
 

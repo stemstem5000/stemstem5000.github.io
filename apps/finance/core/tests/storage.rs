@@ -223,9 +223,9 @@ fn files_of_the_typescript_app_open_and_round_trip_after_the_upgrade() {
     let written = serialize_document(&document);
     assert!(written.contains("\"ahvMonthly\": 2506,\n"));
     assert!(written.contains("\"pensionFundMonthly\": 1094,\n          \"targetReplacementRate\": 0.8"));
-    assert!(written.contains("\"targetReplacementRate\": 0.8,\n          \"pillar3aMaxYearly\": 7258\n"));
-    // Per revision two lines more: two amounts instead of one rate, and the 3a maximum.
-    assert_eq!(written.lines().count(), original.lines().count() + 2 * document.revisions.len());
+    assert!(written.contains("\"pillar3aMaxYearly\": 7258,\n          \"cashCountsForRetirement\": true,\n          \"contributionsGrowWithInflation\": false\n"));
+    // Per revision four lines more: two amounts instead of one rate, the 3a maximum and two settings.
+    assert_eq!(written.lines().count(), original.lines().count() + 4 * document.revisions.len());
     let reopened = parse_document(&written, "Anna.json", T2).unwrap();
     assert_eq!(serialize_document(&reopened), written);
 }

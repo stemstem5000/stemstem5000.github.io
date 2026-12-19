@@ -100,6 +100,18 @@ pub struct Assumptions {
     /// Plans written before the field existed get today's value.
     #[serde(default = "default_pillar3a_max_yearly")]
     pub pillar3a_max_yearly: f64,
+    /// Whether cash assets (e.g. the emergency fund) count towards the wealth that
+    /// pays for retirement. Plans written before the setting existed counted them.
+    #[serde(default = "yes")]
+    pub cash_counts_for_retirement: bool,
+    /// Whether the monthly contributions rise with inflation each year;
+    /// otherwise they stay the same amount until retirement.
+    #[serde(default)]
+    pub contributions_grow_with_inflation: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// Maximum pillar 3a payment per year for employees with a pension fund (2025/26).
