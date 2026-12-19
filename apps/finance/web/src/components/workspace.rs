@@ -180,7 +180,7 @@ fn ProblemBanner(editor: Editor) -> impl IntoView {
 #[component]
 fn SaveBar(editor: Editor) -> impl IntoView {
     let note = RwSignal::new(String::new());
-    let is_valid = move || editor.validation.with(Result::is_ok);
+    let is_valid = move || editor.plan.validation.with(Result::is_ok);
     // A new or not yet written document can be saved without changes, too.
     let can_save = move || if editor.is_dirty.get() { is_valid() } else { !editor.saved_to_file.get() };
     let save = move |_| {
@@ -275,7 +275,7 @@ pub fn DocumentWorkspace(session: Session, #[prop(into)] on_close: Callback<()>)
         }
     };
 
-    let plan = editor.plan_draft();
+    let plan = editor.plan;
     follow_field_requests(plan, move || tab.set(Tab::Plan(PlanView::Inputs)));
     let content = move || match tab.get() {
         Tab::Revisions => view! { <RevisionList editor /> }.into_any(),

@@ -10,6 +10,7 @@ use crate::editor::Evaluated;
 #[derive(Clone, Copy)]
 pub struct PlanDraft {
     pub draft: RwSignal<FinancialPlan>,
+    pub validation: Memo<ValidationResult>,
     pub issues: Memo<Vec<ValidationIssue>>,
     /// While the draft is invalid, the figures of the last valid state.
     pub evaluated: Memo<Evaluated>,
@@ -20,7 +21,7 @@ pub struct PlanDraft {
 }
 
 impl PlanDraft {
-    /// For an online plan; the file editor builds its own from the same parts.
+    /// `fallback` is shown until the draft is valid for the first time.
     pub fn new(draft: RwSignal<FinancialPlan>, fallback: FinancialPlan) -> Self {
         let validation: Memo<ValidationResult> = Memo::new(move |_| draft.with(validate_plan));
         let issues = Memo::new(move |_| validation.with(|r| r.as_ref().err().cloned().unwrap_or_default()));
@@ -34,6 +35,13 @@ impl PlanDraft {
                 (fallback.clone(), evaluation)
             }),
         });
-        PlanDraft { draft, issues, evaluated, closing_year: RwSignal::new(false), show_field: RwSignal::new(None) }
+        PlanDraft {
+            draft,
+            validation,
+            issues,
+            evaluated,
+            closing_year: RwSignal::new(false),
+            show_field: RwSignal::new(None),
+        }
     }
 }

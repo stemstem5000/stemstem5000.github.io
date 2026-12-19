@@ -6,12 +6,15 @@ use finanzapp_core::storage::{
     PlanDocument, Revision, append_revision, file_name_for, is_changed_elsewhere, latest_revision, parse_document,
     restore_revision, serialize_document,
 };
-use finanzapp_core::{FinancialPlan, PlanEvaluation, ValidationIssue, ValidationResult, evaluate_plan, validate_plan};
+use std::time::Duration;
+
+use finanzapp_core::{FinancialPlan, PlanEvaluation};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use wasm_bindgen::JsValue;
 
-use crate::browser::{describe_js_error, now_iso, set_unsaved_work, today};
+use crate::browser::{describe_js_error, now_iso, set_unsaved_work};
+use crate::draft::PlanDraft;
 use crate::file_access::{FileTarget, choose_save_target, deliver_file, is_abort_error};
 use crate::working_copy::store_working_copy;
 
@@ -45,21 +48,16 @@ pub type Evaluated = (FinancialPlan, PlanEvaluation);
 #[derive(Clone, Copy)]
 pub struct Editor {
     pub document: RwSignal<PlanDocument>,
-    pub draft: RwSignal<FinancialPlan>,
+    /// The draft with its validation and figures.
+    pub plan: PlanDraft,
     pub file_name: RwSignal<String>,
     pub saved_to_file: RwSignal<bool>,
     pub overwrites_in_place: RwSignal<bool>,
     pub problem: RwSignal<Option<SaveProblem>>,
     pub busy: RwSignal<bool>,
     pub latest: Memo<Revision>,
-    pub validation: Memo<ValidationResult>,
-    pub issues: Memo<Vec<ValidationIssue>>,
-    /// While the draft is invalid, the figures of the last valid state.
-    pub evaluated: Memo<Evaluated>,
     pub is_dirty: Memo<bool>,
     pub has_unsaved_work: Memo<bool>,
-    closing_year: RwSignal<bool>,
-    show_field: RwSignal<Option<String>>,
     target: StoredValue<Option<FileTarget>, LocalStorage>,
     /// The state last read from or written to the file, for conflict detection.
     baseline: StoredValue<Option<PlanDocument>>,
@@ -76,66 +74,37 @@ impl Editor {
         let saved_to_file = RwSignal::new(session.saved_to_file);
 
         let latest = Memo::new(move |_| document.with(|d| latest_revision(d).clone()));
-        let validation = Memo::new(move |_| draft.with(validate_plan));
-        let issues = Memo::new(move |_| validation.with(|r| r.as_ref().err().cloned().unwrap_or_default()));
-        let evaluated = Memo::new(move |previous: Option<&Evaluated>| match validation.get() {
-            Ok(plan) => {
-                let evaluation = evaluate_plan(&plan, today());
-                (plan, evaluation)
-            }
-            Err(_) => previous.cloned().unwrap_or_else(|| {
-                let evaluation = evaluate_plan(&fallback_plan, today());
-                (fallback_plan.clone(), evaluation)
-            }),
-        });
+        let plan = PlanDraft::new(draft, fallback_plan);
         let is_dirty = Memo::new(move |_| draft.with(|plan| latest.with(|l| *plan != l.plan)));
         let has_unsaved_work = Memo::new(move |_| is_dirty.get() || !saved_to_file.get());
 
         let editor = Editor {
             document,
-            draft,
+            plan,
             file_name: RwSignal::new(session.file_name),
             saved_to_file,
             overwrites_in_place,
             problem: RwSignal::new(None),
             busy: RwSignal::new(false),
             latest,
-            validation,
-            issues,
-            evaluated,
             is_dirty,
             has_unsaved_work,
-            closing_year: RwSignal::new(false),
-            show_field: RwSignal::new(None),
             target: StoredValue::new_local(session.target),
             baseline,
         };
 
-        Effect::new(move |_| {
-            document.with(|d| draft.with(|p| store_working_copy(d, p, &editor.file_name.get(), saved_to_file.get())));
-        });
+        keep_working_copy(editor);
         Effect::new(move |_| set_unsaved_work(has_unsaved_work.get()));
         on_cleanup(|| set_unsaved_work(false));
         editor
     }
 
-    /// The inputs and figures, as the plan form and the overview use them.
-    pub fn plan_draft(&self) -> crate::draft::PlanDraft {
-        crate::draft::PlanDraft {
-            draft: self.draft,
-            issues: self.issues,
-            evaluated: self.evaluated,
-            closing_year: self.closing_year,
-            show_field: self.show_field,
-        }
-    }
-
     pub fn discard(&self) {
-        self.draft.set(self.latest.get_untracked().plan);
+        self.plan.draft.set(self.latest.get_untracked().plan);
     }
 
     pub fn save(&self, note: &str) {
-        if let Ok(plan) = self.validation.get_untracked()
+        if let Ok(plan) = self.plan.validation.get_untracked()
             && let Ok(next) = self.document.with_untracked(|d| append_revision(d, &plan, note, &now_iso()))
         {
             self.persist(next, true);
@@ -144,7 +113,7 @@ impl Editor {
 
     pub fn restore(&self, version: u32) {
         if let Ok(next) = self.document.with_untracked(|d| restore_revision(d, version, &now_iso())) {
-            self.draft.set(latest_revision(&next).plan.clone());
+            self.plan.draft.set(latest_revision(&next).plan.clone());
             self.persist(next, true);
         }
     }
@@ -157,7 +126,7 @@ impl Editor {
     /// Conflict: take the file from disk and drop the local versions.
     pub fn reload_from_disk(&self, on_disk: PlanDocument) {
         self.baseline.set_value(Some(on_disk.clone()));
-        self.draft.set(latest_revision(&on_disk).plan.clone());
+        self.plan.draft.set(latest_revision(&on_disk).plan.clone());
         self.document.set(on_disk);
         self.saved_to_file.set(true);
         self.problem.set(None);
@@ -219,4 +188,52 @@ impl Editor {
         self.saved_to_file.set(true);
         Ok(())
     }
+}
+
+/// Typing pauses this long before the working copy is written.
+const WORKING_COPY_DELAY: Duration = Duration::from_millis(500);
+
+/// Writes the working copy shortly after each change, rather than on every
+/// keystroke; when the page is hidden or closed, and when the editor goes away
+/// with unsaved work, it is written at once.
+fn keep_working_copy(editor: Editor) {
+    let pending: StoredValue<Option<TimeoutHandle>> = StoredValue::new(None);
+    let write_now = move || {
+        if let Some(handle) = pending.try_update_value(Option::take).flatten() {
+            handle.clear();
+        }
+        editor.document.try_with_untracked(|d| {
+            editor.plan.draft.with_untracked(|p| {
+                store_working_copy(d, p, &editor.file_name.get_untracked(), editor.saved_to_file.get_untracked())
+            })
+        });
+    };
+    Effect::new(move |_| {
+        editor.document.track();
+        editor.plan.draft.track();
+        editor.file_name.track();
+        editor.saved_to_file.track();
+        if let Some(handle) = pending.get_value() {
+            handle.clear();
+        }
+        pending.set_value(set_timeout_with_handle(write_now, WORKING_COPY_DELAY).ok());
+    });
+
+    // The draft may have changed before the effect above ran, so always write.
+    let on_hide = window_event_listener_untyped("pagehide", move |_| write_now());
+    let on_hidden = window_event_listener_untyped("visibilitychange", move |_| {
+        if document().visibility_state() == web_sys::VisibilityState::Hidden {
+            write_now();
+        }
+    });
+    on_cleanup(move || {
+        on_hide.remove();
+        on_hidden.remove();
+        // Without unsaved work the working copy was cleared on purpose.
+        if editor.has_unsaved_work.try_get_untracked() == Some(true) {
+            write_now();
+        } else if let Some(handle) = pending.try_update_value(Option::take).flatten() {
+            handle.clear();
+        }
+    });
 }
