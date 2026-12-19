@@ -6,7 +6,6 @@ use crate::plan::{Amounts, Asset, AssetCategory, Assumptions, CalendarDate, Fina
 /// Common starting values for the general assumptions; users adjust them.
 pub const DEFAULT_WITHDRAWAL_RATE: f64 = 0.04;
 pub const DEFAULT_INFLATION: f64 = 0.02;
-pub const DEFAULT_STATE_PENSION_REPLACEMENT_RATE: f64 = 0.6;
 pub const DEFAULT_TARGET_REPLACEMENT_RATE: f64 = 0.8;
 
 /// Default horizon for a new plan until the user enters a retirement year.
@@ -23,7 +22,8 @@ pub fn create_empty_plan(current_year: i32) -> FinancialPlan {
             salary_payments_per_year: 12.0,
             withdrawal_rate: DEFAULT_WITHDRAWAL_RATE,
             inflation: DEFAULT_INFLATION,
-            state_pension_replacement_rate: DEFAULT_STATE_PENSION_REPLACEMENT_RATE,
+            ahv_monthly: None,
+            pension_fund_monthly: None,
             target_replacement_rate: DEFAULT_TARGET_REPLACEMENT_RATE,
         },
         assets: Vec::new(),

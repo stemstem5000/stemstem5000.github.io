@@ -419,3 +419,4 @@ p.pension__next { padding: 10px 14px; }
 .link-button { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--accent);
   text-decoration: underline; text-underline-offset: 2px; cursor: pointer; text-align: left; }
 .link-button:hover { text-decoration-thickness: 2px; }
+.pension__detail { margin: 6px 0 0; font-size: 0.85rem; }

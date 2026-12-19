@@ -12,7 +12,8 @@ fn simple_plan() -> FinancialPlan {
             salary_payments_per_year: 12.0,
             withdrawal_rate: 0.04,
             inflation: 0.0,
-            state_pension_replacement_rate: 0.5,
+            ahv_monthly: Some(1500.0),
+            pension_fund_monthly: Some(1000.0),
             target_replacement_rate: 0.8,
         },
         assets: vec![
@@ -74,7 +75,8 @@ fn treats_assets_missing_in_a_snapshot_as_zero() {
 #[test]
 fn reports_an_unmet_pension_goal() {
     let mut plan = simple_plan();
-    plan.assumptions.state_pension_replacement_rate = 0.0;
+    plan.assumptions.ahv_monthly = Some(0.0);
+    plan.assumptions.pension_fund_monthly = Some(0.0);
     let checks = evaluate_plan(&plan, AS_OF).checks;
     assert!(!checks.iter().find(|c| c.id == "pension-gap-closed").unwrap().passed);
 }
@@ -100,9 +102,11 @@ fn separates_invested_assets_from_the_cash_reserve() {
     assert_eq!(wealth.current_free_invested, 1000.0);
 }
 
+/// AHV and PK together as share of the salary, all of it from the PK.
 fn with_state_pension(rate: f64) -> FinancialPlan {
     let mut plan = simple_plan();
-    plan.assumptions.state_pension_replacement_rate = rate;
+    plan.assumptions.ahv_monthly = Some(0.0);
+    plan.assumptions.pension_fund_monthly = Some(rate * plan.assumptions.monthly_net_salary);
     plan
 }
 
@@ -145,4 +149,36 @@ fn projects_unit_prices_to_retirement() {
     let krypto = summary.assets.iter().find(|a| a.asset_id == "krypto").unwrap();
     assert_close(krypto.unit_price_at_retirement.unwrap(), 80_000.0 * 1.1f64.powi(30), 6);
     assert_eq!(summary.assets[0].unit_price_at_retirement, None);
+}
+
+#[test]
+fn ahv_estimate_follows_the_ahv_formula() {
+    use finanzapp_core::pensions::*;
+    assert_eq!(ahv_pension_for_income(0.0), AHV_MIN_MONTHLY);
+    assert_close(ahv_pension_for_income(15_120.0), 1260.0, 6);
+    assert_close(ahv_pension_for_income(45_360.0), 1915.2, 6);
+    assert_close(ahv_pension_for_income(90_720.0), 2520.0, 6);
+    assert_eq!(ahv_pension_for_income(200_000.0), AHV_MAX_MONTHLY);
+}
+
+#[test]
+fn counts_13_ahv_and_12_pk_pensions_and_the_13th_salary_in_the_need() {
+    let mut plan = simple_plan();
+    plan.assumptions.salary_payments_per_year = 13.0;
+    let pension = evaluate_plan(&plan, AS_OF).summary.pension;
+    assert_close(pension.state_monthly, 1500.0 * 13.0 / 12.0 + 1000.0, 9);
+    assert_close(pension.total_annual, pension.own_monthly * 12.0 + 1500.0 * 13.0 + 1000.0 * 12.0, 9);
+    assert_close(pension.required_monthly, 5000.0 * 13.0 / 12.0 * 0.8, 9);
+}
+
+#[test]
+fn estimates_missing_pensions_from_the_salary() {
+    let mut plan = simple_plan();
+    plan.assumptions.ahv_monthly = None;
+    plan.assumptions.pension_fund_monthly = None;
+    let pensions = evaluate_plan(&plan, AS_OF).summary.pension.pensions;
+    assert!(pensions.ahv_estimated && pensions.pension_fund_estimated);
+    // 5'000 × 12 net ≈ 68'966 gross: 1'310.40 + 8/600 × 68'966
+    assert_close(pensions.ahv_monthly, 1310.4 + 8.0 / 600.0 * (60_000.0 / 0.87), 6);
+    assert_close(pensions.pension_fund_monthly, 1250.0, 9);
 }

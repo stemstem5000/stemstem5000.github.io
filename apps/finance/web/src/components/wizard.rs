@@ -2,16 +2,16 @@
 //! Answers are kept as a draft (fields may still be empty) and turned into a
 //! validated plan at the end.
 
+use finanzapp_core::pensions::{ahv_pension_for_net_salary, pension_fund_for_net_salary};
 use finanzapp_core::{
-    DEFAULT_INFLATION, DEFAULT_RETIREMENT_AGE, DEFAULT_STATE_PENSION_REPLACEMENT_RATE, DEFAULT_TARGET_REPLACEMENT_RATE,
-    DEFAULT_WITHDRAWAL_RATE, FinancialPlan, InvestmentAnswer, SavingsAnswer, WizardAnswers, evaluate_plan,
-    plan_from_wizard, retirement_year_of, validate_plan,
+    DEFAULT_INFLATION, DEFAULT_RETIREMENT_AGE, DEFAULT_TARGET_REPLACEMENT_RATE, DEFAULT_WITHDRAWAL_RATE, FinancialPlan,
+    InvestmentAnswer, SavingsAnswer, WizardAnswers, evaluate_plan, plan_from_wizard, retirement_year_of, validate_plan,
 };
 use leptos::prelude::*;
 
 use super::number_field::NumberField;
 use super::overview::StatusIcon;
-use crate::browser::{format_chf, format_percent, today};
+use crate::browser::{format_amount, format_chf, format_percent, today};
 
 #[derive(Clone, Default, PartialEq)]
 struct SavingsDraft {
@@ -42,7 +42,9 @@ struct Draft {
     next_key: u32,
     withdrawal_rate: Option<f64>,
     inflation: Option<f64>,
-    state_pension_replacement_rate: Option<f64>,
+    /// None: estimated from the salary.
+    ahv_monthly: Option<f64>,
+    pension_fund_monthly: Option<f64>,
     target_replacement_rate: Option<f64>,
 }
 
@@ -62,7 +64,8 @@ impl Draft {
             next_key: 1,
             withdrawal_rate: Some(DEFAULT_WITHDRAWAL_RATE),
             inflation: Some(DEFAULT_INFLATION),
-            state_pension_replacement_rate: Some(DEFAULT_STATE_PENSION_REPLACEMENT_RATE),
+            ahv_monthly: None,
+            pension_fund_monthly: None,
             target_replacement_rate: Some(DEFAULT_TARGET_REPLACEMENT_RATE),
         }
     }
@@ -85,6 +88,14 @@ impl Draft {
 
 fn amount(value: Option<f64>) -> Option<f64> {
     value.filter(|v| v.is_finite() && *v >= 0.0)
+}
+
+/// An optional amount: empty is fine (Some(None)), an invalid entry is not (None).
+fn optional_amount(value: Option<f64>) -> Option<Option<f64>> {
+    match value {
+        None => Some(None),
+        some => amount(some).map(Some),
+    }
 }
 
 fn rate(value: Option<f64>) -> Option<f64> {
@@ -119,7 +130,8 @@ fn to_answers(d: &Draft) -> Option<WizardAnswers> {
         investments: d.investments.iter().map(investment).collect::<Option<Vec<_>>>()?,
         withdrawal_rate: rate(d.withdrawal_rate)?,
         inflation: rate(d.inflation)?,
-        state_pension_replacement_rate: amount(d.state_pension_replacement_rate)?,
+        ahv_monthly: optional_amount(d.ahv_monthly)?,
+        pension_fund_monthly: optional_amount(d.pension_fund_monthly)?,
         target_replacement_rate: amount(d.target_replacement_rate)?,
     })
 }
@@ -163,7 +175,8 @@ fn blocker(step: usize, d: &Draft, current_year: i32) -> Option<&'static str> {
         5 => {
             let ok = rate(d.withdrawal_rate).is_some()
                 && rate(d.inflation).is_some()
-                && amount(d.state_pension_replacement_rate).is_some()
+                && optional_amount(d.ahv_monthly).is_some()
+                && optional_amount(d.pension_fund_monthly).is_some()
                 && amount(d.target_replacement_rate).is_some();
             (!ok).then_some("Bitte fülle alle Annahmen aus.")
         }
@@ -401,6 +414,20 @@ fn step_investments(draft: RwSignal<Draft>) -> impl IntoView {
 
 fn step_assumptions(draft: RwSignal<Draft>) -> impl IntoView {
     type Field = fn(&mut Draft) -> &mut Option<f64>;
+    type Estimate = fn(f64, f64) -> f64;
+    let pension_field = move |label: &'static str, hint: &'static str, select: Field, estimate: Estimate| {
+        let placeholder = Signal::derive(move || {
+            draft.with(|d| {
+                let salary = d.monthly_net_salary.filter(|v| v.is_finite()).unwrap_or(0.0);
+                format!("Schätzung {}", format_amount(estimate(salary, d.salary_payments_per_year)))
+            })
+        });
+        view! {
+            <NumberField label unit="CHF" optional=true hint placeholder
+                value=Signal::derive(move || draft.with(|d| *select(&mut d.clone())))
+                on_change=move |v| draft.update(|d| *select(d) = v) />
+        }
+    };
     let field = move |label: &'static str, hint: &'static str, select: Field| {
         view! {
             <NumberField label percent=true hint
@@ -412,8 +439,13 @@ fn step_assumptions(draft: RwSignal<Draft>) -> impl IntoView {
         <div class="wizard-fields">
             {field("Entnahmerate im Alter", "So viel Prozent deines Vermögens entnimmst du im Alter pro Jahr. 4 % ist eine verbreitete Faustregel.", |d| &mut d.withdrawal_rate)}
             {field("Inflation", "Damit rechne ich alle Beträge in die Kaufkraft von heute um.", |d| &mut d.inflation)}
-            {field("AHV + PK (vom Lohn)", "Grobe Schätzung deiner Renten aus AHV und Pensionskasse. Genauer wird es mit deinem Pensionskassenausweis und einem AHV-Kontoauszug.", |d| &mut d.state_pension_replacement_rate)}
             {field("Nötige Rente (vom Lohn)", "Wie viel deines heutigen Lohns du im Alter zum Leben brauchst. Oft rechnet man mit 70–80 %.", |d| &mut d.target_replacement_rate)}
+            {pension_field("AHV-Rente pro Monat",
+                "Kennst du sie nicht, lass das Feld leer: Ich schätze sie aus deinem Lohn. Genau erfährst du sie mit einer Rentenvorausberechnung deiner Ausgleichskasse. Die 13. AHV-Rente rechne ich dazu.",
+                |d| &mut d.ahv_monthly, ahv_pension_for_net_salary)}
+            {pension_field("Rente der Pensionskasse pro Monat",
+                "Steht auf deinem PK-Ausweis als voraussichtliche Altersrente (pro Jahr, also durch 12 teilen). Leer lassen: Ich rechne mit 25 % deines Lohns.",
+                |d| &mut d.pension_fund_monthly, pension_fund_for_net_salary)}
         </div>
     }
 }
@@ -434,7 +466,8 @@ fn verdict(plan: &FinancialPlan) -> impl IntoView {
             <p>
                 "Ab " {a.retirement_year()} " hast du voraussichtlich " <strong>{format_chf(pension.total_monthly)} " pro Monat"</strong> ": "
                 {format_chf(pension.own_monthly)} " aus deinem Vermögen und " {format_chf(pension.state_monthly)}
-                " aus AHV und Pensionskasse. Du brauchst etwa " {format_chf(pension.required_monthly)} " ("
+                " aus AHV und Pensionskasse" {pension.pensions.any_estimated().then_some(" (teils geschätzt)")}
+                ". Du brauchst etwa " {format_chf(pension.required_monthly)} " ("
                 {format_percent(a.target_replacement_rate)} " deines heutigen Lohns)."
             </p>
             {if closed {

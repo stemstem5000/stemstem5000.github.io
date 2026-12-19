@@ -1,6 +1,7 @@
 //! Key figures of a plan: wealth, pension, savings and per-asset shares.
 
 use crate::math::{growth_factor, safe_divide, sum};
+use crate::pensions::{Pensions, average_monthly_salary};
 use crate::plan::{Asset, AssetCategory, FinancialPlan};
 use crate::projection::{Projection, RowKind, annual_contribution, total_annual_contribution};
 
@@ -37,8 +38,10 @@ pub struct WealthSummary {
 pub struct PensionSummary {
     /// Monthly income from own wealth (real), based on the withdrawal rate.
     pub own_monthly: f64,
-    /// Monthly AHV + Pensionskasse.
+    /// Monthly AHV + Pensionskasse, averaged over the year (13 AHV pensions, 12 PK pensions).
     pub state_monthly: f64,
+    /// AHV and PK on their own, entered or estimated.
+    pub pensions: Pensions,
     pub total_monthly: f64,
     pub required_monthly: f64,
     /// Positive: more than required; negative: pension gap per month.
@@ -92,8 +95,10 @@ pub fn summarize_plan(plan: &FinancialPlan, projection: &Projection) -> PlanSumm
 
     let savings_annual = total_annual_contribution(assets);
     let own_monthly = at_retirement_real * a.withdrawal_rate / 12.0;
-    let state_monthly = a.monthly_net_salary * a.state_pension_replacement_rate;
-    let required_monthly = a.monthly_net_salary * a.target_replacement_rate;
+    let pensions = Pensions::of(a);
+    let state_monthly = pensions.average_monthly();
+    // The need is a share of the salary averaged over the year, so a 13th month's salary counts.
+    let required_monthly = average_monthly_salary(a) * a.target_replacement_rate;
     let total_monthly = own_monthly + state_monthly;
     let missing_capital_real = safe_divide(0f64.max(required_monthly - total_monthly) * 12.0, a.withdrawal_rate);
     let saving_return = typical_return(assets);
@@ -122,10 +127,11 @@ pub fn summarize_plan(plan: &FinancialPlan, projection: &Projection) -> PlanSumm
         pension: PensionSummary {
             own_monthly,
             state_monthly,
+            total_annual: own_monthly * 12.0 + pensions.yearly(),
+            pensions,
             total_monthly,
             required_monthly,
             surplus_monthly: total_monthly - required_monthly,
-            total_annual: own_monthly * 12.0 + state_monthly * a.salary_payments_per_year,
             gap_closed: total_monthly >= required_monthly,
             missing_capital_real,
             coverage: safe_divide(total_monthly, required_monthly),

@@ -34,7 +34,8 @@ pub fn test_plan() -> FinancialPlan {
             salary_payments_per_year: 13.0,
             withdrawal_rate: 0.04,
             inflation: 0.02,
-            state_pension_replacement_rate: 0.6,
+            ahv_monthly: None,
+            pension_fund_monthly: None,
             target_replacement_rate: 0.8,
         },
         assets: vec![

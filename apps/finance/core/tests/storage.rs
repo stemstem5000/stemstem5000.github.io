@@ -23,7 +23,7 @@ fn round_trips_through_the_file_format() {
 fn writes_json_like_the_typescript_version() {
     let text = serialize_document(&doc());
     assert!(text.ends_with("}\n"));
-    assert!(text.starts_with("{\n  \"format\": \"finanzapp-plan\",\n  \"formatVersion\": 2,\n  \"name\": \"Anna\","));
+    assert!(text.starts_with("{\n  \"format\": \"finanzapp-plan\",\n  \"formatVersion\": 3,\n  \"name\": \"Anna\","));
     assert!(text.contains("\"currentYear\": 2026,"), "whole numbers have no .0");
     assert!(text.contains("\"expectedReturn\": 0.05"));
     assert!(text.contains("\"unitPrice\": 80000"));
@@ -174,16 +174,36 @@ fn doc_v1() -> Value {
 #[test]
 fn documents_of_format_1_are_upgraded_when_opened() {
     let document = parse_document(&doc_v1().to_string(), "Anna.json", T1).unwrap();
-    assert_eq!(document.format_version, 2);
+    assert_eq!(document.format_version, 3);
     let ids: Vec<_> = document.revisions[0].plan.assets.iter().map(|a| a.id.as_str()).collect();
     assert_eq!(ids, vec!["etf", "notgroschen"]);
 }
 
 #[test]
-fn documents_of_format_2_are_not_migrated() {
+fn documents_of_format_2_are_upgraded_and_format_3_is_left_alone() {
     let mut v2 = doc_v1();
     v2["formatVersion"] = json!(2);
-    assert_eq!(migrate_document(v2.clone()), v2);
+    let v3 = migrate_document(v2);
+    assert_eq!(v3["formatVersion"], json!(3));
+    assert!(v3["revisions"][0]["plan"]["assumptions"].get("statePensionReplacementRate").is_none());
+    assert_eq!(migrate_document(v3.clone()), v3);
+}
+
+#[test]
+fn migration_splits_ahv_and_pk_and_keeps_their_sum() {
+    let plan = migrated();
+    // 60 % of 6'000; AHV from 6'000 × 13 net ≈ 89'655 gross: 1'310.40 + 8/600 × 89'655 ≈ 2'506.
+    assert_eq!(plan.assumptions.ahv_monthly, Some(2506.0));
+    assert_eq!(plan.assumptions.pension_fund_monthly, Some(3600.0 - 2506.0));
+}
+
+#[test]
+fn migration_gives_everything_to_the_ahv_when_the_amount_is_small() {
+    let mut raw = plan_v1();
+    raw["assumptions"]["statePensionReplacementRate"] = json!(0.1);
+    let plan = validate_plan_value(migrate_plan(raw)).unwrap();
+    assert_eq!(plan.assumptions.ahv_monthly, Some(600.0));
+    assert_eq!(plan.assumptions.pension_fund_monthly, Some(0.0));
 }
 
 #[test]
@@ -193,10 +213,18 @@ fn plain_exports_with_an_emergency_fund_are_migrated_too() {
     assert_eq!(ids, vec!["etf", "notgroschen"]);
 }
 
-/// A file written by the TypeScript app opens unchanged and is written back identically.
+/// A file written by the TypeScript app (format 2) opens, is upgraded to format 3,
+/// and from then on is written back identically.
 #[test]
-fn files_of_the_typescript_app_round_trip_byte_for_byte() {
+fn files_of_the_typescript_app_open_and_round_trip_after_the_upgrade() {
     let original = include_str!("fixtures/anna.json");
     let document = parse_document(original, "Anna.json", T2).unwrap();
-    assert_eq!(serialize_document(&document), original);
+    assert_eq!(document.format_version, 3);
+    let written = serialize_document(&document);
+    assert!(written.contains("\"ahvMonthly\": 2506,\n"));
+    assert!(written.contains("\"pensionFundMonthly\": 1094,\n          \"targetReplacementRate\": 0.8"));
+    // Per revision one line more: two amounts instead of one rate; everything else unchanged.
+    assert_eq!(written.lines().count(), original.lines().count() + document.revisions.len());
+    let reopened = parse_document(&written, "Anna.json", T2).unwrap();
+    assert_eq!(serialize_document(&reopened), written);
 }

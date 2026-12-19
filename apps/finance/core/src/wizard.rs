@@ -29,7 +29,9 @@ pub struct WizardAnswers {
     pub investments: Vec<InvestmentAnswer>,
     pub withdrawal_rate: f64,
     pub inflation: f64,
-    pub state_pension_replacement_rate: f64,
+    /// None: estimated from the salary.
+    pub ahv_monthly: Option<f64>,
+    pub pension_fund_monthly: Option<f64>,
     pub target_replacement_rate: f64,
 }
 
@@ -75,7 +77,8 @@ pub fn plan_from_wizard(answers: &WizardAnswers, current_year: i32) -> Financial
             salary_payments_per_year: answers.salary_payments_per_year,
             withdrawal_rate: answers.withdrawal_rate,
             inflation: answers.inflation,
-            state_pension_replacement_rate: answers.state_pension_replacement_rate,
+            ahv_monthly: answers.ahv_monthly,
+            pension_fund_monthly: answers.pension_fund_monthly,
             target_replacement_rate: answers.target_replacement_rate,
         },
         assets,

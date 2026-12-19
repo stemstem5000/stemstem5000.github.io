@@ -5,6 +5,7 @@ pub mod chart;
 pub mod checks;
 pub mod math;
 pub mod merge;
+pub mod pensions;
 pub mod plan;
 pub mod plan_edits;
 pub mod projection;
@@ -16,6 +17,7 @@ pub mod validation;
 pub mod wizard;
 
 pub use checks::{CheckKind, CheckResult, run_checks};
+pub use pensions::Pensions;
 pub use plan::*;
 pub use plan_edits::*;
 pub use projection::{Projection, ProjectionRow, RowKind, project_wealth, remaining_contribution_months};

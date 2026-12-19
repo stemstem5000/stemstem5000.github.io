@@ -78,6 +78,9 @@ pub fn NumberField(
     /// The field's path in validation messages, so a message can lead to it.
     #[prop(into, optional)]
     path: MaybeProp<String>,
+    /// Shown while the field is empty, e.g. the estimate used instead.
+    #[prop(into, optional)]
+    placeholder: MaybeProp<String>,
 ) -> impl IntoView {
     let suffix = if percent { Some("%") } else { Some(unit).filter(|u| !u.is_empty()) };
     let grouped = !percent && unit == "CHF";
@@ -108,6 +111,7 @@ pub fn NumberField(
                 <input
                     inputmode="decimal"
                     data-path=move || path.get()
+                    placeholder=move || placeholder.get()
                     prop:value=move || text.get()
                     aria-invalid=move || has_error().to_string()
                     on:input=move |ev| {

@@ -4,10 +4,10 @@ Die Finanzplan-App in Rust: Vermögensplanung und
 Pensionsprojektion für die Schweiz, als WebAssembly direkt im Browser.
 
 Sie ersetzt die frühere TypeScript-Version (in der Git-Historie dieses Repositorys).
-Funktionen, Texte, Aussehen und Dateiformat sind gleich geblieben.
-Eine Datei, die dort gespeichert wurde, lässt sich hier öffnen und umgekehrt.
-Ein Test prüft, dass eine Datei der TypeScript-App Byte für Byte gleich
-zurückgeschrieben wird.
+Dateien der TypeScript-App (Format 2) lassen sich öffnen und werden dabei auf Format 3
+gehoben: Statt eines Prozentsatzes für AHV + PK zusammen stehen zwei Beträge pro Monat
+darin (`ahvMonthly`, `pensionFundMonthly`), ihre Summe ist der frühere Betrag.
+Ein Test prüft, dass so eine Datei danach unverändert zurückgeschrieben wird.
 
 Zwei Arten, einen Plan zu führen:
 
@@ -31,7 +31,9 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
   Person, Einkommen, Notgroschen, Säule 3a, weitere Anlagen und Annahmen ab und
   zeigt am Schluss, ob die Vorsorgelücke geschlossen ist.
 - **Eingaben**: Anlagen (Säule 3a, frei investiert, Liquidität) mit Stand, Sparrate,
-  Rendite und optional einem Kurs. Annahmen zu Pensionierung, Lohn, Entnahmerate,
+  Rendite und optional einem Kurs. AHV- und PK-Rente pro Monat; leer geschätzt aus dem
+  Lohn (AHV-Rentenformel 2025/26, PK 25 % des Lohns), die 13. AHV-Rente eingerechnet.
+  Annahmen zu Pensionierung, Lohn, Entnahmerate,
   Inflation und Renten. Historie vergangener Jahre mit «Jahr abschliessen».
 - **Auswertung**: Zuoberst, ob die Vorsorgelücke geschlossen ist: wie viel Prozent des
   Bedarfs gedeckt sind (AHV + PK und eigenes Vermögen als Balken) und, falls nicht, wie viel

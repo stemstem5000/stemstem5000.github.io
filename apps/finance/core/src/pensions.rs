@@ -1,0 +1,99 @@
+//! Pensions from AHV and Pensionskasse (PK): the figures the user entered, or an
+//! estimate from the salary where they are missing.
+//!
+//! All amounts are per month in today's money.
+//!
+//! - AHV: the pension formula of the AHV with the values of 2025/26, applied to
+//!   today's salary as if it had been earned over a full career. From December
+//!   2026 the AHV pays a 13th pension once a year, so a year has 13 AHV pensions.
+//! - PK: a share of today's salary. The PK-Ausweis states the expected pension.
+
+use crate::plan::Assumptions;
+
+/// Lowest and highest full single AHV pension per month (2025/26).
+pub const AHV_MIN_MONTHLY: f64 = 1260.0;
+pub const AHV_MAX_MONTHLY: f64 = 2520.0;
+/// AHV pensions per year, with the 13th AHV pension (from December 2026).
+pub const AHV_PAYMENTS_PER_YEAR: f64 = 13.0;
+/// PK pensions per year.
+pub const PENSION_FUND_PAYMENTS_PER_YEAR: f64 = 12.0;
+/// Estimated PK pension as share of today's net salary (per month, averaged over the year).
+pub const ESTIMATED_PENSION_FUND_SHARE: f64 = 0.25;
+/// Net salary as share of the gross salary (AHV/IV/EO, ALV, PK and other deductions).
+const NET_SHARE_OF_GROSS: f64 = 0.87;
+
+/// The net salary per month averaged over the year, e.g. with a 13th month's salary.
+pub fn average_monthly_salary(a: &Assumptions) -> f64 {
+    a.monthly_net_salary * a.salary_payments_per_year / 12.0
+}
+
+/// The AHV pension per month for an average yearly income (gross), by the AHV formula:
+/// up to 36 minimum pensions of income 74 % of the minimum plus 13/600 of the income,
+/// above that 104 % of the minimum plus 8/600, between the minimum and the maximum pension.
+pub fn ahv_pension_for_income(yearly_income: f64) -> f64 {
+    let min = AHV_MIN_MONTHLY;
+    let pension = if yearly_income <= 36.0 * min {
+        0.74 * min + 13.0 / 600.0 * yearly_income
+    } else {
+        1.04 * min + 8.0 / 600.0 * yearly_income
+    };
+    pension.clamp(AHV_MIN_MONTHLY, AHV_MAX_MONTHLY)
+}
+
+/// AHV pension estimated from today's net salary.
+pub fn estimated_ahv_monthly(a: &Assumptions) -> f64 {
+    ahv_pension_for_net_salary(a.monthly_net_salary, a.salary_payments_per_year)
+}
+
+/// AHV pension estimated from a net salary per month, paid `payments` times a year.
+pub fn ahv_pension_for_net_salary(monthly_net_salary: f64, payments: f64) -> f64 {
+    let yearly_gross = (monthly_net_salary * payments / NET_SHARE_OF_GROSS).max(0.0);
+    ahv_pension_for_income(if yearly_gross.is_finite() { yearly_gross } else { 0.0 })
+}
+
+/// PK pension estimated from today's net salary.
+pub fn estimated_pension_fund_monthly(a: &Assumptions) -> f64 {
+    pension_fund_for_net_salary(a.monthly_net_salary, a.salary_payments_per_year)
+}
+
+/// PK pension estimated from a net salary per month, paid `payments` times a year.
+pub fn pension_fund_for_net_salary(monthly_net_salary: f64, payments: f64) -> f64 {
+    let estimate = monthly_net_salary * payments / 12.0 * ESTIMATED_PENSION_FUND_SHARE;
+    if estimate.is_finite() { estimate.max(0.0) } else { 0.0 }
+}
+
+/// The pensions the calculation uses.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pensions {
+    /// AHV pension per month (one of 13 a year).
+    pub ahv_monthly: f64,
+    pub ahv_estimated: bool,
+    /// PK pension per month (one of 12 a year).
+    pub pension_fund_monthly: f64,
+    pub pension_fund_estimated: bool,
+}
+
+impl Pensions {
+    pub fn of(a: &Assumptions) -> Self {
+        Pensions {
+            ahv_monthly: a.ahv_monthly.unwrap_or_else(|| estimated_ahv_monthly(a)),
+            ahv_estimated: a.ahv_monthly.is_none(),
+            pension_fund_monthly: a.pension_fund_monthly.unwrap_or_else(|| estimated_pension_fund_monthly(a)),
+            pension_fund_estimated: a.pension_fund_monthly.is_none(),
+        }
+    }
+
+    /// Both pensions in a year.
+    pub fn yearly(&self) -> f64 {
+        self.ahv_monthly * AHV_PAYMENTS_PER_YEAR + self.pension_fund_monthly * PENSION_FUND_PAYMENTS_PER_YEAR
+    }
+
+    /// Both pensions per month, averaged over the year (the 13th AHV pension spread out).
+    pub fn average_monthly(&self) -> f64 {
+        self.yearly() / 12.0
+    }
+
+    pub fn any_estimated(&self) -> bool {
+        self.ahv_estimated || self.pension_fund_estimated
+    }
+}

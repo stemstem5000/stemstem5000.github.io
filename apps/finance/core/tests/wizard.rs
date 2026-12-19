@@ -15,7 +15,8 @@ fn answers() -> WizardAnswers {
         investments: vec![],
         withdrawal_rate: DEFAULT_WITHDRAWAL_RATE,
         inflation: DEFAULT_INFLATION,
-        state_pension_replacement_rate: DEFAULT_STATE_PENSION_REPLACEMENT_RATE,
+        ahv_monthly: None,
+        pension_fund_monthly: Some(1500.0),
         target_replacement_rate: DEFAULT_TARGET_REPLACEMENT_RATE,
     }
 }
@@ -32,7 +33,8 @@ fn derives_the_years_and_takes_over_income_and_assumptions() {
             salary_payments_per_year: 13.0,
             withdrawal_rate: 0.04,
             inflation: 0.02,
-            state_pension_replacement_rate: 0.6,
+            ahv_monthly: None,
+            pension_fund_monthly: Some(1500.0),
             target_replacement_rate: 0.8,
         }
     );

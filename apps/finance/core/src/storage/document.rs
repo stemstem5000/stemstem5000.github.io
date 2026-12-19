@@ -14,7 +14,7 @@ use crate::plan::FinancialPlan;
 use crate::validation::{Issues, ValidationIssue, check_plan, deserialize, validate_plan, validate_plan_value};
 
 pub const FILE_FORMAT: &str = "finanzapp-plan";
-pub const FORMAT_VERSION: u32 = 2;
+pub const FORMAT_VERSION: u32 = 3;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

@@ -36,6 +36,27 @@ fn coverage_bar(state: f64, own: f64, required: f64) -> impl IntoView {
 #[component]
 pub fn PensionStatus(summary: PlanSummary, retirement_year: i32, target_replacement_rate: f64) -> impl IntoView {
     let p = summary.pension;
+    if p.required_monthly <= 0.0 {
+        return view! {
+            <section class="card pension" aria-label="Vorsorge">
+                <h2 class="pension__title">"Noch keine Aussage zur Vorsorge"</h2>
+                <p class="pension__sub">
+                    "Trag unter «Eingaben» deinen Nettolohn ein. Daraus ergibt sich, wie viel du im Alter brauchst, "
+                    "und ob AHV, Pensionskasse und dein Vermögen dafür reichen."
+                </p>
+            </section>
+        }
+        .into_any();
+    }
+    let pensions = p.pensions.clone();
+    let pension_detail = view! {
+        <p class="muted pension__detail">
+            "AHV " {format_chf(pensions.ahv_monthly)} {pensions.ahv_estimated.then_some(" (geschätzt)")}
+            ", 13-mal im Jahr · Pensionskasse " {format_chf(pensions.pension_fund_monthly)}
+            {pensions.pension_fund_estimated.then_some(" (geschätzt)")} ", 12-mal im Jahr"
+            {pensions.any_estimated().then_some(". Genauere Werte kannst du unter «Eingaben» eintragen.")}
+        </p>
+    };
     let closed = p.gap_closed;
     let difference = p.surplus_monthly.abs();
     let headline = if closed {
@@ -97,9 +118,11 @@ pub fn PensionStatus(summary: PlanSummary, retirement_year: i32, target_replacem
                     <li><span class="legend__swatch coverage__part--gap"></span>"Lücke " <strong>{format_chf(difference)}</strong></li>
                 })}
             </ul>
+            {pension_detail}
             {next}
         </section>
     }
+    .into_any()
 }
 
 /// One line for the inputs tab, so every change shows at once whether the gap is closed.
@@ -107,6 +130,14 @@ pub fn PensionStatus(summary: PlanSummary, retirement_year: i32, target_replacem
 pub fn PensionBadge(#[prop(into)] summary: Signal<PlanSummary>) -> impl IntoView {
     move || {
         let p = summary.with(|s| s.pension.clone());
+        if p.required_monthly <= 0.0 {
+            return view! {
+                <p class="pension-badge" role="status">
+                    <span>"Trag deinen Nettolohn ein, dann zeigt sich, ob die Vorsorge reicht."</span>
+                </p>
+            }
+            .into_any();
+        }
         let coverage = format!("{:.0}% des Bedarfs gedeckt", (p.coverage * 100.0).floor());
         let text = if p.gap_closed {
             format!("Vorsorgelücke geschlossen · {coverage}")
@@ -119,6 +150,7 @@ pub fn PensionBadge(#[prop(into)] summary: Signal<PlanSummary>) -> impl IntoView
                 <span>{text}</span>
             </p>
         }
+        .into_any()
     }
 }
 

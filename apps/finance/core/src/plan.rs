@@ -88,9 +88,13 @@ pub struct Assumptions {
     pub withdrawal_rate: f64,
     /// Expected annual inflation, e.g. 0.02.
     pub inflation: f64,
-    /// AHV + Pensionskasse as share of the monthly net salary, e.g. 0.6.
-    pub state_pension_replacement_rate: f64,
-    /// Required retirement income as share of the monthly net salary, e.g. 0.8.
+    /// AHV pension per month in today's money; None: estimated from the salary.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ahv_monthly: Option<f64>,
+    /// Pensionskasse pension per month in today's money; None: estimated from the salary.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pension_fund_monthly: Option<f64>,
+    /// Required retirement income as share of the net salary (averaged over the year), e.g. 0.8.
     pub target_replacement_rate: f64,
 }
 
@@ -122,19 +126,17 @@ pub enum AssumptionField {
     SalaryPaymentsPerYear,
     WithdrawalRate,
     Inflation,
-    StatePensionReplacementRate,
     TargetReplacementRate,
 }
 
 impl AssumptionField {
-    pub const ALL: [AssumptionField; 8] = [
+    pub const ALL: [AssumptionField; 7] = [
         Self::CurrentYear,
         Self::RetirementYear,
         Self::MonthlyNetSalary,
         Self::SalaryPaymentsPerYear,
         Self::WithdrawalRate,
         Self::Inflation,
-        Self::StatePensionReplacementRate,
         Self::TargetReplacementRate,
     ];
 
@@ -147,7 +149,6 @@ impl AssumptionField {
             Self::SalaryPaymentsPerYear => "Monatslöhne pro Jahr",
             Self::WithdrawalRate => "Entnahmerate",
             Self::Inflation => "Inflation",
-            Self::StatePensionReplacementRate => "AHV + PK (vom Lohn)",
             Self::TargetReplacementRate => "Nötige Rente (vom Lohn)",
         }
     }
@@ -161,7 +162,6 @@ impl AssumptionField {
             Self::SalaryPaymentsPerYear => "salaryPaymentsPerYear",
             Self::WithdrawalRate => "withdrawalRate",
             Self::Inflation => "inflation",
-            Self::StatePensionReplacementRate => "statePensionReplacementRate",
             Self::TargetReplacementRate => "targetReplacementRate",
         }
     }
@@ -174,7 +174,6 @@ impl AssumptionField {
             Self::SalaryPaymentsPerYear => a.salary_payments_per_year,
             Self::WithdrawalRate => a.withdrawal_rate,
             Self::Inflation => a.inflation,
-            Self::StatePensionReplacementRate => a.state_pension_replacement_rate,
             Self::TargetReplacementRate => a.target_replacement_rate,
         }
     }
@@ -187,7 +186,6 @@ impl AssumptionField {
             Self::SalaryPaymentsPerYear => &mut a.salary_payments_per_year,
             Self::WithdrawalRate => &mut a.withdrawal_rate,
             Self::Inflation => &mut a.inflation,
-            Self::StatePensionReplacementRate => &mut a.state_pension_replacement_rate,
             Self::TargetReplacementRate => &mut a.target_replacement_rate,
         };
         *field = value;

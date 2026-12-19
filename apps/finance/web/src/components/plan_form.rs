@@ -3,14 +3,15 @@
 //! Lists are keyed by asset id and year, so typing never re-creates an input
 //! (and the cursor stays where it is).
 
+use finanzapp_core::pensions::{estimated_ahv_monthly, estimated_pension_fund_monthly};
 use finanzapp_core::{
-    AssetCategory, AssumptionField, FinancialPlan, add_asset, add_past_year, asset_mut, next_past_year, remove_asset,
-    remove_snapshot, set_snapshot_balance, set_snapshot_contribution,
+    AssetCategory, AssumptionField, Assumptions, FinancialPlan, add_asset, add_past_year, asset_mut, next_past_year,
+    remove_asset, remove_snapshot, set_snapshot_balance, set_snapshot_contribution,
 };
 use leptos::prelude::*;
 
 use super::number_field::NumberField;
-use crate::browser::confirm;
+use crate::browser::{confirm, format_amount};
 use crate::draft::PlanDraft;
 
 fn error_at(editor: PlanDraft, path: String) -> Signal<Option<String>> {
@@ -46,11 +47,45 @@ const ASSUMPTION_GROUPS: [(&str, &[AssumptionInput]); 3] = [
         &[
             input(AssumptionField::WithdrawalRate, None, true),
             input(AssumptionField::Inflation, None, true),
-            input(AssumptionField::StatePensionReplacementRate, None, true),
             input(AssumptionField::TargetReplacementRate, None, true),
         ],
     ),
 ];
+
+/// AHV and PK per month; an empty field uses the estimate shown in it.
+#[component]
+fn PensionInputs(editor: PlanDraft) -> impl IntoView {
+    type Get = fn(&Assumptions) -> Option<f64>;
+    type Set = fn(&mut Assumptions, Option<f64>);
+    let draft = editor.draft;
+    let field = move |label: &'static str,
+                      key: &'static str,
+                      hint: &'static str,
+                      get: Get,
+                      set: Set,
+                      estimate: fn(&Assumptions) -> f64| {
+        let placeholder =
+            Signal::derive(move || draft.with(|p| format!("Schätzung {}", format_amount(estimate(&p.assumptions)))));
+        view! {
+            <NumberField label unit="CHF" optional=true hint placeholder
+                path=format!("assumptions.{key}")
+                value=Signal::derive(move || draft.with(|p| get(&p.assumptions)))
+                error=error_at(editor, format!("assumptions.{key}"))
+                on_change={move |v: Option<f64>| draft.update(|p| set(&mut p.assumptions, v))} />
+        }
+    };
+    view! {
+        <fieldset class="form-group">
+            <legend>"Renten pro Monat"</legend>
+            {field("AHV-Rente", "ahvMonthly",
+                "Leer lassen: Schätzung aus dem Lohn. Genau: Rentenvorausberechnung der Ausgleichskasse. Die 13. AHV-Rente rechnet die App dazu.",
+                |a| a.ahv_monthly, |a, v| a.ahv_monthly = v, estimated_ahv_monthly)}
+            {field("Pensionskasse", "pensionFundMonthly",
+                "Leer lassen: Schätzung (25 % des Lohns). Genau: «voraussichtliche Altersrente» auf dem PK-Ausweis, pro Jahr ÷ 12.",
+                |a| a.pension_fund_monthly, |a, v| a.pension_fund_monthly = v, estimated_pension_fund_monthly)}
+        </fieldset>
+    }
+}
 
 #[component]
 fn AssumptionsSection(editor: PlanDraft) -> impl IntoView {
@@ -76,6 +111,7 @@ fn AssumptionsSection(editor: PlanDraft) -> impl IntoView {
                     }).collect_view()}
                 </fieldset>
             }).collect_view()}
+            <PensionInputs editor />
         </div>
     }
 }

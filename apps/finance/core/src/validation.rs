@@ -50,6 +50,7 @@ const CHF: Range = Range { min: 0.0, max: f64::INFINITY, integer: false, unit: U
 const RATE: Range = Range { min: -1.0, max: 10.0, integer: false, unit: Unit::Percent };
 const SHARE: Range = Range { min: 0.0, max: 10.0, integer: false, unit: Unit::Percent };
 const YEAR: Range = Range { min: MIN_YEAR, max: MAX_YEAR, integer: true, unit: Unit::Plain };
+const AMOUNT: Range = Range { min: 0.0, max: MAX_AMOUNT, integer: false, unit: Unit::Plain };
 const CONTRIBUTION: Range = Range { min: -MAX_AMOUNT, max: MAX_AMOUNT, integer: false, unit: Unit::Plain };
 
 fn show(value: f64, unit: Unit) -> String {
@@ -150,7 +151,11 @@ pub(crate) fn check_plan(plan: &FinancialPlan, prefix: &str, issues: &mut Issues
     let withdrawal = Range { min: 0.0, max: 1.0, integer: false, unit: Unit::Percent };
     issues.number(at("assumptions.withdrawalRate"), a.withdrawal_rate, &withdrawal);
     issues.number(at("assumptions.inflation"), a.inflation, &RATE);
-    issues.number(at("assumptions.statePensionReplacementRate"), a.state_pension_replacement_rate, &SHARE);
+    for (key, pension) in [("ahvMonthly", a.ahv_monthly), ("pensionFundMonthly", a.pension_fund_monthly)] {
+        if let Some(value) = pension {
+            issues.number(at(&format!("assumptions.{key}")), value, &AMOUNT);
+        }
+    }
     issues.number(at("assumptions.targetReplacementRate"), a.target_replacement_rate, &SHARE);
 
     for (i, (asset, out)) in plan.assets.iter().zip(normalized.assets.iter_mut()).enumerate() {
@@ -238,6 +243,8 @@ pub fn describe_path(plan: &FinancialPlan, path: &str) -> String {
         }
     };
     let described = match parts.as_slice() {
+        ["assumptions", "ahvMonthly"] => Some("AHV-Rente / Monat".to_owned()),
+        ["assumptions", "pensionFundMonthly"] => Some("PK-Rente / Monat".to_owned()),
         ["assumptions", key] => {
             AssumptionField::ALL.into_iter().find(|f| f.key() == *key).map(|f| f.label().to_owned())
         }
