@@ -9,6 +9,7 @@ use spaces_web::SpaceApp;
 use spaces_web::account::signed_in_user;
 use spaces_web::browser::{app_url, location_hash, replace_url, window};
 use spaces_web::components::admin::{AccessLinkForm, AccountOverview, AdminGate, SpaceOverview};
+use spaces_web::components::start::mark_hub_shown;
 use spaces_web::device::store_grant;
 
 /// The apps with shared spaces, in the order of the home screen.
@@ -16,6 +17,8 @@ const SPACE_APPS: [&SpaceApp; 3] = [&budget_core::SPACE_APP, &finanzapp_core::SP
 
 fn main() {
     console_error_panic_hook::set_once();
+    // «← Alle Apps» in the apps goes back here instead of opening the hub anew.
+    mark_hub_shown();
     mount_to_body(Root);
 }
 

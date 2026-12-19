@@ -299,6 +299,39 @@ fn account_card(spaces: Spaces) -> impl IntoView {
 const SIGN_OUT_QUESTION: &str = "Auf diesem Gerät abmelden? Es vergisst deinen Zugang und die Schlüssel deiner \
     Bereiche, in allen Apps. Zum Anmelden brauchst du wieder deinen Zugangslink und dein Passwort.";
 
+/// Set by the hub in this tab: the pages send no referrer, so this is how an
+/// app knows that going back leads to the hub and not off the site.
+const FROM_HUB: &str = "spaces.fromHub";
+
+/// For the hub: marks this tab as having shown it.
+pub fn mark_hub_shown() {
+    if let Ok(Some(storage)) = window().session_storage() {
+        let _ = storage.set_item(FROM_HUB, "1");
+    }
+}
+
+/// «← Alle Apps» in the header of the start page: goes back like the browser's
+/// own back button when the app was opened from the hub in this tab, so the
+/// hub keeps its scroll position. Opened directly (Home Screen, bookmark, a
+/// new tab), there is nothing of ours to go back to, so it opens the hub.
+#[component]
+pub fn BackToApps() -> impl IntoView {
+    let back = move |_| {
+        let window = window();
+        let from_hub = window
+            .session_storage()
+            .ok()
+            .flatten()
+            .is_some_and(|s| s.get_item(FROM_HUB).ok().flatten().is_some());
+        let went_back =
+            from_hub && window.history().is_ok_and(|h| h.length().unwrap_or(0) > 1 && h.back().is_ok());
+        if !went_back {
+            let _ = window.location().assign("/");
+        }
+    };
+    view! { <button type="button" class="button button--ghost" on:click=back>"← Alle Apps"</button> }
+}
+
 /// Who is signed in, and signing out of this device.
 fn account_line(user: String) -> impl IntoView {
     let leave = move |_| {

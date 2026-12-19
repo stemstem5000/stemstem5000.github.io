@@ -79,9 +79,3 @@
 @media (max-width: 640px) {
   .start-grid:has(> .start-stack) { grid-template-columns: 1fr; }
 }
-
-/* A link that looks like a button, e.g. «← Alle Apps» on the start page. */
-a.button {
-  display: inline-block;
-  text-decoration: none;
-}
