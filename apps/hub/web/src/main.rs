@@ -176,16 +176,25 @@ fn SignIn(welcomed: RwSignal<bool>, #[prop(into)] on_back: Callback<()>) -> impl
     }
 }
 
-/// The account's settings.
+/// The account's settings; for admins also the way to the admin area.
 #[component]
 fn Settings(#[prop(into)] on_back: Callback<()>) -> impl IntoView {
     let back = move |_| on_back.run(());
+    // Only the way there: the admin area checks the account itself.
+    let admin = move || signed_in_user().is_some_and(|user| spaces_core::account::is_admin(&user));
     view! {
         <main class="screen admin settings">
             <header class="admin__header">
                 <button type="button" class="button button--ghost" on:click=back>"← Zurück"</button>
                 <h1>"Einstellungen"</h1>
             </header>
+            <Show when=admin>
+                <section class="card stack">
+                    <h2>"Admin"</h2>
+                    <p class="muted">"Zugangslinks, Konten und die Bereiche aller Apps."</p>
+                    <div><a class="button" href="#admin">"Zum Adminbereich"</a></div>
+                </section>
+            </Show>
             <AccountSettings app=SPACE_APPS[0] />
         </main>
     }
