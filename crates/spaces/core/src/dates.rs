@@ -50,6 +50,40 @@ pub fn is_iso_date(value: &str) -> bool {
     parts(value).is_some_and(|(y, m, d)| from_days(days_from_civil(y, m, d)) == value)
 }
 
+/// A day as written in Switzerland (`1.3.2027`, `01.03.27`) as `YYYY-MM-DD`; None if it does not exist.
+/// Two-digit years are taken as 20xx.
+pub fn parse_swiss_date(text: &str) -> Option<String> {
+    let mut fields = text.trim().split('.');
+    let mut number = |max_len: usize| {
+        let field = fields.next()?.trim();
+        (!field.is_empty() && field.len() <= max_len && field.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| field.parse::<i64>().ok())
+            .flatten()
+            .map(|n| (n, field.len()))
+    };
+    let (d, _) = number(2)?;
+    let (m, _) = number(2)?;
+    let (y, len) = number(4)?;
+    if fields.next().is_some_and(|rest| !rest.trim().is_empty()) {
+        return None;
+    }
+    let y = match len {
+        2 => 2000 + y,
+        4 => y,
+        _ => return None,
+    };
+    let iso = format!("{y:04}-{m:02}-{d:02}");
+    is_iso_date(&iso).then_some(iso)
+}
+
+/// `YYYY-MM-DD` as written in Switzerland (`01.03.2027`); anything else unchanged.
+pub fn format_swiss_date(iso: &str) -> String {
+    match parts(iso) {
+        Some((y, m, d)) if is_iso_date(iso) => format!("{d:02}.{m:02}.{y:04}"),
+        _ => iso.to_owned(),
+    }
+}
+
 /// Milliseconds since 1970 for `YYYY-MM-DDTHH:MM[:SS[.fff]]Z` (as written by `Date.toISOString()`); None otherwise.
 pub fn iso_datetime_millis(text: &str) -> Option<i64> {
     if !is_iso_datetime(text) {

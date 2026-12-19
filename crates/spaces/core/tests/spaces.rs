@@ -854,3 +854,17 @@ fn the_admin_brings_back_a_file_removed_by_someone_else() {
     block_on(restore_removed(&t.store, &removed[0])).unwrap();
     assert_eq!(load(&t.store, &t.crypto, &t.space, 3).unwrap().revision, 3);
 }
+
+#[test]
+fn swiss_dates_are_read_and_written() {
+    use spaces_core::dates::{format_swiss_date, parse_swiss_date};
+    assert_eq!(parse_swiss_date("1.3.2027").as_deref(), Some("2027-03-01"));
+    assert_eq!(parse_swiss_date(" 01.03.27 ").as_deref(), Some("2027-03-01"));
+    assert_eq!(parse_swiss_date("29.2.2028").as_deref(), Some("2028-02-29"));
+    assert_eq!(parse_swiss_date("31.12.2026.").as_deref(), Some("2026-12-31"));
+    for wrong in ["", "29.2.2027", "3/1/2027", "2027-03-01", "1.13.2027", "1.3.202", "a.3.2027", "1.3"] {
+        assert_eq!(parse_swiss_date(wrong), None, "{wrong}");
+    }
+    assert_eq!(format_swiss_date("2027-03-01"), "01.03.2027");
+    assert_eq!(format_swiss_date("bald"), "bald");
+}

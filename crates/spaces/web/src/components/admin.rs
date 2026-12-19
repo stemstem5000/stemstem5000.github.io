@@ -10,6 +10,7 @@
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use spaces_core::account::{ACCOUNTS_DIR, account_path, list_accounts, parse_account_file};
+use spaces_core::dates::{format_swiss_date, parse_swiss_date};
 use spaces_core::links::{AccessGrant, MAX_PERSON_NAME, SpaceRequest, access_link};
 use spaces_core::restore::{Removed, find_removed, restore_removed};
 use spaces_core::space::{SPACES_DIR, list_spaces, listed_name, space_path};
@@ -367,16 +368,26 @@ pub fn AccessLinkForm(
     token: RwSignal<String>,
     person: RwSignal<String>,
 ) -> impl IntoView {
-    let expires = RwSignal::new(String::new());
+    // The expiry as typed (TT.MM.JJJJ), or none at all: GitHub allows tokens without an end.
+    let expires_text = RwSignal::new(String::new());
+    let never_expires = RwSignal::new(false);
+    let expires = Signal::derive(move || expires_text.with(|t| parse_swiss_date(t)));
+    let expiry_error = move || {
+        let text = expires_text.get();
+        (!never_expires.get() && !text.trim().is_empty() && expires.get().is_none())
+            .then_some("Bitte als Datum eingeben, z. B. 31.12.2027.")
+    };
+    let expiry_settled = move || never_expires.get() || expires.get().is_some();
     let link = Signal::derive(move || {
         let grant = AccessGrant {
             token: token.get(),
-            expires: Some(expires.get()).filter(|e| !e.is_empty()),
+            expires: if never_expires.get() { None } else { expires.get() },
             name: Some(person.get()).filter(|n| !n.trim().is_empty()),
         };
         access_link(&grant, &base)
     });
     let has_token = move || !token.with(|t| t.trim().is_empty());
+    let link_ready = move || has_token() && expiry_settled();
     view! {
         <section class="card stack">
             <h2>"Person einladen"</h2>
@@ -393,7 +404,7 @@ pub fn AccessLinkForm(
                     ": Fine-grained, nur Repository " <code>{repo.clone()}</code>
                     ", Berechtigung «Contents: Read and write». Ein Token pro Person, als Namen am besten ihren."
                 </li>
-                <li>"Token, Ablaufdatum und Name hier eintragen und den Link der Person schicken."</li>
+                <li>"Token, Ablaufdatum (oder «Läuft nicht ab») und Name hier eintragen und den Link der Person schicken."</li>
             </ol>
             <label class="field">
                 <span class="field__label">"Token für " {repo}</span>
@@ -401,18 +412,38 @@ pub fn AccessLinkForm(
                     placeholder=if cfg!(debug_assertions) { "Entwicklung: dev" } else { "github_pat_…" }
                     prop:value=move || token.get() on:input=move |ev| token.set(event_target_value(&ev)) />
             </label>
-            <label class="field">
+            <div class="field" class:field--invalid=move || expiry_error().is_some()>
                 <span class="field__label">"Läuft ab am (wie auf GitHub gewählt)"</span>
-                <input type="date" prop:value=move || expires.get() on:input=move |ev| expires.set(event_target_value(&ev)) />
-                <span class="field__hint">"Die App erinnert die Person einen Monat vorher, um einen neuen Link zu bitten."</span>
-            </label>
+                <Show when=move || !never_expires.get()>
+                    <input inputmode="decimal" autocomplete="off"
+                        placeholder="TT.MM.JJJJ" aria-label="Läuft ab am"
+                        aria-invalid=move || expiry_error().is_some().to_string()
+                        prop:value=move || expires_text.get() on:input=move |ev| expires_text.set(event_target_value(&ev)) />
+                </Show>
+                <label class="checkbox">
+                    <input type="checkbox" prop:checked=move || never_expires.get()
+                        on:change=move |ev| never_expires.set(event_target_checked(&ev)) />
+                    " Läuft nicht ab (auf GitHub «No expiration»)"
+                </label>
+                {move || expiry_error().map(|e| view! { <span class="field__error">{e}</span> })}
+                <span class="field__hint">{move || if never_expires.get() {
+                    "Der Zugang gilt, bis du den Token auf GitHub löschst.".to_owned()
+                } else if let Some(day) = expires.get() {
+                    format!("Gültig bis {}. Die App erinnert die Person einen Monat vorher, um einen neuen Link zu bitten.", format_swiss_date(&day))
+                } else {
+                    "Die App erinnert die Person einen Monat vorher, um einen neuen Link zu bitten.".to_owned()
+                }}</span>
+            </div>
             <label class="field">
                 <span class="field__label">"Name der Person"</span>
                 <input autocomplete="off" maxlength=MAX_PERSON_NAME.to_string() placeholder="z. B. anna"
                     prop:value=move || person.get() on:input=move |ev| person.set(event_target_value(&ev)) />
                 <span class="field__hint">"Vorschlag für ihren Benutzernamen; sie kann einen anderen wählen."</span>
             </label>
-            <Show when=has_token>
+            <Show when=move || has_token() && !expiry_settled()>
+                <p class="muted">"Für den Link noch das Ablaufdatum eintragen oder «Läuft nicht ab» wählen."</p>
+            </Show>
+            <Show when=link_ready>
                 <CopyField label="Zugangslink" value=link share_title=share_title.clone() />
                 <p class="muted">
                     "Der Link enthält den Token: nur direkt an die Person schicken (z. B. Signal), nicht in Gruppen oder "

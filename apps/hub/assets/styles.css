@@ -274,5 +274,10 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 .admin .field { display: flex; flex-direction: column; gap: 0.25rem; }
 .admin .field__label { font-size: 0.8rem; color: var(--text-secondary); }
 .admin input { font: inherit; padding: 0.45rem 0.6rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-primary); }
+.admin .field__hint { font-size: 0.78rem; color: var(--text-secondary); }
+.admin .field__error { font-size: 0.78rem; color: #d03b3b; }
+.admin .field--invalid input { border-color: #d03b3b; }
+.admin .checkbox { display: flex; align-items: center; gap: 0.4rem; font-size: 0.9rem; }
+.admin .checkbox input { padding: 0; }
 .space-overview { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .space-overview__item { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.6rem 0; border-top: 1px solid var(--border); }
