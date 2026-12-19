@@ -1,40 +1,146 @@
-//! Read-only views of the figures: KPI tiles, per-asset table, checks,
+//! Read-only views of the figures: pension status, KPI tiles, per-asset table, checks,
 //! projection table and returns.
 
 use finanzapp_core::{
-    Asset, CheckResult, Performance, PerformanceSummary, PlanSummary, Projection, ValidationIssue, YearResult,
+    Asset, CheckKind, CheckResult, Performance, PerformanceSummary, PlanSummary, Projection, RowKind, ValidationIssue,
+    YearResult,
 };
 use leptos::prelude::*;
 
-use crate::browser::{format_chf, format_percent};
+use super::wealth_chart::asset_color;
+use crate::browser::{format_amount, format_chf, format_percent, format_signed_amount};
+
+/// How the parts of the pension compare with the need: a bar with AHV + PK and the
+/// pension from own wealth, a marker at the need and, if short, the gap hatched.
+fn coverage_bar(state: f64, own: f64, required: f64) -> impl IntoView {
+    let scale = state.max(0.0) + own.max(0.0);
+    let scale = scale.max(required).max(1.0);
+    let pct = |v: f64| format!("{:.2}%", (v.max(0.0) / scale * 100.0).min(100.0));
+    let gap = (required - state - own).max(0.0);
+    let marker_at_end = required / scale > 0.85; // label to the left, so it stays inside
+    view! {
+        <div class="coverage" aria-hidden="true">
+            <div class="coverage__track">
+                <span class="coverage__part coverage__part--state" style:width=pct(state)></span>
+                <span class="coverage__part coverage__part--own" style:width=pct(own)></span>
+                {(gap > 0.0).then(|| view! { <span class="coverage__part coverage__part--gap" style:width=pct(gap)></span> })}
+            </div>
+            <span class="coverage__marker" class:coverage__marker--end=marker_at_end style:left=pct(required)>
+                <span class="coverage__marker-label">"Bedarf"</span>
+            </span>
+        </div>
+    }
+}
+
+/// The answer to «reicht es?» first: whether the pension gap is closed, how much of the
+/// need is covered, and what would close a remaining gap.
+#[component]
+pub fn PensionStatus(summary: PlanSummary, retirement_year: i32, target_replacement_rate: f64) -> impl IntoView {
+    let p = summary.pension;
+    let closed = p.gap_closed;
+    let difference = p.surplus_monthly.abs();
+    let headline = if closed {
+        "Vorsorgelücke geschlossen".to_owned()
+    } else {
+        format!("Vorsorgelücke: es fehlen {} pro Monat", format_chf(difference))
+    };
+    let next = if closed {
+        view! {
+            <p class="pension__next">
+                "Reserve: " <strong>{format_chf(difference)} " pro Monat"</strong> " mehr als nötig."
+            </p>
+        }
+        .into_any()
+    } else {
+        view! {
+            <div class="pension__next">
+                <p><strong>"So liesse sich die Lücke schliessen"</strong></p>
+                <ul>
+                    {p.extra_monthly_saving.map(|extra| view! {
+                        <li>
+                            <strong>{format!("+{} pro Monat", format_chf(extra))}</strong>
+                            " zusätzlich sparen, ab nächstem Jahr bis zur Pensionierung (bei "
+                            {format_percent(p.saving_return)} " Rendite p.a.)"
+                        </li>
+                    })}
+                    <li>
+                        "oder " <strong>{format_chf(p.missing_capital_real)}</strong>
+                        " mehr Vermögen bei der Pensionierung (heutige Kaufkraft)"
+                    </li>
+                    <li class="muted">"oder später in Pension gehen, mehr Rendite annehmen oder den Bedarf senken (unter «Eingaben»)"</li>
+                </ul>
+            </div>
+        }
+        .into_any()
+    };
+    view! {
+        <section class=if closed { "card pension pension--good" } else { "card pension pension--gap" } aria-label="Vorsorge">
+            <div class="pension__head">
+                <span class="pension__icon" aria-hidden="true">{if closed { "✓" } else { "!" }}</span>
+                <div class="pension__text">
+                    <h2 class="pension__title">{headline}</h2>
+                    <p class="pension__sub">
+                        "Ab " {retirement_year} " voraussichtlich " <strong>{format_chf(p.total_monthly)}</strong>
+                        " pro Monat, Bedarf " {format_chf(p.required_monthly)} " (" {format_percent(target_replacement_rate)}
+                        " des Nettolohns). In heutiger Kaufkraft."
+                    </p>
+                </div>
+                <p class="pension__coverage">
+                    <span class="pension__coverage-value">{format!("{:.0}%", (p.coverage * 100.0).floor())}</span>
+                    <span class="pension__coverage-label">"gedeckt"</span>
+                </p>
+            </div>
+            {coverage_bar(p.state_monthly, p.own_monthly, p.required_monthly)}
+            <ul class="legend pension__legend">
+                <li><span class="legend__swatch coverage__part--state"></span>"AHV + PK " <strong>{format_chf(p.state_monthly)}</strong></li>
+                <li><span class="legend__swatch coverage__part--own"></span>"aus eigenem Vermögen " <strong>{format_chf(p.own_monthly)}</strong></li>
+                {(!closed).then(|| view! {
+                    <li><span class="legend__swatch coverage__part--gap"></span>"Lücke " <strong>{format_chf(difference)}</strong></li>
+                })}
+            </ul>
+            {next}
+        </section>
+    }
+}
+
+/// One line for the inputs tab, so every change shows at once whether the gap is closed.
+#[component]
+pub fn PensionBadge(#[prop(into)] summary: Signal<PlanSummary>) -> impl IntoView {
+    move || {
+        let p = summary.with(|s| s.pension.clone());
+        let coverage = format!("{:.0}% des Bedarfs gedeckt", (p.coverage * 100.0).floor());
+        let text = if p.gap_closed {
+            format!("Vorsorgelücke geschlossen · {coverage}")
+        } else {
+            format!("Lücke {} pro Monat · {coverage}", format_chf(-p.surplus_monthly))
+        };
+        view! {
+            <p class=if p.gap_closed { "pension-badge pension-badge--good" } else { "pension-badge pension-badge--gap" } role="status">
+                <StatusIcon passed=p.gap_closed />
+                <span>{text}</span>
+            </p>
+        }
+    }
+}
 
 #[component]
 pub fn KpiTiles(summary: PlanSummary, retirement_year: i32) -> impl IntoView {
-    let PlanSummary { wealth, pension, savings, .. } = summary;
+    let PlanSummary { wealth, savings, .. } = summary;
     let tiles = [
         (
             "Vermögen heute".to_owned(),
             format_chf(wealth.current),
-            format!("{} frei verfügbar", format_percent(wealth.available_share)),
+            format!("davon {} frei verfügbar (ohne 3a)", format_percent(wealth.available_share)),
         ),
         (
-            format!("Vermögen {retirement_year} (nominal)"),
-            format_chf(wealth.at_retirement_nominal),
-            format!("real {}", format_chf(wealth.at_retirement_real)),
-        ),
-        (
-            "Rente pro Monat".to_owned(),
-            format_chf(pension.total_monthly),
-            format!(
-                "Bedarf {} · Überschuss {}",
-                format_chf(pension.required_monthly),
-                format_chf(pension.surplus_monthly)
-            ),
+            format!("Vermögen bei Pensionierung {retirement_year}"),
+            format_chf(wealth.at_retirement_real),
+            format!("in heutiger Kaufkraft · nominal {}", format_chf(wealth.at_retirement_nominal)),
         ),
         (
             "Sparrate pro Monat".to_owned(),
             format_chf(savings.monthly),
-            format!("Sparquote {}", format_percent(savings.rate)),
+            format!("{} des Nettolohns", format_percent(savings.rate)),
         ),
     ];
     view! {
@@ -55,58 +161,82 @@ pub fn KpiTiles(summary: PlanSummary, retirement_year: i32) -> impl IntoView {
     }
 }
 
+/// An amount with a share below it, as in the per-asset table.
+fn amount_cell(amount: f64, share: Option<f64>) -> impl IntoView {
+    view! {
+        <td class="num">
+            {format_amount(amount)}
+            {share.map(|s| view! { <span class="cell-detail">{format_percent(s)}</span> })}
+        </td>
+    }
+}
+
 #[component]
-pub fn AssetSummaryTable(summary: PlanSummary, retirement_year: i32) -> impl IntoView {
+pub fn AssetSummaryTable(summary: PlanSummary, retirement_year: i32, assets: Vec<Asset>) -> impl IntoView {
     let last_year = retirement_year - 1;
-    let PlanSummary { wealth, pension, savings, assets } = summary;
+    let PlanSummary { wealth, pension, savings, assets: rows } = summary;
+    let has_prices = rows.iter().any(|a| a.unit_price_at_retirement.is_some());
     let facts = [
-        ("Vermögen investiert (3a + 3b)", wealth.current_invested),
-        ("Vermögen ohne 3a", wealth.current_excluding_pillar3a),
-        ("Vermögen 3b (investiert)", wealth.current_free_invested),
-        ("Eigenrente / Monat (real)", pension.own_monthly),
-        ("AHV + PK / Monat", pension.state_monthly),
-        ("Rente jährlich", pension.total_annual),
-        ("Sparrate / Jahr", savings.annual),
-        ("Jahreslohn netto", savings.annual_net_salary),
+        ("Investiert (3a + 3b)", wealth.current_invested),
+        ("Ohne Säule 3a", wealth.current_excluding_pillar3a),
+        ("Frei investiert (3b)", wealth.current_free_invested),
+        ("Sparrate pro Jahr", savings.annual),
+        ("Nettolohn pro Jahr", savings.annual_net_salary),
+        ("Rente pro Jahr", pension.total_annual),
     ];
+    let category_of = |id: &str| assets.iter().find(|a| a.id == id).map(|a| a.category.label()).unwrap_or_default();
     view! {
         <section class="card">
-            <h2>"Kennzahlen pro Anlage"</h2>
+            <h2>"Anlagen"</h2>
+            <p class="muted">"Beträge in CHF. Darunter der Anteil am Total."</p>
             <div class="table-scroll">
                 <table class="table">
                     <thead>
                         <tr>
                             <th>"Anlage"</th>
                             <th class="num">"Heute"</th>
-                            <th class="num">"Ende Jahr (Schätzung)"</th>
-                            <th class="num">{last_year}</th>
-                            <th class="num">"Sparen / Jahr"</th>
-                            <th class="num">"Anteil Sparrate"</th>
-                            <th class="num">"Anteil heute"</th>
-                            <th class="num">"Anteil " {last_year}</th>
-                            <th class="num">"Kurs " {retirement_year}</th>
+                            <th class="num">"Sparen / Monat"</th>
+                            <th class="num">"Ende " {last_year}</th>
+                            {has_prices.then(|| view! { <th class="num">"Kurs " {retirement_year}</th> })}
                         </tr>
                     </thead>
                     <tbody>
-                        {assets
+                        {rows
                             .into_iter()
                             .map(|a| {
+                                let color = asset_color(&assets, &a.asset_id);
+                                let category = category_of(&a.asset_id);
                                 view! {
                                     <tr>
-                                        <td>{a.name}</td>
-                                        <td class="num">{format_chf(a.current_balance)}</td>
-                                        <td class="num">{format_chf(a.year_end_estimate)}</td>
-                                        <td class="num">{format_chf(a.value_at_retirement)}</td>
-                                        <td class="num">{format_chf(a.annual_contribution)}</td>
-                                        <td class="num">{format_percent(a.share_of_contributions)}</td>
-                                        <td class="num">{format_percent(a.share_of_current_wealth)}</td>
-                                        <td class="num">{format_percent(a.share_at_retirement)}</td>
-                                        <td class="num">{a.unit_price_at_retirement.map_or("–".to_owned(), format_chf)}</td>
+                                        <td>
+                                            <span class="asset-name">
+                                                <span class="legend__swatch" style:background=color></span>
+                                                <span>
+                                                    {a.name.clone()}
+                                                    {(a.name != category).then(|| view! { <span class="cell-detail">{category}</span> })}
+                                                </span>
+                                            </span>
+                                        </td>
+                                        {amount_cell(a.current_balance, Some(a.share_of_current_wealth))}
+                                        {amount_cell(a.annual_contribution / 12.0, Some(a.share_of_contributions))}
+                                        {amount_cell(a.value_at_retirement, Some(a.share_at_retirement))}
+                                        {has_prices.then(|| view! {
+                                            <td class="num">{a.unit_price_at_retirement.map_or("–".to_owned(), format_amount)}</td>
+                                        })}
                                     </tr>
                                 }
                             })
                             .collect_view()}
                     </tbody>
+                    <tfoot>
+                        <tr>
+                            <td>"Total"</td>
+                            <td class="num">{format_amount(wealth.current)}</td>
+                            <td class="num">{format_amount(savings.monthly)}</td>
+                            <td class="num">{format_amount(wealth.at_retirement_nominal)}</td>
+                            {has_prices.then(|| view! { <td></td> })}
+                        </tr>
+                    </tfoot>
                 </table>
             </div>
             <dl class="facts">
@@ -128,7 +258,7 @@ pub fn StatusIcon(passed: bool) -> impl IntoView {
     }
 }
 
-/// Says nothing while every check passes. Otherwise a notice with only the
+/// Says nothing while every integrity check passes. Otherwise a notice with only the
 /// invalid inputs and the failed checks: they matter only when something is off.
 #[component]
 pub fn ChecksPanel(
@@ -137,7 +267,9 @@ pub fn ChecksPanel(
 ) -> impl IntoView {
     move || {
         let issues = issues.get();
-        let failed: Vec<_> = checks.get().into_iter().filter(|check| !check.passed).collect();
+        // The pension gap is a result, not a fault: it has its own card (PensionStatus).
+        let failed: Vec<_> =
+            checks.get().into_iter().filter(|check| !check.passed && check.kind == CheckKind::Integrity).collect();
         (!issues.is_empty() || !failed.is_empty()).then(|| view! {
             <section class="card checks-notice" role="status">
                 <h2>"Bitte prüfen"</h2>
@@ -163,44 +295,63 @@ pub fn ChecksPanel(
 #[component]
 pub fn ProjectionTable(projection: Projection, assets: Vec<Asset>) -> impl IntoView {
     let header_assets = assets.clone();
+    let asset_count = assets.len();
     view! {
         <section class="card">
             <h2>"Projektion"</h2>
-            <p class="muted">"«Wert bei Pension» = Bestand des Jahres, ohne weitere Einzahlungen bis zur Pensionierung verzinst."</p>
+            <p class="muted">
+                "Beträge in CHF, Bestand jeweils Ende Jahr. «Wert bei Pension» = Bestand des Jahres, ohne weitere "
+                "Einzahlungen bis zur Pensionierung verzinst; «erreicht» zeigt, wie viel des Vermögens bei der "
+                "Pensionierung damit schon angespart ist."
+            </p>
             <div class="table-scroll">
-                <table class="table">
+                <table class="table projection-table">
                     <thead>
+                        <tr class="table__groups">
+                            <th class="sticky-col"></th>
+                            <th colspan=asset_count + 1 class="group">"Bestand"</th>
+                            <th colspan="2" class="group">"Veränderung"</th>
+                            <th colspan="3" class="group">"Wert bei Pension"</th>
+                        </tr>
                         <tr>
-                            <th>"Jahr"</th>
-                            <th>"Art"</th>
+                            <th class="sticky-col">"Jahr"</th>
                             {header_assets.into_iter().map(|a| view! { <th class="num">{a.name}</th> }).collect_view()}
-                            <th class="num">"Total"</th>
+                            <th class="num group-end">"Total"</th>
                             <th class="num">"Zuwachs"</th>
-                            <th class="num">"Anteil Sparen"</th>
-                            <th class="num">"Wert bei Pension"</th>
+                            <th class="num group-end">"davon Sparen"</th>
+                            <th class="num">"nominal"</th>
                             <th class="num">"real"</th>
-                            <th class="num">"Ziel kumuliert"</th>
-                            <th class="num">"Zielanteil"</th>
+                            <th class="num">"erreicht"</th>
                         </tr>
                     </thead>
                     <tbody>
                         {projection.rows.into_iter().map(|row| {
                             let cells = assets.iter().map(|a| {
                                 let balance = row.balances.get(&a.id).copied().unwrap_or(0.0);
-                                view! { <td class="num">{format_chf(balance)}</td> }
+                                view! { <td class="num">{format_amount(balance)}</td> }
                             }).collect_view();
+                            let progress = format!("{:.1}%", (row.goal_progress * 100.0).clamp(0.0, 100.0));
+                            let kind = row.kind;
                             view! {
-                                <tr class=format!("row--{}", row.kind.key())>
-                                    <td>{row.year}</td>
-                                    <td><span class=format!("tag tag--{}", row.kind.key())>{row.kind.label()}</span></td>
+                                <tr class=format!("row--{}", kind.key())>
+                                    <td class="sticky-col">
+                                        {row.year}
+                                        {(kind != RowKind::Forecast).then(|| view! {
+                                            <span class=format!("tag tag--{}", kind.key())>{kind.label()}</span>
+                                        })}
+                                    </td>
                                     {cells}
-                                    <td class="num strong">{format_chf(row.total)}</td>
-                                    <td class="num">{format_chf(row.total_change)}</td>
-                                    <td class="num">{format_percent(row.contribution_share_of_change)}</td>
-                                    <td class="num">{format_chf(row.value_at_retirement_nominal)}</td>
-                                    <td class="num">{format_chf(row.value_at_retirement_real)}</td>
-                                    <td class="num">{format_percent(row.goal_progress)}</td>
-                                    <td class="num">{format_percent(row.goal_share)}</td>
+                                    <td class="num strong group-end">{format_amount(row.total)}</td>
+                                    <td class="num" class:negative=row.total_change < 0.0>{format_signed_amount(row.total_change)}</td>
+                                    <td class="num group-end">{format_percent(row.contribution_share_of_change)}</td>
+                                    <td class="num">{format_amount(row.value_at_retirement_nominal)}</td>
+                                    <td class="num">{format_amount(row.value_at_retirement_real)}</td>
+                                    <td class="num" title=format!("Beitrag dieses Jahres: +{}", format_percent(row.goal_share.max(0.0)))>
+                                        <span class="progress">
+                                            {format_percent(row.goal_progress)}
+                                            <span class="progress__bar"><span style:width=progress></span></span>
+                                        </span>
+                                    </td>
                                 </tr>
                             }
                         }).collect_view()}

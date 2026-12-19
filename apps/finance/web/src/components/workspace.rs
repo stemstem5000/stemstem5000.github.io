@@ -3,7 +3,9 @@
 use finanzapp_core::storage::{Revision, latest_revision};
 use leptos::prelude::*;
 
-use super::overview::{AssetSummaryTable, ChecksPanel, KpiTiles, ProjectionTable, ReturnsView};
+use super::overview::{
+    AssetSummaryTable, ChecksPanel, KpiTiles, PensionBadge, PensionStatus, ProjectionTable, ReturnsView,
+};
 use super::plan_form::PlanForm;
 use super::wealth_chart::WealthChart;
 use crate::browser::{confirm, format_date_time};
@@ -40,16 +42,21 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
     let projection = Signal::derive(move || plan.evaluated.with(|(_, e)| e.projection.clone()));
     let assets = Signal::derive(move || plan.evaluated.with(|(p, _)| p.assets.clone()));
     let retirement_year = move || plan.evaluated.with(|(p, _)| p.assumptions.retirement_year());
+    let target_rate = move || plan.evaluated.with(|(p, _)| p.assumptions.target_replacement_rate);
     let issues: Signal<_> = plan.issues.into();
     match view {
         PlanView::Overview => view! {
             <ChecksPanel checks issues />
+            {move || view! {
+                <PensionStatus summary=summary.get() retirement_year=retirement_year() target_replacement_rate=target_rate() />
+            }}
             {move || view! { <KpiTiles summary=summary.get() retirement_year=retirement_year() /> }}
             <WealthChart projection assets />
-            {move || view! { <AssetSummaryTable summary=summary.get() retirement_year=retirement_year() /> }}
+            {move || view! { <AssetSummaryTable summary=summary.get() retirement_year=retirement_year() assets=assets.get() /> }}
         }
         .into_any(),
         PlanView::Inputs => view! {
+            <PensionBadge summary />
             <ChecksPanel checks issues />
             <PlanForm editor=plan />
         }

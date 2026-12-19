@@ -33,8 +33,11 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
 - **Eingaben**: Anlagen (Säule 3a, frei investiert, Liquidität) mit Stand, Sparrate,
   Rendite und optional einem Kurs. Annahmen zu Pensionierung, Lohn, Entnahmerate,
   Inflation und Renten. Historie vergangener Jahre mit «Jahr abschliessen».
-- **Auswertung**: Kennzahlen, gestapeltes Diagramm der Vermögensentwicklung,
-  Jahr-für-Jahr-Projektion und Kennzahlen pro Anlage. Dazu die erzielte Rendite aus
+- **Auswertung**: Zuoberst, ob die Vorsorgelücke geschlossen ist: wie viel Prozent des
+  Bedarfs gedeckt sind (AHV + PK und eigenes Vermögen als Balken) und, falls nicht, wie viel
+  zusätzliches Sparen pro Monat oder Vermögen sie schliessen würde. Dieselbe Angabe steht als
+  Zeile über den Eingaben und ändert sich beim Tippen. Dazu Kennzahlen, gestapeltes Diagramm
+  der Vermögensentwicklung, Jahr-für-Jahr-Projektion und Kennzahlen pro Anlage. Dazu die erzielte Rendite aus
   der Historie (Modified Dietz).
 - **Ohne Verbindung**: Ein Service Worker (`assets/sw.js`) hält die App auf dem Gerät, sie
   startet auch offline. Online-Bereiche, die das Gerät schon einmal geöffnet hat, öffnen sich

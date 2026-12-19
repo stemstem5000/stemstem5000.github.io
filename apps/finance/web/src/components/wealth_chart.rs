@@ -40,6 +40,11 @@ fn series_of(assets: &[Asset]) -> Vec<Series> {
         .collect()
 }
 
+/// The colour an asset has in the chart, so tables can mark assets the same way.
+pub fn asset_color(assets: &[Asset], id: &str) -> String {
+    series_of(assets).into_iter().find(|s| s.id == id).map_or_else(|| "var(--series-neutral)".into(), |s| s.color)
+}
+
 /// Width of the chart container, kept up to date with a ResizeObserver.
 fn observe_width(container: NodeRef<Div>) -> RwSignal<f64> {
     let width = RwSignal::new(720.0);

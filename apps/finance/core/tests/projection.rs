@@ -119,6 +119,24 @@ fn has_no_missing_capital_when_the_gap_is_closed() {
     let pension = evaluate_plan(&with_state_pension(1.0), AS_OF).summary.pension;
     assert!(pension.gap_closed);
     assert_eq!(pension.missing_capital_real, 0.0);
+    assert_eq!(pension.extra_monthly_saving, None);
+    assert!(pension.coverage >= 1.0);
+}
+
+#[test]
+fn the_extra_monthly_saving_closes_the_gap() {
+    let mut plan = with_state_pension(0.0);
+    let pension = evaluate_plan(&plan, AS_OF).summary.pension;
+    assert_close(pension.coverage, pension.total_monthly / pension.required_monthly, 9);
+    assert_eq!(pension.saving_return, 0.1); // the only invested asset
+    let extra = pension.extra_monthly_saving.expect("a gap with years left");
+    plan.assets[0].monthly_contribution += extra;
+    // Saving the extra amount from next year on covers the need exactly; this year's
+    // remaining month comes on top (large here: a gap of 3 years' savings is huge).
+    let closed = evaluate_plan(&plan, AS_OF).summary.pension;
+    assert!(closed.gap_closed);
+    let this_year = extra * 1.1f64.powi(2) * 0.04 / 12.0;
+    assert_close(closed.surplus_monthly, this_year, 6);
 }
 
 #[test]

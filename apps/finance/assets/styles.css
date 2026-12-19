@@ -324,3 +324,71 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 .space-overview { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .5rem; }
 .space-overview__item { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .5rem 0; border-top: 1px solid var(--border, rgba(127,127,127,.25)); }
 .space-overview__item code { font-size: .8em; }
+
+/* Pension status: the first thing on the overview */
+.pension { display: flex; flex-direction: column; gap: 16px; border-width: 2px; }
+.pension--good { border-color: var(--good); }
+.pension--gap { border-color: var(--critical); }
+.pension__head { display: flex; align-items: flex-start; gap: 14px; }
+.pension__icon { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 1.3rem; font-weight: 700; }
+.pension--good .pension__icon { background: var(--good); }
+.pension--gap .pension__icon { background: var(--critical); }
+.pension__text { flex: 1; min-width: 0; }
+.pension__title { font-size: 1.35rem; margin: 0 0 4px; }
+.pension__sub { margin: 0; color: var(--text-secondary); }
+.pension__sub strong { color: var(--text-primary); }
+.pension__coverage { margin: 0; display: flex; flex-direction: column; align-items: flex-end; flex: none; }
+.pension__coverage-value { font-size: 2rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.pension--good .pension__coverage-value { color: var(--good); }
+.pension--gap .pension__coverage-value { color: var(--critical); }
+.pension__coverage-label { font-size: 0.8rem; color: var(--text-secondary); }
+.pension__legend strong { color: var(--text-primary); font-weight: 600; font-variant-numeric: tabular-nums; }
+.pension__next { margin: 0; padding: 12px 14px; border-radius: 10px; background: var(--page); font-size: 0.92rem; }
+.pension__next p { margin: 0 0 6px; }
+.pension__next ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.pension__next .muted { margin: 0; font-size: 0.85rem; }
+p.pension__next { padding: 10px 14px; }
+
+.coverage { position: relative; padding-top: 18px; }
+.coverage__track { display: flex; height: 16px; border-radius: 8px; overflow: hidden; background: var(--grid); }
+.coverage__part { display: block; height: 100%; }
+.coverage__part--state { background: var(--series-neutral); }
+.coverage__part--own { background: var(--accent); }
+.coverage__part--gap { background: repeating-linear-gradient(135deg, var(--critical) 0 3px, transparent 3px 7px); opacity: 0.55; }
+.coverage__marker { position: absolute; top: 12px; bottom: -4px; width: 0; border-left: 2px solid var(--text-primary); }
+.coverage__marker-label { position: absolute; top: -14px; transform: translateX(-50%); font-size: 0.72rem; color: var(--text-secondary); white-space: nowrap; }
+.coverage__marker--end .coverage__marker-label { transform: translateX(-100%); margin-left: -4px; }
+.legend__swatch.coverage__part--gap { opacity: 0.8; }
+
+.pension-badge { margin: 0; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: var(--radius); border: 2px solid; background: var(--surface-1); font-weight: 600; font-size: 0.95rem; }
+.pension-badge--good { border-color: var(--good); }
+.pension-badge--gap { border-color: var(--critical); }
+
+/* Tables with many numbers */
+.asset-name { display: flex; align-items: center; gap: 8px; }
+.asset-name .legend__swatch { flex: none; }
+.table tfoot td { font-weight: 600; border-top: 1px solid var(--axis); border-bottom: 0; }
+.table .group-end { border-right: 1px solid var(--grid); }
+.table__groups th { border-bottom: 0; padding-bottom: 0; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+.table__groups .group { text-align: center; border-left: 1px solid var(--grid); }
+.table .sticky-col { position: sticky; left: 0; z-index: 1; background: var(--surface-1); }
+.table tbody tr:hover .sticky-col { background: var(--page); }
+.projection-table .sticky-col .tag { margin-left: 6px; }
+.row--estimate td { background: color-mix(in srgb, var(--accent) 8%, var(--surface-1)); font-weight: 600; }
+.table .negative { color: var(--critical); }
+.progress { display: inline-flex; align-items: center; gap: 6px; }
+.progress__bar { display: inline-block; width: 36px; height: 6px; border-radius: 3px; background: var(--grid); overflow: hidden; }
+.progress__bar span { display: block; height: 100%; background: var(--accent); }
+
+@media (max-width: 600px) {
+  .kpis { grid-template-columns: 1fr 1fr; }
+  .kpis .kpi:first-child { grid-column: 1 / -1; }
+  .pension__head { flex-wrap: wrap; gap: 10px; }
+  .pension__icon { width: 32px; height: 32px; font-size: 1.05rem; }
+  .pension__title { font-size: 1.1rem; }
+  .pension__text { display: contents; }
+  .pension__title { flex: 1; min-width: 0; }
+  .pension__coverage { order: 1; }
+  .pension__sub { order: 2; flex-basis: 100%; }
+  .pension__coverage-value { font-size: 1.5rem; }
+}

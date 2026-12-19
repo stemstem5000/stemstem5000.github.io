@@ -1,7 +1,7 @@
 //! Key figures of a plan: wealth, pension, savings and per-asset shares.
 
 use crate::math::{growth_factor, safe_divide, sum};
-use crate::plan::{AssetCategory, FinancialPlan};
+use crate::plan::{Asset, AssetCategory, FinancialPlan};
 use crate::projection::{Projection, RowKind, annual_contribution, total_annual_contribution};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -49,6 +49,14 @@ pub struct PensionSummary {
     /// Additional wealth at retirement (in today's money) that would close the gap
     /// at the given withdrawal rate; 0 if there is no gap.
     pub missing_capital_real: f64,
+    /// Share of the required income the total pension covers (1 = exactly covered).
+    pub coverage: f64,
+    /// Additional monthly savings, from next year until retirement, that would close
+    /// the gap at `saving_return`; `None` without a gap or without years left to save.
+    pub extra_monthly_saving: Option<f64>,
+    /// Expected return used for `extra_monthly_saving`: invested assets, weighted
+    /// by their monthly contribution (or by their balance if nothing is saved).
+    pub saving_return: f64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -87,6 +95,19 @@ pub fn summarize_plan(plan: &FinancialPlan, projection: &Projection) -> PlanSumm
     let state_monthly = a.monthly_net_salary * a.state_pension_replacement_rate;
     let required_monthly = a.monthly_net_salary * a.target_replacement_rate;
     let total_monthly = own_monthly + state_monthly;
+    let missing_capital_real = safe_divide(0f64.max(required_monthly - total_monthly) * 12.0, a.withdrawal_rate);
+    let saving_return = typical_return(assets);
+    // Contributions at each year end from next year until the last projected year, like the projection.
+    let saving_years = years_until_retirement - 1.0;
+    let extra_monthly_saving = (missing_capital_real > 0.0 && saving_years >= 1.0).then(|| {
+        let missing_nominal = missing_capital_real * growth_factor(a.inflation, years_until_retirement);
+        let annuity = if saving_return == 0.0 {
+            saving_years
+        } else {
+            (growth_factor(saving_return, saving_years) - 1.0) / saving_return
+        };
+        missing_nominal / annuity / 12.0
+    });
 
     PlanSummary {
         wealth: WealthSummary {
@@ -106,7 +127,10 @@ pub fn summarize_plan(plan: &FinancialPlan, projection: &Projection) -> PlanSumm
             surplus_monthly: total_monthly - required_monthly,
             total_annual: own_monthly * 12.0 + state_monthly * a.salary_payments_per_year,
             gap_closed: total_monthly >= required_monthly,
-            missing_capital_real: safe_divide(0f64.max(required_monthly - total_monthly) * 12.0, a.withdrawal_rate),
+            missing_capital_real,
+            coverage: safe_divide(total_monthly, required_monthly),
+            extra_monthly_saving,
+            saving_return,
         },
         savings: SavingsSummary {
             annual: savings_annual,
@@ -135,4 +159,15 @@ pub fn summarize_plan(plan: &FinancialPlan, projection: &Projection) -> PlanSumm
             })
             .collect(),
     }
+}
+
+/// Expected return of the invested assets (no cash), weighted by monthly contribution,
+/// or by balance if nothing is saved; 0 without invested assets.
+fn typical_return(assets: &[Asset]) -> f64 {
+    let invested: Vec<&Asset> = assets.iter().filter(|x| x.category != AssetCategory::Cash).collect();
+    let weighted = |weight: fn(&Asset) -> f64| {
+        let total = sum(invested.iter().map(|x| weight(x)));
+        (total > 0.0).then(|| sum(invested.iter().map(|x| weight(x) * x.expected_return)) / total)
+    };
+    weighted(|x| x.monthly_contribution).or_else(|| weighted(|x| x.balance)).unwrap_or(0.0)
 }

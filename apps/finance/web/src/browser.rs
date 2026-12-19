@@ -57,6 +57,12 @@ thread_local! {
     static CHF: Function = Intl::NumberFormat::new(&locales(), &options(&[
         ("style", "currency".into()), ("currency", "CHF".into()), ("maximumFractionDigits", 0.into()),
     ])).format();
+    static AMOUNT: Function = Intl::NumberFormat::new(&locales(), &options(&[
+        ("maximumFractionDigits", 0.into()),
+    ])).format();
+    static SIGNED_AMOUNT: Function = Intl::NumberFormat::new(&locales(), &options(&[
+        ("maximumFractionDigits", 0.into()), ("signDisplay", "exceptZero".into()),
+    ])).format();
     static COMPACT: Function = Intl::NumberFormat::new(&locales(), &options(&[
         ("notation", "compact".into()), ("maximumFractionDigits", 1.into()),
     ])).format();
@@ -74,6 +80,16 @@ fn apply(format: &'static std::thread::LocalKey<Function>, value: JsValue) -> St
 
 pub fn format_chf(value: f64) -> String {
     apply(&CHF, value.into())
+}
+
+/// Whole francs without the currency, for tables whose caption says «in CHF».
+pub fn format_amount(value: f64) -> String {
+    apply(&AMOUNT, value.into())
+}
+
+/// Like [`format_amount`], with a sign: `+1’200`, `−300`, `0`.
+pub fn format_signed_amount(value: f64) -> String {
+    apply(&SIGNED_AMOUNT, value.into())
 }
 
 pub fn format_compact(value: f64) -> String {
