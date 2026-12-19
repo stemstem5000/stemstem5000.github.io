@@ -1,4 +1,4 @@
-//! What the home screen shows: the list of apps and the footer note.
+//! What the home screen shows: the list of apps, how to install them and the footer note.
 //!
 //! Plain data without the browser, so tests can check it with `cargo test`.
 
@@ -37,21 +37,43 @@ pub const APPS: &[App] = &[
     },
 ];
 
-/// Note at the bottom of the screen.
-pub const FOOTER: &str = "Alle Apps speichern online und verschlüsselt – allein oder geteilt, \
-     ohne Passphrase liest niemand mit. Oder als Datei auf deinem Gerät. Ein Zugangslink gilt für alle Apps.";
+/// Note at the bottom of the screen: a short lead in bold, then the text.
+pub const FOOTER: &[(&str, &str)] = &[
+    (
+        "Online und verschlüsselt.",
+        "Alle Apps speichern deine Daten online, für dich allein oder mit anderen geteilt, zum Beispiel ein \
+         gemeinsames Haushaltsbudget. Verschlüsselt wird auf deinem Gerät: Ohne Passphrase liest niemand mit, \
+         auch GitHub nicht, wo die Daten liegen. Lesbar ist nur der Name eines Bereichs.",
+    ),
+    (
+        "Oder nur auf deinem Gerät.",
+        "Jede App arbeitet auch mit einer Datei, die du öffnest und speicherst. Dann wird nichts hochgeladen.",
+    ),
+    (
+        "Ein Zugang für alles.",
+        "Du bekommst einen persönlichen Zugangslink. Er gilt für alle Apps; beim ersten Öffnen legst du ein Konto \
+         mit Benutzername und Passwort an, auf weiteren Geräten meldest du dich damit an.",
+    ),
+];
 
-/// How to put the home screen on a phone's home screen, per platform.
+/// How to install the home screen on a phone, per platform.
 pub struct InstallGuide {
     pub platform: &'static str,
     pub steps: &'static [&'static str],
 }
 
 /// Heading of the instructions; they are hidden once the page runs from the home screen.
-pub const INSTALL_TITLE: &str = "Auf den Home-Bildschirm";
+pub const INSTALL_TITLE: &str = "Als App aufs Smartphone installieren";
+
+/// Shown above the instructions.
+pub const INSTALL_INTRO: &str = "Die Apps sind Web-Apps: Du installierst sie direkt aus dem Browser, ohne App Store \
+     und ohne Download. Danach öffnest du sie wie jede andere App über ein Symbol auf dem Home-Bildschirm, im \
+     Vollbild ohne Adressleiste. Einmal geöffnet, starten sie auch ohne Internet.";
 
 /// Shown under the instructions.
-pub const INSTALL_NOTE: &str = "Ein Symbol genügt: Alle Apps öffnen sich darin, ohne Adressleiste.";
+pub const INSTALL_NOTE: &str = "Es genügt, diese Startseite zu installieren: Von hier aus erreichst du alle Apps. \
+     Wer eine App oft braucht, installiert sie auf dieselbe Weise zusätzlich mit eigenem Symbol. Neue Versionen \
+     kommen von selbst, ohne Update im App Store.";
 
 pub const INSTALL: &[InstallGuide] = &[
     InstallGuide {
@@ -60,7 +82,8 @@ pub const INSTALL: &[InstallGuide] = &[
             "Diese Seite in Safari öffnen.",
             "Unten (iPad: oben) auf «Teilen» tippen, das Quadrat mit dem Pfeil nach oben.",
             "«Zum Home-Bildschirm» wählen; falls es fehlt, in der Liste nach unten scrollen.",
-            "Auf «Hinzufügen» tippen.",
+            "Falls angezeigt, «Als Web-App öffnen» eingeschaltet lassen, dann auf «Hinzufügen» tippen.",
+            "Das Symbol erscheint auf dem Home-Bildschirm.",
         ],
     },
     InstallGuide {
@@ -68,8 +91,9 @@ pub const INSTALL: &[InstallGuide] = &[
         steps: &[
             "Diese Seite in Chrome öffnen.",
             "Oben rechts auf das Menü ⋮ tippen.",
-            "«Zum Startbildschirm hinzufügen» oder «App installieren» wählen.",
-            "Mit «Hinzufügen» bzw. «Installieren» bestätigen.",
+            "«App installieren» oder «Zum Startbildschirm hinzufügen» wählen.",
+            "Mit «Installieren» bzw. «Hinzufügen» bestätigen.",
+            "Die App erscheint auf dem Startbildschirm und in der App-Übersicht.",
         ],
     },
 ];

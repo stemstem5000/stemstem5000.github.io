@@ -163,8 +163,14 @@ body {
   margin-top: 0.2rem;
 }
 
+.install__intro {
+  margin: 0 1rem 0.75rem;
+  line-height: 1.5;
+}
+
 .install__note {
   margin: 0.75rem 1rem 1rem;
+  line-height: 1.5;
 }
 
 /* Already on the home screen: nothing to explain. */
@@ -179,9 +185,8 @@ body {
   padding-top: 1.5rem;
 }
 
-.dock p {
-  margin: 0;
-  padding: 0.75rem 1rem;
+.dock__note {
+  padding: 0.85rem 1.1rem;
   border: 1px solid var(--border);
   border-radius: 14px;
   background: var(--surface);
@@ -189,12 +194,28 @@ body {
   -webkit-backdrop-filter: blur(12px);
   color: var(--text-secondary);
   font-size: 0.85rem;
-  text-align: center;
+  line-height: 1.5;
+  max-width: 40rem;
+  margin: 0 auto;
+}
+
+.dock__note p {
+  margin: 0;
+}
+
+.dock__note p + p {
+  margin-top: 0.5rem;
+}
+
+.dock__note strong {
+  color: var(--text-primary);
+  font-weight: 600;
 }
 
 /* Who is signed in: a quiet line under the note. */
 .dock .signed-in {
-  margin-top: 0.6rem;
+  margin: 0.6rem 0 0;
+  text-align: center;
   padding: 0;
   border: 0;
   background: none;

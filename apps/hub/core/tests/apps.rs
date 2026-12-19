@@ -31,6 +31,7 @@ fn every_icon_exists() {
 #[test]
 fn texts_are_not_empty() {
     assert!(!FOOTER.is_empty());
+    assert!(FOOTER.iter().all(|(lead, text)| !lead.is_empty() && !text.is_empty()));
     for app in APPS {
         assert!(!app.name.is_empty() && !app.hint.is_empty());
     }

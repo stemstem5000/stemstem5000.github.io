@@ -2,7 +2,7 @@
 //! at `#admin` personal access links, the accounts and the spaces of every app.
 //! A personal access link (`#access=…`) opened here is kept for every app.
 
-use hub_core::{APPS, FOOTER, INSTALL, INSTALL_NOTE, INSTALL_TITLE};
+use hub_core::{APPS, FOOTER, INSTALL, INSTALL_INTRO, INSTALL_NOTE, INSTALL_TITLE};
 use leptos::prelude::*;
 use spaces_core::links::parse_access;
 use spaces_web::SpaceApp;
@@ -138,6 +138,7 @@ fn Home(welcomed: RwSignal<bool>) -> impl IntoView {
             </nav>
             <details class="install">
                 <summary>{INSTALL_TITLE}</summary>
+                <p class="install__intro">{INSTALL_INTRO}</p>
                 <div class="install__guides">
                     {INSTALL
                         .iter()
@@ -154,7 +155,12 @@ fn Home(welcomed: RwSignal<bool>) -> impl IntoView {
                 <p class="install__note">{INSTALL_NOTE}</p>
             </details>
             <footer class="dock">
-                <p>{FOOTER}</p>
+                <div class="dock__note">
+                    {FOOTER
+                        .iter()
+                        .map(|(lead, text)| view! { <p><strong>{*lead}</strong> " " {*text}</p> })
+                        .collect_view()}
+                </div>
                 {user.map(|user| view! { <p class="signed-in">"Angemeldet als " <strong>{user}</strong></p> })}
             </footer>
         </main>
