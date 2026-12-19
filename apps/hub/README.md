@@ -5,7 +5,7 @@ Startbildschirm für alle meine Web-Apps.
 **Website:** https://stemstem5000.github.io/
 
 In Rust geschrieben: eine kleine [Leptos](https://leptos.dev)-Seite, die als WebAssembly
-im Browser läuft und mit [Trunk](https://trunkrs.dev) gebaut wird.
+im Browser läuft und mit [Trunk](https://trunk-rs.github.io/trunk/) gebaut wird.
 
 ## Admin
 

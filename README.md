@@ -1,7 +1,7 @@
 # stemstem5000.github.io
 
 Alle meine Web-Apps in einem Repository, in Rust ([Leptos](https://leptos.dev), als
-WebAssembly im Browser, gebaut mit [Trunk](https://trunkrs.dev)). Jede App bleibt eine eigene
+WebAssembly im Browser, gebaut mit [Trunk](https://trunk-rs.github.io/trunk/)). Jede App bleibt eine eigene
 Website mit eigener Adresse, eigenem Symbol auf dem Home-Bildschirm und eigenem Download:
 
 | App | Adresse | Ordner |

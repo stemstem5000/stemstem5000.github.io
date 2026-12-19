@@ -57,7 +57,7 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
 | `core/tests/` | Tests mit fiktiven Daten (aus den Vitest-Tests übernommen und ergänzt) |
 | `web/` | Oberfläche mit [Leptos](https://leptos.dev) (CSR), Öffnen/Speichern von Dateien, Zwischenstand im Browser, gemeinsame Budgets über `spaces-web` |
 | `assets/` | Stylesheet, Icons, Manifest und `boot.js`, das das WebAssembly startet |
-| `index.html`, `Trunk.toml` | Einstieg für [Trunk](https://trunkrs.dev), das die Website baut |
+| `index.html`, `Trunk.toml` | Einstieg für [Trunk](https://trunk-rs.github.io/trunk/), das die Website baut |
 
 Was aus der TypeScript-Version wohin kam:
 
