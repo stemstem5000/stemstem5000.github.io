@@ -137,6 +137,7 @@ name = "backen-web"
 version = "0.1.0"
 dependencies = [
  "backen-core",
+ "base64",
  "console_error_panic_hook",
  "futures-util",
  "js-sys",
@@ -1154,6 +1155,7 @@ dependencies = [
 name = "mahlzeiten-web"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "console_error_panic_hook",
  "futures-util",
  "js-sys",

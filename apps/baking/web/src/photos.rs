@@ -184,7 +184,7 @@ pub fn photo_state(photo_id: &str, source: PhotoSource) -> ArcRwSignal<PhotoStat
     let target = state.clone();
     spawn_local(async move {
         match source.load(&id).await.ok().flatten() {
-            Some(url) => target.set(PhotoState::Ready(url)),
+            Some(url) => target.set(PhotoState::Ready(display_url(url).await)),
             None => {
                 // A failed load (e.g. offline) is tried again next time.
                 MEMORY.with(|m| m.borrow_mut().remove(&id));
@@ -199,20 +199,53 @@ pub fn photo_state(photo_id: &str, source: PhotoSource) -> ArcRwSignal<PhotoStat
 /// memory, so they show at once when a list or dialog asks for them.
 /// Photos not on the device are left for [`photo_state`] to load.
 pub fn warm_cached_photos(photo_ids: Vec<String>) {
-    spawn_local(async move {
-        for id in photo_ids {
-            if MEMORY.with(|m| m.borrow().get(&id).is_some_and(|s| matches!(s.get_untracked(), PhotoState::Ready(_)))) {
-                continue;
+    let ready = |id: &String| MEMORY.with(|m| m.borrow().get(id).is_some_and(|s| matches!(s.get_untracked(), PhotoState::Ready(_))));
+    let missing: Vec<String> = photo_ids.into_iter().filter(|id| !ready(id)).collect();
+    if missing.is_empty() {
+        return;
+    }
+    // All at once, each set as soon as it is ready to paint.
+    let loads = missing.into_iter().map(|id| async move {
+        let Some(url) = cached_photo(&id).await else { return };
+        let shown = display_url(url).await;
+        // A list already waiting on this photo gets it through its own signal.
+        let waiting = MEMORY.with(|m| m.borrow().get(&id).cloned());
+        match waiting {
+            Some(state) => {
+                if !matches!(state.get_untracked(), PhotoState::Ready(_)) {
+                    state.set(PhotoState::Ready(shown));
+                }
             }
-            let Some(url) = cached_photo(&id).await else { continue };
-            // A list already waiting on this photo gets it through its own signal.
-            let waiting = MEMORY.with(|m| m.borrow().get(&id).cloned());
-            match waiting {
-                Some(state) => state.set(PhotoState::Ready(url)),
-                None => remember_photo(&id, &url),
-            }
+            None => remember_photo(&id, &shown),
         }
     });
+    spawn_local(async move {
+        futures_util::future::join_all(loads).await;
+    });
+}
+
+/// What an `<img>` shows for a photo: a short `blob:` address instead of the
+/// long data URL, already decoded by the browser so it paints at once instead
+/// of after the rest of the page. Falls back to the data URL.
+async fn display_url(data_url: String) -> String {
+    let Some(blob_url) = blob_url(&data_url) else { return data_url };
+    if let Ok(image) = web_sys::HtmlImageElement::new() {
+        image.set_src(&blob_url);
+        // Decoding fails only for a broken picture; the <img> then shows what it can.
+        let _ = JsFuture::from(image.decode()).await;
+    }
+    blob_url
+}
+
+fn blob_url(data_url: &str) -> Option<String> {
+    use base64::Engine as _;
+    let (mime, data) = data_url.strip_prefix("data:")?.split_once(";base64,")?;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(data).ok()?;
+    let parts = js_sys::Array::of1(&js_sys::Uint8Array::from(bytes.as_slice()));
+    let options = web_sys::BlobPropertyBag::new();
+    options.set_type(mime);
+    let blob = web_sys::Blob::new_with_u8_array_sequence_and_options(&parts, &options).ok()?;
+    web_sys::Url::create_object_url_with_blob(&blob).ok()
 }
 
 /// Remembers a photo just added, so it shows at once.
