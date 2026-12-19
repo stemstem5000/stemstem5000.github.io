@@ -35,7 +35,9 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
   Am Schluss zeigt er, ob das Budget aufgeht.
 - **Eingaben**: beliebig viele Einkommen und Kategorien. Eine Kategorie hat entweder einen
   eigenen Betrag oder setzt sich aus Positionen zusammen. Alles lässt sich umsortieren.
-- **Auswertung**: Kennzahlen, Flussdiagramm (Sankey) Einkommen → Kategorien → Positionen
+- **Auswertung**: Zuoberst, ob das Budget aufgeht: wie viel des Einkommens verteilt ist (als
+  Balken mit den Kategorien), was noch frei ist oder fehlt, und bei einem Fehlbetrag die grössten
+  Kategorien. Dieselbe Karte steht kompakt neben den Eingaben. Dazu ein Flussdiagramm (Sankey) Einkommen → Kategorien → Positionen
   inkl. «Nicht verteilt» oder «Fehlbetrag», alternativ ein Ringdiagramm. Dazu eine Tabelle
   mit Anteilen am Einkommen und Kontrollen.
 - **Ohne Verbindung**: Ein Service Worker (`assets/sw.js`) hält die App auf dem Gerät, sie

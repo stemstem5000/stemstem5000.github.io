@@ -5,7 +5,7 @@ use leptos::prelude::*;
 
 use super::budget_form::BudgetForm;
 use super::charts::BudgetChart;
-use super::overview::{CategoryTable, ChecksPanel, KpiTiles};
+use super::overview::{BudgetStatus, CategoryTable, ChecksPanel};
 use crate::browser::{confirm, format_date_time};
 use crate::draft::BudgetDraft;
 use crate::editor::{Editor, SaveProblem, Session};
@@ -175,13 +175,13 @@ pub fn overview_tab(inputs: BudgetDraft) -> impl IntoView {
     let issues: Signal<_> = inputs.issues.into();
     view! {
         <ChecksPanel checks issues />
-        <KpiTiles summary />
+        <BudgetStatus summary />
         <BudgetChart evaluation />
         <CategoryTable summary />
     }
 }
 
-/// The inputs, with the key figures beside them.
+/// The inputs, with whether the budget fits beside them.
 pub fn inputs_tab(inputs: BudgetDraft) -> impl IntoView {
     let summary = Signal::derive(move || inputs.evaluation.with(|e| e.summary.clone()));
     let checks = Signal::derive(move || inputs.evaluation.with(|e| e.checks.clone()));
@@ -190,8 +190,8 @@ pub fn inputs_tab(inputs: BudgetDraft) -> impl IntoView {
         <div class="grid-2 grid-2--inputs">
             <BudgetForm editor=inputs />
             <div class="stack sticky-side">
+                <BudgetStatus summary compact=true />
                 <ChecksPanel checks issues />
-                <KpiTiles summary compact=true />
             </div>
         </div>
     }
