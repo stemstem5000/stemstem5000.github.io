@@ -1,10 +1,12 @@
 # All web apps in one workspace: the home screen (hub), the apps and the crate
 # they share (crates/spaces). Each app stays its own site under its own path
-# (/meals/, /budget/, /finance/), built by Trunk from its folder in apps/.
+# (/meals/, /baking/, /budget/, /finance/), built by Trunk from its folder in apps/.
 [workspace]
 resolver = "3"
 # Listed one by one: Dependabot cannot read wildcards here.
 members = [
+    "apps/baking/core",
+    "apps/baking/web",
     "apps/budget/core",
     "apps/budget/web",
     "apps/finance/core",
@@ -26,9 +28,10 @@ publish = false
 [workspace.dependencies]
 hub-core = { path = "apps/hub/core" }
 mahlzeiten-core = { path = "apps/meals/core" }
+backen-core = { path = "apps/baking/core" }
 budget-core = { path = "apps/budget/core" }
 finanzapp-core = { path = "apps/finance/core" }
-# Shared encrypted spaces (crates/spaces), used by meals, budget and finance.
+# Shared encrypted spaces (crates/spaces), used by meals, baking, budget and finance.
 spaces-core = { path = "crates/spaces/core" }
 spaces-web = { path = "crates/spaces/web" }
 serde = { version = "1", features = ["derive"] }

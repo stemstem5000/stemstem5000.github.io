@@ -1,0 +1,45 @@
+//! Backen (the baking recipes): data model, merging and storage formats, without any user interface.
+//! Everything here is plain Rust and tested with `cargo test`.
+//!
+//! Built like Kochen (`apps/meals`), without plan and suggestions: baking is not
+//! every day, the app only collects recipes.
+
+pub mod dates;
+pub mod edits;
+pub mod emoji;
+pub mod examples;
+pub mod format;
+pub use spaces_core::links;
+pub mod merge;
+pub mod model;
+pub mod recipe_text;
+pub mod storage;
+pub mod validation;
+
+pub use dates::IsoDate;
+pub use edits::*;
+pub use examples::create_example_book;
+pub use merge::merge_books;
+pub use model::*;
+pub use validation::{ValidationIssue, ValidationResult, validate_book, validate_book_value};
+
+use spaces_core::{SpaceApp, Words};
+
+/// How this app keeps its shared spaces (crate spaces).
+pub const SPACE_APP: SpaceApp = SpaceApp {
+    title: "Backen",
+    storage_prefix: "backen-app",
+    repo_owner: "stemstem5000",
+    repo_name: "app-data",
+    data_dir: "baking",
+    words: Words {
+        space: "Rezeptbuch",
+        spaces: "Rezeptbücher",
+        of_space: "eures Rezeptbuchs",
+        content: "eure Rezepte",
+        example: "Familienrezepte",
+        this_space: "Dieses Rezeptbuch",
+        a_new_space: "ein neues Rezeptbuch",
+        a_space: "einem Rezeptbuch",
+    },
+};

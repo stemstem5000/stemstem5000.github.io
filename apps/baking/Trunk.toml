@@ -1,0 +1,20 @@
+[build]
+target = "index.html"
+dist = "dist"
+# Relative paths: the site works under any sub-path, e.g. GitHub Pages /<repo>/.
+public_url = "./"
+# Stable file names, so assets/boot.js can import the generated loader.
+filehash = false
+# Trunk's own loader is an inline script, which the Content-Security-Policy forbids.
+inject_scripts = false
+
+[serve]
+port = 8080
+# The live-reload script is inline as well.
+no_autoreload = true
+
+# Versions the app's own files, so browsers never mix cached old ones with a new page.
+[[hooks]]
+stage = "post_build"
+command = "sh"
+command_arguments = ["../../shared/cache-bust.sh"]

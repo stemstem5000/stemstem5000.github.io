@@ -1,0 +1,325 @@
+//! The recipes as cards with photo and the start of the recipe; reading and
+//! changing happens in a dialog. Filter by category, favourites and text.
+
+use std::collections::HashSet;
+
+use backen_core::recipe_text::card_excerpt;
+use backen_core::{CATEGORIES, Category, Recipe, create_recipe};
+use leptos::prelude::*;
+
+use super::parts::{RecipePhoto, baked_text};
+use super::public_recipes::PublicRecipeList;
+use super::recipe_dialogs::{RecipeDetail, RecipeEditor};
+use crate::book_ctx::use_book;
+use crate::browser::{compare_names, search_text};
+use crate::public_api::PublicRecipes;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Order {
+    Name,
+    Added,
+    Baked,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    View,
+    Edit,
+}
+
+/// Which recipes are shown: all, one category or the favourites.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Filter {
+    All,
+    Favorites,
+    Category(Category),
+}
+
+fn matches(recipe: &Recipe, query: &str, filter: Filter) -> bool {
+    let fits = match filter {
+        Filter::All => true,
+        Filter::Favorites => recipe.favorite,
+        Filter::Category(category) => recipe.category == category,
+    };
+    let q = search_text(query.trim());
+    fits && (q.is_empty()
+        || [&recipe.name, &recipe.ingredients, &recipe.recipe, &recipe.note, &recipe.yields]
+            .into_iter()
+            .chain(recipe.tags.iter())
+            .any(|text| search_text(text).contains(&q)))
+}
+
+#[component]
+fn RecipeCard(id: String, invalid: Memo<HashSet<String>>, #[prop(into)] on_open: Callback<()>) -> impl IntoView {
+    let ctx = use_book();
+    let api = use_context::<PublicRecipes>();
+    let recipe = {
+        let id = id.clone();
+        Memo::new(move |_| ctx.book.with(|b| b.recipe(&id).cloned()))
+    };
+    let is_invalid = {
+        let id = id.clone();
+        Signal::derive(move || invalid.with(|i| i.contains(&id)))
+    };
+    let photo = Signal::derive(move || recipe.get());
+    let favorite = move || recipe.with(|r| r.as_ref().is_some_and(|r| r.favorite));
+    let body = move || {
+        let r = recipe.get()?;
+        let excerpt = card_excerpt(&r.ingredients, &r.recipe);
+        let tags = (!r.tags.is_empty()).then(|| {
+            let tags = r.tags.iter().map(|t| view! { <span class="tag">{t.clone()}</span> }).collect_view();
+            view! { <span class="meal-card__tags">{tags}</span> }
+        });
+        let yields = r.yields.trim().to_owned();
+        let oven = r.oven.trim().to_owned();
+        let author =
+            r.source.as_ref().map(|s| api.map_or_else(|| "übernommen".to_owned(), |a| a.author_of(&s.space_id)));
+        Some(view! {
+            <span class="meal-card__name">{if r.name.trim().is_empty() { "Ohne Namen".to_owned() } else { r.name.clone() }}</span>
+            <span class="meal-card__meta">
+                <span title="Kategorie">{r.category.label()}</span>
+                {(!yields.is_empty()).then(|| view! { <span title="Menge / Form">"◯ " {yields}</span> })}
+                {(!oven.is_empty()).then(|| view! { <span title="Backen">"🔥 " {oven}</span> })}
+                {author.map(|a| view! { <span title="Rezept aus">"📖 " {a}</span> })}
+            </span>
+            {tags}
+            {if excerpt.is_empty() {
+                view! { <span class="meal-card__recipe meal-card__recipe--empty">"Noch kein Rezept"</span> }.into_any()
+            } else {
+                view! { <span class="meal-card__recipe">{excerpt}</span> }.into_any()
+            }}
+            <span class="meal-card__status">{ctx.today.with(|today| baked_text(&r, today))}</span>
+        })
+    };
+    view! {
+        <li>
+            <button type="button" class="meal-card" class:meal-card--invalid=move || is_invalid.get()
+                on:click=move |_| on_open.run(())>
+                <RecipePhoto of=photo class="meal-card__photo">
+                    <span class="meal-card__badges">
+                        <Show when=favorite><span class="badge badge--favorite">"★ Favorit"</span></Show>
+                        <Show when=move || is_invalid.get()><span class="badge badge--invalid">"Eingabe prüfen"</span></Show>
+                        <Show when=move || recipe.with(|r| r.as_ref().is_some_and(|r| r.published.is_some()))>
+                            <span class="badge">"öffentlich"</span>
+                        </Show>
+                    </span>
+                </RecipePhoto>
+                <span class="meal-card__body">{body}</span>
+            </button>
+        </li>
+    }
+}
+
+#[component]
+pub fn RecipeList() -> impl IntoView {
+    let ctx = use_book();
+    let api = use_context::<PublicRecipes>();
+    let public_view = RwSignal::new(false);
+    let new_name = RwSignal::new(String::new());
+    let new_category = RwSignal::new(Category::Cake);
+    let query = RwSignal::new(String::new());
+    let order = RwSignal::new(Order::Name);
+    let filter = RwSignal::new(Filter::All);
+    let open = RwSignal::new(None::<(String, Mode)>);
+
+    // Recipes with invalid input are marked, so they can be found and fixed.
+    let invalid = Memo::new(move |_| {
+        ctx.validation.with(|v| {
+            let issues = v.as_ref().err().map(Vec::as_slice).unwrap_or_default();
+            ctx.book.with(|b| {
+                issues
+                    .iter()
+                    .filter_map(|i| i.path.strip_prefix("recipes.")?.split('.').next()?.parse::<usize>().ok())
+                    .filter_map(|index| b.recipes.get(index).map(|r| r.id.clone()))
+                    .collect::<HashSet<_>>()
+            })
+        })
+    });
+    let count = move || ctx.book.with(|b| b.recipes.len());
+    let sorted_ids = Memo::new(move |_| {
+        ctx.book.with(|b| {
+            let current = filter.get();
+            let mut recipes: Vec<&Recipe> =
+                b.recipes.iter().filter(|r| query.with(|q| matches(r, q, current))).collect();
+            match order.get() {
+                Order::Added => {}
+                Order::Name => recipes.sort_by(|a, b| compare_names(&a.name, &b.name)),
+                // Never baked last; the most recent first.
+                Order::Baked => recipes.sort_by(|a, b| b.last_baked.cmp(&a.last_baked)),
+            }
+            recipes.into_iter().map(|r| r.id.clone()).collect::<Vec<_>>()
+        })
+    });
+    // Only the categories that have recipes get a filter button.
+    let used_categories = Memo::new(move |_| {
+        ctx.book
+            .with(|b| CATEGORIES.into_iter().filter(|c| b.recipes.iter().any(|r| r.category == *c)).collect::<Vec<_>>())
+    });
+    let has_favorites = move || ctx.book.with(|b| b.recipes.iter().any(|r| r.favorite));
+
+    let add = move |ev: leptos::ev::SubmitEvent| {
+        ev.prevent_default();
+        let name = new_name.get_untracked().trim().to_owned();
+        if name.is_empty() {
+            return;
+        }
+        let recipe = ctx.book.with_untracked(|b| create_recipe(b, &name, new_category.get_untracked()));
+        let id = recipe.id.clone();
+        ctx.edit(|b| {
+            if !b.recipes.iter().any(|r| r.id == recipe.id) {
+                b.recipes.push(recipe);
+            }
+        });
+        new_name.set(String::new());
+        open.set(Some((id, Mode::Edit)));
+    };
+
+    let chip = move |value: Filter, label: String| {
+        view! {
+            <button type="button" class="chip" class:chip--active=move || filter.get() == value
+                aria-pressed=move || (filter.get() == value).to_string()
+                on:click=move |_| filter.set(if filter.get_untracked() == value { Filter::All } else { value })>
+                {label}
+            </button>
+        }
+    };
+    let chips = move || {
+        let categories = used_categories.get();
+        (categories.len() > 1 || has_favorites()).then(|| {
+            view! {
+                <div class="chips" role="group" aria-label="Filter">
+                    {chip(Filter::All, "Alle".to_owned())}
+                    {has_favorites().then(|| chip(Filter::Favorites, "★ Favoriten".to_owned()))}
+                    {categories.into_iter().map(|c| chip(Filter::Category(c), format!("{} {}", c.emoji(), c.label()))).collect_view()}
+                </div>
+            }
+        })
+    };
+
+    let category_options = move || {
+        CATEGORIES
+            .into_iter()
+            .map(|c| view! { <option value=c.key() selected=move || new_category.get() == c>{c.label()}</option> })
+            .collect_view()
+    };
+
+    let dialog = move || {
+        let (id, mode) = open.get()?;
+        if ctx.book.with_untracked(|b| b.recipe(&id).is_none()) {
+            return None;
+        }
+        Some(match mode {
+            Mode::View => {
+                let edit_id = id.clone();
+                view! {
+                    <RecipeDetail id on_edit=move || open.set(Some((edit_id.clone(), Mode::Edit))) on_close=move || open.set(None) />
+                }
+                .into_any()
+            }
+            Mode::Edit => {
+                let done_id = id.clone();
+                view! {
+                    <RecipeEditor id
+                        on_done=move || {
+                            open.set(Some((done_id.clone(), Mode::View)));
+                            ctx.step_done();
+                            if let Some(api) = api { api.publish_changes(&done_id); }
+                        }
+                        on_removed=move || { open.set(None); ctx.step_done(); } />
+                }
+                .into_any()
+            }
+        })
+    };
+
+    let own_list = move || {
+        view! {
+            <div class="meal-toolbar">
+                <form class="add-meal" on:submit=add>
+                    <input placeholder="Neues Rezept, z. B. Schoggikuchen" maxlength="100" aria-label="Neues Rezept"
+                        prop:value=move || new_name.get() on:input=move |ev| new_name.set(event_target_value(&ev)) />
+                    <select aria-label="Kategorie" on:change=move |ev| {
+                        if let Some(c) = Category::from_key(&event_target_value(&ev)) { new_category.set(c); }
+                    }>{category_options}</select>
+                    <button type="submit" class="button button--primary" disabled=move || new_name.with(|n| n.trim().is_empty())>
+                        "Hinzufügen"
+                    </button>
+                </form>
+                <Show when=move || { count() > 1 }>
+                    <div class="meal-toolbar__filters">
+                        <input type="search" placeholder="Suchen" aria-label="Rezepte suchen"
+                            prop:value=move || query.get() on:input=move |ev| query.set(event_target_value(&ev)) />
+                        <select aria-label="Sortieren" on:change=move |ev| order.set(match event_target_value(&ev).as_str() {
+                            "added" => Order::Added,
+                            "baked" => Order::Baked,
+                            _ => Order::Name,
+                        })>
+                            <option value="name" selected=move || order.get() == Order::Name>"nach Name"</option>
+                            <option value="added" selected=move || order.get() == Order::Added>"wie erfasst"</option>
+                            <option value="baked" selected=move || order.get() == Order::Baked>"zuletzt gebacken"</option>
+                        </select>
+                    </div>
+                </Show>
+            </div>
+            {chips}
+            {move || if count() == 0 {
+                view! { <p class="empty">"Noch keine Rezepte. Erfasst oben eure Lieblingsrezepte – vom Zopf bis zur Geburtstagstorte."</p> }.into_any()
+            } else if sorted_ids.with(Vec::is_empty) {
+                let message = if query.with(|q| q.trim().is_empty()) {
+                    "Kein Rezept in dieser Auswahl.".to_owned()
+                } else {
+                    format!("Kein Rezept passt zu «{}».", query.get_untracked().trim())
+                };
+                view! { <p class="empty">{message}</p> }.into_any()
+            } else {
+                view! {
+                    <ul class="meal-grid">
+                        <For each=move || sorted_ids.get() key=|id| id.clone() let:id>
+                            <RecipeCard id=id.clone() invalid on_open=move || {
+                                let mode = if invalid.with_untracked(|i| i.contains(&id)) { Mode::Edit } else { Mode::View };
+                                open.set(Some((id.clone(), mode)));
+                            } />
+                        </For>
+                    </ul>
+                }.into_any()
+            }}
+        }
+    };
+    let intro = move || {
+        if public_view.get() {
+            "Was andere veröffentlicht haben. Tippe auf ein Rezept, um es zu lesen oder zu übernehmen."
+        } else {
+            "Eure Backrezepte. Tippe auf ein Rezept, um es zu lesen oder zu bearbeiten."
+        }
+    };
+
+    view! {
+        <section class="card">
+            <div class="card__head">
+                <div>
+                    <h2>"Rezepte"</h2>
+                    <p class="muted">{intro}</p>
+                </div>
+                {api.map(|_| view! {
+                    <div class="tabs tabs--compact" role="tablist" aria-label="Rezepte">
+                        <button type="button" role="tab" aria-selected=move || (!public_view.get()).to_string()
+                            class="tab" class:tab--active=move || !public_view.get() on:click=move |_| public_view.set(false)>"Eigene"</button>
+                        <button type="button" role="tab" aria-selected=move || public_view.get().to_string()
+                            class="tab" class:tab--active=move || public_view.get() on:click=move |_| public_view.set(true)>"Veröffentlicht"</button>
+                    </div>
+                })}
+            </div>
+            {move || if public_view.get() && api.is_some() {
+                view! {
+                    <PublicRecipeList on_taken=move |id: String| {
+                        public_view.set(false);
+                        open.set(Some((id, Mode::View)));
+                    } />
+                }.into_any()
+            } else {
+                own_list().into_any()
+            }}
+            {dialog}
+        </section>
+    }
+}

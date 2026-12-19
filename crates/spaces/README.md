@@ -1,6 +1,6 @@
 # Spaces
 
-Gemeinsame, verschlüsselte Bereiche für die Web-Apps (Budget, Finanzen, Kochen),
+Gemeinsame, verschlüsselte Bereiche für die Web-Apps (Backen, Budget, Finanzen, Kochen),
 in Rust, als WebAssembly im Browser.
 
 Ein **Bereich** ist eine verschlüsselte Datei mit eigener Passphrase in einem privaten

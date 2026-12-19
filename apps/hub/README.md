@@ -43,6 +43,7 @@ trunk serve          # http://localhost:8080
 
 | App        | Link                                       |
 | ---------- | ------------------------------------------ |
+| Backen     | https://stemstem5000.github.io/baking/     |
 | Budget     | https://stemstem5000.github.io/budget/     |
 | Finanzen   | https://stemstem5000.github.io/finance/    |
 | Kochen     | https://stemstem5000.github.io/meals/      |

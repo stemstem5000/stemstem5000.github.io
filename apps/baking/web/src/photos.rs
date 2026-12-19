@@ -1,0 +1,202 @@
+//! Photos in the browser: shrinking a chosen picture, a cache on this device
+//! and where each storage mode keeps them. Components only see a [`PhotoSource`].
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use backen_core::storage::Crypto;
+use backen_core::storage::document::Photos;
+use backen_core::storage::photos::{is_photo_data_url, read_shared_photo, write_shared_photo};
+use backen_core::storage::public::read_public_photo;
+use leptos::prelude::*;
+use leptos::task::spawn_local;
+use serde_json::Value;
+use spaces_core::Space;
+use wasm_bindgen::{JsCast, JsValue};
+use wasm_bindgen_futures::JsFuture;
+use web_sys::{CanvasRenderingContext2d, CryptoKey, HtmlCanvasElement, ImageBitmap};
+
+use crate::browser::{describe_js_error, document, window};
+use spaces_web::idb::KeyValueDb;
+use spaces_web::store::Store;
+use spaces_web::web_crypto::WebCrypto;
+
+// Shrinking: phone photos are several MB; a recipe needs far less.
+
+const MAX_SIDE: f64 = 1200.0;
+/// Keeps one photo well below the 1 MB GitHub returns in one piece, even after encryption.
+const MAX_DATA_URL_LENGTH: usize = 450_000;
+
+pub async fn shrink_image(file: &web_sys::File) -> Result<String, String> {
+    let unreadable = || "Das Bild konnte nicht gelesen werden. Versuche ein JPEG oder PNG.".to_owned();
+    let promise = window().create_image_bitmap_with_blob(file).map_err(|_| unreadable())?;
+    let bitmap: ImageBitmap = JsFuture::from(promise).await.map_err(|_| unreadable())?.unchecked_into();
+    let result = draw(&bitmap);
+    bitmap.close();
+    result
+}
+
+fn draw(bitmap: &ImageBitmap) -> Result<String, String> {
+    let unsupported = |_| "Bilder werden in diesem Browser nicht unterstützt.".to_owned();
+    let (width, height) = (f64::from(bitmap.width()), f64::from(bitmap.height()));
+    let (mut side, mut quality) = (MAX_SIDE, 0.82_f64);
+    loop {
+        let scale = (side / width.max(height)).min(1.0);
+        let canvas: HtmlCanvasElement = document().create_element("canvas").map_err(unsupported)?.unchecked_into();
+        canvas.set_width((width * scale).round().max(1.0) as u32);
+        canvas.set_height((height * scale).round().max(1.0) as u32);
+        let context: CanvasRenderingContext2d =
+            canvas.get_context("2d").map_err(unsupported)?.ok_or_else(|| unsupported(JsValue::NULL))?.unchecked_into();
+        let (w, h) = (f64::from(canvas.width()), f64::from(canvas.height()));
+        context.set_fill_style_str("#fff"); // transparent PNGs get a white background in the JPEG
+        context.fill_rect(0.0, 0.0, w, h);
+        context.draw_image_with_image_bitmap_and_dw_and_dh(bitmap, 0.0, 0.0, w, h).map_err(unsupported)?;
+        let data_url =
+            canvas.to_data_url_with_type_and_encoder_options("image/jpeg", &quality.into()).map_err(unsupported)?;
+        if data_url.len() <= MAX_DATA_URL_LENGTH || side < 300.0 {
+            return Ok(data_url);
+        }
+        side = (side * 0.8).round();
+        quality = (quality - 0.06).max(0.6);
+    }
+}
+
+// Cache on this device (IndexedDB): photos open quickly and the local mode keeps its photos here while a file is open.
+
+const CACHE: KeyValueDb = KeyValueDb { name: "backen-photos", store: "photos", key_path: None };
+
+pub async fn cached_photo(photo_id: &str) -> Option<String> {
+    CACHE.get(photo_id).await.ok()?.as_string().filter(|v| is_photo_data_url(v))
+}
+
+pub async fn cache_photo(photo_id: &str, data_url: &str) {
+    let _ = CACHE.put(photo_id, &data_url.into()).await;
+}
+
+/// The photos with these ids that are on this device.
+pub async fn cached_photos(photo_ids: &[String]) -> Photos {
+    let mut photos = Photos::new();
+    for id in photo_ids {
+        if let Some(data_url) = cached_photo(id).await {
+            photos.insert(id.clone(), Value::from(data_url));
+        }
+    }
+    photos
+}
+
+pub async fn cache_photos(photos: Option<&Photos>) {
+    for (id, value) in photos.into_iter().flatten() {
+        if let Some(data_url) = value.as_str() {
+            cache_photo(id, data_url).await;
+        }
+    }
+}
+
+// The two storage modes.
+
+#[derive(Clone)]
+pub enum PhotoSource {
+    /// File mode: photos stay on this device until the file is saved, which writes them into it.
+    Local,
+    /// Online: encrypted files in the data repository, cached on the device.
+    Shared { store: Rc<Store>, space: Space<CryptoKey> },
+}
+
+impl PhotoSource {
+    /// The photo as data URL; None if it no longer exists.
+    pub async fn load(&self, photo_id: &str) -> Result<Option<String>, String> {
+        if let Some(cached) = cached_photo(photo_id).await {
+            return Ok(Some(cached));
+        }
+        let PhotoSource::Shared { store, space } = self else { return Ok(None) };
+        // A photo of the book, or else of a published recipe it took over.
+        let own = read_shared_photo(&**store, &WebCrypto, &space.key, &space.id, photo_id).await;
+        let data_url = match own {
+            Ok(Some(url)) => Some(url),
+            Ok(None) => read_public_photo(&**store, photo_id).await.map_err(|e| e.to_string())?,
+            Err(error) => return Err(error.to_string()),
+        };
+        if let Some(url) = &data_url {
+            cache_photo(photo_id, url).await;
+        }
+        Ok(data_url)
+    }
+
+    /// Stores a new photo and returns its id.
+    pub async fn add(&self, data_url: &str) -> Result<String, String> {
+        match self {
+            PhotoSource::Local => {
+                let id = WebCrypto.random_hex(8);
+                // Must not fail silently: the photo exists nowhere else yet.
+                CACHE.put(&id, &data_url.into()).await.map_err(|e| describe_js_error(&e))?;
+                Ok(id)
+            }
+            PhotoSource::Shared { store, space } => {
+                let id = write_shared_photo(&**store, &WebCrypto, &space.key, &space.id, data_url)
+                    .await
+                    .map_err(|e| e.to_string())?;
+                cache_photo(&id, data_url).await;
+                Ok(id)
+            }
+        }
+    }
+}
+
+/// All photos with these ids, e.g. for a downloaded copy; missing ones are left out.
+pub async fn collect_photos(source: &PhotoSource, photo_ids: &[String]) -> Photos {
+    let loads = photo_ids.iter().map(|id| async move { (id.clone(), source.load(id).await.ok().flatten()) });
+    futures_util::future::join_all(loads)
+        .await
+        .into_iter()
+        .filter_map(|(id, url)| Some((id, Value::from(url?))))
+        .collect()
+}
+
+/// The photo source of the open book, for components.
+pub type PhotoContext = StoredValue<PhotoSource, LocalStorage>;
+
+pub fn use_photo_source() -> PhotoSource {
+    use_context::<PhotoContext>().map_or(PhotoSource::Local, |c| c.get_value())
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum PhotoState {
+    None,
+    Loading,
+    Ready(String),
+    Missing,
+}
+
+thread_local! {
+    /// Loaded photos for this page, so lists and dialogs do not ask twice.
+    static MEMORY: RefCell<HashMap<String, ArcRwSignal<PhotoState>>> = RefCell::new(HashMap::new());
+}
+
+/// The state of a photo, loaded once per page.
+pub fn photo_state(photo_id: &str, source: PhotoSource) -> ArcRwSignal<PhotoState> {
+    if let Some(state) = MEMORY.with(|m| m.borrow().get(photo_id).cloned()) {
+        return state;
+    }
+    let state = ArcRwSignal::new(PhotoState::Loading);
+    MEMORY.with(|m| m.borrow_mut().insert(photo_id.to_owned(), state.clone()));
+    let id = photo_id.to_owned();
+    let target = state.clone();
+    spawn_local(async move {
+        match source.load(&id).await.ok().flatten() {
+            Some(url) => target.set(PhotoState::Ready(url)),
+            None => {
+                // A failed load (e.g. offline) is tried again next time.
+                MEMORY.with(|m| m.borrow_mut().remove(&id));
+                target.set(PhotoState::Missing);
+            }
+        }
+    });
+    state
+}
+
+/// Remembers a photo just added, so it shows at once.
+pub fn remember_photo(photo_id: &str, data_url: &str) {
+    MEMORY
+        .with(|m| m.borrow_mut().insert(photo_id.to_owned(), ArcRwSignal::new(PhotoState::Ready(data_url.to_owned()))));
+}

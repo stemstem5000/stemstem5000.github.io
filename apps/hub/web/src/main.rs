@@ -12,8 +12,9 @@ use spaces_web::components::admin::{AccessLinkForm, AccountOverview, AdminGate, 
 use spaces_web::components::start::mark_hub_shown;
 use spaces_web::device::store_grant;
 
-/// The apps with shared spaces, in the order of the home screen.
-const SPACE_APPS: [&SpaceApp; 3] = [&budget_core::SPACE_APP, &finanzapp_core::SPACE_APP, &mahlzeiten_core::SPACE_APP];
+/// The apps with shared spaces. The first one (Budget) also opens the admin area, so it stays first.
+const SPACE_APPS: [&SpaceApp; 4] =
+    [&budget_core::SPACE_APP, &finanzapp_core::SPACE_APP, &mahlzeiten_core::SPACE_APP, &backen_core::SPACE_APP];
 
 fn main() {
     console_error_panic_hook::set_once();
