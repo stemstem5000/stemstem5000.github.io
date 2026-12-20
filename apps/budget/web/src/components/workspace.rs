@@ -2,6 +2,7 @@
 
 use budget_core::storage::{Revision, latest_revision};
 use leptos::prelude::*;
+use spaces_web::history::{History, history_buttons, keep_mine};
 
 use super::budget_form::BudgetForm;
 use super::charts::BudgetChart;
@@ -204,6 +205,7 @@ pub fn DocumentWorkspace(session: Session, #[prop(into)] on_close: Callback<()>)
         && session.document.revisions.len() == 1
         && session.draft.as_ref().unwrap_or(&latest_revision(&session.document).budget).incomes.is_empty();
     let editor = Editor::new(session);
+    let history = History::new(editor.draft, keep_mine);
     let tab = RwSignal::new(if is_empty_new { Tab::Inputs } else { Tab::Overview });
 
     let close = move |_| {
@@ -230,6 +232,7 @@ pub fn DocumentWorkspace(session: Session, #[prop(into)] on_close: Callback<()>)
                 <div class="header__title">
                     <button type="button" class="button button--ghost" on:click=close>"← Schliessen"</button>
                     <h1>{move || editor.document.with(|d| d.name.clone())}</h1>
+                    <span class="header__status">{history_buttons(history, None)}</span>
                 </div>
                 <nav class="tabs" role="tablist">
                     {TABS.into_iter().map(|(id, label)| view! {

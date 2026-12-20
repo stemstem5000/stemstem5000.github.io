@@ -15,6 +15,7 @@ use web_sys::CryptoKey;
 
 use crate::browser::{is_visible, now_iso, set_unsaved_work};
 use crate::device::store_seen_revision;
+use crate::history::History;
 use crate::offline::{load_copy, store_copy};
 use crate::store::Store;
 use crate::web_crypto::WebCrypto;
@@ -69,6 +70,8 @@ pub struct SpaceEditor<D: Doc> {
     pub space: StoredValue<Space<CryptoKey>, LocalStorage>,
     /// This device's person, written into the space's list of members with the next save.
     member: StoredValue<Option<Member>>,
+    /// Undo and redo of this person's edits.
+    pub history: History<D>,
 }
 
 impl<D: Doc> Clone for SpaceEditor<D> {
@@ -120,6 +123,7 @@ impl<D: Doc> SpaceEditor<D> {
             store: StoredValue::new_local(store),
             space: StoredValue::new_local(space),
             member: StoredValue::new(None),
+            history: History::new(draft, D::merge),
         };
 
         // Remember the newest revision seen, so an older file is noticed later, also after a restart.
@@ -219,12 +223,27 @@ impl<D: Doc> SpaceEditor<D> {
     /// A step is finished (dialog closed, click in the plan): save soon instead of waiting.
     pub fn step_done(&self) {
         self.step_done.set(true);
+        self.history.seal();
+    }
+
+    /// Takes back the newest edit; saved soon after.
+    pub fn undo(&self) {
+        if self.history.undo() {
+            self.step_done.set(true);
+        }
+    }
+
+    /// Does the edit undone last again; saved soon after.
+    pub fn redo(&self) {
+        if self.history.redo() {
+            self.step_done.set(true);
+        }
     }
 
     /// Makes another document (an older version, an imported file) the current one; it is saved right after.
     pub fn replace(&self, document: D) {
         self.draft.set(document);
-        self.step_done.set(true);
+        self.step_done();
     }
 
     /// Keeps the encrypted copy on this device up to date: the state last
@@ -283,6 +302,7 @@ impl<D: Doc> SpaceEditor<D> {
         if document == current.document && name.trim() == current.name {
             return;
         }
+        self.history.rebase(&document);
         self.draft.set(document);
         self.name.set(name);
         self.step_done.set(true);
@@ -348,12 +368,14 @@ impl<D: Doc> SpaceEditor<D> {
                 }
                 self.step_done.set(false);
                 // Keep edits made while saving: merge them onto what was saved.
+                let history = self.history;
                 self.draft.update(|current| {
                     *current = if *current == document {
                         result.synced.document.clone()
                     } else {
                         D::merge(&document, current, &result.synced.document)
                     };
+                    history.rebase(current);
                 });
                 self.error.set(None);
                 self.offline.set(false);
@@ -387,6 +409,7 @@ impl<D: Doc> SpaceEditor<D> {
         match result.and_then(|latest| latest.ok_or(Error::MissingSpace)) {
             Ok(latest) => {
                 if latest.sha != current.sha && unchanged() {
+                    self.history.rebase(&latest.document);
                     self.draft.set(latest.document.clone());
                     self.name.set(latest.name.clone());
                     self.synced.set(latest);

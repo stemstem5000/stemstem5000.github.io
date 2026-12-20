@@ -2,7 +2,16 @@
    Uses the colour variables of the app's own styles.css. */
 
 /* Save indicator at the right of the header: dot, time or word, refresh. */
-.header__status { margin-left: auto; display: flex; }
+.header__status { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.history { display: inline-flex; gap: 2px; }
+.history__button {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; padding: 0;
+  color: var(--text-secondary); background: transparent;
+  border: 1px solid transparent; border-radius: 999px; cursor: pointer;
+}
+.history__button:hover:not(:disabled) { background: var(--surface-1); border-color: var(--border); }
+.history__button:disabled { opacity: 0.3; cursor: default; }
 .syncpill {
   display: inline-flex; align-items: center; gap: 6px;
   font: inherit; font-size: 0.8rem; line-height: 1; white-space: nowrap;

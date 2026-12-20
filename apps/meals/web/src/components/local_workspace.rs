@@ -1,6 +1,7 @@
 //! A plan kept in a JSON file on this device, saved by hand – like the budget app.
 
 use leptos::prelude::*;
+use spaces_web::history::{History, history_buttons, keep_mine};
 use mahlzeiten_core::storage::plan_document::{Revision, latest_revision};
 
 use super::plan_editor::{PlanEditor, download_plan_copy, today_signal};
@@ -159,6 +160,7 @@ fn RevisionList(editor: DocEditor) -> impl IntoView {
 #[component]
 pub fn LocalWorkspace(session: Session, #[prop(into)] on_close: Callback<()>) -> impl IntoView {
     let editor = DocEditor::new(session);
+    let history = History::new(editor.draft, keep_mine);
     let today = today_signal();
     let ctx = PlanCtx::new(editor.draft, editor.validation, today, None);
 
@@ -184,7 +186,7 @@ pub fn LocalWorkspace(session: Session, #[prop(into)] on_close: Callback<()>) ->
     view! {
         <PlanEditor title mode_label="Datei" ctx photos=PhotoSource::Local
             invalid_note="Speichern geht erst, wenn alle Eingaben gültig sind:" on_close=close
-            bar=move || view! { <SaveBar editor /> }
+            bar=move || view! { <SaveBar editor /> } status=move || view! { {history_buttons(history, None)} <span class="tag">"Datei"</span> }
             more=move || view! {
                 <section class="card">
                     <h2>"Lesbare Kopie"</h2>

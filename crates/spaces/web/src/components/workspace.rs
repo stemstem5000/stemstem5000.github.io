@@ -13,6 +13,7 @@ use crate::browser::{app_url, confirm, copy_to_clipboard, format_date_time, form
 use crate::config::app;
 use crate::device::{access_expiry, expiring_access, store_key};
 use crate::editor::{Doc, SpaceEditor, SyncStatus};
+use crate::history::history_buttons;
 use crate::web_crypto::WebCrypto;
 
 fn status_text<D: Doc>(editor: SpaceEditor<D>) -> String {
@@ -68,7 +69,8 @@ fn status_class(status: SyncStatus) -> &'static str {
     }
 }
 
-/// Small indicator for the header: whether everything is saved and shared.
+/// Small indicator for the header: whether everything is saved and shared,
+/// after the arrows to undo and redo.
 /// A tap saves what is waiting, or else looks for changes from other devices;
 /// the full text is in its tooltip and for screen readers.
 pub fn sync_status<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
@@ -85,6 +87,7 @@ pub fn sync_status<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
         _ => status_text(editor),
     };
     view! {
+        {history_buttons(editor.history, Some(Callback::new(move |()| editor.step_done())))}
         <button type="button" role="status"
             class=move || format!("syncpill syncpill--{}", status_class(editor.status.get()))
             title=hint aria-label=hint on:click=action

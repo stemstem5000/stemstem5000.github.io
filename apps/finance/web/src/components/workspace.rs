@@ -3,6 +3,7 @@
 use finanzapp_core::storage::{Revision, latest_revision};
 use finanzapp_core::{describe_path, year_is_over};
 use leptos::prelude::*;
+use spaces_web::history::{History, history_buttons, keep_mine};
 
 use super::close_year::CloseYearDialog;
 use super::overview::{
@@ -262,6 +263,7 @@ fn RevisionList(editor: Editor) -> impl IntoView {
 #[component]
 pub fn DocumentWorkspace(session: Session, #[prop(into)] on_close: Callback<()>) -> impl IntoView {
     let editor = Editor::new(session);
+    let history = History::new(editor.plan.draft, keep_mine);
     let tab = RwSignal::new(Tab::Plan(PlanView::Overview));
 
     let close = move |_| {
@@ -288,6 +290,7 @@ pub fn DocumentWorkspace(session: Session, #[prop(into)] on_close: Callback<()>)
                 <div class="header__title">
                     <button type="button" class="button button--ghost" on:click=close>"← Schliessen"</button>
                     <h1>{move || editor.document.with(|d| d.name.clone())}</h1>
+                    <span class="header__status">{history_buttons(history, None)}</span>
                 </div>
                 <nav class="tabs" role="tablist">
                     {PLAN_TABS.into_iter().map(|(v, label)| (Tab::Plan(v), label))
