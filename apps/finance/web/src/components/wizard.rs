@@ -454,7 +454,7 @@ fn step_assumptions(draft: RwSignal<Draft>) -> impl IntoView {
                 "Kennst du sie nicht, lass das Feld leer: Ich schätze sie aus deinem Lohn. Genau erfährst du sie mit einer Rentenvorausberechnung deiner Ausgleichskasse. Die 13. AHV-Rente rechne ich dazu.",
                 |d| &mut d.ahv_monthly, ahv_pension_for_net_salary)}
             {pension_field("Rente der Pensionskasse pro Monat",
-                "Steht auf deinem PK-Ausweis als voraussichtliche Altersrente (pro Jahr, also durch 12 teilen). Trag sie so ein, wie sie dort steht: Ich rechne sie mit der Inflation in die Kaufkraft von heute um. Leer lassen: Ich rechne mit 25 % deines Lohns.",
+                "Steht auf deinem PK-Ausweis als voraussichtliche Altersrente (pro Jahr, also durch 12 teilen). Leer lassen: Ich rechne mit 25 % deines heutigen Lohns. Beides gilt in Franken des Pensionierungsjahres; ich rechne es mit der Inflation in die Kaufkraft von heute um.",
                 |d| &mut d.pension_fund_monthly, pension_fund_for_net_salary)}
         </div>
     }

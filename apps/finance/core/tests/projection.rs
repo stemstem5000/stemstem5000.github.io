@@ -196,11 +196,11 @@ fn the_pk_pension_from_the_pk_ausweis_counts_in_todays_money() {
     assert_close(pensions.pension_fund_monthly, 1000.0 / 1.02f64.powi(3), 9);
     // The AHV keeps its value: it follows prices and wages.
     assert_eq!(pensions.ahv_monthly, 1500.0);
-    // The estimate is in today's money already.
+    // The estimate stands for a PK-Ausweis figure and is converted the same way.
     plan.assumptions.pension_fund_monthly = None;
     let estimated = evaluate_plan(&plan, AS_OF).summary.pension.pensions;
-    assert_close(estimated.pension_fund_monthly, 1250.0, 9);
-    assert_close(estimated.pension_fund_at_retirement, 1250.0 * 1.02f64.powi(3), 9);
+    assert_eq!(estimated.pension_fund_at_retirement, 1250.0);
+    assert_close(estimated.pension_fund_monthly, 1250.0 / 1.02f64.powi(3), 9);
 }
 
 #[test]
