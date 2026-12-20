@@ -61,6 +61,11 @@ pub fn PensionStatus(summary: PlanSummary, retirement_year: i32, target_replacem
         </p>
     };
     let closed = p.gap_closed;
+    // Each part as a share of the need, like the headline's «gedeckt»: AHV + PK and own wealth add up to it.
+    let required = p.required_monthly;
+    let share = move |v: f64| {
+        view! { <span class="pension__share">{format!(" · {:.0}% des Bedarfs", (v / required * 100.0).floor())}</span> }
+    };
     let difference = p.surplus_monthly.abs();
     let headline = if closed {
         "Vorsorgelücke geschlossen".to_owned()
@@ -115,8 +120,8 @@ pub fn PensionStatus(summary: PlanSummary, retirement_year: i32, target_replacem
             </div>
             {coverage_bar(p.state_monthly, p.own_monthly, p.required_monthly)}
             <ul class="legend pension__legend">
-                <li><span class="legend__swatch coverage__part--state"></span>"AHV + PK " <strong>{format_chf(p.state_monthly)}</strong></li>
-                <li><span class="legend__swatch coverage__part--own"></span>"aus eigenem Vermögen " <strong>{format_chf(p.own_monthly)}</strong></li>
+                <li><span class="legend__swatch coverage__part--state"></span>"AHV + PK " <strong>{format_chf(p.state_monthly)}</strong>{share(p.state_monthly)}</li>
+                <li><span class="legend__swatch coverage__part--own"></span>"aus eigenem Vermögen " <strong>{format_chf(p.own_monthly)}</strong>{share(p.own_monthly)}</li>
                 {(!closed).then(|| view! {
                     <li><span class="legend__swatch coverage__part--gap"></span>"Lücke " <strong>{format_chf(difference)}</strong></li>
                 })}
