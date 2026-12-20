@@ -187,6 +187,23 @@ fn estimates_missing_pensions_from_the_salary() {
 }
 
 #[test]
+fn the_pk_pension_from_the_pk_ausweis_counts_in_todays_money() {
+    let mut plan = simple_plan();
+    plan.assumptions.inflation = 0.02;
+    let pensions = evaluate_plan(&plan, AS_OF).summary.pension.pensions;
+    // 1'000 in francs of 2029, three years of inflation ahead.
+    assert_eq!(pensions.pension_fund_at_retirement, 1000.0);
+    assert_close(pensions.pension_fund_monthly, 1000.0 / 1.02f64.powi(3), 9);
+    // The AHV keeps its value: it follows prices and wages.
+    assert_eq!(pensions.ahv_monthly, 1500.0);
+    // The estimate is in today's money already.
+    plan.assumptions.pension_fund_monthly = None;
+    let estimated = evaluate_plan(&plan, AS_OF).summary.pension.pensions;
+    assert_close(estimated.pension_fund_monthly, 1250.0, 9);
+    assert_close(estimated.pension_fund_at_retirement, 1250.0 * 1.02f64.powi(3), 9);
+}
+
+#[test]
 fn cash_can_be_left_out_of_the_retirement_wealth() {
     let mut plan = simple_plan();
     let with_cash = evaluate_plan(&plan, AS_OF).summary;

@@ -54,7 +54,10 @@ pub fn PensionStatus(summary: PlanSummary, retirement_year: i32, target_replacem
             "AHV " {format_chf(pensions.ahv_monthly)} {pensions.ahv_estimated.then_some(" (geschätzt)")}
             ", 13-mal im Jahr · Pensionskasse " {format_chf(pensions.pension_fund_monthly)}
             {pensions.pension_fund_estimated.then_some(" (geschätzt)")} ", 12-mal im Jahr"
-            {pensions.any_estimated().then_some(". Genauere Werte kannst du unter «Eingaben» eintragen.")}
+            {(pensions.pension_fund_at_retirement.round() != pensions.pension_fund_monthly.round()).then(|| format!(
+                " ({} in Franken von {retirement_year})", format_chf(pensions.pension_fund_at_retirement)))}
+            ". Alle Beträge in der Kaufkraft von heute."
+            {pensions.any_estimated().then_some(" Genauere Werte kannst du unter «Eingaben» eintragen.")}
         </p>
     };
     let closed = p.gap_closed;

@@ -91,7 +91,8 @@ pub struct Assumptions {
     /// AHV pension per month in today's money; None: estimated from the salary.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ahv_monthly: Option<f64>,
-    /// Pensionskasse pension per month in today's money; None: estimated from the salary.
+    /// Pensionskasse pension per month in francs of the year of retirement, as on the
+    /// PK-Ausweis; None: estimated from the salary.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pension_fund_monthly: Option<f64>,
     /// Required retirement income as share of the net salary (averaged over the year), e.g. 0.8.

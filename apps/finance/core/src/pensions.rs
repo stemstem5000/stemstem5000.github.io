@@ -1,13 +1,19 @@
 //! Pensions from AHV and Pensionskasse (PK): the figures the user entered, or an
 //! estimate from the salary where they are missing.
 //!
-//! All amounts are per month in today's money.
+//! All amounts are per month. The calculation compares them in today's money.
 //!
-//! - AHV: the pension formula of the AHV with the values of 2025/26, applied to
-//!   today's salary as if it had been earned over a full career. From December
-//!   2026 the AHV pays a 13th pension once a year, so a year has 13 AHV pensions.
-//! - PK: a share of today's salary. The PK-Ausweis states the expected pension.
+//! - AHV: in today's money, like the Rentenvorausberechnung of the Ausgleichskasse,
+//!   because the AHV adjusts its pensions to prices and wages. The estimate uses the
+//!   pension formula of the AHV with the values of 2025/26, applied to today's salary
+//!   as if it had been earned over a full career. From December 2026 the AHV pays a
+//!   13th pension once a year, so a year has 13 AHV pensions.
+//! - PK: the PK-Ausweis states the expected pension in francs of the year of
+//!   retirement (nominal), so an entered amount is converted to today's money with
+//!   the inflation until then. The estimate, a share of today's salary, is already
+//!   in today's money.
 
+use crate::math::growth_factor;
 use crate::plan::Assumptions;
 
 /// Lowest and highest full single AHV pension per month (2025/26).
@@ -56,10 +62,22 @@ pub fn estimated_pension_fund_monthly(a: &Assumptions) -> f64 {
     pension_fund_for_net_salary(a.monthly_net_salary, a.salary_payments_per_year)
 }
 
+/// The PK estimate in francs of the year of retirement, comparable to the PK-Ausweis.
+pub fn estimated_pension_fund_at_retirement(a: &Assumptions) -> f64 {
+    estimated_pension_fund_monthly(a) * inflation_until_retirement(a)
+}
+
 /// PK pension estimated from a net salary per month, paid `payments` times a year.
 pub fn pension_fund_for_net_salary(monthly_net_salary: f64, payments: f64) -> f64 {
     let estimate = monthly_net_salary * payments / 12.0 * ESTIMATED_PENSION_FUND_SHARE;
     if estimate.is_finite() { estimate.max(0.0) } else { 0.0 }
+}
+
+/// Factor by which prices rise until the year of retirement.
+fn inflation_until_retirement(a: &Assumptions) -> f64 {
+    let years = f64::from((a.retirement_year() - a.current_year()).max(0));
+    let factor = growth_factor(a.inflation, years);
+    if factor.is_finite() && factor > 0.0 { factor } else { 1.0 }
 }
 
 /// The pensions the calculation uses.
@@ -68,17 +86,28 @@ pub struct Pensions {
     /// AHV pension per month (one of 13 a year).
     pub ahv_monthly: f64,
     pub ahv_estimated: bool,
-    /// PK pension per month (one of 12 a year).
+    /// PK pension per month (one of 12 a year), in today's money.
     pub pension_fund_monthly: f64,
+    /// The same PK pension in francs of the year of retirement, as on the PK-Ausweis.
+    pub pension_fund_at_retirement: f64,
     pub pension_fund_estimated: bool,
 }
 
 impl Pensions {
     pub fn of(a: &Assumptions) -> Self {
+        let inflation_until_retirement = inflation_until_retirement(a);
+        let (pension_fund_monthly, pension_fund_at_retirement) = match a.pension_fund_monthly {
+            Some(nominal) => (nominal / inflation_until_retirement, nominal),
+            None => {
+                let real = estimated_pension_fund_monthly(a);
+                (real, real * inflation_until_retirement)
+            }
+        };
         Pensions {
             ahv_monthly: a.ahv_monthly.unwrap_or_else(|| estimated_ahv_monthly(a)),
             ahv_estimated: a.ahv_monthly.is_none(),
-            pension_fund_monthly: a.pension_fund_monthly.unwrap_or_else(|| estimated_pension_fund_monthly(a)),
+            pension_fund_monthly,
+            pension_fund_at_retirement,
             pension_fund_estimated: a.pension_fund_monthly.is_none(),
         }
     }

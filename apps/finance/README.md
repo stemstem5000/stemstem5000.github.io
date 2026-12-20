@@ -33,6 +33,8 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
 - **Eingaben**: Anlagen (Säule 3a, frei investiert, Liquidität) mit Stand, Sparrate,
   Rendite und optional einem Kurs. AHV- und PK-Rente pro Monat; leer geschätzt aus dem
   Lohn (AHV-Rentenformel 2025/26, PK 25 % des Lohns), die 13. AHV-Rente eingerechnet.
+  Die PK-Rente gilt wie auf dem PK-Ausweis in Franken des Pensionierungsjahres und wird
+  mit der Inflation in heutige Kaufkraft umgerechnet; die AHV-Rente gilt in heutiger Kaufkraft.
   3a-Maximum pro Jahr (vorgegeben 7'258), mit Hinweis, wenn die 3a-Sparrate darüber liegt.
   Einstellbar, ob Liquidität (Notgroschen) zum Altersvermögen zählt und ob die Sparraten
   mit der Inflation steigen.

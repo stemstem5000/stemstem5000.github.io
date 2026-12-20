@@ -3,7 +3,7 @@
 //! Lists are keyed by asset id and year, so typing never re-creates an input
 //! (and the cursor stays where it is).
 
-use finanzapp_core::pensions::{estimated_ahv_monthly, estimated_pension_fund_monthly};
+use finanzapp_core::pensions::{estimated_ahv_monthly, estimated_pension_fund_at_retirement};
 use finanzapp_core::{
     AssetCategory, AssumptionField, Assumptions, FinancialPlan, add_asset, add_past_year, asset_mut, next_past_year,
     remove_asset, remove_snapshot, set_snapshot_balance, set_snapshot_contribution,
@@ -107,8 +107,8 @@ fn PensionInputs(editor: PlanDraft) -> impl IntoView {
                 "Leer lassen: Schätzung aus dem Lohn. Genau: Rentenvorausberechnung der Ausgleichskasse. Die 13. AHV-Rente rechnet die App dazu.",
                 |a| a.ahv_monthly, |a, v| a.ahv_monthly = v, estimated_ahv_monthly)}
             {field("Pensionskasse", "pensionFundMonthly",
-                "Leer lassen: Schätzung (25 % des Lohns). Genau: «voraussichtliche Altersrente» auf dem PK-Ausweis, pro Jahr ÷ 12.",
-                |a| a.pension_fund_monthly, |a, v| a.pension_fund_monthly = v, estimated_pension_fund_monthly)}
+                "Leer lassen: Schätzung (25 % des Lohns). Genau: «voraussichtliche Altersrente» auf dem PK-Ausweis, pro Jahr ÷ 12. Sie gilt in Franken des Pensionierungsjahres; die App rechnet sie mit der Inflation in heutige Kaufkraft um.",
+                |a| a.pension_fund_monthly, |a, v| a.pension_fund_monthly = v, estimated_pension_fund_at_retirement)}
         </fieldset>
     }
 }
