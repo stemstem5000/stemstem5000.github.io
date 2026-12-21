@@ -200,6 +200,10 @@ pub struct Assumptions {
     /// PK-Ausweis; None: estimated from the salary. In retirement: the pension paid today.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pension_fund_monthly: Option<f64>,
+    /// A full career without gaps: the estimates of both pensions count in full. Off by
+    /// default, the cautious case. Only in files where it is on.
+    #[serde(default, skip_serializing_if = "is_no")]
+    pub full_career: bool,
     /// Self-employed without a Pensionskasse: more may go into the pillar 3a, and no PK
     /// pension is estimated. Only in files where it is on, too.
     #[serde(default, skip_serializing_if = "is_no")]

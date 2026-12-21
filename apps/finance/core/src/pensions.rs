@@ -14,8 +14,9 @@
 //!   estimate, a share of today's salary, stands for such a PK-Ausweis figure and is
 //!   converted the same way.
 //!
-//! Both estimates start from a full career at today's salary and are then lowered by a flat
-//! share, to be on the safe side: most careers have some gaps or a lower salary early on.
+//! Both estimates start from a full career at today's salary. Unless the plan states a full
+//! career (`full_career`), they are lowered by a flat share, to be on the safe side: most
+//! careers have some gaps or a lower salary early on.
 
 use crate::math::growth_factor;
 use crate::plan::Assumptions;
@@ -28,10 +29,15 @@ pub const PENSION_FUND_PAYMENTS_PER_YEAR: f64 = 12.0;
 /// Estimated PK pension as share of today's net salary (per month, averaged over the year),
 /// in francs of the year of retirement like the PK-Ausweis.
 pub const ESTIMATED_PENSION_FUND_SHARE: f64 = 0.25;
-/// Share of the full-career estimates that is counted: they assume gaps or a lower salary
-/// until recently. A rule of thumb: 4 of 44 AHV years missing and 70 % of today's salary up
+/// Share of the full-career estimates that is counted by default: it assumes gaps or a lower
+/// salary until recently. A rule of thumb: 4 of 44 AHV years missing and 70 % of today's salary up
 /// to age 40 cost about 14 %.
 pub const ESTIMATE_SHARE: f64 = 0.85;
+
+/// Factor for the estimated pensions: in full only with a full career.
+pub fn estimate_share(full_career: bool) -> f64 {
+    if full_career { 1.0 } else { ESTIMATE_SHARE }
+}
 /// Net salary as share of the gross salary (AHV/IV/EO, ALV, PK and other deductions).
 const NET_SHARE_OF_GROSS: f64 = 0.87;
 
@@ -56,7 +62,8 @@ pub fn ahv_pension_for_income(yearly_income: f64, year: i32) -> f64 {
 
 /// AHV pension estimated from today's net salary.
 pub fn estimated_ahv_monthly(a: &Assumptions) -> f64 {
-    ahv_pension_for_net_salary(a.monthly_net_salary, a.salary_payments_per_year, a.current_year()) * ESTIMATE_SHARE
+    ahv_pension_for_net_salary(a.monthly_net_salary, a.salary_payments_per_year, a.current_year())
+        * estimate_share(a.full_career)
 }
 
 /// AHV pension estimated from a net salary per month, paid `payments` times a year.
@@ -71,7 +78,7 @@ pub fn estimated_pension_fund_monthly(a: &Assumptions) -> f64 {
     if a.without_pension_fund {
         return 0.0;
     }
-    pension_fund_for_net_salary(a.monthly_net_salary, a.salary_payments_per_year) * ESTIMATE_SHARE
+    pension_fund_for_net_salary(a.monthly_net_salary, a.salary_payments_per_year) * estimate_share(a.full_career)
 }
 
 /// PK pension estimated from a net salary per month, paid `payments` times a year.

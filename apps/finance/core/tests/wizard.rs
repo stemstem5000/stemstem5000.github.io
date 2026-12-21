@@ -38,6 +38,7 @@ fn derives_the_years_and_takes_over_income_and_assumptions() {
             ahv_monthly: None,
             pension_fund_monthly: Some(1500.0),
             without_pension_fund: false,
+            full_career: false,
             target_replacement_rate: 0.8,
             contributions_grow_with_inflation: false,
             phase: finanzapp_core::Phase::Working,

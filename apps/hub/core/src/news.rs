@@ -18,9 +18,9 @@ pub const NEWS: &[News] = &[
         date: "2026-12-21",
         app: "Finanzen",
         title: "Renten vorsichtiger geschätzt",
-        text: "Hast du AHV- oder PK-Rente nicht eingetragen, rechnet die App jetzt mit Lücken: Die Schätzung ist 15 % \
-               tiefer als eine volle Rente. Deine Vorsorgelücke kann darum etwas grösser ausfallen. Die Renten-Felder \
-               stehen unter «Eingaben» bei «Erweitert». Entnahmerate, Inflation und nötige Rente darfst du leer \
+        text: "Hast du AHV- oder PK-Rente nicht eingetragen, rechnet die App jetzt standardmässig mit Lücken: Die \
+               Schätzung ist 15 % tiefer als eine volle Rente. Deine Vorsorgelücke kann darum etwas grösser ausfallen. \
+               Die Renten-Felder und das Kästchen für Lücken stehen unter «Eingaben» bei «Erweitert». Entnahmerate, Inflation und nötige Rente darfst du leer \
                lassen, dann gilt der übliche Wert. Der Assistent fragt nach alldem nicht mehr.",
     },
     News {
