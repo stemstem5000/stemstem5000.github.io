@@ -16,6 +16,13 @@ pub struct News {
 pub const NEWS: &[News] = &[
     News {
         date: "2026-12-21",
+        app: "Finanzen",
+        title: "Renten vorsichtiger schätzen",
+        text: "Hast du ein paar Beitragslücken oder bis vor Kurzem deutlich weniger verdient? Kreuz es bei den Renten \
+               an, dann schätzt die App AHV und Pensionskasse tiefer.",
+    },
+    News {
+        date: "2026-12-21",
         app: "Home",
         title: "Zugang anfragen",
         text: "Wer noch keinen Zugang hat, fragt ihn jetzt auf der Startseite unter «Anmelden» an. Zeig die Apps also \

@@ -80,6 +80,9 @@ fn SalaryPaymentsSelect(editor: PlanDraft) -> impl IntoView {
     }
 }
 
+pub(super) const CAREER_GAPS_LABEL: &str = "Ich habe ein paar Lücken oder bis vor Kurzem deutlich weniger verdient";
+pub(super) const CAREER_GAPS_HINT: &str = "Zum Beispiel Jahre im Ausland, Studium ohne AHV-Beiträge, Teilzeit oder ein später Einstieg. Angehakt: Die geschätzten Renten werden 15 % tiefer.";
+
 /// AHV and PK per month; an empty field uses the estimate shown in it.
 #[component]
 fn PensionInputs(editor: PlanDraft) -> impl IntoView {
@@ -111,6 +114,10 @@ fn PensionInputs(editor: PlanDraft) -> impl IntoView {
             {field("Pensionskasse", "pensionFundMonthly",
                 "Leer lassen: Schätzung (25 % des heutigen Lohns). Genau: «voraussichtliche Altersrente» auf dem PK-Ausweis, pro Jahr ÷ 12. Beides gilt in Franken des Pensionierungsjahres; die App rechnet es mit der Inflation in heutige Kaufkraft um.",
                 |a| a.pension_fund_monthly, |a, v| a.pension_fund_monthly = v, estimated_pension_fund_monthly)}
+            // Without an estimate there is nothing it could lower.
+            <Show when=move || draft.with(|p| p.assumptions.ahv_monthly.is_none() || p.assumptions.pension_fund_monthly.is_none())>
+                {setting(editor, CAREER_GAPS_LABEL, CAREER_GAPS_HINT, |a| a.career_gaps, |a, v| a.career_gaps = v)}
+            </Show>
         </fieldset>
     }
 }

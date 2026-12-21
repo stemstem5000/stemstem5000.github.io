@@ -37,6 +37,7 @@ pub fn test_plan() -> FinancialPlan {
             inflation: 0.02,
             ahv_monthly: None,
             pension_fund_monthly: None,
+            career_gaps: false,
             pillar3a_max_yearly: 7258.0,
             cash_counts_for_retirement: true,
             contributions_grow_with_inflation: false,

@@ -14,6 +14,7 @@ fn simple_plan() -> FinancialPlan {
             inflation: 0.0,
             ahv_monthly: Some(1500.0),
             pension_fund_monthly: Some(1000.0),
+            career_gaps: false,
             pillar3a_max_yearly: 7258.0,
             cash_counts_for_retirement: true,
             contributions_grow_with_inflation: false,
@@ -188,6 +189,32 @@ fn estimates_missing_pensions_from_the_salary() {
     // 5'000 × 12 net ≈ 68'966 gross: 1'310.40 + 8/600 × 68'966
     assert_close(pensions.ahv_monthly, 1310.4 + 8.0 / 600.0 * (60_000.0 / 0.87), 6);
     assert_close(pensions.pension_fund_monthly, 1250.0, 9);
+}
+
+#[test]
+fn gaps_in_the_career_lower_the_estimates_but_not_entered_pensions() {
+    let mut plan = simple_plan();
+    plan.assumptions.career_gaps = true;
+    let entered = evaluate_plan(&plan, AS_OF).summary.pension.pensions;
+    assert_eq!((entered.ahv_monthly, entered.pension_fund_monthly), (1500.0, 1000.0));
+
+    plan.assumptions.ahv_monthly = None;
+    plan.assumptions.pension_fund_monthly = None;
+    let lowered = evaluate_plan(&plan, AS_OF).summary.pension.pensions;
+    assert_close(lowered.ahv_monthly, 0.85 * (1310.4 + 8.0 / 600.0 * (60_000.0 / 0.87)), 6);
+    assert_close(lowered.pension_fund_monthly, 0.85 * 1250.0, 9);
+}
+
+#[test]
+fn files_without_gaps_in_the_career_stay_as_they_were() {
+    let mut a = simple_plan().assumptions;
+    let json = serde_json::to_value(&a).unwrap();
+    assert!(json.get("careerGaps").is_none());
+    assert_eq!(serde_json::from_value::<Assumptions>(json).unwrap(), a);
+    a.career_gaps = true;
+    let json = serde_json::to_value(&a).unwrap();
+    assert_eq!(json["careerGaps"], true);
+    assert_eq!(serde_json::from_value::<Assumptions>(json).unwrap(), a);
 }
 
 #[test]

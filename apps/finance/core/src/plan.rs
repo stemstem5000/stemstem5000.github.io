@@ -195,6 +195,10 @@ pub struct Assumptions {
     /// PK-Ausweis; None: estimated from the salary. In retirement: the pension paid today.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pension_fund_monthly: Option<f64>,
+    /// Missing contribution years, or a much lower salary until recently: lowers the
+    /// estimates of both pensions. Not in files where it is off, so those stay as they were.
+    #[serde(default, skip_serializing_if = "is_no")]
+    pub career_gaps: bool,
     /// Required retirement income as share of the net salary (averaged over the year), e.g. 0.8.
     pub target_replacement_rate: f64,
     /// Most that may be paid into the pillar 3a per year; changes from time to time.
@@ -221,6 +225,10 @@ pub struct Assumptions {
     /// In retirement: the age the money should last to; None: [`DEFAULT_PLAN_UNTIL_AGE`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan_until_age: Option<f64>,
+}
+
+fn is_no(value: &bool) -> bool {
+    !value
 }
 
 fn yes() -> bool {

@@ -13,6 +13,9 @@
 //!   amount is converted to today's money with the inflation until retirement. The
 //!   estimate, a share of today's salary, stands for such a PK-Ausweis figure and is
 //!   converted the same way.
+//!
+//! Both estimates assume a full career at today's salary. With missing years or a lower
+//! salary until recently (`career_gaps`) they are lowered by a flat share.
 
 use crate::math::growth_factor;
 use crate::plan::Assumptions;
@@ -27,8 +30,16 @@ pub const PENSION_FUND_PAYMENTS_PER_YEAR: f64 = 12.0;
 /// Estimated PK pension as share of today's net salary (per month, averaged over the year),
 /// in francs of the year of retirement like the PK-Ausweis.
 pub const ESTIMATED_PENSION_FUND_SHARE: f64 = 0.25;
+/// Share of the estimates that remains with gaps or a lower salary until recently. A rule
+/// of thumb: 4 of 44 AHV years missing and 70 % of today's salary up to age 40 cost about 14 %.
+const SHARE_WITH_CAREER_GAPS: f64 = 0.85;
 /// Net salary as share of the gross salary (AHV/IV/EO, ALV, PK and other deductions).
 const NET_SHARE_OF_GROSS: f64 = 0.87;
+
+/// Factor for the estimated pensions, by whether the career has gaps.
+pub fn career_share(career_gaps: bool) -> f64 {
+    if career_gaps { SHARE_WITH_CAREER_GAPS } else { 1.0 }
+}
 
 /// The net salary per month averaged over the year, e.g. with a 13th month's salary.
 pub fn average_monthly_salary(a: &Assumptions) -> f64 {
@@ -50,7 +61,7 @@ pub fn ahv_pension_for_income(yearly_income: f64) -> f64 {
 
 /// AHV pension estimated from today's net salary.
 pub fn estimated_ahv_monthly(a: &Assumptions) -> f64 {
-    ahv_pension_for_net_salary(a.monthly_net_salary, a.salary_payments_per_year)
+    ahv_pension_for_net_salary(a.monthly_net_salary, a.salary_payments_per_year) * career_share(a.career_gaps)
 }
 
 /// AHV pension estimated from a net salary per month, paid `payments` times a year.
@@ -62,7 +73,7 @@ pub fn ahv_pension_for_net_salary(monthly_net_salary: f64, payments: f64) -> f64
 /// PK pension estimated from today's net salary, in francs of the year of retirement
 /// like the PK-Ausweis.
 pub fn estimated_pension_fund_monthly(a: &Assumptions) -> f64 {
-    pension_fund_for_net_salary(a.monthly_net_salary, a.salary_payments_per_year)
+    pension_fund_for_net_salary(a.monthly_net_salary, a.salary_payments_per_year) * career_share(a.career_gaps)
 }
 
 /// PK pension estimated from a net salary per month, paid `payments` times a year.

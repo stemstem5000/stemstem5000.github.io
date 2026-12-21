@@ -453,7 +453,7 @@ p.pension__next { padding: 10px 14px; }
 .phase-choice__options { display: flex; flex-wrap: wrap; gap: 8px 20px; }
 .setting { display: flex; flex-direction: column; gap: 4px; }
 .setting .checkbox { align-items: flex-start; }
-.setting .checkbox input { margin-top: 3px; }
+.setting .checkbox input { flex: none; margin-top: 3px; }
 
 /* Start page: who is signed in, and the settings in the hub */
 .account-corner { display: flex; align-items: center; gap: 6px; margin-left: auto; }

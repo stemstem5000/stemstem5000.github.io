@@ -17,6 +17,7 @@ fn answers() -> WizardAnswers {
         inflation: DEFAULT_INFLATION,
         ahv_monthly: None,
         pension_fund_monthly: Some(1500.0),
+        career_gaps: false,
         target_replacement_rate: DEFAULT_TARGET_REPLACEMENT_RATE,
     }
 }
@@ -35,6 +36,7 @@ fn derives_the_years_and_takes_over_income_and_assumptions() {
             inflation: 0.02,
             ahv_monthly: None,
             pension_fund_monthly: Some(1500.0),
+            career_gaps: false,
             target_replacement_rate: 0.8,
             pillar3a_max_yearly: 7258.0,
             cash_counts_for_retirement: false,
@@ -86,4 +88,9 @@ fn leaves_out_an_empty_emergency_fund_and_a_missing_pillar_3a() {
 #[test]
 fn produces_a_plan_the_validator_rejects_when_retirement_is_not_in_the_future() {
     assert!(validate_plan(&plan_from_wizard(&WizardAnswers { birth_year: 1950, ..answers() }, 2026)).is_err());
+}
+
+#[test]
+fn takes_over_gaps_in_the_career() {
+    assert!(plan_from_wizard(&WizardAnswers { career_gaps: true, ..answers() }, 2026).assumptions.career_gaps);
 }

@@ -2,7 +2,7 @@
 //! Answers are kept as a draft (fields may still be empty) and turned into a
 //! validated plan at the end.
 
-use finanzapp_core::pensions::{ahv_pension_for_net_salary, pension_fund_for_net_salary};
+use finanzapp_core::pensions::{ahv_pension_for_net_salary, career_share, pension_fund_for_net_salary};
 use finanzapp_core::{
     DEFAULT_INFLATION, DEFAULT_PILLAR3A_MAX_YEARLY, DEFAULT_PLAN_UNTIL_AGE, DEFAULT_RETIREMENT_AGE,
     DEFAULT_TARGET_REPLACEMENT_RATE, DEFAULT_WITHDRAWAL_RATE, FinancialPlan, InvestmentAnswer, RetiredAnswers,
@@ -13,6 +13,7 @@ use leptos::prelude::*;
 
 use super::number_field::NumberField;
 use super::overview::StatusIcon;
+use super::plan_form::{CAREER_GAPS_HINT, CAREER_GAPS_LABEL};
 use super::retirement::DrawdownStatus;
 use crate::browser::{format_amount, format_chf, format_percent, today};
 
@@ -50,6 +51,7 @@ struct Draft {
     /// None: estimated from the salary.
     ahv_monthly: Option<f64>,
     pension_fund_monthly: Option<f64>,
+    career_gaps: bool,
     target_replacement_rate: Option<f64>,
     /// Only in retirement.
     monthly_need: Option<f64>,
@@ -75,6 +77,7 @@ impl Draft {
             inflation: Some(DEFAULT_INFLATION),
             ahv_monthly: None,
             pension_fund_monthly: None,
+            career_gaps: false,
             target_replacement_rate: Some(DEFAULT_TARGET_REPLACEMENT_RATE),
             monthly_need: None,
             plan_until_age: Some(f64::from(DEFAULT_PLAN_UNTIL_AGE)),
@@ -185,6 +188,7 @@ fn to_answers(d: &Draft) -> Option<WizardAnswers> {
         inflation: rate(d.inflation)?,
         ahv_monthly: optional_amount(d.ahv_monthly)?,
         pension_fund_monthly: optional_amount(d.pension_fund_monthly)?,
+        career_gaps: d.career_gaps,
         target_replacement_rate: amount(d.target_replacement_rate)?,
     })
 }
@@ -584,7 +588,8 @@ fn step_assumptions(draft: RwSignal<Draft>) -> impl IntoView {
         let placeholder = Signal::derive(move || {
             draft.with(|d| {
                 let salary = d.monthly_net_salary.filter(|v| v.is_finite()).unwrap_or(0.0);
-                format!("Schätzung {}", format_amount(estimate(salary, d.salary_payments_per_year)))
+                let estimate = estimate(salary, d.salary_payments_per_year) * career_share(d.career_gaps);
+                format!("Schätzung {}", format_amount(estimate))
             })
         });
         view! {
@@ -612,6 +617,16 @@ fn step_assumptions(draft: RwSignal<Draft>) -> impl IntoView {
                 "Steht auf deinem PK-Ausweis als voraussichtliche Altersrente (pro Jahr, also durch 12 teilen). Leer lassen: Ich rechne mit 25 % deines heutigen Lohns. Beides gilt in Franken des Pensionierungsjahres; ich rechne es mit der Inflation in die Kaufkraft von heute um.",
                 |d| &mut d.pension_fund_monthly, pension_fund_for_net_salary)}
         </div>
+        <Show when=move || draft.with(|d| d.ahv_monthly.is_none() || d.pension_fund_monthly.is_none())>
+            <div class="setting">
+                <label class="checkbox">
+                    <input type="checkbox" prop:checked=move || draft.with(|d| d.career_gaps)
+                        on:change=move |ev| draft.update(|d| d.career_gaps = event_target_checked(&ev)) />
+                    {CAREER_GAPS_LABEL}
+                </label>
+                <span class="field__hint">{CAREER_GAPS_HINT}</span>
+            </div>
+        </Show>
     }
 }
 
