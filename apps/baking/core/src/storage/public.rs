@@ -26,7 +26,7 @@ use super::store::{DataStore, EntryType};
 use crate::dates::{is_iso_datetime, iso_datetime_millis};
 use crate::model::{Category, Recipe, SharedRecipe};
 use crate::recipe_text::MAX_INGREDIENTS_LENGTH;
-use crate::validation::{MAX_NAME_LENGTH, MAX_RECIPE_LENGTH, MAX_SHORT_LENGTH, is_hex_id, js_length};
+use crate::validation::{MAX_NAME_LENGTH, MAX_PAGE_PHOTOS, MAX_RECIPE_LENGTH, MAX_SHORT_LENGTH, is_hex_id, js_length};
 
 /// A published recipe that is damaged or not signed by the book it claims.
 fn invalid_recipe() -> Error {
@@ -48,7 +48,11 @@ const KEY_FORMAT: &str = "baking-signing-key";
 const SECRET_FORMAT: &str = "baking-signing-secret";
 const RECIPE_FORMAT: &str = "baking-public-recipe";
 const PHOTO_FORMAT: &str = "baking-public-photo";
-const RECIPE_FORMAT_VERSION: u64 = 1;
+/// 2 adds photos of ingredients and preparation. Recipes without them stay at 1,
+/// which older app versions read.
+fn format_version_of(recipe: &SharedRecipe) -> u64 {
+    if recipe.has_page_photos() { 2 } else { 1 }
+}
 /// Longest book name, as in the spaces.
 const MAX_AUTHOR: usize = 100;
 
@@ -212,9 +216,10 @@ pub struct PublicRecipe {
 /// Exactly the bytes that are signed. Book and recipe id are part of it,
 /// so a recipe cannot be passed off as another one.
 fn canonical(r: &SharedRecipe, published_at: &str, author: &str) -> Vec<u8> {
-    json!([
+    let format_version = format_version_of(r);
+    let mut value = json!([
         RECIPE_FORMAT,
-        RECIPE_FORMAT_VERSION,
+        format_version,
         r.space_id,
         r.recipe_id,
         r.version,
@@ -228,21 +233,29 @@ fn canonical(r: &SharedRecipe, published_at: &str, author: &str) -> Vec<u8> {
         r.recipe,
         r.photo_id,
         author
-    ])
-    .to_string()
-    .into_bytes()
+    ]);
+    if format_version == 2
+        && let Some(list) = value.as_array_mut()
+    {
+        list.extend([json!(r.ingredient_photos), json!(r.recipe_photos)]);
+    }
+    value.to_string().into_bytes()
 }
 
 pub async fn sign_recipe<C: Crypto>(crypto: &C, key: &C::SignKey, recipe: &PublicRecipe) -> Result<String, Error> {
     let r = &recipe.recipe;
     let signature = crypto.sign(key, &canonical(r, &recipe.published_at, &recipe.author)).await?;
-    let file = json!({
-        "format": RECIPE_FORMAT, "formatVersion": RECIPE_FORMAT_VERSION, "spaceId": r.space_id,
+    let mut file = json!({
+        "format": RECIPE_FORMAT, "formatVersion": format_version_of(r), "spaceId": r.space_id,
         "recipeId": r.recipe_id, "version": r.version, "publishedAt": recipe.published_at, "name": r.name,
         "category": r.category, "tags": r.tags, "yields": r.yields, "oven": r.oven,
         "ingredients": r.ingredients, "recipe": r.recipe, "photoId": r.photo_id,
         "author": recipe.author, "signature": bytes_to_base64(&signature),
     });
+    if r.has_page_photos() {
+        file["ingredientPhotos"] = json!(r.ingredient_photos);
+        file["recipePhotos"] = json!(r.recipe_photos);
+    }
     Ok(format!("{}\n", serde_json::to_string_pretty(&file).expect("values serialize")))
 }
 
@@ -260,10 +273,18 @@ fn parse_recipe_file(text: &str) -> Option<(PublicRecipe, Vec<u8>)> {
         Value::Null => None,
         v => Some(v.as_str().filter(|id| is_hex_id(id))?.to_owned()),
     };
+    let photo_list = |k: &str| -> Option<Vec<String>> {
+        let ids: Vec<String> = serde_json::from_value(raw.get(k)?.clone()).ok()?;
+        (ids.len() <= MAX_PAGE_PHOTOS && ids.iter().all(|id| is_hex_id(id))).then_some(ids)
+    };
     let author = string("author").filter(|a| js_length(a.trim()) <= MAX_AUTHOR)?.trim().to_owned();
+    let (ingredient_photos, recipe_photos) = match raw.get("formatVersion").and_then(Value::as_u64)? {
+        1 => (vec![], vec![]),
+        2 => (photo_list("ingredientPhotos")?, photo_list("recipePhotos")?),
+        _ => return None,
+    };
     let signature = base64_to_bytes(string("signature").filter(|s| !s.is_empty())?)?;
     let valid = string("format") == Some(RECIPE_FORMAT)
-        && raw.get("formatVersion").and_then(Value::as_u64) == Some(RECIPE_FORMAT_VERSION)
         && string("spaceId").is_some_and(is_hex_id)
         && string("recipeId").is_some_and(is_hex_id)
         && tags.len() <= 20
@@ -283,6 +304,8 @@ fn parse_recipe_file(text: &str) -> Option<(PublicRecipe, Vec<u8>)> {
         ingredients: limited("ingredients", MAX_INGREDIENTS_LENGTH)?,
         recipe: limited("recipe", MAX_RECIPE_LENGTH)?,
         photo_id,
+        ingredient_photos,
+        recipe_photos,
     };
     Some((PublicRecipe { recipe, published_at: published_at.to_owned(), author }, signature))
 }
@@ -378,8 +401,25 @@ pub async fn list_recipes<C: Crypto>(
     Ok(listing)
 }
 
+/// The photos to publish with a recipe, as data URLs.
+#[derive(Clone, Debug, Default)]
+pub struct RecipePhotos {
+    /// Of the result.
+    pub main: Option<String>,
+    pub ingredients: Vec<String>,
+    pub recipe: Vec<String>,
+}
+
+async fn write_public_photos(store: &impl DataStore, photos: &[String]) -> Result<Vec<String>, Error> {
+    let mut ids = Vec::new();
+    for photo in photos {
+        ids.push(write_public_photo(store, photo).await?);
+    }
+    Ok(ids)
+}
+
 /// Publishes the recipe for the others, or a new version of it.
-/// `photo` is the recipe's photo as data URL. Returns what was published.
+/// Returns what was published.
 #[allow(clippy::too_many_arguments)]
 pub async fn publish_recipe<C: Crypto>(
     store: &impl DataStore,
@@ -387,15 +427,17 @@ pub async fn publish_recipe<C: Crypto>(
     space_id: &str,
     key: &C::SignKey,
     recipe: &Recipe,
-    photo: Option<&str>,
+    photos: &RecipePhotos,
     previous: Option<&ListedRecipe>,
     author: &str,
     now: &str,
 ) -> Result<ListedRecipe, Error> {
-    let photo_id = match photo {
+    let photo_id = match &photos.main {
         Some(photo) => Some(write_public_photo(store, photo).await?),
         None => None,
     };
+    let ingredient_photos = write_public_photos(store, &photos.ingredients).await?;
+    let recipe_photos = write_public_photos(store, &photos.recipe).await?;
     let now_ms = iso_datetime_millis(now).unwrap_or(0).max(0) as u64;
     let shared = SharedRecipe {
         space_id: space_id.to_owned(),
@@ -413,6 +455,8 @@ pub async fn publish_recipe<C: Crypto>(
         ingredients: recipe.ingredients.clone(),
         recipe: recipe.recipe.clone(),
         photo_id,
+        ingredient_photos,
+        recipe_photos,
     };
     let public = PublicRecipe { recipe: shared, published_at: now.to_owned(), author: author.trim().to_owned() };
     let path = recipe_path(space_id, &public.recipe.recipe_id);

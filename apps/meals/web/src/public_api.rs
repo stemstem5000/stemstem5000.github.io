@@ -8,8 +8,8 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use mahlzeiten_core::storage::Crypto;
 use mahlzeiten_core::storage::public_recipes::{
-    ListedRecipe, ensure_signing_key, first_public_key, list_recipes, publish_recipe, publishing_households,
-    rename_author, withdraw_recipe,
+    ListedRecipe, RecipePhotos, ensure_signing_key, first_public_key, list_recipes, publish_recipe,
+    publishing_households, rename_author, withdraw_recipe,
 };
 use mahlzeiten_core::{Meal, Publication, changed_since_published, update_meal};
 use serde::{Deserialize, Serialize};
@@ -133,7 +133,9 @@ fn content_key(meal: &Meal) -> String {
         meal.tags,
         meal.ingredients,
         meal.recipe,
-        meal.photo_id
+        meal.photo_id,
+        meal.ingredient_photos,
+        meal.recipe_photos
     ])
     .to_string()
 }
@@ -341,12 +343,23 @@ impl PublicRecipes {
         let store = self.store.get_value();
         let household = self.household.get_value();
         let key = self.sign_key().await?;
-        let photo = match &meal.photo_id {
-            Some(id) => Some(self.photos.get_value().load(id).await?.ok_or_else(|| {
-                "Das Foto des Gerichts konnte nicht geladen werden. Versuche es nochmals.".to_owned()
-            })?),
-            None => None,
+        let source = self.photos.get_value();
+        let load = async |id: &String| {
+            source
+                .load(id)
+                .await?
+                .ok_or_else(|| "Ein Foto des Rezepts konnte nicht geladen werden. Versuche es nochmals.".to_owned())
         };
+        let mut photos = RecipePhotos::default();
+        if let Some(id) = &meal.photo_id {
+            photos.main = Some(load(id).await?);
+        }
+        for id in &meal.ingredient_photos {
+            photos.ingredients.push(load(id).await?);
+        }
+        for id in &meal.recipe_photos {
+            photos.recipe.push(load(id).await?);
+        }
         let previous = meal.published.as_ref().and_then(|p| self.find_untracked(&household.id, &p.recipe_id));
         let listed = publish_recipe(
             &*store,
@@ -354,7 +367,7 @@ impl PublicRecipes {
             &household.id,
             &key,
             &meal,
-            photo.as_deref(),
+            &photos,
             previous.as_ref().map(|p| &p.listed),
             &self.name.get_untracked(),
             &now_iso(),
@@ -372,7 +385,12 @@ impl PublicRecipes {
             }
         });
         self.reload();
-        Ok(Publication { recipe_id, photo_id: meal.photo_id.clone() })
+        Ok(Publication {
+            recipe_id,
+            photo_id: meal.photo_id,
+            ingredient_photos: meal.ingredient_photos,
+            recipe_photos: meal.recipe_photos,
+        })
     }
 
     pub async fn withdraw(self, meal: Meal) -> Result<(), String> {

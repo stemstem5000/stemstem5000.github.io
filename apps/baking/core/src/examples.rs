@@ -24,6 +24,8 @@ fn example(
         recipe: recipe.into(),
         note: String::new(),
         photo_id: None,
+        ingredient_photos: vec![],
+        recipe_photos: vec![],
         favorite: false,
         last_baked: None,
         source: None,

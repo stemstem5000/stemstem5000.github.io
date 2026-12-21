@@ -121,7 +121,7 @@ pub fn referenced_photo_ids(document: &BookDocument) -> Vec<String> {
     let mut seen = BTreeSet::new();
     let mut ids = Vec::new();
     for book in document.revisions.iter().map(|r| &r.book) {
-        for id in book.recipes.iter().filter_map(|r| r.photo_id.clone()) {
+        for id in book.recipes.iter().flat_map(|r| r.photo_ids()).cloned() {
             if seen.insert(id.clone()) {
                 ids.push(id);
             }

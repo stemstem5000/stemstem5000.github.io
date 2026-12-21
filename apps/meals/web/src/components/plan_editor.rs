@@ -60,7 +60,7 @@ fn safe_file_name(name: &str) -> String {
 /// Downloads a readable copy of the plan with its photos, e.g. as a backup or to move it to the other mode.
 pub fn download_plan_copy(name: String, plan: MealPlan, source: PhotoSource) {
     spawn_local(async move {
-        let ids: Vec<String> = plan.meals.iter().filter_map(|m| m.photo_id.clone()).collect();
+        let ids: Vec<String> = plan.meals.iter().flat_map(|m| m.photo_ids()).cloned().collect();
         let photos = collect_photos(&source, &ids).await;
         let _ = download(&safe_file_name(&name), &export_plan(&name, &plan, &photos, &now_iso()));
     });

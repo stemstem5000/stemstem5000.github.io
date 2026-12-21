@@ -6,7 +6,7 @@ use backen_core::{CATEGORIES, Recipe, SharedRecipe, detach_recipe, import_recipe
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
-use super::parts::{Modal, RecipePhoto, RecipeView};
+use super::parts::{CloseButton, Modal, RecipePhoto, RecipeView, excerpt_or_photos};
 use super::recipe_list::{Filter, FilterChips, nothing_found};
 use crate::book_ctx::use_book;
 use crate::browser::{compare_names, confirm, search_text};
@@ -101,7 +101,7 @@ pub fn PublicRecipeList(
             let key = key.clone();
             move || ctx.book.with(|b| imported_recipe(b, &key.0, &key.1).is_some())
         };
-        let excerpt = card_excerpt(&shared.ingredients, &shared.recipe);
+        let excerpt = excerpt_or_photos(card_excerpt(&shared.ingredients, &shared.recipe), shared.has_page_photos());
         let tags = (!shared.tags.is_empty()).then(|| {
             let tags = shared.tags.iter().map(|t| view! { <span class="tag">{t.clone()}</span> }).collect_view();
             view! { <span class="meal-card__tags">{tags}</span> }
@@ -256,10 +256,10 @@ fn PublicRecipeDetail(
     view! {
         <Modal label=shared.name.clone() on_close>
             <RecipePhoto of=photo class="meal-detail__photo" />
+            <CloseButton label="Schliessen" on_close />
             <div class="meal-detail">
                 <div class="meal-detail__head">
                     <h2>{shared.name.clone()}</h2>
-                    <button type="button" class="button button--ghost button--icon" aria-label="Schliessen" on:click=move |_| on_close.run(())>"✕"</button>
                 </div>
                 <p class="meal-detail__meta">
                     <span>{shared.category.emoji()} " " {shared.category.label()}</span>
@@ -268,7 +268,8 @@ fn PublicRecipeDetail(
                     <span>"📖 " {author}</span>
                     {tags}
                 </p>
-                <RecipeView ingredients=shared.ingredients.clone() recipe=shared.recipe.clone() empty="Ohne Rezepttext." />
+                <RecipeView ingredients=shared.ingredients.clone() recipe=shared.recipe.clone()
+                ingredient_photos=shared.ingredient_photos.clone() recipe_photos=shared.recipe_photos.clone() empty="Ohne Rezepttext." />
                 <p class="muted">{note}</p>
                 <div class="modal__actions">
                     {own_id.map(|id| view! {

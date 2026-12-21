@@ -53,7 +53,7 @@ fn safe_file_name(name: &str) -> String {
 /// Downloads a readable copy of the book with its photos, e.g. as a backup or to move it to the other mode.
 pub fn download_book_copy(name: String, book: RecipeBook, source: PhotoSource) {
     spawn_local(async move {
-        let ids: Vec<String> = book.recipes.iter().filter_map(|r| r.photo_id.clone()).collect();
+        let ids: Vec<String> = book.recipes.iter().flat_map(|r| r.photo_ids()).cloned().collect();
         let photos = collect_photos(&source, &ids).await;
         let _ = download(&safe_file_name(&name), &export_book(&name, &book, &photos, &now_iso()));
     });

@@ -19,6 +19,8 @@ pub fn meal(id: &str, name: &str) -> Meal {
         ingredients: String::new(),
         recipe: String::new(),
         photo_id: None,
+        ingredient_photos: vec![],
+        recipe_photos: vec![],
         source: None,
         published: None,
     }

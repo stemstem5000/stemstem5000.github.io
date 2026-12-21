@@ -4,8 +4,8 @@ use std::collections::HashMap;
 
 use backen_core::storage::crypto::new_kdf_params;
 use backen_core::storage::public::{
-    content_photo_id, ensure_signing_key, first_public_key, key_taken, list_recipes, public_key_path, publish_recipe,
-    publishing_books, read_public_photo, recipe_path, rename_author, withdraw_recipe,
+    RecipePhotos, content_photo_id, ensure_signing_key, first_public_key, key_taken, list_recipes, public_key_path,
+    publish_recipe, publishing_books, read_public_photo, recipe_path, rename_author, withdraw_recipe,
 };
 use backen_core::storage::{Crypto, DataStore};
 use backen_core::{
@@ -84,7 +84,7 @@ fn published_recipes_are_listed_and_can_be_taken_over() {
     let a = book_space(&crypto, A);
     let recipe = zopf();
     let sign_key = block_on(ensure_signing_key(&store, &crypto, &a)).unwrap();
-    block_on(publish_recipe(&store, &crypto, A, &sign_key, &recipe, Some(PHOTO), None, "Omas Rezepte", PUBLISHED))
+    block_on(publish_recipe(&store, &crypto, A, &sign_key, &recipe, &with_photo(), None, "Omas Rezepte", PUBLISHED))
         .unwrap();
 
     let listing = block_on(list_recipes(&store, &crypto, &keys_of(&store, &crypto, &[A, B]))).unwrap();
@@ -125,7 +125,9 @@ fn taken_over_recipes_follow_new_versions_but_keep_their_own_notes() {
     let a = book_space(&crypto, A);
     let recipe = zopf();
     let key = block_on(ensure_signing_key(&store, &crypto, &a)).unwrap();
-    let first = block_on(publish_recipe(&store, &crypto, A, &key, &recipe, None, None, "A", PUBLISHED)).unwrap();
+    let first =
+        block_on(publish_recipe(&store, &crypto, A, &key, &recipe, &RecipePhotos::default(), None, "A", PUBLISHED))
+            .unwrap();
     let mut book = RecipeBook::default();
     let id = import_recipe(&mut book, &first.public.recipe, false);
     update_recipe(&mut book, &id, |r| {
@@ -140,7 +142,7 @@ fn taken_over_recipes_follow_new_versions_but_keep_their_own_notes() {
         A,
         &key,
         &changed,
-        None,
+        &RecipePhotos::default(),
         Some(&first),
         "A",
         "2026-12-20T10:00:00.000Z",
@@ -162,7 +164,9 @@ fn forged_or_edited_recipes_are_rejected() {
     let recipe = zopf();
     let a_key = block_on(ensure_signing_key(&store, &crypto, &a)).unwrap();
     let b_key = block_on(ensure_signing_key(&store, &crypto, &b)).unwrap();
-    let listed = block_on(publish_recipe(&store, &crypto, A, &a_key, &recipe, None, None, "A", PUBLISHED)).unwrap();
+    let listed =
+        block_on(publish_recipe(&store, &crypto, A, &a_key, &recipe, &RecipePhotos::default(), None, "A", PUBLISHED))
+            .unwrap();
     let path = recipe_path(A, &listed.public.recipe.recipe_id);
 
     overwrite(&store, &path, &read(&store, &path).text.replace("Zopfmehl", "Sand"));
@@ -171,10 +175,16 @@ fn forged_or_edited_recipes_are_rejected() {
 
     // Signed by B, but placed as A's recipe.
     let as_a = Recipe {
-        published: Some(Publication { recipe_id: listed.public.recipe.recipe_id.clone(), photo_id: None }),
+        published: Some(Publication {
+            recipe_id: listed.public.recipe.recipe_id.clone(),
+            photo_id: None,
+            ..Default::default()
+        }),
         ..recipe
     };
-    let forged = block_on(publish_recipe(&store, &crypto, B, &b_key, &as_a, None, None, "B", PUBLISHED)).unwrap();
+    let forged =
+        block_on(publish_recipe(&store, &crypto, B, &b_key, &as_a, &RecipePhotos::default(), None, "B", PUBLISHED))
+            .unwrap();
     overwrite(&store, &path, &read(&store, &recipe_path(B, &forged.public.recipe.recipe_id)).text);
     let listing = block_on(list_recipes(&store, &crypto, &keys_of(&store, &crypto, &[A, B]))).unwrap();
     assert_eq!(listing.recipes.iter().map(|r| r.public.recipe.space_id.as_str()).collect::<Vec<_>>(), [B]);
@@ -186,7 +196,9 @@ fn recipes_can_be_renamed_and_withdrawn() {
     let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
     let a = book_space(&crypto, A);
     let key = block_on(ensure_signing_key(&store, &crypto, &a)).unwrap();
-    let listed = block_on(publish_recipe(&store, &crypto, A, &key, &zopf(), None, None, "Alt", PUBLISHED)).unwrap();
+    let listed =
+        block_on(publish_recipe(&store, &crypto, A, &key, &zopf(), &RecipePhotos::default(), None, "Alt", PUBLISHED))
+            .unwrap();
     let renamed = block_on(rename_author(&store, &crypto, &key, &listed, "Neu", "2026-12-20T10:00:00.000Z")).unwrap();
     let listing = block_on(list_recipes(&store, &crypto, &keys_of(&store, &crypto, &[A]))).unwrap();
     assert_eq!(listing.recipes[0].public.author, "Neu");
@@ -200,9 +212,15 @@ fn a_changed_recipe_is_noticed() {
     let a = book_space(&crypto, A);
     let key = block_on(ensure_signing_key(&store, &crypto, &a)).unwrap();
     let recipe = zopf();
-    let listed = block_on(publish_recipe(&store, &crypto, A, &key, &recipe, None, None, "A", PUBLISHED)).unwrap();
+    let listed =
+        block_on(publish_recipe(&store, &crypto, A, &key, &recipe, &RecipePhotos::default(), None, "A", PUBLISHED))
+            .unwrap();
     let published = Recipe {
-        published: Some(Publication { recipe_id: listed.public.recipe.recipe_id.clone(), photo_id: None }),
+        published: Some(Publication {
+            recipe_id: listed.public.recipe.recipe_id.clone(),
+            photo_id: None,
+            ..Default::default()
+        }),
         ..recipe
     };
     assert!(!changed_since_published(&published, &listed.public.recipe));
@@ -210,4 +228,52 @@ fn a_changed_recipe_is_noticed() {
     assert!(!changed_since_published(&changed, &listed.public.recipe)); // own marks are not published
     let changed = Recipe { yields: "2 Zöpfe".into(), ..published };
     assert!(changed_since_published(&changed, &listed.public.recipe));
+}
+
+fn with_photo() -> RecipePhotos {
+    RecipePhotos { main: Some(PHOTO.into()), ..Default::default() }
+}
+
+#[test]
+fn photos_of_pages_are_published_and_signed() {
+    let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
+    let a = book_space(&crypto, A);
+    let key = block_on(ensure_signing_key(&store, &crypto, &a)).unwrap();
+    let page = "data:image/jpeg;base64,/9j/4BBQSkZJRg==";
+    let mut meal = zopf();
+    meal.ingredient_photos = vec!["1111111111111111".into()];
+    meal.recipe_photos = vec!["2222222222222222".into(), "3333333333333333".into()];
+    let photos = RecipePhotos { main: None, ingredients: vec![PHOTO.into()], recipe: vec![page.into(), PHOTO.into()] };
+    let listed = block_on(publish_recipe(&store, &crypto, A, &key, &meal, &photos, None, "WG", PUBLISHED)).unwrap();
+    let keys = keys_of(&store, &crypto, &[A]);
+    let shared = block_on(list_recipes(&store, &crypto, &keys)).unwrap().recipes[0].public.recipe.clone();
+    assert_eq!(shared.ingredient_photos, [content_photo_id(PHOTO)]);
+    assert_eq!(shared.recipe_photos, [content_photo_id(page), content_photo_id(PHOTO)]);
+    assert_eq!(block_on(read_public_photo(&store, &shared.recipe_photos[0])).unwrap().as_deref(), Some(page));
+
+    // The own ids are remembered, so only a new photo counts as a change.
+    meal.published = Some(Publication {
+        recipe_id: shared.recipe_id.clone(),
+        photo_id: None,
+        ingredient_photos: meal.ingredient_photos.clone(),
+        recipe_photos: meal.recipe_photos.clone(),
+    });
+    assert!(!changed_since_published(&meal, &shared));
+    meal.recipe_photos.pop();
+    assert!(changed_since_published(&meal, &shared));
+
+    // Files without such photos keep the format older app versions read.
+    let path = recipe_path(A, &listed.public.recipe.recipe_id);
+    let version = |text: &str| serde_json::from_str::<serde_json::Value>(text).unwrap()["formatVersion"].as_u64();
+    assert_eq!(version(&read(&store, &path).text), Some(2));
+    let plain = zopf();
+    let other =
+        block_on(publish_recipe(&store, &crypto, A, &key, &plain, &RecipePhotos::default(), None, "WG", PUBLISHED))
+            .unwrap();
+    assert_eq!(version(&read(&store, &recipe_path(A, &other.public.recipe.recipe_id)).text), Some(1));
+
+    // Someone else swaps a photo: the signature no longer fits.
+    let text = read(&store, &path).text.replace(&content_photo_id(page), "4444444444444444");
+    overwrite(&store, &path, &text);
+    assert_eq!(block_on(list_recipes(&store, &crypto, &keys)).unwrap().rejected, 1);
 }

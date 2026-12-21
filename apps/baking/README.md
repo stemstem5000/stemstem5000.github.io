@@ -17,7 +17,8 @@ Eure Backrezepte gesammelt, in Rust als WebAssembly im Browser. Gebaut wie
     Jede Speicherung ist eine neue Version in der Datei.
 - **Rezepte**: Name, Kategorie (Kuchen, Torten, Guetzli & Kleingebäck, Brot & Zopf, Salzig,
   Desserts, Anderes), Stichworte, Menge/Form, Backen (Temperatur, Zeit), Zutaten, Zubereitung,
-  Foto, Notiz, Favorit und wann es zuletzt gebacken wurde («Heute gebacken»).
+  Fotos (vom Ergebnis, dazu je bis zu 10 für Zutaten und Zubereitung, z. B. Buchseiten),
+  Notiz, Favorit und wann es zuletzt gebacken wurde («Heute gebacken»).
 - **Finden**: Suche über Name, Zutaten, Zubereitung, Notiz und Stichworte; Filter nach
   Kategorie (auch bei den veröffentlichten) und Favoriten; sortiert nach Name, Kategorie,
   wie erfasst oder zuletzt gebacken.

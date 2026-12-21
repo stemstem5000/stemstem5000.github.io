@@ -27,6 +27,8 @@ pub fn create_recipe(book: &RecipeBook, name: &str, category: Category) -> Recip
         recipe: String::new(),
         note: String::new(),
         photo_id: None,
+        ingredient_photos: vec![],
+        recipe_photos: vec![],
         favorite: false,
         last_baked: None,
         source: None,
@@ -74,6 +76,8 @@ fn apply_shared_fields(recipe: &mut Recipe, shared: &SharedRecipe) {
     recipe.ingredients = shared.ingredients.clone();
     recipe.recipe = shared.recipe.clone();
     recipe.photo_id = shared.photo_id.clone();
+    recipe.ingredient_photos = shared.ingredient_photos.clone();
+    recipe.recipe_photos = shared.recipe_photos.clone();
 }
 
 /// The recipe that was taken over from this published one, if any.
@@ -133,5 +137,9 @@ pub fn changed_since_published(recipe: &Recipe, shared: &SharedRecipe) -> bool {
         || recipe.oven != shared.oven
         || recipe.ingredients != shared.ingredients
         || recipe.recipe != shared.recipe
-        || recipe.photo_id != recipe.published.as_ref().and_then(|p| p.photo_id.clone())
+        || recipe.published.as_ref().is_none_or(|p| {
+            recipe.photo_id != p.photo_id
+                || recipe.ingredient_photos != p.ingredient_photos
+                || recipe.recipe_photos != p.recipe_photos
+        })
 }

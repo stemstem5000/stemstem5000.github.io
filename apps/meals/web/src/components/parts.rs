@@ -8,6 +8,7 @@ use mahlzeiten_core::recipe_text::{IngredientKind, TextPart, ingredient_lines, l
 use mahlzeiten_core::{CATEGORIES, Category, Meal, MealPlan, MealStatus};
 use wasm_bindgen::JsCast;
 
+use super::page_photos::PagePhotos;
 use crate::photos::{PhotoContext, PhotoState, photo_state};
 
 /// «zuletzt vor 3 Tagen · geplant Fr 18.12.»
@@ -84,10 +85,12 @@ pub fn Modal(#[prop(into)] label: String, #[prop(into)] on_close: Callback<()>, 
             && !dialog.open()
         {
             let _ = dialog.show_modal();
+            // Not the first button, which would show a focus ring.
+            let _ = dialog.focus();
         }
     });
     view! {
-        <dialog node_ref=dialog class="modal" aria-label=label
+        <dialog node_ref=dialog class="modal" tabindex="-1" aria-label=label
             on:cancel=move |ev: web_sys::Event| { ev.prevent_default(); on_close.run(()); }
             on:click=move |ev| {
                 let target = ev.target().and_then(|t| t.dyn_into::<web_sys::Element>().ok());
@@ -161,6 +164,24 @@ pub fn MealPhoto(
     }
 }
 
+/// The ✕ in the upper right corner of a dialog; `plain` where no photo is behind it.
+#[component]
+pub fn CloseButton(
+    label: &'static str,
+    #[prop(optional)] plain: bool,
+    #[prop(into)] on_close: Callback<()>,
+) -> impl IntoView {
+    view! {
+        <button type="button" class="modal__close" class:modal__close--plain=plain aria-label=label
+            on:click=move |_| on_close.run(())>"✕"</button>
+    }
+}
+
+/// The start of the recipe for a card; if it only exists as photos, a hint at them.
+pub fn excerpt_or_photos(excerpt: String, has_photos: bool) -> String {
+    if excerpt.is_empty() && has_photos { "📷 Rezept als Foto".to_owned() } else { excerpt }
+}
+
 /// Plain text with web addresses as links; nothing else is interpreted.
 #[component]
 pub fn LinkedText(#[prop(into)] text: String) -> impl IntoView {
@@ -178,13 +199,21 @@ pub fn LinkedText(#[prop(into)] text: String) -> impl IntoView {
 
 /// Ingredients as a list and the preparation as text, for reading a recipe.
 #[component]
-pub fn RecipeView(ingredients: String, recipe: String, empty: &'static str) -> impl IntoView {
+pub fn RecipeView(
+    ingredients: String,
+    recipe: String,
+    ingredient_photos: Vec<String>,
+    recipe_photos: Vec<String>,
+    empty: &'static str,
+) -> impl IntoView {
     let lines = ingredient_lines(&ingredients);
     let recipe = recipe.trim().to_owned();
-    if lines.is_empty() && recipe.is_empty() {
+    let (has_ingredients, has_recipe) = (!lines.is_empty(), !recipe.is_empty());
+    let nothing = !has_ingredients && !has_recipe && ingredient_photos.is_empty() && recipe_photos.is_empty();
+    if nothing {
         return view! { <p class="empty">{empty}</p> }.into_any();
     }
-    let ingredients = (!lines.is_empty()).then(|| {
+    let ingredients = (has_ingredients || !ingredient_photos.is_empty()).then(|| {
         let items = lines
             .into_iter()
             .map(|line| match line.kind {
@@ -196,15 +225,17 @@ pub fn RecipeView(ingredients: String, recipe: String, empty: &'static str) -> i
         view! {
             <section class="recipe-section">
                 <h3>"Zutaten"</h3>
-                <ul class="ingredients">{items}</ul>
+                {has_ingredients.then(|| view! { <ul class="ingredients">{items}</ul> })}
+                <PagePhotos ids=ingredient_photos label="Zutaten" />
             </section>
         }
     });
-    let preparation = (!recipe.is_empty()).then(|| {
+    let preparation = (has_recipe || !recipe_photos.is_empty()).then(|| {
         view! {
             <section class="recipe-section">
                 <h3>"Zubereitung"</h3>
-                <div class="recipe"><LinkedText text=recipe /></div>
+                {has_recipe.then(|| view! { <div class="recipe"><LinkedText text=recipe /></div> })}
+                <PagePhotos ids=recipe_photos label="Zubereitung" />
             </section>
         }
     });

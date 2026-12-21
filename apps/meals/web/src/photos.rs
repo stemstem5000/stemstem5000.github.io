@@ -27,20 +27,32 @@ use spaces_web::web_crypto::WebCrypto;
 const MAX_SIDE: f64 = 1200.0;
 /// Keeps one photo well below the 1 MB GitHub returns in one piece, even after encryption.
 const MAX_DATA_URL_LENGTH: usize = 450_000;
+/// A photographed page stays sharp enough to read; encrypted it still fits into that 1 MB.
+const MAX_PAGE_SIDE: f64 = 2000.0;
+const MAX_PAGE_DATA_URL_LENGTH: usize = 700_000;
 
 pub async fn shrink_image(file: &web_sys::File) -> Result<String, String> {
+    shrink(file, MAX_SIDE, MAX_DATA_URL_LENGTH).await
+}
+
+/// For a photo of text, e.g. a page of a cookbook.
+pub async fn shrink_page(file: &web_sys::File) -> Result<String, String> {
+    shrink(file, MAX_PAGE_SIDE, MAX_PAGE_DATA_URL_LENGTH).await
+}
+
+async fn shrink(file: &web_sys::File, max_side: f64, max_length: usize) -> Result<String, String> {
     let unreadable = || "Das Bild konnte nicht gelesen werden. Versuche ein JPEG oder PNG.".to_owned();
     let promise = window().create_image_bitmap_with_blob(file).map_err(|_| unreadable())?;
     let bitmap: ImageBitmap = JsFuture::from(promise).await.map_err(|_| unreadable())?.unchecked_into();
-    let result = draw(&bitmap);
+    let result = draw(&bitmap, max_side, max_length);
     bitmap.close();
     result
 }
 
-fn draw(bitmap: &ImageBitmap) -> Result<String, String> {
+fn draw(bitmap: &ImageBitmap, max_side: f64, max_length: usize) -> Result<String, String> {
     let unsupported = |_| "Bilder werden in diesem Browser nicht unterstützt.".to_owned();
     let (width, height) = (f64::from(bitmap.width()), f64::from(bitmap.height()));
-    let (mut side, mut quality) = (MAX_SIDE, 0.82_f64);
+    let (mut side, mut quality) = (max_side, 0.82_f64);
     loop {
         let scale = (side / width.max(height)).min(1.0);
         let canvas: HtmlCanvasElement = document().create_element("canvas").map_err(unsupported)?.unchecked_into();
@@ -54,7 +66,7 @@ fn draw(bitmap: &ImageBitmap) -> Result<String, String> {
         context.draw_image_with_image_bitmap_and_dw_and_dh(bitmap, 0.0, 0.0, w, h).map_err(unsupported)?;
         let data_url =
             canvas.to_data_url_with_type_and_encoder_options("image/jpeg", &quality.into()).map_err(unsupported)?;
-        if data_url.len() <= MAX_DATA_URL_LENGTH || side < 300.0 {
+        if data_url.len() <= max_length || side < 300.0 {
             return Ok(data_url);
         }
         side = (side * 0.8).round();
@@ -199,7 +211,9 @@ pub fn photo_state(photo_id: &str, source: PhotoSource) -> ArcRwSignal<PhotoStat
 /// memory, so they show at once when a list or dialog asks for them.
 /// Photos not on the device are left for [`photo_state`] to load.
 pub fn warm_cached_photos(photo_ids: Vec<String>) {
-    let ready = |id: &String| MEMORY.with(|m| m.borrow().get(id).is_some_and(|s| matches!(s.get_untracked(), PhotoState::Ready(_))));
+    let ready = |id: &String| {
+        MEMORY.with(|m| m.borrow().get(id).is_some_and(|s| matches!(s.get_untracked(), PhotoState::Ready(_))))
+    };
     let missing: Vec<String> = photo_ids.into_iter().filter(|id| !ready(id)).collect();
     if missing.is_empty() {
         return;

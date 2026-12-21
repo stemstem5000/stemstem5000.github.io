@@ -17,14 +17,14 @@ use mahlzeiten_core::storage::plan_document::{
 };
 use mahlzeiten_core::storage::public_recipes::key_taken;
 use mahlzeiten_core::storage::public_recipes::{
-    content_photo_id, ensure_signing_key, first_public_key, list_recipes, public_key_path, public_photo_path,
-    publish_recipe, publishing_households, read_public_photo, recipe_path, rename_author, signing_secret_path,
-    withdraw_recipe,
+    RecipePhotos, content_photo_id, ensure_signing_key, first_public_key, list_recipes, public_key_path,
+    public_photo_path, publish_recipe, publishing_households, read_public_photo, recipe_path, rename_author,
+    signing_secret_path, withdraw_recipe,
 };
 use mahlzeiten_core::storage::{Crypto, DataStore, Error, KdfParams, MemoryStore, RemoteFile};
 use mahlzeiten_core::{
-    Category, EntryContent, Meal, Publication, add_meal, apply_recipe_updates, detach_meal, import_recipe, set_entry,
-    update_meal, validate_meal_plan_value,
+    Category, EntryContent, Meal, Publication, add_meal, apply_recipe_updates, changed_since_published, detach_meal,
+    import_recipe, set_entry, update_meal, validate_meal_plan_value,
 };
 use serde_json::{Value, json};
 
@@ -269,7 +269,7 @@ fn published_recipes_are_listed_for_all_households_and_can_be_imported() {
     let a = household(&crypto, A);
     let meal = recipe_meal();
     let sign_key = block_on(ensure_signing_key(&store, &crypto, &a)).unwrap();
-    block_on(publish_recipe(&store, &crypto, A, &sign_key, &meal, Some(PHOTO), None, "WG", PUBLISHED)).unwrap();
+    block_on(publish_recipe(&store, &crypto, A, &sign_key, &meal, &with_photo(), None, "WG", PUBLISHED)).unwrap();
 
     let listing = block_on(list_recipes(&store, &crypto, &keys_of(&store, &crypto, &[A, B]))).unwrap();
     assert_eq!(listing.rejected, 0);
@@ -310,7 +310,9 @@ fn published_recipes_bring_imported_meals_up_to_date_but_never_back() {
     let a = household(&crypto, A);
     let meal = recipe_meal();
     let sign_key = block_on(ensure_signing_key(&store, &crypto, &a)).unwrap();
-    let first = block_on(publish_recipe(&store, &crypto, A, &sign_key, &meal, None, None, "WG", PUBLISHED)).unwrap();
+    let first =
+        block_on(publish_recipe(&store, &crypto, A, &sign_key, &meal, &RecipePhotos::default(), None, "WG", PUBLISHED))
+            .unwrap();
     let mut plan = test_plan();
     plan.meals.clear();
     let meal_id = import_recipe(&mut plan, &first.public.recipe, false);
@@ -325,7 +327,7 @@ fn published_recipes_bring_imported_meals_up_to_date_but_never_back() {
         A,
         &sign_key,
         &changed,
-        None,
+        &RecipePhotos::default(),
         Some(&first),
         "WG",
         "2026-12-15T10:00:00.000Z",
@@ -346,7 +348,9 @@ fn published_recipes_changed_by_another_household_are_rejected() {
     let meal = recipe_meal();
     let a_key = block_on(ensure_signing_key(&store, &crypto, &a)).unwrap();
     let b_key = block_on(ensure_signing_key(&store, &crypto, &b)).unwrap();
-    let listed = block_on(publish_recipe(&store, &crypto, A, &a_key, &meal, None, None, "WG", PUBLISHED)).unwrap();
+    let listed =
+        block_on(publish_recipe(&store, &crypto, A, &a_key, &meal, &RecipePhotos::default(), None, "WG", PUBLISHED))
+            .unwrap();
     let path = recipe_path(A, &listed.public.recipe.recipe_id);
 
     // Edited by hand: the signature no longer fits.
@@ -356,10 +360,16 @@ fn published_recipes_changed_by_another_household_are_rejected() {
 
     // Signed by B, but placed as A's recipe.
     let as_a = Meal {
-        published: Some(Publication { recipe_id: listed.public.recipe.recipe_id.clone(), photo_id: None }),
+        published: Some(Publication {
+            recipe_id: listed.public.recipe.recipe_id.clone(),
+            photo_id: None,
+            ..Default::default()
+        }),
         ..meal
     };
-    let forged = block_on(publish_recipe(&store, &crypto, B, &b_key, &as_a, None, None, "WG", PUBLISHED)).unwrap();
+    let forged =
+        block_on(publish_recipe(&store, &crypto, B, &b_key, &as_a, &RecipePhotos::default(), None, "WG", PUBLISHED))
+            .unwrap();
     let b_text = read(&store, &recipe_path(B, &forged.public.recipe.recipe_id)).text;
     overwrite(&store, &path, &b_text);
     let listing = block_on(list_recipes(&store, &crypto, &keys_of(&store, &crypto, &[A, B]))).unwrap();
@@ -372,7 +382,8 @@ fn published_recipes_of_households_without_a_known_key_are_not_listed() {
     let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
     let a = household(&crypto, A);
     let key = block_on(ensure_signing_key(&store, &crypto, &a)).unwrap();
-    block_on(publish_recipe(&store, &crypto, A, &key, &recipe_meal(), None, None, "WG", PUBLISHED)).unwrap();
+    block_on(publish_recipe(&store, &crypto, A, &key, &recipe_meal(), &RecipePhotos::default(), None, "WG", PUBLISHED))
+        .unwrap();
     assert!(block_on(list_recipes(&store, &crypto, &keys_of(&store, &crypto, &[B]))).unwrap().recipes.is_empty());
 }
 
@@ -381,8 +392,18 @@ fn published_recipes_can_be_withdrawn() {
     let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
     let a = household(&crypto, A);
     let key = block_on(ensure_signing_key(&store, &crypto, &a)).unwrap();
-    let listed =
-        block_on(publish_recipe(&store, &crypto, A, &key, &recipe_meal(), None, None, "WG", PUBLISHED)).unwrap();
+    let listed = block_on(publish_recipe(
+        &store,
+        &crypto,
+        A,
+        &key,
+        &recipe_meal(),
+        &RecipePhotos::default(),
+        None,
+        "WG",
+        PUBLISHED,
+    ))
+    .unwrap();
     block_on(withdraw_recipe(&store, &listed)).unwrap();
     assert!(block_on(list_recipes(&store, &crypto, &keys_of(&store, &crypto, &[A]))).unwrap().recipes.is_empty());
 }
@@ -421,7 +442,9 @@ fn recipes_are_published_with_ingredients_now() {
     let a = household(&crypto, A);
     let key = block_on(ensure_signing_key(&store, &crypto, &a)).unwrap();
     let meal = Meal { ingredients: "1 Zwiebel".into(), ..recipe_meal() };
-    let listed = block_on(publish_recipe(&store, &crypto, A, &key, &meal, None, None, "WG", PUBLISHED)).unwrap();
+    let listed =
+        block_on(publish_recipe(&store, &crypto, A, &key, &meal, &RecipePhotos::default(), None, "WG", PUBLISHED))
+            .unwrap();
     let text: Value =
         serde_json::from_str(&read(&store, &recipe_path(A, &listed.public.recipe.recipe_id)).text).unwrap();
     assert_eq!((text["formatVersion"].as_u64(), text["ingredients"].as_str()), (Some(3), Some("1 Zwiebel")));
@@ -435,7 +458,8 @@ fn public_photos_must_match_their_id() {
     let a = household(&crypto, A);
     let key = block_on(ensure_signing_key(&store, &crypto, &a)).unwrap();
     let listed =
-        block_on(publish_recipe(&store, &crypto, A, &key, &recipe_meal(), Some(PHOTO), None, "WG", PUBLISHED)).unwrap();
+        block_on(publish_recipe(&store, &crypto, A, &key, &recipe_meal(), &with_photo(), None, "WG", PUBLISHED))
+            .unwrap();
     let photo_id = listed.public.recipe.photo_id.unwrap();
     let path = public_photo_path(&photo_id);
     overwrite(&store, &path, &read(&store, &path).text.replace(PHOTO, "data:image/jpeg;base64,/9j/4AAQSkZJRgAA"));
@@ -466,9 +490,18 @@ fn published_recipes_carry_the_signed_household_name() {
     let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
     let a = household(&crypto, A);
     let key = block_on(ensure_signing_key(&store, &crypto, &a)).unwrap();
-    let listed =
-        block_on(publish_recipe(&store, &crypto, A, &key, &recipe_meal(), None, None, " Hohlstrasse ", PUBLISHED))
-            .unwrap();
+    let listed = block_on(publish_recipe(
+        &store,
+        &crypto,
+        A,
+        &key,
+        &recipe_meal(),
+        &RecipePhotos::default(),
+        None,
+        " Hohlstrasse ",
+        PUBLISHED,
+    ))
+    .unwrap();
     let keys = keys_of(&store, &crypto, &[A]);
     let listing = block_on(list_recipes(&store, &crypto, &keys)).unwrap();
     assert_eq!(listing.recipes[0].public.author, "Hohlstrasse");
@@ -485,8 +518,18 @@ fn a_renamed_household_publishes_its_recipes_under_the_new_name() {
     let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
     let a = household(&crypto, A);
     let key = block_on(ensure_signing_key(&store, &crypto, &a)).unwrap();
-    let listed =
-        block_on(publish_recipe(&store, &crypto, A, &key, &recipe_meal(), None, None, "WG", PUBLISHED)).unwrap();
+    let listed = block_on(publish_recipe(
+        &store,
+        &crypto,
+        A,
+        &key,
+        &recipe_meal(),
+        &RecipePhotos::default(),
+        None,
+        "WG",
+        PUBLISHED,
+    ))
+    .unwrap();
     let renamed =
         block_on(rename_author(&store, &crypto, &key, &listed, "WG Bern", "2026-12-15T10:00:00.000Z")).unwrap();
     assert!(renamed.public.recipe.version > listed.public.recipe.version);
@@ -502,7 +545,9 @@ fn a_category_chosen_by_hand_is_published_and_signed() {
     let a = household(&crypto, A);
     let key = block_on(ensure_signing_key(&store, &crypto, &a)).unwrap();
     let meal = Meal { category: Some(Category::Soup), ..recipe_meal() };
-    let listed = block_on(publish_recipe(&store, &crypto, A, &key, &meal, None, None, "WG", PUBLISHED)).unwrap();
+    let listed =
+        block_on(publish_recipe(&store, &crypto, A, &key, &meal, &RecipePhotos::default(), None, "WG", PUBLISHED))
+            .unwrap();
     let keys = keys_of(&store, &crypto, &[A]);
     let recipe = block_on(list_recipes(&store, &crypto, &keys)).unwrap().recipes[0].public.recipe.clone();
     assert_eq!(recipe.category, Some(Category::Soup));
@@ -517,4 +562,52 @@ fn a_category_chosen_by_hand_is_published_and_signed() {
     overwrite(&store, &path, &text.replace("\"soup\"", "\"fish\""));
     let listing = block_on(list_recipes(&store, &crypto, &keys)).unwrap();
     assert_eq!((listing.recipes.len(), listing.rejected), (0, 1));
+}
+
+fn with_photo() -> RecipePhotos {
+    RecipePhotos { main: Some(PHOTO.into()), ..Default::default() }
+}
+
+#[test]
+fn photos_of_pages_are_published_and_signed() {
+    let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
+    let a = household(&crypto, A);
+    let key = block_on(ensure_signing_key(&store, &crypto, &a)).unwrap();
+    let page = "data:image/jpeg;base64,/9j/4BBQSkZJRg==";
+    let mut meal = recipe_meal();
+    meal.ingredient_photos = vec!["1111111111111111".into()];
+    meal.recipe_photos = vec!["2222222222222222".into(), "3333333333333333".into()];
+    let photos = RecipePhotos { main: None, ingredients: vec![PHOTO.into()], recipe: vec![page.into(), PHOTO.into()] };
+    let listed = block_on(publish_recipe(&store, &crypto, A, &key, &meal, &photos, None, "WG", PUBLISHED)).unwrap();
+    let keys = keys_of(&store, &crypto, &[A]);
+    let shared = block_on(list_recipes(&store, &crypto, &keys)).unwrap().recipes[0].public.recipe.clone();
+    assert_eq!(shared.ingredient_photos, [content_photo_id(PHOTO)]);
+    assert_eq!(shared.recipe_photos, [content_photo_id(page), content_photo_id(PHOTO)]);
+    assert_eq!(block_on(read_public_photo(&store, &shared.recipe_photos[0])).unwrap().as_deref(), Some(page));
+
+    // The own ids are remembered, so only a new photo counts as a change.
+    meal.published = Some(Publication {
+        recipe_id: shared.recipe_id.clone(),
+        photo_id: None,
+        ingredient_photos: meal.ingredient_photos.clone(),
+        recipe_photos: meal.recipe_photos.clone(),
+    });
+    assert!(!changed_since_published(&meal, &shared));
+    meal.recipe_photos.pop();
+    assert!(changed_since_published(&meal, &shared));
+
+    // Files without such photos keep the format older app versions read.
+    let path = recipe_path(A, &listed.public.recipe.recipe_id);
+    let version = |text: &str| serde_json::from_str::<Value>(text).unwrap()["formatVersion"].as_u64();
+    assert_eq!(version(&read(&store, &path).text), Some(5));
+    let plain = recipe_meal();
+    let other =
+        block_on(publish_recipe(&store, &crypto, A, &key, &plain, &RecipePhotos::default(), None, "WG", PUBLISHED))
+            .unwrap();
+    assert_eq!(version(&read(&store, &recipe_path(A, &other.public.recipe.recipe_id)).text), Some(3));
+
+    // Someone else swaps a photo: the signature no longer fits.
+    let text = read(&store, &path).text.replace(&content_photo_id(page), "4444444444444444");
+    overwrite(&store, &path, &text);
+    assert_eq!(block_on(list_recipes(&store, &crypto, &keys)).unwrap().rejected, 1);
 }

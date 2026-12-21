@@ -11,6 +11,8 @@ use crate::recipe_text::MAX_INGREDIENTS_LENGTH;
 
 pub const MAX_NAME_LENGTH: usize = 100;
 pub const MAX_SHORT_LENGTH: usize = 120;
+/// Photos of the ingredients, and as many of the preparation.
+pub const MAX_PAGE_PHOTOS: usize = 10;
 pub const MAX_RECIPE_LENGTH: usize = 20_000;
 pub const MAX_NOTE_LENGTH: usize = 1_000;
 pub const MAX_RECIPES: usize = 2_000;
@@ -111,6 +113,16 @@ pub(crate) fn check_book(book: &RecipeBook, prefix: &str, issues: &mut Issues) -
         issues.max_length(path("note"), &recipe.note, MAX_NOTE_LENGTH);
         if recipe.photo_id.as_deref().is_some_and(|id| !is_hex_id(id)) {
             issues.add(path("photoId"), "Foto-ID ungültig");
+        }
+        for (field, photos) in
+            [("ingredientPhotos", &recipe.ingredient_photos), ("recipePhotos", &recipe.recipe_photos)]
+        {
+            if photos.len() > MAX_PAGE_PHOTOS {
+                issues.add(path(field), format!("Höchstens {MAX_PAGE_PHOTOS} Fotos"));
+            }
+            if photos.iter().any(|id| !is_hex_id(id)) {
+                issues.add(path(field), "Foto-ID ungültig");
+            }
         }
         if recipe.last_baked.as_deref().is_some_and(|d| !is_iso_date(d)) {
             issues.add(path("lastBaked"), "Datum ungültig");

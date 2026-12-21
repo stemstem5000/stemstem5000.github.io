@@ -12,6 +12,8 @@ use crate::recipe_text::{MAX_INGREDIENTS_LENGTH, split_recipe};
 
 pub const MAX_HORIZON_DAYS: i64 = 60;
 pub const MAX_REPEAT_DAYS: i64 = 60;
+/// Photos of the ingredients, and as many of the preparation.
+pub const MAX_PAGE_PHOTOS: usize = 10;
 pub const MAX_RECIPE_LENGTH: usize = 20_000;
 pub const MAX_NOTE_LENGTH: usize = 500;
 
@@ -134,6 +136,14 @@ pub(crate) fn check_plan(plan: &MealPlan, prefix: &str, issues: &mut Issues) -> 
         issues.max_length(path("recipe"), &meal.recipe, MAX_RECIPE_LENGTH);
         if meal.photo_id.as_deref().is_some_and(|id| !is_hex_id(id)) {
             issues.add(path("photoId"), "Foto-ID ungültig");
+        }
+        for (field, photos) in [("ingredientPhotos", &meal.ingredient_photos), ("recipePhotos", &meal.recipe_photos)] {
+            if photos.len() > MAX_PAGE_PHOTOS {
+                issues.add(path(field), format!("Höchstens {MAX_PAGE_PHOTOS} Fotos"));
+            }
+            if photos.iter().any(|id| !is_hex_id(id)) {
+                issues.add(path(field), "Foto-ID ungültig");
+            }
         }
         if let Some(source) = &meal.source
             && (!is_hex_id(&source.household_id) || !is_hex_id(&source.recipe_id) || source.version < 1)

@@ -24,7 +24,8 @@ erzeugt hat (`core/tests/compat.rs`).
 - **Gerichte**: wie oft, Kategorie, Aufwand, Stichworte, Zutaten, Zubereitung, Foto, Notiz.
   Die Kategorie (Pasta & Nudeln, Reis & Curry, Suppen & Eintöpfe …) ergibt sich aus Name und
   Stichworten (`core/src/category.rs`); gespeichert wird sie nur, wenn man sie von Hand wählt.
-  Eigene und veröffentlichte Rezepte lassen sich danach filtern.
+  Eigene und veröffentlichte Rezepte lassen sich danach filtern. Zutaten und Zubereitung können
+  auch Fotos sein (z. B. Seiten aus einem Kochbuch), je bis zu 10; zum Lesen öffnen sie sich gross.
 - **Plan**: schlägt Gerichte vor, die wieder dran sind. Aufwand pro Wochentag,
   Abstand zwischen Wiederholungen und Stichworte an Nachbartagen werden beachtet.
   Fixieren, neu würfeln, verschieben (ziehen oder antippen), Verlauf der letzten 14 Tage.

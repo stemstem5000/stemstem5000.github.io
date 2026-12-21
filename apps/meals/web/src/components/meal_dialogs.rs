@@ -11,7 +11,8 @@ use mahlzeiten_core::{
 use spaces_web::components::date_field::SwissDateInput;
 use wasm_bindgen::JsCast;
 
-use super::parts::{LinkedText, MealPhoto, Modal, PhotoOf, RecipeView, is_due, slot_names, status_text};
+use super::page_photos::{PagePhotosField, PhotoChange};
+use super::parts::{CloseButton, LinkedText, MealPhoto, Modal, PhotoOf, RecipeView, is_due, slot_names, status_text};
 use super::public_recipes::{PublishPanel, SourceNote};
 use crate::browser::{alert, confirm};
 use crate::photos::{remember_photo, shrink_image, use_photo_source};
@@ -74,7 +75,8 @@ pub fn MealDetail(
             };
             let note = (!m.note.trim().is_empty())
                 .then(|| view! { <p class="recipe-note"><LinkedText text=m.note.clone() /></p> });
-            view! { <RecipeView ingredients=m.ingredients.clone() recipe=m.recipe.clone() empty /> {note} }
+            view! { <RecipeView ingredients=m.ingredients.clone() recipe=m.recipe.clone()
+            ingredient_photos=m.ingredient_photos.clone() recipe_photos=m.recipe_photos.clone() empty /> {note} }
         })
     };
     let edit_label = move || {
@@ -84,10 +86,10 @@ pub fn MealDetail(
     view! {
         <Modal label on_close>
             <MealPhoto of=photo class="meal-detail__photo" />
+            <CloseButton label="Schliessen" on_close />
             <div class="meal-detail">
                 <div class="meal-detail__head">
                     <h2>{field(|m| m.name.clone())}</h2>
-                    <button type="button" class="button button--ghost button--icon" aria-label="Schliessen" on:click=move |_| on_close.run(())>"✕"</button>
                 </div>
                 <p class="meal-detail__meta">{meta}</p>
                 <p class="meal-detail__status">{status_line}</p>
@@ -341,9 +343,12 @@ pub fn MealEditor(
     });
     let tags_field = (!imported).then(|| view! { <TagsField id=id.clone() initial=initial.tags.clone() /> });
     let recipe_fields = (!imported).then(|| {
-        let (up1, up2) = (update.clone(), update.clone());
+        let (up1, up2, up3, up4) = (update.clone(), update.clone(), update.clone(), update.clone());
+        let photos = move |f: fn(&Meal) -> Vec<String>| Signal::derive(move || meal.with(|m| m.as_ref().map(f).unwrap_or_default()));
+        let set_ingredient_photos = move |change: PhotoChange| up3(Box::new(move |m| change.apply(&mut m.ingredient_photos)));
+        let set_recipe_photos = move |change: PhotoChange| up4(Box::new(move |m| change.apply(&mut m.recipe_photos)));
         view! {
-            <label class="field" class:field--invalid=move || ingredients_error().is_some()>
+            <div class="recipe-field"><label class="field" class:field--invalid=move || ingredients_error().is_some()>
                 <span class="field__label">"Zutaten (eine pro Zeile)"</span>
                 <textarea class="recipe-input" maxlength=MAX_INGREDIENTS_LENGTH.to_string() rows="12"
                     placeholder="Für 4 Personen\n400 g Pasta\n1 Zwiebel\n\nFür die Sauce:\n…"
@@ -351,13 +356,15 @@ pub fn MealEditor(
                     on:input=move |ev| { let v = event_target_value(&ev); up1(Box::new(move |m| m.ingredients = v)); }></textarea>
                 {move || ingredients_error().map(|e| view! { <span class="field__error">{e}</span> })}
             </label>
-            <label class="field" class:field--invalid=move || recipe_error().is_some()>
+            <PagePhotosField photos=photos(|m| m.ingredient_photos.clone()) on_change=set_ingredient_photos /></div>
+            <div class="recipe-field"><label class="field" class:field--invalid=move || recipe_error().is_some()>
                 <span class="field__label">"Zubereitung"</span>
                 <textarea class="recipe-input" maxlength=MAX_RECIPE_LENGTH.to_string() rows="12" placeholder="1. …\n2. …"
                     prop:value=text(|m| m.recipe.clone())
                     on:input=move |ev| { let v = event_target_value(&ev); up2(Box::new(move |m| m.recipe = v)); }></textarea>
                 {move || recipe_error().map(|e| view! { <span class="field__error">{e}</span> })}
             </label>
+            <PagePhotosField photos=photos(|m| m.recipe_photos.clone()) on_change=set_recipe_photos /></div>
         }
     });
     let frequency = move || meal.with(|m| m.as_ref().map(|m| m.frequency));
@@ -400,10 +407,10 @@ pub fn MealEditor(
 
     view! {
         <Modal label=format!("{} bearbeiten", initial.name) on_close=on_done>
+            <CloseButton label="Fertig" plain=true on_close=on_done />
             <div class="meal-detail meal-editor">
                 <div class="meal-detail__head">
                     <h2>{title}</h2>
-                    <button type="button" class="button button--ghost button--icon" aria-label="Fertig" on:click=move |_| on_done.run(())>"✕"</button>
                 </div>
 
                 {imported.then(|| view! { <div class="field--wide"><SourceNote meal=meal /></div> })}

@@ -1,5 +1,6 @@
 pub mod editor;
 pub mod local_workspace;
+pub mod page_photos;
 pub mod parts;
 pub mod public_recipes;
 pub mod recipe_dialogs;

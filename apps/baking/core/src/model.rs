@@ -97,6 +97,12 @@ pub struct Recipe {
     /// A photo, kept apart from the book (see the photo stores).
     #[serde(default)]
     pub photo_id: Option<String>,
+    /// Photos of the ingredients instead of (or next to) the text, e.g. a page of a cookbook.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ingredient_photos: Vec<String>,
+    /// The same for the preparation.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub recipe_photos: Vec<String>,
     #[serde(default)]
     pub favorite: bool,
     /// When it was baked last, set with «Heute gebacken» or by hand.
@@ -111,6 +117,18 @@ pub struct Recipe {
     pub published: Option<Publication>,
 }
 
+impl Recipe {
+    /// All photos: of the result, the ingredients and the preparation.
+    pub fn photo_ids(&self) -> impl Iterator<Item = &String> {
+        self.photo_id.iter().chain(&self.ingredient_photos).chain(&self.recipe_photos)
+    }
+
+    /// True if ingredients or preparation are there as photos.
+    pub fn has_page_photos(&self) -> bool {
+        !self.ingredient_photos.is_empty() || !self.recipe_photos.is_empty()
+    }
+}
+
 /// Where a taken-over recipe comes from, and which version of it is here.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -120,12 +138,17 @@ pub struct RecipeSource {
     pub version: u64,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Publication {
     pub recipe_id: String,
     /// The recipe's photo when it was last published, to notice a new one.
     pub photo_id: Option<String>,
+    /// The photos of ingredients and preparation at that time, for the same reason.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ingredient_photos: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub recipe_photos: Vec<String>,
 }
 
 /// A recipe as one book publishes it for the others.
@@ -143,6 +166,19 @@ pub struct SharedRecipe {
     pub ingredients: String,
     pub recipe: String,
     pub photo_id: Option<String>,
+    /// Photos of the ingredients instead of (or next to) the text, e.g. a page of a cookbook.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ingredient_photos: Vec<String>,
+    /// The same for the preparation.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub recipe_photos: Vec<String>,
+}
+
+impl SharedRecipe {
+    /// True if ingredients or preparation are there as photos.
+    pub fn has_page_photos(&self) -> bool {
+        !self.ingredient_photos.is_empty() || !self.recipe_photos.is_empty()
+    }
 }
 
 /// Everything in one file or space.

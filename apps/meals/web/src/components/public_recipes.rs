@@ -6,7 +6,9 @@ use leptos::task::spawn_local;
 use mahlzeiten_core::recipe_text::card_excerpt;
 use mahlzeiten_core::{CATEGORIES, Category, Meal, detach_meal, import_recipe, imported_meal, update_meal};
 
-use super::parts::{CategoryChips, MealPhoto, Modal, PhotoOf, RecipeView, nothing_found};
+use super::parts::{
+    CategoryChips, CloseButton, MealPhoto, Modal, PhotoOf, RecipeView, excerpt_or_photos, nothing_found,
+};
 use crate::browser::{compare_names, confirm, search_text};
 use crate::plan_ctx::use_plan;
 use crate::public_api::{ChangeStatus, PublicEntry, PublicRecipes, PublicState};
@@ -98,7 +100,7 @@ pub fn PublicRecipeList(
             let key = key.clone();
             move || ctx.plan.with(|p| imported_meal(p, &key.0, &key.1).is_some())
         };
-        let excerpt = card_excerpt(&recipe.ingredients, &recipe.recipe);
+        let excerpt = excerpt_or_photos(card_excerpt(&recipe.ingredients, &recipe.recipe), recipe.has_page_photos());
         let tags = (!recipe.tags.is_empty()).then(|| {
             let tags = recipe.tags.iter().map(|t| view! { <span class="tag">{t.clone()}</span> }).collect_view();
             view! { <span class="meal-card__tags">{tags}</span> }
@@ -245,10 +247,10 @@ fn PublicRecipeDetail(
     view! {
         <Modal label=recipe.name.clone() on_close>
             <MealPhoto of=PhotoOf::from(&recipe) class="meal-detail__photo" />
+            <CloseButton label="Schliessen" on_close />
             <div class="meal-detail">
                 <div class="meal-detail__head">
                     <h2>{recipe.name.clone()}</h2>
-                    <button type="button" class="button button--ghost button--icon" aria-label="Schliessen" on:click=move |_| on_close.run(())>"✕"</button>
                 </div>
                 <p class="meal-detail__meta">
                     <span>{recipe.shown_category().emoji()} " " {recipe.shown_category().label()}</span>
@@ -256,7 +258,8 @@ fn PublicRecipeDetail(
                     <span>"👤 " {author}</span>
                     {tags}
                 </p>
-                <RecipeView ingredients=recipe.ingredients.clone() recipe=recipe.recipe.clone() empty="Ohne Rezepttext." />
+                <RecipeView ingredients=recipe.ingredients.clone() recipe=recipe.recipe.clone()
+                ingredient_photos=recipe.ingredient_photos.clone() recipe_photos=recipe.recipe_photos.clone() empty="Ohne Rezepttext." />
                 <p class="muted">{note}</p>
                 <div class="modal__actions">
                     {own_id.map(|id| view! {

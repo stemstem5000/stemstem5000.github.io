@@ -27,7 +27,7 @@ use crate::category::Category;
 use crate::dates::{is_iso_datetime, iso_datetime_millis};
 use crate::model::{Effort, Meal, SharedRecipe};
 use crate::recipe_text::{MAX_INGREDIENTS_LENGTH, split_recipe};
-use crate::validation::{MAX_RECIPE_LENGTH, is_hex_id, js_length};
+use crate::validation::{MAX_PAGE_PHOTOS, MAX_RECIPE_LENGTH, is_hex_id, js_length};
 use spaces_core::Space as Household;
 
 /// A published recipe that is damaged or not signed by the household it claims.
@@ -51,9 +51,16 @@ const SECRET_FORMAT: &str = "meal-plan-signing-secret";
 const RECIPE_FORMAT: &str = "meal-plan-public-recipe";
 const PHOTO_FORMAT: &str = "meal-plan-public-photo";
 /// 3 adds the household's name (`author`), signed with the rest; 4 a category
-/// chosen by hand. Recipes without one stay at 3, which older app versions read.
+/// chosen by hand; 5 photos of ingredients and preparation. Each recipe uses the
+/// lowest that fits, so older app versions read what they can.
 fn format_version_of(recipe: &SharedRecipe) -> u64 {
-    if recipe.category.is_some() { 4 } else { 3 }
+    if recipe.has_page_photos() {
+        5
+    } else if recipe.category.is_some() {
+        4
+    } else {
+        3
+    }
 }
 /// Longest household name, as in the spaces.
 const MAX_AUTHOR: usize = 100;
@@ -220,7 +227,7 @@ pub struct PublicRecipe {
 /// Exactly the bytes that are signed. Household and recipe id are part of it,
 /// so a recipe cannot be passed off as another one.
 fn canonical(r: &SharedRecipe, published_at: &str, author: &str, format_version: u64) -> Vec<u8> {
-    let value = if format_version == 1 {
+    let mut value = if format_version == 1 {
         json!([
             RECIPE_FORMAT,
             1,
@@ -268,7 +275,7 @@ fn canonical(r: &SharedRecipe, published_at: &str, author: &str, format_version:
     } else {
         json!([
             RECIPE_FORMAT,
-            4,
+            format_version,
             r.household_id,
             r.recipe_id,
             r.version,
@@ -283,6 +290,11 @@ fn canonical(r: &SharedRecipe, published_at: &str, author: &str, format_version:
             r.category
         ])
     };
+    if format_version == 5
+        && let Some(list) = value.as_array_mut()
+    {
+        list.extend([json!(r.ingredient_photos), json!(r.recipe_photos)]);
+    }
     value.to_string().into_bytes()
 }
 
@@ -299,6 +311,10 @@ pub async fn sign_recipe<C: Crypto>(crypto: &C, key: &C::SignKey, recipe: &Publi
     if let Some(category) = r.category {
         file["category"] = json!(category);
     }
+    if format_version == 5 {
+        file["ingredientPhotos"] = json!(r.ingredient_photos);
+        file["recipePhotos"] = json!(r.recipe_photos);
+    }
     Ok(format!("{}\n", serde_json::to_string_pretty(&file).expect("values serialize")))
 }
 
@@ -306,7 +322,7 @@ pub async fn sign_recipe<C: Crypto>(crypto: &C, key: &C::SignKey, recipe: &Publi
 fn parse_recipe_file(text: &str) -> Option<(u64, PublicRecipe, Vec<u8>)> {
     let raw: Value = serde_json::from_str(text).ok()?;
     let string = |k: &str| raw.get(k).and_then(Value::as_str);
-    let format_version = raw.get("formatVersion").and_then(Value::as_u64).filter(|v| matches!(v, 1..=4))?;
+    let format_version = raw.get("formatVersion").and_then(Value::as_u64).filter(|v| matches!(v, 1..=5))?;
     let version = raw.get("version").and_then(Value::as_u64).filter(|v| (1..=9_007_199_254_740_991).contains(v))?;
     let published_at = string("publishedAt").filter(|t| is_iso_datetime(t))?;
     let name = string("name").filter(|n| !n.trim().is_empty() && js_length(n.trim()) <= 100)?;
@@ -321,14 +337,26 @@ fn parse_recipe_file(text: &str) -> Option<(u64, PublicRecipe, Vec<u8>)> {
         Value::Null => None,
         v => Some(v.as_str().filter(|id| is_hex_id(id))?.to_owned()),
     };
+    let photo_list = |k: &str| -> Option<Vec<String>> {
+        let ids: Vec<String> = serde_json::from_value(raw.get(k)?.clone()).ok()?;
+        (ids.len() <= MAX_PAGE_PHOTOS && ids.iter().all(|id| is_hex_id(id))).then_some(ids)
+    };
     let author = match (format_version, raw.get("author")) {
-        (3 | 4, Some(v)) => v.as_str().filter(|a| js_length(a.trim()) <= MAX_AUTHOR)?.trim().to_owned(),
-        (3 | 4, None) => return None,
+        (3..=5, Some(v)) => v.as_str().filter(|a| js_length(a.trim()) <= MAX_AUTHOR)?.trim().to_owned(),
+        (3..=5, None) => return None,
         _ => String::new(),
     };
     // Not signed in older formats, so it does not count there.
-    let category: Option<Category> =
-        if format_version == 4 { Some(serde_json::from_value(raw.get("category")?.clone()).ok()?) } else { None };
+    let category: Option<Category> = match (format_version, raw.get("category")) {
+        (4 | 5, Some(v)) => Some(serde_json::from_value(v.clone()).ok()?),
+        (4, None) => return None,
+        _ => None,
+    };
+    let (ingredient_photos, recipe_photos) = if format_version == 5 {
+        (photo_list("ingredientPhotos")?, photo_list("recipePhotos")?)
+    } else {
+        (vec![], vec![])
+    };
     let signature = base64_to_bytes(string("signature").filter(|s| !s.is_empty())?)?;
     let valid = string("format") == Some(RECIPE_FORMAT)
         && string("householdId").is_some_and(is_hex_id)
@@ -351,6 +379,8 @@ fn parse_recipe_file(text: &str) -> Option<(u64, PublicRecipe, Vec<u8>)> {
         ingredients: ingredients.unwrap_or_default(),
         recipe: recipe.to_owned(),
         photo_id,
+        ingredient_photos,
+        recipe_photos,
     };
     Some((format_version, PublicRecipe { recipe, published_at: published_at.to_owned(), author }, signature))
 }
@@ -452,8 +482,25 @@ pub async fn list_recipes<C: Crypto>(
     Ok(listing)
 }
 
+/// The photos to publish with a recipe, as data URLs.
+#[derive(Clone, Debug, Default)]
+pub struct RecipePhotos {
+    /// Of the result.
+    pub main: Option<String>,
+    pub ingredients: Vec<String>,
+    pub recipe: Vec<String>,
+}
+
+async fn write_public_photos(store: &impl DataStore, photos: &[String]) -> Result<Vec<String>, Error> {
+    let mut ids = Vec::new();
+    for photo in photos {
+        ids.push(write_public_photo(store, photo).await?);
+    }
+    Ok(ids)
+}
+
 /// Publishes the meal as a recipe of the household, or a new version of it.
-/// `photo` is the meal's photo as data URL. Returns what was published.
+/// Returns what was published.
 #[allow(clippy::too_many_arguments)]
 pub async fn publish_recipe<C: Crypto>(
     store: &impl DataStore,
@@ -461,15 +508,17 @@ pub async fn publish_recipe<C: Crypto>(
     household_id: &str,
     key: &C::SignKey,
     meal: &Meal,
-    photo: Option<&str>,
+    photos: &RecipePhotos,
     previous: Option<&ListedRecipe>,
     author: &str,
     now: &str,
 ) -> Result<ListedRecipe, Error> {
-    let photo_id = match photo {
+    let photo_id = match &photos.main {
         Some(photo) => Some(write_public_photo(store, photo).await?),
         None => None,
     };
+    let ingredient_photos = write_public_photos(store, &photos.ingredients).await?;
+    let recipe_photos = write_public_photos(store, &photos.recipe).await?;
     let now_ms = iso_datetime_millis(now).unwrap_or(0).max(0) as u64;
     let recipe = SharedRecipe {
         household_id: household_id.to_owned(),
@@ -486,6 +535,8 @@ pub async fn publish_recipe<C: Crypto>(
         ingredients: meal.ingredients.clone(),
         recipe: meal.recipe.clone(),
         photo_id,
+        ingredient_photos,
+        recipe_photos,
     };
     let public = PublicRecipe { recipe, published_at: now.to_owned(), author: author.trim().to_owned() };
     let path = recipe_path(household_id, &public.recipe.recipe_id);

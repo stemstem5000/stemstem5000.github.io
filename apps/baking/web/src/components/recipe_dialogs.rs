@@ -8,7 +8,8 @@ use leptos::task::spawn_local;
 use spaces_web::components::date_field::SwissDateInput;
 use wasm_bindgen::JsCast;
 
-use super::parts::{LinkedText, Modal, RecipePhoto, RecipeView, baked_text};
+use super::page_photos::{PagePhotosField, PhotoChange};
+use super::parts::{CloseButton, LinkedText, Modal, RecipePhoto, RecipeView, baked_text};
 use super::public_recipes::{PublishPanel, SourceNote};
 use crate::book_ctx::use_book;
 use crate::browser::{alert, confirm};
@@ -53,7 +54,8 @@ pub fn RecipeDetail(
             let note = (!r.note.trim().is_empty())
                 .then(|| view! { <p class="recipe-note"><LinkedText text=r.note.clone() /></p> });
             let empty = "Noch kein Rezept. Unter «Bearbeiten» kannst du Zutaten und Zubereitung erfassen.";
-            view! { <RecipeView ingredients=r.ingredients.clone() recipe=r.recipe.clone() empty /> {note} }
+            view! { <RecipeView ingredients=r.ingredients.clone() recipe=r.recipe.clone()
+            ingredient_photos=r.ingredient_photos.clone() recipe_photos=r.recipe_photos.clone() empty /> {note} }
         })
     };
     let toggle_favorite = {
@@ -71,6 +73,7 @@ pub fn RecipeDetail(
     view! {
         <Modal label on_close>
             <RecipePhoto of=photo class="meal-detail__photo" />
+            <CloseButton label="Schliessen" on_close />
             <div class="meal-detail">
                 <div class="meal-detail__head">
                     <h2>{name}</h2>
@@ -82,7 +85,6 @@ pub fn RecipeDetail(
                         on:click=toggle_favorite>
                         {move || if favorite() { "★" } else { "☆" }}
                     </button>
-                    <button type="button" class="button button--ghost button--icon" aria-label="Schliessen" on:click=move |_| on_close.run(())>"✕"</button>
                 </div>
                 <p class="meal-detail__meta">{meta}</p>
                 <p class="meal-detail__status">{status_line}</p>
@@ -293,6 +295,13 @@ pub fn RecipeEditor(
     // A taken-over recipe: only what belongs to this book (favourite, note, «zuletzt gebacken») changes here.
     let imported = initial.source.is_some();
     let note_area = area.clone();
+    let photos = move |f: fn(&Recipe) -> Vec<String>| {
+        Signal::derive(move || recipe.with(|r| r.as_ref().map(f).unwrap_or_default()))
+    };
+    let (up_ingredients, up_recipe) = (update.clone(), update.clone());
+    let set_ingredient_photos =
+        move |change: PhotoChange| up_ingredients(Box::new(move |r| change.apply(&mut r.ingredient_photos)));
+    let set_recipe_photos = move |change: PhotoChange| up_recipe(Box::new(move |r| change.apply(&mut r.recipe_photos)));
     let own_fields = (!imported).then(|| {
         view! {
                 <label class="field field--wide" class:field--invalid=move || name_error().is_some()>
@@ -315,9 +324,13 @@ pub fn RecipeEditor(
                 {text_field("Menge / Form", "yields", "z. B. Springform Ø 26 cm, ca. 40 Stück", |r| r.yields.clone(), |r, v| r.yields = v)}
                 {text_field("Backen", "oven", "z. B. 180 °C Umluft, 35–40 Min.", |r| r.oven.clone(), |r, v| r.oven = v)}
 
+                <div class="recipe-field">
                 {area("Zutaten (eine pro Zeile)", "ingredients", "250 g Butter\n200 g Zucker\n4 Eier\n\nFür die Glasur:\n…",
                     (MAX_INGREDIENTS_LENGTH, 12), |r| r.ingredients.clone(), |r, v| r.ingredients = v)}
+                <PagePhotosField photos=photos(|r| r.ingredient_photos.clone()) on_change=set_ingredient_photos /></div>
+                <div class="recipe-field">
                 {area("Zubereitung", "recipe", "1. …\n2. …", (MAX_RECIPE_LENGTH, 12), |r| r.recipe.clone(), |r, v| r.recipe = v)}
+                <PagePhotosField photos=photos(|r| r.recipe_photos.clone()) on_change=set_recipe_photos /></div>
         }
     });
 
@@ -326,10 +339,10 @@ pub fn RecipeEditor(
 
     view! {
         <Modal label=format!("{} bearbeiten", initial.name) on_close=on_done>
+            <CloseButton label="Fertig" plain=true on_close=on_done />
             <div class="meal-detail meal-editor">
                 <div class="meal-detail__head">
                     <h2>{if imported { format!("{}: eure Angaben", initial.name) } else { "Rezept bearbeiten".to_owned() }}</h2>
-                    <button type="button" class="button button--ghost button--icon" aria-label="Fertig" on:click=move |_| on_done.run(())>"✕"</button>
                 </div>
 
                 {imported.then(|| view! { <div class="field--wide"><SourceNote recipe /></div> })}

@@ -7,7 +7,7 @@ use backen_core::recipe_text::card_excerpt;
 use backen_core::{CATEGORIES, Category, Recipe, create_recipe};
 use leptos::prelude::*;
 
-use super::parts::{RecipePhoto, baked_text};
+use super::parts::{RecipePhoto, baked_text, excerpt_or_photos};
 use super::public_recipes::PublicRecipeList;
 use super::recipe_dialogs::{RecipeDetail, RecipeEditor};
 use crate::book_ctx::use_book;
@@ -110,7 +110,7 @@ fn RecipeCard(id: String, invalid: Memo<HashSet<String>>, #[prop(into)] on_open:
     let favorite = move || recipe.with(|r| r.as_ref().is_some_and(|r| r.favorite));
     let body = move || {
         let r = recipe.get()?;
-        let excerpt = card_excerpt(&r.ingredients, &r.recipe);
+        let excerpt = excerpt_or_photos(card_excerpt(&r.ingredients, &r.recipe), r.has_page_photos());
         let tags = (!r.tags.is_empty()).then(|| {
             let tags = r.tags.iter().map(|t| view! { <span class="tag">{t.clone()}</span> }).collect_view();
             view! { <span class="meal-card__tags">{tags}</span> }

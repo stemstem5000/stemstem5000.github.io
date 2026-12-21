@@ -7,7 +7,7 @@ use mahlzeiten_core::recipe_text::card_excerpt;
 use mahlzeiten_core::{CATEGORIES, Category, Meal, MealStatus, create_meal, meal_statuses};
 
 use super::meal_dialogs::{MealDetail, MealEditor};
-use super::parts::{CategoryChips, MealPhoto, PhotoOf, is_due, nothing_found, status_text};
+use super::parts::{CategoryChips, MealPhoto, PhotoOf, excerpt_or_photos, is_due, nothing_found, status_text};
 use super::public_recipes::PublicRecipeList;
 use crate::browser::{compare_names, search_text};
 use crate::plan_ctx::use_plan;
@@ -67,7 +67,7 @@ fn MealCard(
     let flag = move |f: fn(&Meal) -> bool| move || meal.with(|m| m.as_ref().is_some_and(f));
     let body = move || {
         let m = meal.get()?;
-        let excerpt = card_excerpt(&m.ingredients, &m.recipe);
+        let excerpt = excerpt_or_photos(card_excerpt(&m.ingredients, &m.recipe), m.has_page_photos());
         let author =
             m.source.as_ref().map(|s| api.map_or_else(|| "übernommen".to_owned(), |a| a.author_of(&s.household_id)));
         let tags = (!m.tags.is_empty()).then(|| {

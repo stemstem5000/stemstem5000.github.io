@@ -77,6 +77,8 @@ pub fn create_meal(plan: &MealPlan, name: &str) -> Meal {
         ingredients: String::new(),
         recipe: String::new(),
         photo_id: None,
+        ingredient_photos: vec![],
+        recipe_photos: vec![],
         source: None,
         published: None,
     }
@@ -243,6 +245,8 @@ fn apply_recipe_fields(meal: &mut Meal, recipe: &SharedRecipe) {
     meal.ingredients = recipe.ingredients.clone();
     meal.recipe = recipe.recipe.clone();
     meal.photo_id = recipe.photo_id.clone();
+    meal.ingredient_photos = recipe.ingredient_photos.clone();
+    meal.recipe_photos = recipe.recipe_photos.clone();
 }
 
 /// The meal that was imported from this recipe, if any.
@@ -305,5 +309,9 @@ pub fn changed_since_published(meal: &Meal, recipe: &SharedRecipe) -> bool {
         || meal.tags != recipe.tags
         || meal.ingredients != recipe.ingredients
         || meal.recipe != recipe.recipe
-        || meal.photo_id != meal.published.as_ref().and_then(|p| p.photo_id.clone())
+        || meal.published.as_ref().is_none_or(|p| {
+            meal.photo_id != p.photo_id
+                || meal.ingredient_photos != p.ingredient_photos
+                || meal.recipe_photos != p.recipe_photos
+        })
 }
