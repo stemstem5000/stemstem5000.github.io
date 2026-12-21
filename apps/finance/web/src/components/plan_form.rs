@@ -5,9 +5,10 @@
 
 use finanzapp_core::pensions::{estimated_ahv_monthly, estimated_pension_fund_monthly};
 use finanzapp_core::{
-    AssetCategory, AssumptionField, Assumptions, DEFAULT_PLAN_UNTIL_AGE, DEFAULT_RETIREMENT_AGE, EMERGENCY_FUND_NAME,
-    FinancialPlan, Risk, add_asset, add_past_year, asset_mut, emergency_fund_id, next_past_year, remove_asset,
-    remove_snapshot, resume_work, set_birth_year, set_retirement_year, set_snapshot_balance, set_snapshot_contribution,
+    AssetCategory, AssumptionField, Assumptions, DEFAULT_INFLATION, DEFAULT_PLAN_UNTIL_AGE, DEFAULT_RETIREMENT_AGE,
+    DEFAULT_TARGET_REPLACEMENT_RATE, DEFAULT_WITHDRAWAL_RATE, EMERGENCY_FUND_NAME, FinancialPlan, Risk, add_asset,
+    add_past_year, asset_mut, emergency_fund_id, next_past_year, remove_asset, remove_snapshot, resume_work,
+    set_birth_year, set_retirement_year, set_snapshot_balance, set_snapshot_contribution,
 };
 use leptos::prelude::*;
 
@@ -131,9 +132,6 @@ fn SalaryPaymentsSelect(editor: PlanDraft) -> impl IntoView {
 pub(super) const WITHOUT_PENSION_FUND_LABEL: &str = "Ich bin selbständig ohne Pensionskasse";
 pub(super) const WITHOUT_PENSION_FUND_INFO: &str = "Dann darfst du mehr in die Säule 3a einzahlen: 20 % deines Erwerbseinkommens bis zu einem Höchstbetrag. Eine PK-Rente schätzt die App dann nicht. Trag als Nettolohn dein Einkommen nach Abzug der AHV-Beiträge ein. Bist du selbständig und in einer Pensionskasse, lass das Kästchen leer.";
 
-pub(super) const CAREER_GAPS_LABEL: &str = "Ich habe ein paar Lücken oder bis vor Kurzem deutlich weniger verdient";
-pub(super) const CAREER_GAPS_HINT: &str = "Zum Beispiel Jahre im Ausland, Studium ohne AHV-Beiträge, Teilzeit oder ein später Einstieg. Angehakt: Die geschätzten Renten werden 15 % tiefer.";
-
 /// AHV and PK per month; an empty field uses the estimate shown in it.
 #[component]
 fn PensionInputs(editor: PlanDraft) -> impl IntoView {
@@ -160,15 +158,11 @@ fn PensionInputs(editor: PlanDraft) -> impl IntoView {
         <fieldset class="form-group">
             <legend>"Renten pro Monat"</legend>
             {field("AHV-Rente", "ahvMonthly",
-                "Leer lassen: Schätzung aus dem Lohn. Genau: Rentenvorausberechnung der Ausgleichskasse. Die 13. AHV-Rente rechnet die App dazu.",
+                "Leer lassen: vorsichtige Schätzung aus dem Lohn, mit Beitragslücken (15 % unter der vollen Rente). Genau: Rentenvorausberechnung der Ausgleichskasse. Die 13. AHV-Rente rechnet die App dazu.",
                 |a| a.ahv_monthly, |a, v| a.ahv_monthly = v, estimated_ahv_monthly)}
             {field("Pensionskasse", "pensionFundMonthly",
-                "Leer lassen: Schätzung (25 % des heutigen Lohns). Genau: «voraussichtliche Altersrente» auf dem PK-Ausweis, pro Jahr ÷ 12. Beides gilt in Franken des Pensionierungsjahres; die App rechnet es mit der Inflation in heutige Kaufkraft um.",
+                "Leer lassen: vorsichtige Schätzung, gut 21 % des heutigen Lohns (25 % mit 15 % Abschlag für Lücken). Genau: «voraussichtliche Altersrente» auf dem PK-Ausweis, pro Jahr ÷ 12. Beides gilt in Franken des Pensionierungsjahres; die App rechnet es mit der Inflation in heutige Kaufkraft um.",
                 |a| a.pension_fund_monthly, |a, v| a.pension_fund_monthly = v, estimated_pension_fund_monthly)}
-            // Without an estimate there is nothing it could lower.
-            <Show when=move || draft.with(|p| p.assumptions.ahv_monthly.is_none() || p.assumptions.pension_fund_monthly.is_none())>
-                {setting(editor, CAREER_GAPS_LABEL, CAREER_GAPS_HINT, |a| a.career_gaps, |a, v| a.career_gaps = v)}
-            </Show>
         </fieldset>
     }
 }
@@ -186,20 +180,41 @@ fn assumption_info(field: AssumptionField) -> &'static str {
     }
 }
 
-/// One of the general assumptions; it must have a value.
+/// The usual value of an assumption that may be left empty.
+fn default_of(field: AssumptionField) -> Option<f64> {
+    match field {
+        AssumptionField::WithdrawalRate => Some(DEFAULT_WITHDRAWAL_RATE),
+        AssumptionField::Inflation => Some(DEFAULT_INFLATION),
+        AssumptionField::TargetReplacementRate => Some(DEFAULT_TARGET_REPLACEMENT_RATE),
+        _ => None,
+    }
+}
+
+/// One of the general assumptions; it must have a value. One with a usual value shows empty
+/// while it has that value, and emptied takes it again.
 fn assumption_field(editor: PlanDraft, f: &AssumptionInput) -> impl IntoView + use<> {
     let draft = editor.draft;
     let field = f.field;
+    let default = default_of(field);
+    let placeholder = default.map(|d| format!("Standard {}", format_percent(d)));
     view! {
         <NumberField
             label=field.label()
             path=format!("assumptions.{}", field.key())
             unit=f.unit.unwrap_or_default()
             percent=f.percent
+            optional=default.is_some()
+            fallback=default
+            placeholder
             info=assumption_info(f.field)
-            value=Signal::derive(move || Some(draft.with(|p| field.get(&p.assumptions))))
+            value=Signal::derive(move || {
+                let value = draft.with(|p| field.get(&p.assumptions));
+                (Some(value) != default).then_some(value)
+            })
             error=error_at(editor, format!("assumptions.{}", field.key()))
-            on_change={move |v: Option<f64>| draft.update(|p| field.set(&mut p.assumptions, v.unwrap_or(f64::NAN)))}
+            on_change={move |v: Option<f64>| {
+                draft.update(|p| field.set(&mut p.assumptions, v.or(default).unwrap_or(f64::NAN)))
+            }}
         />
     }
 }
@@ -310,7 +325,12 @@ fn WorkingAssumptions(editor: PlanDraft) -> impl IntoView {
         editor.draft.with(|p| {
             let a = &p.assumptions;
             format!(
-                "Pensionierung {}, Entnahme {}, Inflation {}, nötige Rente {}",
+                "Renten {}, Pensionierung {}, Entnahme {}, Inflation {}, nötige Rente {}",
+                match (a.ahv_monthly, a.pension_fund_monthly) {
+                    (Some(_), Some(_)) => "eingetragen",
+                    (None, None) => "geschätzt",
+                    _ => "teils geschätzt",
+                },
                 if a.retirement_year.is_finite() { a.retirement_year.to_string() } else { "–".to_owned() },
                 rate_text(a.withdrawal_rate),
                 rate_text(a.inflation),
@@ -332,10 +352,10 @@ fn WorkingAssumptions(editor: PlanDraft) -> impl IntoView {
                 {setting(editor, WITHOUT_PENSION_FUND_LABEL, WITHOUT_PENSION_FUND_INFO,
                     |a| a.without_pension_fund, |a, v| a.without_pension_fund = v)}
             </fieldset>
-            <PensionInputs editor />
         </div>
         <More title="Erweitert" detail open=RwSignal::new(false)>
             <div class="form-groups">
+                <PensionInputs editor />
                 <fieldset class="form-group">
                     <legend>"Pension"</legend>
                     <RetirementYearInput editor />

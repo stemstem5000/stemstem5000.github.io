@@ -17,6 +17,23 @@ pub const NEWS: &[News] = &[
     News {
         date: "2026-12-21",
         app: "Finanzen",
+        title: "Renten vorsichtiger geschätzt",
+        text: "Hast du AHV- oder PK-Rente nicht eingetragen, rechnet die App jetzt mit Lücken: Die Schätzung ist 15 % \
+               tiefer als eine volle Rente. Deine Vorsorgelücke kann darum etwas grösser ausfallen. Die Renten-Felder \
+               stehen unter «Eingaben» bei «Erweitert». Entnahmerate, Inflation und nötige Rente darfst du leer \
+               lassen, dann gilt der übliche Wert. Der Assistent fragt nach alldem nicht mehr.",
+    },
+    News {
+        date: "2026-12-21",
+        app: "Finanzen",
+        title: "Szenarien in allen Diagrammen",
+        text: "Unter «Projektion» zeigen jetzt auch «Zuwachs pro Jahr» und «Weg zum Ziel» Bear, Base und Bull. \
+               Wählst du ein Szenario, zeigen alle Diagramme dasselbe. Im «Weg zum Ziel» sind die Halbzeit und die \
+               Hälfte des Ziels markiert.",
+    },
+    News {
+        date: "2026-12-21",
+        app: "Finanzen",
         title: "Rendite ohne Wischen",
         text: "Auf dem Handy hat unter «Rendite» jetzt jedes Jahr einen eigenen Block: zuoberst das Total, darunter \
                jede Anlage mit Rendite und Gewinn. Das neuste Jahr steht oben.",

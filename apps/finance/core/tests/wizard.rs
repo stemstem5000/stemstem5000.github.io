@@ -17,7 +17,6 @@ fn answers() -> WizardAnswers {
         inflation: DEFAULT_INFLATION,
         ahv_monthly: None,
         pension_fund_monthly: Some(1500.0),
-        career_gaps: false,
         without_pension_fund: false,
         target_replacement_rate: DEFAULT_TARGET_REPLACEMENT_RATE,
     }
@@ -38,7 +37,6 @@ fn derives_the_years_and_takes_over_income_and_assumptions() {
             inflation: 0.02,
             ahv_monthly: None,
             pension_fund_monthly: Some(1500.0),
-            career_gaps: false,
             without_pension_fund: false,
             target_replacement_rate: 0.8,
             contributions_grow_with_inflation: false,
@@ -96,9 +94,4 @@ fn produces_a_plan_the_validator_rejects_when_retirement_is_not_in_the_future() 
 fn takes_over_being_self_employed_without_a_pension_fund() {
     let answers = WizardAnswers { without_pension_fund: true, ..answers() };
     assert!(plan_from_wizard(&answers, 2026).assumptions.without_pension_fund);
-}
-
-#[test]
-fn takes_over_gaps_in_the_career() {
-    assert!(plan_from_wizard(&WizardAnswers { career_gaps: true, ..answers() }, 2026).assumptions.career_gaps);
 }

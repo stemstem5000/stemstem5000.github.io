@@ -1,7 +1,9 @@
 //! Everything for one client's file: overview, inputs, projection, returns and versions.
 
 use finanzapp_core::storage::{Revision, latest_revision};
-use finanzapp_core::{describe_path, emergency_fund_id, year_is_over, yearly_growth};
+use finanzapp_core::{
+    Course, Scenario, describe_path, emergency_fund_id, scenario_course, year_is_over, yearly_growth,
+};
 use leptos::prelude::*;
 use spaces_web::history::{History, history_buttons, keep_mine};
 
@@ -14,7 +16,7 @@ use super::retirement::{
     DrawdownBadge, DrawdownKpis, DrawdownStatus, DrawdownTable, RetiredAssetsTable, RetirementNotice,
 };
 use super::scenarios::ScenariosCard;
-use super::wealth_chart::WealthChart;
+use super::wealth_chart::{BASE, WealthChart};
 use super::yearly_charts::{GoalCard, GrowthCard, NeedCard};
 use crate::browser::{confirm, focus_field, format_date_time, today};
 use crate::draft::PlanDraft;
@@ -72,6 +74,8 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
         Signal::derive(move || plan.draft.with(|p| year_is_over(p, today()).then(|| p.assumptions.current_year())));
     let on_close_year = Callback::new(move |()| plan.closing_year.set(true));
     let table_open = RwSignal::new(false);
+    // Bear, base or bull, the same in all charts of the projection.
+    let case = RwSignal::new(BASE);
     match view {
         PlanView::Overview => view! {
             <CloseYearDialog plan />
@@ -116,7 +120,7 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
         PlanView::Projection => view! {
             <CloseYearDialog plan />
             <ChecksPanel checks issues on_show_issue year_over on_close_year />
-            <WealthChart evaluated=plan.evaluated />
+            <WealthChart evaluated=plan.evaluated active=case />
             {move || match drawdown.get() {
                 Some(drawdown) => view! {
                     <NeedCard drawdown=drawdown.clone() />
@@ -125,13 +129,21 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
                 None => {
                     let projection = projection.get();
                     let growth = plan.evaluated.with(|(p, _)| yearly_growth(p, &projection));
+                    // Working life here, so every case is one too.
+                    let cases = plan.evaluated.with(|(p, _)| {
+                        Scenario::CASES.map(|s| match scenario_course(p, s, today()) {
+                            Course::Working(cased) => cased,
+                            Course::Retired(_) => projection.clone(),
+                        })
+                    });
+                    let growths = plan.evaluated.with(|(p, _)| cases.each_ref().map(|c| yearly_growth(p, c)));
                     let growing = plan.evaluated.with(|(p, _)| {
                         let fund = emergency_fund_id(p);
                         p.assets.iter().filter(|a| Some(a.id.as_str()) != fund).cloned().collect::<Vec<_>>()
                     });
                     view! {
-                        <GrowthCard growth=growth.clone() />
-                        <GoalCard projection=projection.clone() retirement_year=retirement_year() />
+                        <GrowthCard cases=growths active=case />
+                        <GoalCard cases retirement_year=retirement_year() active=case />
                         <ProjectionTable projection growth assets=growing open=table_open />
                     }.into_any()
                 }

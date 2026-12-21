@@ -38,7 +38,6 @@ pub fn test_plan() -> FinancialPlan {
             inflation: 0.02,
             ahv_monthly: None,
             pension_fund_monthly: None,
-            career_gaps: false,
             without_pension_fund: false,
             contributions_grow_with_inflation: false,
             target_replacement_rate: 0.8,

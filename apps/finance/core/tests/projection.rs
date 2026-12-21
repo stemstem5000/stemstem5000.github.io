@@ -15,7 +15,6 @@ fn simple_plan() -> FinancialPlan {
             inflation: 0.0,
             ahv_monthly: Some(1500.0),
             pension_fund_monthly: Some(1000.0),
-            career_gaps: false,
             without_pension_fund: false,
             contributions_grow_with_inflation: false,
             target_replacement_rate: 0.8,
@@ -196,29 +195,21 @@ fn counts_13_ahv_and_12_pk_pensions_and_the_13th_salary_in_the_need() {
 }
 
 #[test]
-fn estimates_missing_pensions_from_the_salary() {
+fn estimates_missing_pensions_from_the_salary_with_gaps() {
     let mut plan = simple_plan();
     plan.assumptions.ahv_monthly = None;
     plan.assumptions.pension_fund_monthly = None;
     let pensions = evaluate_plan(&plan, AS_OF).summary.pension.pensions;
     assert!(pensions.ahv_estimated && pensions.pension_fund_estimated);
-    // 5'000 × 12 net ≈ 68'966 gross: 1'310.40 + 8/600 × 68'966
-    assert_close(pensions.ahv_monthly, 1310.4 + 8.0 / 600.0 * (60_000.0 / 0.87), 6);
-    assert_close(pensions.pension_fund_monthly, 1250.0, 9);
+    // 5'000 × 12 net ≈ 68'966 gross: 1'310.40 + 8/600 × 68'966, less 15 % for gaps
+    assert_close(pensions.ahv_monthly, 0.85 * (1310.4 + 8.0 / 600.0 * (60_000.0 / 0.87)), 6);
+    assert_close(pensions.pension_fund_monthly, 0.85 * 1250.0, 9);
 }
 
 #[test]
-fn gaps_in_the_career_lower_the_estimates_but_not_entered_pensions() {
-    let mut plan = simple_plan();
-    plan.assumptions.career_gaps = true;
-    let entered = evaluate_plan(&plan, AS_OF).summary.pension.pensions;
-    assert_eq!((entered.ahv_monthly, entered.pension_fund_monthly), (1500.0, 1000.0));
-
-    plan.assumptions.ahv_monthly = None;
-    plan.assumptions.pension_fund_monthly = None;
-    let lowered = evaluate_plan(&plan, AS_OF).summary.pension.pensions;
-    assert_close(lowered.ahv_monthly, 0.85 * (1310.4 + 8.0 / 600.0 * (60_000.0 / 0.87)), 6);
-    assert_close(lowered.pension_fund_monthly, 0.85 * 1250.0, 9);
+fn entered_pensions_are_not_lowered() {
+    let pensions = evaluate_plan(&simple_plan(), AS_OF).summary.pension.pensions;
+    assert_eq!((pensions.ahv_monthly, pensions.pension_fund_monthly), (1500.0, 1000.0));
 }
 
 #[test]
@@ -231,14 +222,11 @@ fn without_a_pension_fund_no_pk_pension_is_estimated() {
 }
 
 #[test]
-fn files_without_gaps_in_the_career_stay_as_they_were() {
-    let mut a = simple_plan().assumptions;
-    let json = serde_json::to_value(&a).unwrap();
-    assert!(json.get("careerGaps").is_none() && json.get("withoutPensionFund").is_none());
-    assert_eq!(serde_json::from_value::<Assumptions>(json).unwrap(), a);
-    a.career_gaps = true;
-    let json = serde_json::to_value(&a).unwrap();
-    assert_eq!(json["careerGaps"], true);
+fn files_with_the_former_gaps_option_still_open() {
+    let a = simple_plan().assumptions;
+    let mut json = serde_json::to_value(&a).unwrap();
+    assert!(json.get("withoutPensionFund").is_none());
+    json["careerGaps"] = true.into();
     assert_eq!(serde_json::from_value::<Assumptions>(json).unwrap(), a);
 }
 
@@ -255,8 +243,8 @@ fn the_pk_pension_from_the_pk_ausweis_counts_in_todays_money() {
     // The estimate stands for a PK-Ausweis figure and is converted the same way.
     plan.assumptions.pension_fund_monthly = None;
     let estimated = evaluate_plan(&plan, AS_OF).summary.pension.pensions;
-    assert_eq!(estimated.pension_fund_at_retirement, 1250.0);
-    assert_close(estimated.pension_fund_monthly, 1250.0 / 1.02f64.powi(3), 9);
+    assert_close(estimated.pension_fund_at_retirement, 0.85 * 1250.0, 9);
+    assert_close(estimated.pension_fund_monthly, 0.85 * 1250.0 / 1.02f64.powi(3), 9);
 }
 
 #[test]

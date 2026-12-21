@@ -28,7 +28,7 @@ pub(super) const LEFT: f64 = 64.0;
 pub(super) const RIGHT: f64 = 18.0;
 
 /// Position of the base case in [`Scenario::CASES`]: the chart shown first.
-const BASE: usize = 1;
+pub const BASE: usize = 1;
 
 #[derive(Clone, PartialEq)]
 struct Series {
@@ -155,13 +155,18 @@ fn chart_case(plan: &FinancialPlan, scenario: Scenario) -> ChartCase {
 }
 
 #[component]
-pub fn WealthChart(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluation)>) -> impl IntoView {
+pub fn WealthChart(
+    #[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluation)>,
+    /// The case shown, shared with the other charts of the projection.
+    active: RwSignal<usize>,
+) -> impl IntoView {
     let container = NodeRef::<Div>::new();
     let slides = NodeRef::<Div>::new();
     let width = observe_width(container);
     // The year pointed at, the same in all three charts.
     let hover = RwSignal::new(None::<usize>);
-    let active = RwSignal::new(BASE);
+    // The slide being scrolled to: on the way there, the slides passed are not chosen.
+    let target = StoredValue::new(None::<usize>);
     let series = Memo::new(move |_| evaluated.with(|(plan, _)| series_of(&plan.assets)));
     let cases = Memo::new(move |_| evaluated.with(|(plan, _)| Scenario::CASES.map(|s| chart_case(plan, s))));
     let retired = move || evaluated.with(|(_, e)| e.drawdown.is_some());
@@ -185,6 +190,11 @@ pub fn WealthChart(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluatio
             return;
         }
         let shown = (f64::from(slides.scroll_left()) / slide_width).round().max(0.0) as usize;
+        match target.get_value() {
+            Some(t) if t != shown => return,
+            Some(_) => target.set_value(None),
+            None => {}
+        }
         if shown < Scenario::CASES.len() && shown != active.get_untracked() {
             active.set(shown);
         }
@@ -199,6 +209,22 @@ pub fn WealthChart(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluatio
             slides.scroll_to_with_scroll_to_options(&options);
         }
     };
+
+    // A case chosen here or in another chart: scroll to it. Not at the start, the effect above places it.
+    Effect::new(move |previous: Option<()>| {
+        let index = active.get();
+        if previous.is_none() {
+            return;
+        }
+        let Some(element) = slides.get_untracked() else { return };
+        let slide_width = f64::from(element.client_width());
+        let shown =
+            if slide_width > 0.0 { (f64::from(element.scroll_left()) / slide_width).round() as usize } else { index };
+        if shown != index {
+            target.set_value(Some(index));
+            show(index);
+        }
+    });
 
     let legend = move || {
         let mut items = series.get();
@@ -380,14 +406,7 @@ pub fn WealthChart(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluatio
                     <h2>"Vermögensentwicklung"</h2>
                     <p class="muted">"Jahresendbestand pro Anlage, gestapelt (nominal)"</p>
                 </div>
-                <div class="tabs" role="group" aria-label="Szenario im Diagramm">
-                    {Scenario::CASES.into_iter().enumerate().map(|(i, scenario)| view! {
-                        <button type="button" class="tab" class:tab--active=move || active.get() == i
-                            aria-pressed=move || (active.get() == i).to_string() on:click=move |_| show(i)>
-                            {name(scenario).trim_end_matches(" Case")}
-                        </button>
-                    }).collect_view()}
-                </div>
+                <CaseTabs active />
             </div>
             <p class="chart-case" aria-live="polite">
                 {move || {
@@ -405,5 +424,20 @@ pub fn WealthChart(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluatio
                 {tooltip}
             </div>
         </section>
+    }
+}
+
+/// Bear, base and bull to choose from; the choice holds for all charts of the projection.
+#[component]
+pub fn CaseTabs(active: RwSignal<usize>) -> impl IntoView {
+    view! {
+        <div class="tabs" role="group" aria-label="Szenario im Diagramm">
+            {Scenario::CASES.into_iter().enumerate().map(|(i, scenario)| view! {
+                <button type="button" class="tab" class:tab--active=move || active.get() == i
+                    aria-pressed=move || (active.get() == i).to_string() on:click=move |_| active.set(i)>
+                    {name(scenario).trim_end_matches(" Case")}
+                </button>
+            }).collect_view()}
+        </div>
     }
 }

@@ -88,6 +88,9 @@ pub fn NumberField(
     /// Shown while the field is empty, e.g. the estimate used instead.
     #[prop(into, optional)]
     placeholder: MaybeProp<String>,
+    /// What an empty field stands for: typing exactly it does not clear the field.
+    #[prop(default = None)]
+    fallback: Option<f64>,
 ) -> impl IntoView {
     let suffix = if percent { Some("%") } else { Some(unit).filter(|u| !u.is_empty()) };
     let grouped = !percent && unit == "CHF";
@@ -96,7 +99,7 @@ pub fn NumberField(
     // Re-sync the text only when the value was changed from outside (reload, discard, restore).
     Effect::new(move |_| {
         let current = value.get();
-        if !same(parse(&text.get_untracked(), percent, optional), current) {
+        if !same(parse(&text.get_untracked(), percent, optional).or(fallback), current.or(fallback)) {
             text.set(to_display(current, percent, grouped));
         }
     });

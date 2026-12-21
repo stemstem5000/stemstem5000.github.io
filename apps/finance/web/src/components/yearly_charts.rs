@@ -2,12 +2,15 @@
 //! much earned, how the share of the goal develops, and in retirement who pays for the need.
 
 use finanzapp_core::chart::{monotone_path, signed_ticks};
-use finanzapp_core::{Drawdown, Projection, RowKind, YearGrowth, goal_reached_in, halfway_year, returns_lead_from};
+use finanzapp_core::{
+    Drawdown, Projection, RowKind, Scenario, YearGrowth, goal_reached_in, halfway_year, returns_lead_from,
+};
 use leptos::html::Div;
 use leptos::prelude::*;
 
 use super::info::Info;
-use super::wealth_chart::{BOTTOM, LEFT, RIGHT, TOP, label_step, observe_width, tooltip_position};
+use super::scenarios::name;
+use super::wealth_chart::{BOTTOM, CaseTabs, LEFT, RIGHT, TOP, label_step, observe_width, tooltip_position};
 use crate::browser::{format_chf, format_compact, format_percent, format_whole_percent};
 
 const HEIGHT: f64 = 240.0;
@@ -227,15 +230,36 @@ fn StackedBars(#[prop(into)] label: String, bars: Vec<Bar>) -> impl IntoView {
     }
 }
 
-/// How the wealth grows each year: what is paid in and what the returns bring.
+/// How the wealth grows each year: what is paid in and what the returns bring; one per case.
 #[component]
-pub fn GrowthCard(growth: Vec<YearGrowth>) -> impl IntoView {
+pub fn GrowthCard(cases: [Vec<YearGrowth>; 3], active: RwSignal<usize>) -> impl IntoView {
+    // Without money there is nothing to grow.
+    let any = cases.iter().flatten().any(|g| g.savings != 0.0 || g.returns != 0.0);
+    let cases = StoredValue::new(cases);
+    any.then(|| {
+        view! {
+            <section class="card">
+                <div class="chart-head">
+                    <h2>"Zuwachs pro Jahr" <Info about="Zuwachs pro Jahr">
+                        "Um wie viel dein Vermögen im Jahr wächst, in Franken des jeweiligen Jahres. Vergangene Jahre rechnen mit "
+                        "den Werten aus der Historie, ab dem laufenden Jahr gilt dein Plan. Verluste gehen nach unten."
+                    </Info></h2>
+                    <CaseTabs active />
+                </div>
+                {move || cases.with_value(|cases| growth_chart(&cases[active.get()]))}
+            </section>
+        }
+    })
+}
+
+/// The sentence and bars of [`GrowthCard`] for one case.
+fn growth_chart(growth: &[YearGrowth]) -> AnyView {
     let forecast: Vec<&YearGrowth> = growth.iter().filter(|g| g.kind == RowKind::Forecast).collect();
     let sentence = forecast.first().map(|first| {
         if forecast.iter().all(|g| g.savings <= 0.0) {
             "Du zahlst nichts mehr ein: Der Zuwachs kommt allein aus der Rendite.".to_owned()
         } else {
-            match returns_lead_from(&growth) {
+            match returns_lead_from(growth) {
                 Some(year) if year == first.year => "Die Rendite bringt schon jetzt mehr als dein Sparen.".to_owned(),
                 Some(year) => format!("Ab {year} bringt die Rendite mehr als dein Sparen."),
                 None => "Bis zur Pensionierung trägt dein Sparen mehr bei als die Rendite.".to_owned(),
@@ -259,27 +283,44 @@ pub fn GrowthCard(growth: Vec<YearGrowth>) -> impl IntoView {
             },
         })
         .collect();
-    // Without money there is nothing to grow.
-    growth.iter().any(|g| g.savings != 0.0 || g.returns != 0.0).then(|| {
-        view! {
-            <section class="card">
-                <h2>"Zuwachs pro Jahr" <Info about="Zuwachs pro Jahr">
-                    "Um wie viel dein Vermögen im Jahr wächst, in Franken des jeweiligen Jahres. Vergangene Jahre rechnen mit "
-                    "den Werten aus der Historie, ab dem laufenden Jahr gilt dein Plan. Verluste gehen nach unten."
-                </Info></h2>
-                {sentence.map(|s| view! { <p class="chart-case">{s}</p> })}
-                <StackedBars label="Zuwachs pro Jahr, aufgeteilt in Sparen und Rendite" bars />
-            </section>
-        }
-    })
+    view! {
+        {sentence.map(|s| view! { <p class="chart-case">{s}</p> })}
+        <StackedBars label="Zuwachs pro Jahr, aufgeteilt in Sparen und Rendite" bars />
+    }
+    .into_any()
 }
 
 /// The share of the goal marked in the curve: from there on the most is done.
 const MILESTONE: f64 = 0.8;
 
-/// How much of the wealth at retirement would be reached without paying in any more, year by year.
+/// How much of the wealth at retirement would be reached without paying in any more, year by year;
+/// one per case, each measured against its own wealth at retirement.
 #[component]
-pub fn GoalCard(projection: Projection, retirement_year: i32) -> impl IntoView {
+pub fn GoalCard(cases: [Projection; 3], retirement_year: i32, active: RwSignal<usize>) -> impl IntoView {
+    let shown = cases.iter().any(|p| p.target_wealth > 0.0 && p.rows.len() >= 2);
+    let cases = StoredValue::new(cases);
+    shown.then(|| {
+        view! {
+            <section class="card">
+                <div class="chart-head">
+                    <h2>"Weg zum Ziel" <Info about="Weg zum Ziel">
+                        "Das Ziel ist dein Vermögen bei der Pensionierung nach Plan. Die Kurve zeigt für jedes Jahr, wie viel davon du "
+                        "auch erreichst, wenn du danach nichts mehr einzahlst: Was schon da ist, bringt bis dahin weiter Rendite. "
+                        "Darum zählt früh Gespartes mehr. Im Bear und Bull Case ist das Ziel, was du dort bei der Pensionierung hast."
+                    </Info></h2>
+                    <CaseTabs active />
+                </div>
+                {move || {
+                    let index = active.get();
+                    cases.with_value(|cases| goal_chart(cases[index].clone(), retirement_year, Scenario::CASES[index]))
+                }}
+            </section>
+        }
+    })
+}
+
+/// The sentence, curve and table of [`GoalCard`] for one case.
+fn goal_chart(projection: Projection, retirement_year: i32, scenario: Scenario) -> Option<AnyView> {
     // Shares are shown as whole percents: 79.5% reads as 80% and counts as such.
     let milestone_year = goal_reached_in(&projection, MILESTONE - 0.005);
     let half_year = halfway_year(&projection);
@@ -339,9 +380,18 @@ pub fn GoalCard(projection: Projection, retirement_year: i32) -> impl IntoView {
         let first_left = marks.first().is_none_or(|i| curve[*i].0 > LEFT + 90.0);
         let mark = |i: usize, above: bool| {
             let (x, y) = curve[i];
-            let (anchor, dx, dy) = if above { ("end", -10.0, -8.0) } else { ("start", 10.0, 20.0) };
+            // The halfway year carries its name in a line above the year.
+            let named = Some(i) == half;
+            let (anchor, dx, dy) = match (above, named) {
+                (true, _) => ("end", -10.0, -8.0),
+                (false, true) => ("start", 10.0, 36.0),
+                (false, false) => ("start", 10.0, 20.0),
+            };
             view! {
                 <circle class="chart__goal-point" cx=x cy=y r="5"></circle>
+                {named.then(|| view! {
+                    <text class="chart__goal-name" x=x + dx y=y + dy - 16.0 text-anchor=anchor>"Halbzeit"</text>
+                })}
                 <text class="chart__goal-label" x=x + dx y=y + dy text-anchor=anchor>
                     {format!("{}: {}", chart_years[i], format_whole_percent(points[i]))}
                 </text>
@@ -351,7 +401,13 @@ pub fn GoalCard(projection: Projection, retirement_year: i32) -> impl IntoView {
         // Below the curve, which rises to the right, but above the axis; left of the point if there is no room.
         let (anchor, dx) = if x > scale.width * 0.7 { ("end", -4.0) } else { ("start", 12.0) };
         let dy = (zero - y - 5.0).min(20.0);
+        // Half the goal, named at the right end, where the curve is usually well above it.
+        let half_goal = scale.y(0.5);
         view! {
+            <line class="chart__goal-half" x1=LEFT x2=scale.width - RIGHT y1=half_goal y2=half_goal></line>
+            <text class="chart__goal-half-label" x=scale.width - RIGHT - 4.0 y=half_goal - 6.0 text-anchor="end">
+                "Hälfte des Ziels"
+            </text>
             <path d=area class="chart__goal-area"></path>
             <path d=line class="chart__goal-line"></path>
             {marks}
@@ -377,24 +433,22 @@ pub fn GoalCard(projection: Projection, retirement_year: i32) -> impl IntoView {
             .into_any()
         })
     };
+    let opening = match scenario {
+        Scenario::Base => "Dein Ziel sind ".to_owned(),
+        _ => format!("Im {} sind dein Ziel ", name(scenario)),
+    };
     Some(view! {
-        <section class="card">
-            <h2>"Weg zum Ziel" <Info about="Weg zum Ziel">
-                "Das Ziel ist dein Vermögen bei der Pensionierung nach Plan. Die Kurve zeigt für jedes Jahr, wie viel davon du "
-                "auch erreichst, wenn du danach nichts mehr einzahlst: Was schon da ist, bringt bis dahin weiter Rendite. "
-                "Darum zählt früh Gespartes mehr."
-            </Info></h2>
-            <p class="chart-case">
-                "Dein Ziel sind " <strong>{format_chf(target_wealth)}</strong> " bei der Pensionierung " {retirement_year}
-                ". Die Kurve zeigt, wie viel davon du auch erreichst, wenn du schon früher mit Einzahlen aufhörst."
-            </p>
-            <YearFrame label="Anteil am Ziel pro Jahr" years ticks format_tick=format_percent slots=false draw tooltip />
-            <table class="table goal-stops">
-                <thead><tr><th>"Du zahlst ein bis"</th><th class="num">"So viel vom Ziel"</th></tr></thead>
-                <tbody>{stop_rows}</tbody>
-            </table>
-        </section>
-    })
+        <p class="chart-case">
+            {opening} <strong>{format_chf(target_wealth)}</strong> " bei der Pensionierung " {retirement_year}
+            ". Die Kurve zeigt, wie viel davon du auch erreichst, wenn du schon früher mit Einzahlen aufhörst."
+        </p>
+        <YearFrame label="Anteil am Ziel pro Jahr" years ticks format_tick=format_percent slots=false draw tooltip />
+        <table class="table goal-stops">
+            <thead><tr><th>"Du zahlst ein bis"</th><th class="num">"So viel vom Ziel"</th></tr></thead>
+            <tbody>{stop_rows}</tbody>
+        </table>
+    }
+    .into_any())
 }
 
 /// In retirement: who pays for the need each year, the pensions or the wealth.

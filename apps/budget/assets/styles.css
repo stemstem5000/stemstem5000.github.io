@@ -385,6 +385,8 @@ input:disabled { opacity: 0.5; }
   font: inherit; font-weight: 700; color: var(--text-primary); background: transparent; border: 1px solid transparent;
   border-radius: 10px; padding: 2px 28px 2px 6px; margin-left: -6px; max-width: 100%; text-overflow: ellipsis; cursor: pointer;
   appearance: none; -webkit-appearance: none;
+  /* As wide as the name shown, not as the longest in the list. */
+  field-sizing: content;
   background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
   background-position: right 12px center, right 7px center; background-size: 5px 5px; background-repeat: no-repeat;
 }

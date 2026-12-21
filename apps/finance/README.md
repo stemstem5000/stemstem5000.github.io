@@ -33,8 +33,8 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
 - **Eingaben**: Anlagen (Säule 3a, frei investiert, Liquidität) mit Stand, Sparrate,
   Rendite und optional einem Kurs. AHV- und PK-Rente pro Monat; leer geschätzt aus dem
   Lohn (AHV-Rentenformel mit den Werten des Planjahrs, PK 25 % des Lohns), die 13. AHV-Rente eingerechnet.
-  Mit Lücken oder bis vor Kurzem deutlich tieferem Lohn (ankreuzbar) sind beide
-  Schätzungen 15 % tiefer, eine Faustregel.
+  Vorsichtig gerechnet: Beide Schätzungen nehmen Lücken an und sind 15 % tiefer, eine Faustregel.
+  Die Renten-Felder stehen unter «Erweitert».
   Die PK-Rente gilt wie auf dem PK-Ausweis in Franken des Pensionierungsjahres und wird
   mit der Inflation in heutige Kaufkraft umgerechnet, auch die Schätzung (25 % des heutigen
   Lohns, wie ein PK-Ausweis ohne Lohnerhöhungen); die AHV-Rente gilt in heutiger Kaufkraft.

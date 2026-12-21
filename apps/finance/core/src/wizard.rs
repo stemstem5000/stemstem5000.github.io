@@ -34,8 +34,6 @@ pub struct WizardAnswers {
     /// None: estimated from the salary.
     pub ahv_monthly: Option<f64>,
     pub pension_fund_monthly: Option<f64>,
-    /// Lowers the estimates; see [`Assumptions::career_gaps`].
-    pub career_gaps: bool,
     /// Self-employed without a Pensionskasse; see [`Assumptions::without_pension_fund`].
     pub without_pension_fund: bool,
     pub target_replacement_rate: f64,
@@ -126,7 +124,6 @@ pub fn plan_from_wizard(answers: &WizardAnswers, current_year: i32) -> Financial
             inflation: answers.inflation,
             ahv_monthly: answers.ahv_monthly,
             pension_fund_monthly: answers.pension_fund_monthly,
-            career_gaps: answers.career_gaps,
             without_pension_fund: answers.without_pension_fund,
             contributions_grow_with_inflation: false,
             target_replacement_rate: answers.target_replacement_rate,
