@@ -241,3 +241,16 @@ pub fn RecipeView(
     });
     view! { <div class="recipe-parts">{ingredients}{preparation}</div> }.into_any()
 }
+
+/// The star that makes a recipe a favourite.
+#[component]
+pub fn FavoriteButton(#[prop(into)] on: Signal<bool>, #[prop(into)] on_toggle: Callback<()>) -> impl IntoView {
+    let label = move || if on.get() { "Aus den Favoriten entfernen" } else { "Zu den Favoriten" };
+    view! {
+        <button type="button" class="button button--ghost button--icon favorite-toggle"
+            class:favorite-toggle--on=move || on.get() aria-pressed=move || on.get().to_string()
+            aria-label=label title=label on:click=move |_| on_toggle.run(())>
+            {move || if on.get() { "★" } else { "☆" }}
+        </button>
+    }
+}

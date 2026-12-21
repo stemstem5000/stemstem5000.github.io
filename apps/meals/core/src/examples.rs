@@ -85,6 +85,8 @@ pub fn create_example_plan() -> MealPlan {
                 photo_id: None,
                 ingredient_photos: vec![],
                 recipe_photos: vec![],
+                favorite: false,
+                dropped: false,
                 source: None,
                 published: None,
             }

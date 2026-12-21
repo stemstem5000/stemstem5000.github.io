@@ -79,6 +79,8 @@ pub fn create_meal(plan: &MealPlan, name: &str) -> Meal {
         photo_id: None,
         ingredient_photos: vec![],
         recipe_photos: vec![],
+        favorite: false,
+        dropped: false,
         source: None,
         published: None,
     }
@@ -256,12 +258,14 @@ pub fn imported_meal<'a>(plan: &'a MealPlan, household_id: &str, recipe_id: &str
         .find(|m| m.source.as_ref().is_some_and(|s| s.household_id == household_id && s.recipe_id == recipe_id))
 }
 
-/// Takes a recipe of another household into the repertoire and returns the meal's id. It stays
-/// linked: new versions arrive by themselves and it cannot be changed here. `copy` makes an
+/// Gives a recipe of another household the star, which takes it in, and returns the meal's id.
+/// It stays linked: new versions arrive by themselves and it cannot be changed here. `copy` makes an
 /// independent meal of this household instead.
 pub fn import_recipe(plan: &mut MealPlan, recipe: &SharedRecipe, copy: bool) -> String {
     if !copy && let Some(existing) = imported_meal(plan, &recipe.household_id, &recipe.recipe_id) {
-        return existing.id.clone();
+        let id = existing.id.clone();
+        update_meal(plan, &id, |m| m.set_favorite(true));
+        return id;
     }
     let mut meal = create_meal(plan, &recipe.name);
     apply_recipe_fields(&mut meal, recipe);
@@ -277,7 +281,11 @@ pub fn import_recipe(plan: &mut MealPlan, recipe: &SharedRecipe, copy: bool) -> 
 
 /// Turns an imported meal into this household's own, which can be changed and no longer follows the original.
 pub fn detach_meal(plan: &mut MealPlan, id: &str) {
-    update_meal(plan, id, |m| m.source = None);
+    update_meal(plan, id, |m| {
+        m.favorite = m.is_favorite();
+        m.dropped = false;
+        m.source = None;
+    });
 }
 
 /// Brings imported meals up to the newest published version; plan entries and planning settings stay.

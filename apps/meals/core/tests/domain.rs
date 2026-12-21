@@ -516,3 +516,62 @@ fn categories_follow_from_the_name_unless_chosen() {
     assert_eq!(read.meals[0].shown_category(), Meat);
     assert_eq!(read, plan);
 }
+
+#[test]
+fn favorites_are_kept_merged_and_only_written_if_set() {
+    let base = test_plan();
+    assert!(!serde_json::to_string(&base).unwrap().contains("favorite"));
+    let (mut mine, mut theirs) = (base.clone(), base.clone());
+    update_meal(&mut mine, "meal-1", |m| m.favorite = true);
+    update_meal(&mut theirs, "meal-1", |m| m.name = "Ihre Pasta".into());
+    let merged = merge_plans(&base, &mine, &theirs);
+    assert!(merged.meals[0].favorite && merged.meals[0].name == "Ihre Pasta");
+    let read: MealPlan = serde_json::from_str(&serde_json::to_string(&merged).unwrap()).unwrap();
+    assert_eq!(read, merged);
+
+    // Taking the star away on one device also survives a change on the other.
+    let (mut mine, mut theirs) = (merged.clone(), merged.clone());
+    update_meal(&mut mine, "meal-1", |m| m.favorite = false);
+    update_meal(&mut theirs, "meal-1", |m| m.note = "Mit Salat".into());
+    let merged = merge_plans(&merged, &mine, &theirs);
+    assert!(!merged.meals[0].favorite && merged.meals[0].note == "Mit Salat");
+}
+
+#[test]
+fn a_linked_recipe_is_a_favorite_until_its_star_is_taken_away() {
+    let recipe = SharedRecipe {
+        household_id: "0123456789abcdef".into(),
+        recipe_id: "fedcba9876543210".into(),
+        version: 1,
+        name: "Krautfleckerl".into(),
+        effort: Effort::Quick,
+        category: None,
+        tags: vec![],
+        ingredients: String::new(),
+        recipe: String::new(),
+        photo_id: None,
+        ingredient_photos: vec![],
+        recipe_photos: vec![],
+    };
+    let mut plan = create_empty_plan();
+    let id = import_recipe(&mut plan, &recipe, false);
+    assert!(plan.meal(&id).unwrap().is_favorite());
+    let planned = suggest_plan(&plan, MONDAY, 1);
+    assert!(planned.entries.iter().any(|e| e.meal_id.as_deref() == Some(id.as_str())), "favorites are planned");
+
+    // Without the star: no more suggestions, but the history stays, also after saving and reading.
+    meal_entry(&mut plan, "2026-12-01", "slot-2", &id, true);
+    update_meal(&mut plan, &id, |m| {
+        m.frequency = Frequency::Rare;
+        m.set_favorite(false);
+    });
+    let mut plan: MealPlan = serde_json::from_str(&serde_json::to_string(&plan).unwrap()).unwrap();
+    assert!(!plan.meal(&id).unwrap().is_favorite());
+    assert_eq!(suggest_plan(&plan, MONDAY, 1).entries, plan.entries);
+
+    // The star again: the same meal with its settings.
+    assert_eq!(import_recipe(&mut plan, &recipe, false), id);
+    assert!(plan.meal(&id).unwrap().is_favorite() && plan.meal(&id).unwrap().frequency == Frequency::Rare);
+    detach_meal(&mut plan, &id);
+    assert!(plan.meal(&id).unwrap().source.is_none() && plan.meal(&id).unwrap().is_favorite());
+}

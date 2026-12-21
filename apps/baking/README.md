@@ -20,13 +20,13 @@ Eure Backrezepte gesammelt, in Rust als WebAssembly im Browser. Gebaut wie
   Fotos (vom Ergebnis, dazu je bis zu 10 für Zutaten und Zubereitung, z. B. Buchseiten),
   Notiz, Favorit und wann es zuletzt gebacken wurde («Heute gebacken»).
 - **Finden**: Suche über Name, Zutaten, Zubereitung, Notiz und Stichworte; Filter nach
-  Kategorie (auch bei den veröffentlichten) und Favoriten; sortiert nach Name, Kategorie,
+  Kategorie (auch bei den veröffentlichten); Favoriten in einem eigenen Reiter; sortiert nach Name, Kategorie,
   wie erfasst oder zuletzt gebacken.
 - **Veröffentlichte Rezepte** (nur online, wie in Kochen): Ein Rezept lässt sich für alle mit
   Zugang zur App veröffentlichen. Unter «Rezepte → Veröffentlicht» sieht man die Rezepte aller
-  Rezeptbücher und kann sie **übernehmen** (bleiben mit dem Original verbunden, neue Versionen
-  kommen von selbst; Favorit, Notiz und «zuletzt gebacken» bleiben eigene) oder **als Kopie**
-  übernehmen. Jedes Rezeptbuch signiert seine Rezepte; Geändertes wird mit «Fertig» im
+  Rezeptbücher und kann sie mit dem Stern **zu den Favoriten** nehmen (bleiben mit dem Original
+  verbunden, neue Versionen kommen von selbst; Notiz und «zuletzt gebacken» bleiben eigene) oder
+  **als Kopie** übernehmen. Jedes Rezeptbuch signiert seine Rezepte; Geändertes wird mit «Fertig» im
   Bearbeiten nachveröffentlicht. Ablage im Repository unter `baking/public/…`.
 - **Ohne Verbindung**: wie die anderen Apps (Service Worker und verschlüsselte Kopie pro Rezeptbuch).
 - **Admin** (`#admin`): Zugangslinks erstellen, wie in jeder App.

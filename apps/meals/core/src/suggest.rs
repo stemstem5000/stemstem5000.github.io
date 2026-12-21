@@ -128,7 +128,7 @@ pub fn rank_meals<'a>(
     let mut ranked: Vec<ScoredMeal<'a>> = plan
         .meals
         .iter()
-        .filter(|m| m.active)
+        .filter(|m| m.can_be_suggested())
         .filter(|m| m.slot_ids.is_empty() || m.slot_ids.contains(&rule.slot_id))
         .filter(|m| m.effort.rank() <= rule.max_effort.rank())
         .filter_map(|meal| {

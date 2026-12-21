@@ -103,8 +103,13 @@ pub struct Recipe {
     /// The same for the preparation.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub recipe_photos: Vec<String>,
+    /// The star of an own recipe. Ask [`Recipe::is_favorite`], which knows the linked ones too.
     #[serde(default)]
     pub favorite: bool,
+    /// Only for a recipe linked to another book (`source`): the star was taken away. It is
+    /// out of all lists then, but what belongs to it here stays, should the star come back.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dropped: bool,
     /// When it was baked last, set with «Heute gebacken» or by hand.
     #[serde(default)]
     pub last_baked: Option<IsoDate>,
@@ -118,6 +123,21 @@ pub struct Recipe {
 }
 
 impl Recipe {
+    /// Shown under «Favoriten». A recipe of another book is here because of its star.
+    pub fn is_favorite(&self) -> bool {
+        if self.source.is_some() { !self.dropped } else { self.favorite }
+    }
+
+    /// Gives or takes the star. A linked recipe leaves the lists without it; note and
+    /// «zuletzt gebacken» stay.
+    pub fn set_favorite(&mut self, on: bool) {
+        if self.source.is_some() {
+            self.dropped = !on;
+        } else {
+            self.favorite = on;
+        }
+    }
+
     /// All photos: of the result, the ingredients and the preparation.
     pub fn photo_ids(&self) -> impl Iterator<Item = &String> {
         self.photo_id.iter().chain(&self.ingredient_photos).chain(&self.recipe_photos)

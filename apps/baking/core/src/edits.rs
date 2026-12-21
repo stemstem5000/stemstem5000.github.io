@@ -30,6 +30,7 @@ pub fn create_recipe(book: &RecipeBook, name: &str, category: Category) -> Recip
         ingredient_photos: vec![],
         recipe_photos: vec![],
         favorite: false,
+        dropped: false,
         last_baked: None,
         source: None,
         published: None,
@@ -85,11 +86,13 @@ pub fn imported_recipe<'a>(book: &'a RecipeBook, space_id: &str, recipe_id: &str
     book.recipes.iter().find(|r| r.source.as_ref().is_some_and(|s| s.space_id == space_id && s.recipe_id == recipe_id))
 }
 
-/// Takes a published recipe into the book and returns its id. It stays linked: new versions
+/// Gives a published recipe the star, which takes it into the book, and returns its id. It stays linked: new versions
 /// arrive by themselves and it cannot be changed here. `copy` makes an independent recipe instead.
 pub fn import_recipe(book: &mut RecipeBook, shared: &SharedRecipe, copy: bool) -> String {
     if !copy && let Some(existing) = imported_recipe(book, &shared.space_id, &shared.recipe_id) {
-        return existing.id.clone();
+        let id = existing.id.clone();
+        update_recipe(book, &id, |r| r.set_favorite(true));
+        return id;
     }
     let mut recipe = create_recipe(book, &shared.name, shared.category);
     apply_shared_fields(&mut recipe, shared);
@@ -105,7 +108,11 @@ pub fn import_recipe(book: &mut RecipeBook, shared: &SharedRecipe, copy: bool) -
 
 /// Turns a taken-over recipe into this book's own, which can be changed and no longer follows the original.
 pub fn detach_recipe(book: &mut RecipeBook, id: &str) {
-    update_recipe(book, id, |r| r.source = None);
+    update_recipe(book, id, |r| {
+        r.favorite = r.is_favorite();
+        r.dropped = false;
+        r.source = None;
+    });
 }
 
 /// Brings taken-over recipes up to the newest published version; favourite, note and

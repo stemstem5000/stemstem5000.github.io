@@ -26,11 +26,16 @@ erzeugt hat (`core/tests/compat.rs`).
   Stichworten (`core/src/category.rs`); gespeichert wird sie nur, wenn man sie von Hand wählt.
   Eigene und veröffentlichte Rezepte lassen sich danach filtern. Zutaten und Zubereitung können
   auch Fotos sein (z. B. Seiten aus einem Kochbuch), je bis zu 10; zum Lesen öffnen sie sich gross.
+- **Favoriten**: der Stern, bei eigenen Gerichten und bei veröffentlichten von anderen, mit eigenem
+  Reiter neben «Veröffentlicht» und «Eigene». Ein fremdes Rezept bleibt mit dem Original verbunden
+  (neue Versionen kommen von selbst) und wird wie die eigenen eingeplant. Ohne Stern verschwindet es
+  aus Listen und Vorschlägen; Plan, Verlauf und Einstellungen dazu bleiben. Der Stern selbst wird
+  nicht veröffentlicht.
 - **Plan**: schlägt Gerichte vor, die wieder dran sind. Aufwand pro Wochentag,
   Abstand zwischen Wiederholungen und Stichworte an Nachbartagen werden beachtet.
   Fixieren, neu würfeln, verschieben (ziehen oder antippen), Verlauf der letzten 14 Tage.
 - **Veröffentlichte Rezepte**: Haushalte können Rezepte signiert veröffentlichen. Andere
-  übernehmen sie (bleiben verknüpft) oder machen eine eigene Kopie daraus.
+  nehmen sie mit dem Stern zu ihren Favoriten (verknüpft) oder machen eine eigene Kopie daraus.
 - **Ohne Verbindung**: Ein Service Worker (`assets/sw.js`) hält die App auf dem Gerät, sie
   startet auch offline. Haushalte, die das Gerät schon einmal geöffnet hat, öffnen sich aus
   einer verschlüsselten Kopie; Änderungen werden gesendet, sobald wieder Verbindung besteht.

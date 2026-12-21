@@ -12,7 +12,9 @@ use spaces_web::components::date_field::SwissDateInput;
 use wasm_bindgen::JsCast;
 
 use super::page_photos::{PagePhotosField, PhotoChange};
-use super::parts::{CloseButton, LinkedText, MealPhoto, Modal, PhotoOf, RecipeView, is_due, slot_names, status_text};
+use super::parts::{
+    CloseButton, FavoriteButton, LinkedText, MealPhoto, Modal, PhotoOf, RecipeView, is_due, slot_names, status_text,
+};
 use super::public_recipes::{PublishPanel, SourceNote};
 use crate::browser::{alert, confirm};
 use crate::photos::{remember_photo, shrink_image, use_photo_source};
@@ -79,6 +81,8 @@ pub fn MealDetail(
             ingredient_photos=m.ingredient_photos.clone() recipe_photos=m.recipe_photos.clone() empty /> {note} }
         })
     };
+    let favorite = Signal::derive(move || meal.with(|m| m.as_ref().is_some_and(Meal::is_favorite)));
+    let toggle_favorite = move |()| ctx.edit_step(|p| update_meal(p, &id, |m| m.set_favorite(!m.is_favorite())));
     let edit_label = move || {
         if meal.with(|m| m.as_ref().is_some_and(|m| m.source.is_some())) { "Planung anpassen" } else { "Bearbeiten" }
     };
@@ -90,6 +94,7 @@ pub fn MealDetail(
             <div class="meal-detail">
                 <div class="meal-detail__head">
                     <h2>{field(|m| m.name.clone())}</h2>
+                    <FavoriteButton on=favorite on_toggle=toggle_favorite />
                 </div>
                 <p class="meal-detail__meta">{meta}</p>
                 <p class="meal-detail__status">{status_line}</p>

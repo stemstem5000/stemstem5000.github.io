@@ -371,7 +371,7 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .public-panel p { margin: 0; }
 .public-panel .button { justify-self: start; }
 @media (max-width: 640px) {
-  .tabs--compact { width: 100%; grid-template-columns: repeat(2, 1fr); }
+  .tabs--compact { width: 100%; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; }
 }
 
 /* Household requests */
@@ -464,6 +464,9 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 .chip { border: 1px solid var(--border); background: var(--surface-1); color: var(--text-secondary); padding: 5px 12px; border-radius: 999px; font: inherit; font-size: 0.9rem; cursor: pointer; }
 .chip:hover { color: var(--text-primary); }
 .chip--active { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.badge--favorite { background: #fde68a; color: #78350f; }
+.favorite-toggle { font-size: 1.3rem; line-height: 1; color: var(--text-muted); margin-left: auto; }
+.favorite-toggle--on { color: #d97706; }
 
 /* Dialogs: ✕ in the corner, on the photo if there is one. */
 .modal:focus, .photo-viewer:focus { outline: none; }

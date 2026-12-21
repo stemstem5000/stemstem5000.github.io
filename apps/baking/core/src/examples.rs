@@ -27,6 +27,7 @@ fn example(
         ingredient_photos: vec![],
         recipe_photos: vec![],
         favorite: false,
+        dropped: false,
         last_baked: None,
         source: None,
         published: None,

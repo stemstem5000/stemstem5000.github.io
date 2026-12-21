@@ -4,10 +4,10 @@
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use mahlzeiten_core::recipe_text::card_excerpt;
-use mahlzeiten_core::{CATEGORIES, Category, Meal, detach_meal, import_recipe, imported_meal, update_meal};
+use mahlzeiten_core::{CATEGORIES, Category, Meal, MealPlan, detach_meal, import_recipe, imported_meal, update_meal};
 
 use super::parts::{
-    CategoryChips, CloseButton, MealPhoto, Modal, PhotoOf, RecipeView, excerpt_or_photos, nothing_found,
+    CategoryChips, CloseButton, FavoriteButton, MealPhoto, Modal, PhotoOf, RecipeView, excerpt_or_photos, nothing_found,
 };
 use crate::browser::{compare_names, confirm, search_text};
 use crate::plan_ctx::use_plan;
@@ -23,6 +23,16 @@ fn matches(entry: &PublicEntry, query: &str) -> bool {
         .into_iter()
         .chain(r.tags.iter())
         .any(|text| search_text(text).contains(&q))
+}
+
+/// What this household has of a published recipe: its own original, or the linked one.
+fn here<'a>(plan: &'a MealPlan, entry: &PublicEntry) -> Option<&'a Meal> {
+    let recipe = &entry.listed.public.recipe;
+    if entry.own {
+        plan.meals.iter().find(|r| r.published.as_ref().is_some_and(|p| p.recipe_id == recipe.recipe_id))
+    } else {
+        imported_meal(plan, &recipe.household_id, &recipe.recipe_id)
+    }
 }
 
 /// How the published recipes are listed.
@@ -85,10 +95,10 @@ pub fn PublicRecipeList(
     });
     let open = RwSignal::new(None::<(String, String)>);
 
-    let take = move |entry: PublicEntry, copy: bool| {
+    let copy = move |entry: PublicEntry| {
         let recipe = entry.listed.public.recipe;
         let mut meal_id = String::new();
-        ctx.edit_step(|p| meal_id = import_recipe(p, &recipe, copy));
+        ctx.edit_step(|p| meal_id = import_recipe(p, &recipe, true));
         open.set(None);
         on_taken.run(meal_id);
     };
@@ -96,9 +106,9 @@ pub fn PublicRecipeList(
     let card = move |entry: PublicEntry| {
         let recipe = entry.listed.public.recipe.clone();
         let key = (recipe.household_id.clone(), recipe.recipe_id.clone());
-        let taken = {
-            let key = key.clone();
-            move || ctx.plan.with(|p| imported_meal(p, &key.0, &key.1).is_some())
+        let favorite = {
+            let entry = entry.clone();
+            move || ctx.plan.with(|p| here(p, &entry).is_some_and(Meal::is_favorite))
         };
         let excerpt = excerpt_or_photos(card_excerpt(&recipe.ingredients, &recipe.recipe), recipe.has_page_photos());
         let tags = (!recipe.tags.is_empty()).then(|| {
@@ -111,7 +121,7 @@ pub fn PublicRecipeList(
                     <MealPhoto of=PhotoOf::from(&recipe) class="meal-card__photo">
                         <span class="meal-card__badges">
                             {entry.own.then(|| view! { <span class="badge">"eigenes"</span> })}
-                            <Show when=taken.clone()><span class="badge badge--due">"übernommen"</span></Show>
+                            <Show when=favorite.clone()><span class="badge badge--favorite" title="Favorit">"★"</span></Show>
                         </span>
                     </MealPhoto>
                     <span class="meal-card__body">
@@ -199,7 +209,7 @@ pub fn PublicRecipeList(
         let (household_id, recipe_id) = open.get()?;
         let entry = api.find(&household_id, &recipe_id)?;
         Some(
-            view! { <PublicRecipeDetail entry take on_edit=move |id: String| { open.set(None); on_edit.run(id); } on_close=move || open.set(None) /> },
+            view! { <PublicRecipeDetail entry copy on_edit=move |id: String| { open.set(None); on_edit.run(id); } on_close=move || open.set(None) /> },
         )
     };
 
@@ -209,41 +219,60 @@ pub fn PublicRecipeList(
 #[component]
 fn PublicRecipeDetail(
     entry: PublicEntry,
-    take: impl Fn(PublicEntry, bool) + Copy + Send + Sync + 'static,
+    /// Makes an own recipe of it.
+    copy: impl Fn(PublicEntry) + Copy + Send + Sync + 'static,
     #[prop(into)] on_edit: Callback<String>,
     #[prop(into)] on_close: Callback<()>,
 ) -> impl IntoView {
     let ctx = use_plan();
     let recipe = entry.listed.public.recipe.clone();
-    let imported =
-        ctx.plan.with_untracked(|p| imported_meal(p, &recipe.household_id, &recipe.recipe_id).map(|m| m.name.clone()));
     let author = if entry.own { format!("{} (ihr)", entry.author) } else { entry.author.clone() };
-    let note = if entry.own {
-        "Das ist euer Rezept. Änderungen werden mit «Fertig» im Bearbeiten für alle veröffentlicht.".to_owned()
-    } else if let Some(name) = &imported {
-        format!("Ist in eurem Repertoire als «{name}». Neue Versionen kommen von selbst.")
-    } else {
-        format!(
-            "«Übernehmen» nimmt das Rezept in euer Repertoire. Ändern kann es nur {}; neue Versionen kommen von selbst. \
-             «Als Kopie» macht ein eigenes Gericht daraus, das ihr frei bearbeiten könnt.",
-            entry.author
-        )
+    let note = {
+        let entry = entry.clone();
+        move || {
+            if entry.own {
+                return "Das ist euer Rezept. Änderungen werden mit «Fertig» im Bearbeiten für alle veröffentlicht."
+                    .to_owned();
+            }
+            let planned = ctx.plan.with(|p| here(p, &entry).filter(|m| m.is_favorite()).map(|m| m.can_be_suggested()));
+            match planned {
+                Some(true) => {
+                    "In euren Favoriten: Der Plan schlägt es vor, neue Versionen kommen von selbst. Wie oft ihr es kocht, \
+                     stellt ihr unter «Favoriten» ein."
+                        .to_owned()
+                }
+                Some(false) => "In euren Favoriten, aber im Plan pausiert. Neue Versionen kommen von selbst.".to_owned(),
+                None => format!(
+                    "Mit dem Stern kommt es in eure Favoriten und wird im Plan vorgeschlagen. Ändern kann es nur {}; neue \
+                     Versionen kommen von selbst. «Als Kopie» macht ein eigenes Gericht daraus, das ihr frei bearbeiten könnt.",
+                    entry.author
+                ),
+            }
+        }
     };
     let tags = recipe.tags.iter().map(|t| view! { <span class="tag">{t.clone()}</span> }).collect_view();
     // The own recipe this was published from, to change it right here.
-    let own_id = entry
-        .own
-        .then(|| {
-            ctx.plan.with_untracked(|p| {
-                p.meals
-                    .iter()
-                    .find(|r| r.published.as_ref().is_some_and(|published| published.recipe_id == recipe.recipe_id))
-                    .map(|r| r.id.clone())
-            })
+    let own_id = entry.own.then(|| ctx.plan.with_untracked(|p| here(p, &entry).map(|r| r.id.clone()))).flatten();
+    let favorite = {
+        let entry = entry.clone();
+        Signal::derive(move || ctx.plan.with(|p| here(p, &entry).is_some_and(Meal::is_favorite)))
+    };
+    let toggle_favorite = {
+        let entry = entry.clone();
+        Callback::new(move |()| {
+            let on = !favorite.get_untracked();
+            ctx.edit_step(|p| match here(p, &entry).map(|r| r.id.clone()) {
+                Some(id) => update_meal(p, &id, |r| r.set_favorite(on)),
+                None if !entry.own => {
+                    import_recipe(p, &entry.listed.public.recipe, false);
+                }
+                None => {}
+            });
         })
-        .flatten();
-    let (own, can_import) = (entry.own, !entry.own && imported.is_none());
-    let (import_entry, copy_entry) = (entry.clone(), entry.clone());
+    };
+    // An own one whose original is gone here has nothing to put the star on.
+    let has_star = !entry.own || own_id.is_some();
+    let own = entry.own;
     view! {
         <Modal label=recipe.name.clone() on_close>
             <MealPhoto of=PhotoOf::from(&recipe) class="meal-detail__photo" />
@@ -251,6 +280,7 @@ fn PublicRecipeDetail(
             <div class="meal-detail">
                 <div class="meal-detail__head">
                     <h2>{recipe.name.clone()}</h2>
+                    {has_star.then(|| view! { <FavoriteButton on=favorite on_toggle=toggle_favorite /> })}
                 </div>
                 <p class="meal-detail__meta">
                     <span>{recipe.shown_category().emoji()} " " {recipe.shown_category().label()}</span>
@@ -265,11 +295,11 @@ fn PublicRecipeDetail(
                     {own_id.map(|id| view! {
                         <button type="button" class="button button--primary" on:click=move |_| on_edit.run(id.clone())>"Bearbeiten"</button>
                     })}
-                    {can_import.then(|| view! {
-                        <button type="button" class="button button--primary" on:click=move |_| take(import_entry.clone(), false)>"Übernehmen"</button>
-                    })}
+                    <Show when=move || !own && !favorite.get()>
+                        <button type="button" class="button button--primary" on:click=move |_| toggle_favorite.run(())>"☆ Zu den Favoriten"</button>
+                    </Show>
                     {(!own).then(|| view! {
-                        <button type="button" class="button" on:click=move |_| take(copy_entry.clone(), true)>"Als Kopie übernehmen"</button>
+                        <button type="button" class="button" on:click=move |_| copy(entry.clone())>"Als Kopie übernehmen"</button>
                     })}
                     <button type="button" class="button button--ghost" on:click=move |_| on_close.run(())>"Schliessen"</button>
                 </div>
@@ -297,7 +327,7 @@ pub fn SourceNote(#[prop(into)] meal: Signal<Option<Meal>>) -> impl IntoView {
             let author = author.clone();
             move |_| {
                 let message = format!(
-                    "«{}» als eigene Kopie übernehmen? Ihr könnt es dann frei bearbeiten; Änderungen von {author} kommen nicht mehr an.",
+                    "«{}» in ein eigenes Rezept umwandeln? Ihr könnt es dann frei bearbeiten; Änderungen von {author} kommen nicht mehr an.",
                     meal.name
                 );
                 if confirm(&message) {
@@ -308,7 +338,7 @@ pub fn SourceNote(#[prop(into)] meal: Signal<Option<Meal>>) -> impl IntoView {
         Some(view! {
             <div class="public-panel">
                 <p><strong>"Rezept von " {author} "."</strong> " " {text}</p>
-                <button type="button" class="button" on:click=copy>"Als eigene Kopie übernehmen"</button>
+                <button type="button" class="button" on:click=copy>"In eigenes Rezept umwandeln"</button>
             </div>
         })
     }
@@ -344,7 +374,7 @@ pub fn PublishPanel(#[prop(into)] meal: Signal<Option<Meal>>) -> impl IntoView {
     let withdraw = move |_| {
         let Some(meal) = meal.get_untracked() else { return };
         let message = format!(
-            "«{}» nicht mehr veröffentlichen? Haushalte, die es übernommen haben, behalten die letzte Version.",
+            "«{}» nicht mehr veröffentlichen? Haushalte, die es in den Favoriten haben, behalten die letzte Version.",
             meal.name
         );
         if !confirm(&message) {
@@ -364,7 +394,7 @@ pub fn PublishPanel(#[prop(into)] meal: Signal<Option<Meal>>) -> impl IntoView {
         let status = api.change_status(&meal.id);
         let can_publish = !meal.name.trim().is_empty() && ready && !busy.get();
         let text = if meal.published.is_none() {
-            "Nur für euch. Veröffentlicht sehen es alle Haushalte und können es übernehmen; ändern könnt es nur ihr. Spätere Änderungen werden mit «Fertig» im Bearbeiten veröffentlicht.".to_owned()
+            "Nur für euch. Veröffentlicht sehen es alle Haushalte und können es zu ihren Favoriten nehmen oder kopieren; ändern könnt es nur ihr. Spätere Änderungen werden mit «Fertig» im Bearbeiten veröffentlicht.".to_owned()
         } else if !ready {
             "Veröffentlicht.".to_owned()
         } else if entry.is_none() {

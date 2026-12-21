@@ -21,6 +21,15 @@ enum Order {
     Category,
 }
 
+/// The three lists behind the tabs.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum View {
+    Public,
+    Own,
+    /// Those with a star: own ones and linked ones of others.
+    Favorites,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
     View,
@@ -69,7 +78,7 @@ fn MealCard(
         let m = meal.get()?;
         let excerpt = excerpt_or_photos(card_excerpt(&m.ingredients, &m.recipe), m.has_page_photos());
         let author =
-            m.source.as_ref().map(|s| api.map_or_else(|| "übernommen".to_owned(), |a| a.author_of(&s.household_id)));
+            m.source.as_ref().map(|s| api.map_or_else(|| "von anderen".to_owned(), |a| a.author_of(&s.household_id)));
         let tags = (!m.tags.is_empty()).then(|| {
             let tags = m.tags.iter().map(|t| view! { <span class="tag">{t.clone()}</span> }).collect_view();
             view! { <span class="meal-card__tags">{tags}</span> }
@@ -98,6 +107,7 @@ fn MealCard(
                 class:meal-card--invalid=is_invalid on:click=move |_| on_open.run(())>
                 <MealPhoto of=photo class="meal-card__photo">
                     <span class="meal-card__badges">
+                        <Show when=flag(Meal::is_favorite)><span class="badge badge--favorite" title="Favorit">"★"</span></Show>
                         <Show when=paused><span class="badge">"pausiert"</span></Show>
                         <Show when=due><span class="badge badge--due">"fällig"</span></Show>
                         <Show when=is_invalid><span class="badge badge--invalid">"Eingabe prüfen"</span></Show>
@@ -126,7 +136,20 @@ pub fn MealList(
     let filter = RwSignal::new(None::<Category>);
     let open = RwSignal::new(None::<(String, Mode)>);
     // The published recipes come first; without sharing there are only the own ones.
-    let public_view = RwSignal::new(api.is_some() && !own_first);
+    let shown = RwSignal::new(if api.is_some() && !own_first { View::Public } else { View::Own });
+    // Search and category belong to one list; the next one starts with everything.
+    let show = move |view: View| {
+        if shown.get_untracked() != view {
+            query.set(String::new());
+            filter.set(None);
+            shown.set(view);
+        }
+    };
+    let in_view = move |m: &Meal| match shown.get() {
+        View::Favorites => m.is_favorite(),
+        // Linked recipes are only here through their star.
+        _ => m.source.is_none(),
+    };
 
     let statuses = Memo::new(move |_| ctx.today.with(|today| ctx.plan.with(|p| meal_statuses(p, today))));
     // Meals with invalid input are marked, so they can be found and fixed.
@@ -142,13 +165,15 @@ pub fn MealList(
             })
         })
     });
-    let meal_count = move || ctx.plan.with(|p| p.meals.len());
+    let meal_count = move || ctx.plan.with(|p| p.meals.iter().filter(|m| in_view(m)).count());
     let sorted_ids = Memo::new(move |_| {
         ctx.plan.with(|p| {
             let mut meals: Vec<&Meal> = p
                 .meals
                 .iter()
-                .filter(|m| filter.get().is_none_or(|c| m.shown_category() == c) && query.with(|q| matches(m, q)))
+                .filter(|m| {
+                    in_view(m) && filter.get().is_none_or(|c| m.shown_category() == c) && query.with(|q| matches(m, q))
+                })
                 .collect();
             match order.get() {
                 Order::List => {}
@@ -168,7 +193,10 @@ pub fn MealList(
 
     let used_categories = Memo::new(move |_| {
         ctx.plan.with(|p| {
-            CATEGORIES.into_iter().filter(|c| p.meals.iter().any(|m| m.shown_category() == *c)).collect::<Vec<_>>()
+            CATEGORIES
+                .into_iter()
+                .filter(|c| p.meals.iter().any(|m| in_view(m) && m.shown_category() == *c))
+                .collect::<Vec<_>>()
         })
     });
 
@@ -192,13 +220,15 @@ pub fn MealList(
     let own_list = move || {
         view! {
             <div class="meal-toolbar">
-                <form class="add-meal" on:submit=add>
-                    <input placeholder="Neues Gericht, z. B. Gemüsesuppe" maxlength="100" aria-label="Neues Gericht"
-                        prop:value=move || new_name.get() on:input=move |ev| new_name.set(event_target_value(&ev)) />
-                    <button type="submit" class="button button--primary" disabled=move || new_name.with(|n| n.trim().is_empty())>
-                        "Hinzufügen"
-                    </button>
-                </form>
+                <Show when=move || shown.get() != View::Favorites>
+                    <form class="add-meal" on:submit=add>
+                        <input placeholder="Neues Gericht, z. B. Gemüsesuppe" maxlength="100" aria-label="Neues Gericht"
+                            prop:value=move || new_name.get() on:input=move |ev| new_name.set(event_target_value(&ev)) />
+                        <button type="submit" class="button button--primary" disabled=move || new_name.with(|n| n.trim().is_empty())>
+                            "Hinzufügen"
+                        </button>
+                    </form>
+                </Show>
                 <Show when=move || { meal_count() > 1 }>
                     <div class="meal-toolbar__filters">
                         <input type="search" placeholder="Suchen" aria-label="Gerichte suchen"
@@ -218,7 +248,9 @@ pub fn MealList(
                 </Show>
             </div>
             <CategoryChips used=used_categories filter />
-            {move || if meal_count() == 0 {
+            {move || if meal_count() == 0 && shown.get() == View::Favorites {
+                view! { <p class="empty">"Noch keine Favoriten. Öffne ein Rezept unter «Veröffentlicht» oder «Eigene» und tippe auf den Stern ☆."</p> }.into_any()
+            } else if meal_count() == 0 {
                 view! { <p class="empty">"Noch keine Gerichte. Erfasst oben, was ihr regelmässig oder ab und zu kocht."</p> }.into_any()
             } else if sorted_ids.with(Vec::is_empty) {
                 view! { <p class="empty">{nothing_found(&query.get_untracked())}</p> }.into_any()
@@ -270,11 +302,13 @@ pub fn MealList(
         })
     };
 
-    let intro = move || {
-        if public_view.get() {
-            "Was andere Haushalte veröffentlicht haben. Tippe auf ein Rezept, um es zu lesen oder zu übernehmen."
-        } else {
-            "Euer Repertoire. Tippe auf ein Gericht, um das Rezept zu lesen oder es zu bearbeiten."
+    let intro = move || match shown.get() {
+        View::Public => {
+            "Was andere Haushalte veröffentlicht haben. Tippe auf ein Rezept, um es zu lesen, zu kopieren oder mit dem Stern zu den Favoriten zu nehmen."
+        }
+        View::Own => "Euer Repertoire. Tippe auf ein Gericht, um das Rezept zu lesen oder es zu bearbeiten.",
+        View::Favorites => {
+            "Was ihr am liebsten kocht, eigene Gerichte und solche von anderen. Der Plan schlägt sie vor."
         }
     };
 
@@ -285,19 +319,21 @@ pub fn MealList(
                     <h2>"Gerichte"</h2>
                     <p class="muted">{intro}</p>
                 </div>
-                {api.map(|_| view! {
-                    <div class="tabs tabs--compact" role="tablist" aria-label="Rezepte">
-                        <button type="button" role="tab" aria-selected=move || public_view.get().to_string()
-                            class="tab" class:tab--active=move || public_view.get() on:click=move |_| public_view.set(true)>"Veröffentlicht"</button>
-                        <button type="button" role="tab" aria-selected=move || (!public_view.get()).to_string()
-                            class="tab" class:tab--active=move || !public_view.get() on:click=move |_| public_view.set(false)>"Eigene"</button>
-                    </div>
-                })}
+                <div class="tabs tabs--compact" role="tablist" aria-label="Rezepte">
+                    {[(View::Public, "Veröffentlicht"), (View::Own, "Eigene"), (View::Favorites, "★ Favoriten")]
+                        .into_iter()
+                        .filter(|(v, _)| *v != View::Public || api.is_some())
+                        .map(|(v, label)| view! {
+                            <button type="button" role="tab" aria-selected=move || (shown.get() == v).to_string()
+                                class="tab" class:tab--active=move || shown.get() == v on:click=move |_| show(v)>{label}</button>
+                        })
+                        .collect_view()}
+                </div>
             </div>
-            {move || if public_view.get() && api.is_some() {
+            {move || if shown.get() == View::Public {
                 view! {
                     <PublicRecipeList on_taken=move |id: String| {
-                        public_view.set(false);
+                        show(View::Own);
                         open.set(Some((id, Mode::View)));
                     } on_edit=move |id: String| open.set(Some((id, Mode::Edit))) />
                 }.into_any()

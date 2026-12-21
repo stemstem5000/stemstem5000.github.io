@@ -115,8 +115,18 @@ fn published_recipes_are_listed_and_can_be_taken_over() {
     assert_eq!(book, before);
     let copy = import_recipe(&mut book, &shared, true);
     assert!(book.recipe(&copy).unwrap().source.is_none());
+    // The star is what keeps it here: without it the recipe is only hidden, with it all is back.
+    assert!(book.recipe(&id).unwrap().is_favorite() && !book.recipe(&copy).unwrap().is_favorite());
+    update_recipe(&mut book, &id, |r| {
+        r.note = "Mit Nüssen".into();
+        r.set_favorite(false);
+    });
+    assert!(!book.recipe(&id).unwrap().is_favorite());
+    assert_eq!(import_recipe(&mut book, &shared, false), id);
+    assert!(book.recipe(&id).unwrap().is_favorite() && book.recipe(&id).unwrap().note == "Mit Nüssen");
+    // An own copy of it keeps the star.
     detach_recipe(&mut book, &id);
-    assert!(book.recipe(&id).unwrap().source.is_none());
+    assert!(book.recipe(&id).unwrap().source.is_none() && book.recipe(&id).unwrap().is_favorite());
 }
 
 #[test]

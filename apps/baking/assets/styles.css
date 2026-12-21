@@ -372,7 +372,7 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .public-panel p { margin: 0; }
 .public-panel .button { justify-self: start; }
 @media (max-width: 640px) {
-  .tabs--compact { width: 100%; grid-template-columns: repeat(2, 1fr); }
+  .tabs--compact { width: 100%; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; }
 }
 
 /* Household requests */
@@ -451,7 +451,7 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 .space-overview__item { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .5rem 0; border-top: 1px solid var(--border, rgba(127,127,127,.25)); }
 .space-overview__item code { font-size: .8em; }
 
-/* Backen: filter by category and favourites. */
+/* Backen: filter by category; favourites. */
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 16px; }
 .chip { border: 1px solid var(--border); background: var(--surface-1); color: var(--text-secondary); padding: 5px 12px; border-radius: 999px; font: inherit; font-size: 0.9rem; cursor: pointer; }
 .chip:hover { color: var(--text-primary); }

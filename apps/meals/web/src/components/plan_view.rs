@@ -165,8 +165,14 @@ fn SlotCell(date: IsoDate, slot_id: String, moves: Moves) -> impl IntoView {
         Memo::new(move |_| ctx.plan.with(|p| value_of(p, &date, &slot_id)))
     };
     let options = move || {
-        let mut meals: Vec<(String, String, bool)> =
-            ctx.plan.with(|p| p.meals.iter().map(|m| (m.id.clone(), m.name.clone(), m.active)).collect());
+        // A linked recipe that lost its star is only offered where it already stands.
+        let mut meals: Vec<(String, String, bool)> = ctx.plan.with(|p| {
+            p.meals
+                .iter()
+                .filter(|m| !m.dropped || value.with(|v| *v == format!("meal:{}", m.id)))
+                .map(|m| (m.id.clone(), m.name.clone(), m.active))
+                .collect()
+        });
         meals.sort_by(|a, b| compare_names(&a.1, &b.1));
         meals
             .into_iter()
@@ -375,7 +381,7 @@ pub fn PlanView(#[prop(into)] on_go_to_meals: Callback<()>) -> impl IntoView {
                 .count()
         })
     };
-    let has_active_meals = move || ctx.plan.with(|p| p.meals.iter().any(|m| m.active));
+    let has_active_meals = move || ctx.plan.with(|p| p.meals.iter().any(|m| m.can_be_suggested()));
     let summary = move || {
         let open = match open_slots() {
             0 => "Alle Plätze belegt".to_owned(),

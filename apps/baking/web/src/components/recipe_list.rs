@@ -1,5 +1,5 @@
 //! The recipes as cards with photo and the start of the recipe; reading and
-//! changing happens in a dialog. Filter by category, favourites and text.
+//! changing happens in a dialog. Filter by category and text; the favourites have their own tab.
 
 use std::collections::HashSet;
 
@@ -28,18 +28,25 @@ enum Mode {
     Edit,
 }
 
-/// Which recipes are shown: all, one category or the favourites.
+/// The three lists behind the tabs.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum View {
+    Public,
+    Own,
+    /// Those with a star: own ones and linked ones of others.
+    Favorites,
+}
+
+/// Which recipes are shown: all or one category.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Filter {
     All,
-    Favorites,
     Category(Category),
 }
 
 fn matches(recipe: &Recipe, query: &str, filter: Filter) -> bool {
     let fits = match filter {
         Filter::All => true,
-        Filter::Favorites => recipe.favorite,
         Filter::Category(category) => recipe.category == category,
     };
     let q = search_text(query.trim());
@@ -50,13 +57,9 @@ fn matches(recipe: &Recipe, query: &str, filter: Filter) -> bool {
             .any(|text| search_text(text).contains(&q)))
 }
 
-/// Filter buttons: only for the categories that occur (`used`), and the favourites if there are any.
+/// Filter buttons, only for the categories that occur (`used`).
 #[component]
-pub fn FilterChips(
-    used: Memo<Vec<Category>>,
-    #[prop(optional, into)] favorites: Signal<bool>,
-    filter: RwSignal<Filter>,
-) -> impl IntoView {
+pub fn FilterChips(used: Memo<Vec<Category>>, filter: RwSignal<Filter>) -> impl IntoView {
     let chip = move |value: Filter, label: String| {
         view! {
             <button type="button" class="chip" class:chip--active=move || filter.get() == value
@@ -71,12 +74,10 @@ pub fn FilterChips(
         // The chosen one stays, so it can be switched off even if its last recipe is gone.
         let categories: Vec<Category> =
             CATEGORIES.into_iter().filter(|c| used.contains(c) || current == Filter::Category(*c)).collect();
-        let favorites = favorites.get() || current == Filter::Favorites;
-        (categories.len() > 1 || favorites || current != Filter::All).then(|| {
+        (categories.len() > 1 || current != Filter::All).then(|| {
             view! {
-                <div class="chips" role="group" aria-label="Filter">
+                <div class="chips" role="group" aria-label="Kategorie">
                     {chip(Filter::All, "Alle".to_owned())}
-                    {favorites.then(|| chip(Filter::Favorites, "★ Favoriten".to_owned()))}
                     {categories.into_iter().map(|c| chip(Filter::Category(c), format!("{} {}", c.emoji(), c.label()))).collect_view()}
                 </div>
             }
@@ -107,7 +108,7 @@ fn RecipeCard(id: String, invalid: Memo<HashSet<String>>, #[prop(into)] on_open:
         Signal::derive(move || invalid.with(|i| i.contains(&id)))
     };
     let photo = Signal::derive(move || recipe.get());
-    let favorite = move || recipe.with(|r| r.as_ref().is_some_and(|r| r.favorite));
+    let favorite = move || recipe.with(|r| r.as_ref().is_some_and(Recipe::is_favorite));
     let body = move || {
         let r = recipe.get()?;
         let excerpt = excerpt_or_photos(card_excerpt(&r.ingredients, &r.recipe), r.has_page_photos());
@@ -118,7 +119,7 @@ fn RecipeCard(id: String, invalid: Memo<HashSet<String>>, #[prop(into)] on_open:
         let yields = r.yields.trim().to_owned();
         let oven = r.oven.trim().to_owned();
         let author =
-            r.source.as_ref().map(|s| api.map_or_else(|| "übernommen".to_owned(), |a| a.author_of(&s.space_id)));
+            r.source.as_ref().map(|s| api.map_or_else(|| "von anderen".to_owned(), |a| a.author_of(&s.space_id)));
         Some(view! {
             <span class="meal-card__name">{if r.name.trim().is_empty() { "Ohne Namen".to_owned() } else { r.name.clone() }}</span>
             <span class="meal-card__meta">
@@ -142,7 +143,7 @@ fn RecipeCard(id: String, invalid: Memo<HashSet<String>>, #[prop(into)] on_open:
                 on:click=move |_| on_open.run(())>
                 <RecipePhoto of=photo class="meal-card__photo">
                     <span class="meal-card__badges">
-                        <Show when=favorite><span class="badge badge--favorite">"★ Favorit"</span></Show>
+                        <Show when=favorite><span class="badge badge--favorite" title="Favorit">"★"</span></Show>
                         <Show when=move || is_invalid.get()><span class="badge badge--invalid">"Eingabe prüfen"</span></Show>
                         <Show when=move || recipe.with(|r| r.as_ref().is_some_and(|r| r.published.is_some()))>
                             <span class="badge">"öffentlich"</span>
@@ -160,13 +161,26 @@ pub fn RecipeList() -> impl IntoView {
     let ctx = use_book();
     let api = use_context::<PublicRecipes>();
     // The published recipes come first; without sharing there are only the own ones.
-    let public_view = RwSignal::new(api.is_some());
+    let shown = RwSignal::new(if api.is_some() { View::Public } else { View::Own });
     let new_name = RwSignal::new(String::new());
     let new_category = RwSignal::new(Category::Cake);
     let query = RwSignal::new(String::new());
     let order = RwSignal::new(Order::Name);
     let filter = RwSignal::new(Filter::All);
     let open = RwSignal::new(None::<(String, Mode)>);
+    // Search and category belong to one list; the next one starts with everything.
+    let show = move |view: View| {
+        if shown.get_untracked() != view {
+            query.set(String::new());
+            filter.set(Filter::All);
+            shown.set(view);
+        }
+    };
+    let in_view = move |r: &Recipe| match shown.get() {
+        View::Favorites => r.is_favorite(),
+        // Linked recipes are only here through their star.
+        _ => r.source.is_none(),
+    };
 
     // Recipes with invalid input are marked, so they can be found and fixed.
     let invalid = Memo::new(move |_| {
@@ -181,12 +195,12 @@ pub fn RecipeList() -> impl IntoView {
             })
         })
     });
-    let count = move || ctx.book.with(|b| b.recipes.len());
+    let count = move || ctx.book.with(|b| b.recipes.iter().filter(|r| in_view(r)).count());
     let sorted_ids = Memo::new(move |_| {
         ctx.book.with(|b| {
             let current = filter.get();
             let mut recipes: Vec<&Recipe> =
-                b.recipes.iter().filter(|r| query.with(|q| matches(r, q, current))).collect();
+                b.recipes.iter().filter(|r| in_view(r) && query.with(|q| matches(r, q, current))).collect();
             match order.get() {
                 Order::Added => {}
                 Order::Name => recipes.sort_by(|a, b| compare_names(&a.name, &b.name)),
@@ -202,10 +216,13 @@ pub fn RecipeList() -> impl IntoView {
     });
     // Only the categories that have recipes get a filter button.
     let used_categories = Memo::new(move |_| {
-        ctx.book
-            .with(|b| CATEGORIES.into_iter().filter(|c| b.recipes.iter().any(|r| r.category == *c)).collect::<Vec<_>>())
+        ctx.book.with(|b| {
+            CATEGORIES
+                .into_iter()
+                .filter(|c| b.recipes.iter().any(|r| in_view(r) && r.category == *c))
+                .collect::<Vec<_>>()
+        })
     });
-    let has_favorites = Signal::derive(move || ctx.book.with(|b| b.recipes.iter().any(|r| r.favorite)));
 
     let add = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
@@ -263,16 +280,18 @@ pub fn RecipeList() -> impl IntoView {
     let own_list = move || {
         view! {
             <div class="meal-toolbar">
-                <form class="add-meal" on:submit=add>
-                    <input placeholder="Neues Rezept, z. B. Schoggikuchen" maxlength="100" aria-label="Neues Rezept"
-                        prop:value=move || new_name.get() on:input=move |ev| new_name.set(event_target_value(&ev)) />
-                    <select aria-label="Kategorie" on:change=move |ev| {
-                        if let Some(c) = Category::from_key(&event_target_value(&ev)) { new_category.set(c); }
-                    }>{category_options}</select>
-                    <button type="submit" class="button button--primary" disabled=move || new_name.with(|n| n.trim().is_empty())>
-                        "Hinzufügen"
-                    </button>
-                </form>
+                <Show when=move || shown.get() != View::Favorites>
+                    <form class="add-meal" on:submit=add>
+                        <input placeholder="Neues Rezept, z. B. Schoggikuchen" maxlength="100" aria-label="Neues Rezept"
+                            prop:value=move || new_name.get() on:input=move |ev| new_name.set(event_target_value(&ev)) />
+                        <select aria-label="Kategorie" on:change=move |ev| {
+                            if let Some(c) = Category::from_key(&event_target_value(&ev)) { new_category.set(c); }
+                        }>{category_options}</select>
+                        <button type="submit" class="button button--primary" disabled=move || new_name.with(|n| n.trim().is_empty())>
+                            "Hinzufügen"
+                        </button>
+                    </form>
+                </Show>
                 <Show when=move || { count() > 1 }>
                     <div class="meal-toolbar__filters">
                         <input type="search" placeholder="Suchen" aria-label="Rezepte suchen"
@@ -291,8 +310,10 @@ pub fn RecipeList() -> impl IntoView {
                     </div>
                 </Show>
             </div>
-            <FilterChips used=used_categories favorites=has_favorites filter />
-            {move || if count() == 0 {
+            <FilterChips used=used_categories filter />
+            {move || if count() == 0 && shown.get() == View::Favorites {
+                view! { <p class="empty">"Noch keine Favoriten. Öffne ein Rezept unter «Veröffentlicht» oder «Eigene» und tippe auf den Stern ☆."</p> }.into_any()
+            } else if count() == 0 {
                 view! { <p class="empty">"Noch keine Rezepte. Erfasst oben eure Lieblingsrezepte – vom Zopf bis zur Geburtstagstorte."</p> }.into_any()
             } else if sorted_ids.with(Vec::is_empty) {
                 view! { <p class="empty">{nothing_found(&query.get_untracked())}</p> }.into_any()
@@ -310,12 +331,12 @@ pub fn RecipeList() -> impl IntoView {
             }}
         }
     };
-    let intro = move || {
-        if public_view.get() {
-            "Was andere veröffentlicht haben. Tippe auf ein Rezept, um es zu lesen oder zu übernehmen."
-        } else {
-            "Eure Backrezepte. Tippe auf ein Rezept, um es zu lesen oder zu bearbeiten."
+    let intro = move || match shown.get() {
+        View::Public => {
+            "Was andere veröffentlicht haben. Tippe auf ein Rezept, um es zu lesen, zu kopieren oder mit dem Stern zu den Favoriten zu nehmen."
         }
+        View::Own => "Eure Backrezepte. Tippe auf ein Rezept, um es zu lesen oder zu bearbeiten.",
+        View::Favorites => "Was ihr am liebsten backt, eigene Rezepte und solche von anderen.",
     };
 
     view! {
@@ -325,19 +346,21 @@ pub fn RecipeList() -> impl IntoView {
                     <h2>"Rezepte"</h2>
                     <p class="muted">{intro}</p>
                 </div>
-                {api.map(|_| view! {
-                    <div class="tabs tabs--compact" role="tablist" aria-label="Rezepte">
-                        <button type="button" role="tab" aria-selected=move || public_view.get().to_string()
-                            class="tab" class:tab--active=move || public_view.get() on:click=move |_| public_view.set(true)>"Veröffentlicht"</button>
-                        <button type="button" role="tab" aria-selected=move || (!public_view.get()).to_string()
-                            class="tab" class:tab--active=move || !public_view.get() on:click=move |_| public_view.set(false)>"Eigene"</button>
-                    </div>
-                })}
+                <div class="tabs tabs--compact" role="tablist" aria-label="Rezepte">
+                    {[(View::Public, "Veröffentlicht"), (View::Own, "Eigene"), (View::Favorites, "★ Favoriten")]
+                        .into_iter()
+                        .filter(|(v, _)| *v != View::Public || api.is_some())
+                        .map(|(v, label)| view! {
+                            <button type="button" role="tab" aria-selected=move || (shown.get() == v).to_string()
+                                class="tab" class:tab--active=move || shown.get() == v on:click=move |_| show(v)>{label}</button>
+                        })
+                        .collect_view()}
+                </div>
             </div>
-            {move || if public_view.get() && api.is_some() {
+            {move || if shown.get() == View::Public {
                 view! {
                     <PublicRecipeList on_taken=move |id: String| {
-                        public_view.set(false);
+                        show(View::Own);
                         open.set(Some((id, Mode::View)));
                     } on_edit=move |id: String| open.set(Some((id, Mode::Edit))) />
                 }.into_any()

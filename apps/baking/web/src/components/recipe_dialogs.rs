@@ -9,7 +9,7 @@ use spaces_web::components::date_field::SwissDateInput;
 use wasm_bindgen::JsCast;
 
 use super::page_photos::{PagePhotosField, PhotoChange};
-use super::parts::{CloseButton, LinkedText, Modal, RecipePhoto, RecipeView, baked_text};
+use super::parts::{CloseButton, FavoriteButton, LinkedText, Modal, RecipePhoto, RecipeView, baked_text};
 use super::public_recipes::{PublishPanel, SourceNote};
 use crate::book_ctx::use_book;
 use crate::browser::{alert, confirm};
@@ -35,7 +35,7 @@ pub fn RecipeDetail(
     let label = recipe.with_untracked(|r| r.as_ref().map(|r| r.name.clone()).unwrap_or_default());
     let photo = Signal::derive(move || recipe.get());
     let name = move || recipe.with(|r| r.as_ref().map(|r| r.name.clone()).unwrap_or_default());
-    let favorite = move || recipe.with(|r| r.as_ref().is_some_and(|r| r.favorite));
+    let favorite = Signal::derive(move || recipe.with(|r| r.as_ref().is_some_and(Recipe::is_favorite)));
     let baked_today = move || recipe.with(|r| r.as_ref().and_then(|r| r.last_baked.clone())) == Some(ctx.today.get());
 
     let meta = move || {
@@ -60,7 +60,7 @@ pub fn RecipeDetail(
     };
     let toggle_favorite = {
         let id = id.clone();
-        move |_| ctx.edit_step(|b| update_recipe(b, &id, |r| r.favorite = !r.favorite))
+        move |()| ctx.edit_step(|b| update_recipe(b, &id, |r| r.set_favorite(!r.is_favorite())))
     };
     let baked = {
         let id = id.clone();
@@ -77,14 +77,7 @@ pub fn RecipeDetail(
             <div class="meal-detail">
                 <div class="meal-detail__head">
                     <h2>{name}</h2>
-                    <button type="button" class="button button--ghost button--icon favorite-toggle"
-                        class:favorite-toggle--on=favorite
-                        aria-pressed=move || favorite().to_string()
-                        aria-label=move || if favorite() { "Aus den Favoriten entfernen" } else { "Zu den Favoriten" }
-                        title=move || if favorite() { "Favorit" } else { "Zu den Favoriten" }
-                        on:click=toggle_favorite>
-                        {move || if favorite() { "★" } else { "☆" }}
-                    </button>
+                    <FavoriteButton on=favorite on_toggle=toggle_favorite />
                 </div>
                 <p class="meal-detail__meta">{meta}</p>
                 <p class="meal-detail__status">{status_line}</p>
@@ -285,14 +278,13 @@ pub fn RecipeEditor(
     let up_name = update.clone();
     let up_category = update.clone();
     let up_last = update.clone();
-    let up_favorite = update.clone();
     let category = move || recipe.with(|r| r.as_ref().map(|r| r.category));
     let category_options = CATEGORIES
         .into_iter()
         .map(|c| view! { <option value=c.key() selected=move || category() == Some(c)>{c.label()}</option> })
         .collect_view();
 
-    // A taken-over recipe: only what belongs to this book (favourite, note, «zuletzt gebacken») changes here.
+    // A taken-over recipe: only what belongs to this book (note, «zuletzt gebacken») changes here.
     let imported = initial.source.is_some();
     let note_area = area.clone();
     let photos = move |f: fn(&Recipe) -> Vec<String>| {
@@ -356,14 +348,6 @@ pub fn RecipeEditor(
                     <span class="field__label">"Zuletzt gebacken"</span>
                     <SwissDateInput value=last_day on_change=set_last_day />
                 </label>
-                <div class="field">
-                    <span class="field__label">"Favorit"</span>
-                    <label class="checkbox">
-                        <input type="checkbox" prop:checked=move || recipe.with(|r| r.as_ref().is_some_and(|r| r.favorite))
-                            on:change=move |ev| { let on = event_target_checked(&ev); up_favorite(Box::new(move |r| r.favorite = on)); } />
-                        "★ Unter den Favoriten"
-                    </label>
-                </div>
 
                 <div class="modal__actions field--wide">
                     <button type="button" class="button button--primary" on:click=move |_| on_done.run(())>"Fertig"</button>

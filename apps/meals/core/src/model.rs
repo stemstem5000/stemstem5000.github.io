@@ -62,6 +62,13 @@ pub struct Meal {
     /// The same for the preparation.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub recipe_photos: Vec<String>,
+    /// The star of an own meal, never published. Ask [`Meal::is_favorite`], which knows the linked ones too.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub favorite: bool,
+    /// Only for a recipe linked to another household (`source`): the star was taken away. It is
+    /// out of all lists then, but what belongs to it here stays, should the star come back.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dropped: bool,
     /// Set for a recipe imported from another household: name, effort, category,
     /// tags, recipe and photo come from there and cannot be changed here.
     #[serde(default)]
@@ -72,6 +79,26 @@ pub struct Meal {
 }
 
 impl Meal {
+    /// Shown under «Favoriten». A recipe of another household is here because of its star.
+    pub fn is_favorite(&self) -> bool {
+        if self.source.is_some() { !self.dropped } else { self.favorite }
+    }
+
+    /// Gives or takes the star. A linked recipe leaves the lists and suggestions without
+    /// it; plan entries, history and planning settings stay.
+    pub fn set_favorite(&mut self, on: bool) {
+        if self.source.is_some() {
+            self.dropped = !on;
+        } else {
+            self.favorite = on;
+        }
+    }
+
+    /// May be planned: not paused, and not a linked recipe without its star.
+    pub fn can_be_suggested(&self) -> bool {
+        self.active && !self.dropped
+    }
+
     /// All photos: of the result, the ingredients and the preparation.
     pub fn photo_ids(&self) -> impl Iterator<Item = &String> {
         self.photo_id.iter().chain(&self.ingredient_photos).chain(&self.recipe_photos)
