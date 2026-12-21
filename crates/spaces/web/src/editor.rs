@@ -13,7 +13,7 @@ use spaces_core::space::{Member, load_space, save_space, with_member};
 use spaces_core::{Error, Space, SpaceDocument, Synced, ValidationIssue};
 use web_sys::CryptoKey;
 
-use crate::browser::{is_visible, now_iso, set_unsaved_work};
+use crate::browser::{clear_after_a_moment, is_visible, now_iso, set_unsaved_work};
 use crate::device::store_seen_revision;
 use crate::history::History;
 use crate::offline::{load_copy, store_copy};
@@ -44,6 +44,29 @@ pub enum SyncStatus {
     Offline,
 }
 
+/// Something to tell under the header that is no error. Goes away by itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Notice {
+    /// Edits of last time were found on this device: until they are saved.
+    Restored,
+    /// Another device changed something: for a moment.
+    ChangedElsewhere,
+    /// The same, merged with the edits made here.
+    Merged,
+}
+
+impl Notice {
+    pub fn text(self) -> &'static str {
+        match self {
+            Notice::Restored => "Änderungen, die noch nicht gesendet waren, sind wieder da und werden gespeichert.",
+            Notice::ChangedElsewhere => {
+                "Auf einem anderen Gerät wurde etwas geändert. Du siehst jetzt den neusten Stand."
+            }
+            Notice::Merged => "Änderungen von einem anderen Gerät wurden mit deinen zusammengeführt.",
+        }
+    }
+}
+
 /// Whether the draft can be saved, and what is wrong with it otherwise.
 pub type Checked<D> = Result<D, Vec<ValidationIssue>>;
 
@@ -59,7 +82,7 @@ pub struct SpaceEditor<D: Doc> {
     pub validation: Memo<Checked<D>>,
     pub status: Memo<SyncStatus>,
     pub error: RwSignal<Option<String>>,
-    pub notice: RwSignal<Option<String>>,
+    pub notice: RwSignal<Option<Notice>>,
     /// The repository could not be reached the last time it was tried.
     pub offline: RwSignal<bool>,
     saving: RwSignal<bool>,
@@ -197,6 +220,7 @@ impl<D: Doc> SpaceEditor<D> {
         });
 
         editor.keep_offline_copy(dirty);
+        editor.clear_notices(dirty);
 
         Effect::new(move |_| set_unsaved_work(dirty.get()));
         on_cleanup(|| set_unsaved_work(false));
@@ -286,6 +310,21 @@ impl<D: Doc> SpaceEditor<D> {
         });
     }
 
+    /// Takes notices away once they have served: «not sent yet» when everything
+    /// is saved, the others after a moment.
+    fn clear_notices(self, dirty: Memo<bool>) {
+        let notice = self.notice;
+        Effect::new(move |_| match notice.get() {
+            None => {}
+            Some(Notice::Restored) => {
+                if !dirty.get() {
+                    notice.set(None);
+                }
+            }
+            Some(_) => clear_after_a_moment(notice),
+        });
+    }
+
     async fn restore_unsent(self, id: &str) {
         let Some(copy) = load_copy(id).await else { return };
         if copy.draft.is_none() {
@@ -306,8 +345,7 @@ impl<D: Doc> SpaceEditor<D> {
         self.draft.set(document);
         self.name.set(name);
         self.step_done.set(true);
-        self.notice
-            .set(Some("Änderungen, die noch nicht gesendet waren, sind wieder da und werden gespeichert.".into()));
+        self.notice.set(Some(Notice::Restored));
     }
 
     pub fn save_now(&self) {
@@ -380,8 +418,7 @@ impl<D: Doc> SpaceEditor<D> {
                 self.error.set(None);
                 self.offline.set(false);
                 if result.merged {
-                    self.notice
-                        .set(Some("Änderungen von einem anderen Gerät wurden mit deinen zusammengeführt.".into()));
+                    self.notice.set(Some(Notice::Merged));
                 }
             }
             Err(error) => self.failed(error),
@@ -413,9 +450,7 @@ impl<D: Doc> SpaceEditor<D> {
                     self.draft.set(latest.document.clone());
                     self.name.set(latest.name.clone());
                     self.synced.set(latest);
-                    self.notice.set(Some(
-                        "Auf einem anderen Gerät wurde etwas geändert. Du siehst jetzt den neusten Stand.".into(),
-                    ));
+                    self.notice.set(Some(Notice::ChangedElsewhere));
                 }
                 self.error.set(None);
                 self.offline.set(false);

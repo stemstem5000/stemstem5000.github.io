@@ -1,8 +1,10 @@
 //! Small helpers around browser APIs, shared by the apps: clock, dialogs, local storage, clipboard, page events.
 
 use std::cell::Cell;
+use std::time::Duration;
 
 use js_sys::{Array, Date, Function, Intl, Object, Promise, Reflect};
+use leptos::prelude::{RwSignal, Set, on_cleanup, set_interval_with_handle};
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
@@ -53,6 +55,26 @@ pub fn replace_url(url: &str) {
 
 pub fn is_visible() -> bool {
     document().visibility_state() == web_sys::VisibilityState::Visible
+}
+
+/// A notice that only informs goes away by itself after this many seconds.
+const NOTICE_SECONDS: u32 = 10;
+
+/// For an effect that tracks `notice`: takes the notice away after a moment. Only time in
+/// front counts, so what happened while the app was in the background can still be read.
+pub fn clear_after_a_moment<T: Send + Sync + 'static>(notice: RwSignal<Option<T>>) {
+    let seen = Cell::new(0);
+    let tick = move || {
+        if is_visible() {
+            seen.set(seen.get() + 1);
+        }
+        if seen.get() >= NOTICE_SECONDS {
+            notice.set(None);
+        }
+    };
+    if let Ok(handle) = set_interval_with_handle(tick, Duration::from_secs(1)) {
+        on_cleanup(move || handle.clear());
+    }
 }
 
 /// A readable message for an error thrown by a browser API.

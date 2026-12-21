@@ -10,7 +10,7 @@ use mahlzeiten_core::{
 };
 
 use super::parts::{MealPhoto, PhotoOf};
-use crate::browser::{compare_names, random_seed};
+use crate::browser::{clear_after_a_moment, compare_names, random_seed};
 use crate::plan_ctx::{PlanCtx, use_plan};
 
 const HISTORY_DAYS: i64 = 14;
@@ -351,6 +351,11 @@ fn DayList(#[prop(into)] dates: Signal<Vec<IsoDate>>, moves: Moves) -> impl Into
 pub fn PlanView(#[prop(into)] on_go_to_meals: Callback<()>) -> impl IntoView {
     let ctx = use_plan();
     let moves = Moves { moving: RwSignal::new(None), notice: RwSignal::new(None) };
+    Effect::new(move |_| {
+        if moves.notice.with(Option::is_some) {
+            clear_after_a_moment(moves.notice);
+        }
+    });
     let dates = Memo::new(move |_| ctx.today.with(|today| ctx.plan.with(|p| plan_dates(p, today))));
     let past_dates = Memo::new(move |_| {
         ctx.today.with(|today| {

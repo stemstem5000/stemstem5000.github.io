@@ -166,7 +166,7 @@ pub fn sync_notices<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
         })}
         {move || editor.notice.get().map(|notice| view! {
             <p class="banner" role="status">
-                {notice} " "
+                {notice.text()} " "
                 <button type="button" class="link-button" on:click=move |_| editor.notice.set(None)>"OK"</button>
             </p>
         })}
