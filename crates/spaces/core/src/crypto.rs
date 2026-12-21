@@ -83,6 +83,10 @@ pub trait Crypto {
     async fn import_verify_key(&self, public_jwk: &PublicJwk) -> Result<Self::VerifyKey, Error>;
     async fn sign(&self, key: &Self::SignKey, data: &[u8]) -> Result<Vec<u8>, Error>;
     async fn verify(&self, key: &Self::VerifyKey, signature: &[u8], data: &[u8]) -> bool;
+    /// A new ECDH P-256 key pair, to encrypt for its owner: private JWK and public half.
+    async fn generate_agreement_key(&self) -> Result<(Value, PublicJwk), Error>;
+    /// The 32 bytes both owners reach with their own private and the other's public key (ECDH).
+    async fn agree(&self, private_jwk: &Value, public_jwk: &PublicJwk) -> Result<Vec<u8>, Error>;
 
     fn random_hex(&self, bytes: usize) -> String {
         crate::encoding::hex(&self.random_bytes(bytes))

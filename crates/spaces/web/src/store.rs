@@ -53,12 +53,16 @@ pub fn open_data_store(token: &str) -> Rc<Store> {
 
 /// The data of any app, e.g. for an overview of all apps.
 pub fn open_data_store_of(app: &'static SpaceApp, token: &str) -> Rc<Store> {
+    Rc::new(store_with(app, token, true))
+}
+
+fn store_with(app: &'static SpaceApp, token: &str, names_person: bool) -> Store {
     let backend = if is_dev_token(token) {
         Backend::Browser { token: token.to_owned() }
     } else {
         Backend::Github { token: token.to_owned() }
     };
-    Rc::new(Store { app, backend })
+    Store { app, backend, names_person }
 }
 
 thread_local! {
@@ -68,16 +72,25 @@ thread_local! {
 /// The accounts at the root of the data repository (`users/`, see `spaces_core::account`):
 /// the same repository as `app`, outside every app's folder.
 pub fn open_account_store(app: &'static SpaceApp, token: &str) -> Rc<Store> {
-    let root = ROOT
-        .with(|r| *r.get_or_init(|| Box::leak(Box::new(SpaceApp { data_dir: "", storage_prefix: "spaces", ..*app }))));
-    open_data_store_of(root, token)
+    open_data_store_of(root_of(app), token)
 }
 
-/// The files of one app in the data repository: in its folder there. Every
-/// commit names the person of this device (see [`load_person`]).
+/// The tickets (see `spaces_core::tickets`), also at the root. The commits do
+/// not name the person: everyone with a token could read who wrote a private one.
+pub fn open_ticket_store(app: &'static SpaceApp, token: &str) -> Rc<Store> {
+    Rc::new(store_with(root_of(app), token, false))
+}
+
+fn root_of(app: &'static SpaceApp) -> &'static SpaceApp {
+    ROOT.with(|r| *r.get_or_init(|| Box::leak(Box::new(SpaceApp { data_dir: "", storage_prefix: "spaces", ..*app }))))
+}
+
+/// The files of one app in the data repository: in its folder there.
 pub struct Store {
     pub app: &'static SpaceApp,
     backend: Backend,
+    /// Whether every commit names the person of this device (see [`load_person`]).
+    names_person: bool,
 }
 
 enum Backend {
@@ -91,6 +104,10 @@ enum Backend {
 }
 
 impl Store {
+    fn signed(&self, message: &str) -> String {
+        if self.names_person { sign_message(message, &load_person()) } else { message.to_owned() }
+    }
+
     /// The token it reads and writes with («dev» for the development store).
     pub fn token(&self) -> String {
         match &self.backend {
@@ -250,7 +267,7 @@ impl DataStore for Store {
     }
 
     async fn write(&self, path: &str, text: &str, sha: Option<&str>, message: &str) -> Result<String, Error> {
-        let message = &sign_message(message, &load_person());
+        let message = &self.signed(message);
         match &self.backend {
             Backend::Github { token } => {
                 let mut body =
@@ -353,7 +370,7 @@ impl DataStore for Store {
     }
 
     async fn remove(&self, path: &str, sha: &str, message: &str) -> Result<(), Error> {
-        let message = &sign_message(message, &load_person());
+        let message = &self.signed(message);
         match &self.backend {
             Backend::Github { token } => {
                 let body = json!({ "message": message, "sha": sha, "branch": REPO_BRANCH });

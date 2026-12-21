@@ -2,9 +2,12 @@
 //! `#einstellungen` the settings of the account (recovery key, password,
 //! username), and at `#admin` personal access links, the accounts and the
 //! spaces of every app.
+//! At `#feedback` people report bugs and wishes (see [`tickets`]).
 //! At `#anmelden` signing in (or creating the account) without opening an app.
 //! A personal access link (`#access=…`) opened here is kept for every app and
 //! leads to signing in.
+
+mod tickets;
 
 use hub_core::{APPS, FOOTER, INSTALL, INSTALL_INTRO, INSTALL_NOTE, INSTALL_TITLE};
 use leptos::prelude::*;
@@ -41,6 +44,7 @@ enum Page {
     SignIn,
     Settings,
     Admin,
+    Tickets,
 }
 
 fn page() -> Page {
@@ -48,6 +52,7 @@ fn page() -> Page {
         "#admin" => Page::Admin,
         "#einstellungen" => Page::Settings,
         "#anmelden" => Page::SignIn,
+        hash if hash.starts_with(tickets::HASH) => Page::Tickets,
         _ => Page::Home,
     }
 }
@@ -66,6 +71,7 @@ fn Root() -> impl IntoView {
     if signed_in_user().is_some() {
         leptos::task::spawn_local(fill_space_lists());
     }
+    tickets::prepare_admin_key();
     // An access link just opened: straight on to signing in.
     let welcomed = RwSignal::new(take_access());
     let current = RwSignal::new(if welcomed.get_untracked() { Page::SignIn } else { page() });
@@ -73,7 +79,8 @@ fn Root() -> impl IntoView {
         if take_access() {
             welcomed.set(true);
             current.set(Page::SignIn);
-        } else {
+        } else if current.get_untracked() != page() {
+            // The tickets have pages of their own: moving between them keeps what is loaded.
             current.set(page());
         }
     });
@@ -86,6 +93,7 @@ fn Root() -> impl IntoView {
         Page::Admin => view! { <Admin on_back=leave /> }.into_any(),
         Page::Settings => view! { <Settings on_back=leave /> }.into_any(),
         Page::SignIn => view! { <SignIn welcomed on_back=leave /> }.into_any(),
+        Page::Tickets => view! { <tickets::TicketsPage on_back=leave /> }.into_any(),
         Page::Home => view! { <Home /> }.into_any(),
     }
 }
@@ -292,6 +300,10 @@ fn Home() -> impl IntoView {
                     })
                     .collect_view()}
             </nav>
+            <a class="report" href=tickets::HASH>
+                <strong>"Feedback"</strong>
+                <span>"Etwas melden, anregen oder eine neue App wünschen"</span>
+            </a>
             <details class="install">
                 <summary>{INSTALL_TITLE}</summary>
                 <p class="install__intro">{INSTALL_INTRO}</p>

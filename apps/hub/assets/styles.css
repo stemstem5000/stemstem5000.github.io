@@ -116,8 +116,40 @@ body {
   outline-offset: 2px;
 }
 
-.install {
+/* The way to the tickets, under the apps. */
+.report {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
   margin: 3rem auto 0;
+  padding: 0.75rem 1rem;
+  width: 100%;
+  max-width: 34rem;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  text-align: center;
+  text-decoration: none;
+}
+
+.report strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.report:hover {
+  border-color: var(--text-muted);
+}
+
+.report:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.install {
+  margin: 1rem auto 0;
   width: 100%;
   max-width: 34rem;
   border: 1px solid var(--border);
@@ -306,3 +338,28 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 .admin .start-card .field { align-self: stretch; }
 .admin .button--primary { background: var(--text-primary); color: var(--page); border-color: transparent; }
 .admin .button--primary:disabled { background: var(--surface); color: var(--text-secondary); border-color: var(--border); }
+
+/* Tickets (#feedback) */
+.tickets a.button { display: inline-block; text-decoration: none; }
+.tickets select, .tickets textarea { font: inherit; width: 100%; padding: 0.45rem 0.6rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-primary); }
+.tickets textarea { resize: vertical; }
+/* The line above sets the font again: keep iOS from zooming in here too. */
+@media (pointer: coarse) {
+  .tickets input, .tickets select, .tickets textarea { font-size: 16px; }
+}
+.tickets .button--selected { border-color: var(--focus); box-shadow: inset 0 0 0 1px var(--focus); }
+.ticket-kinds { margin: 0; padding: 0; border: 0; min-width: 0; }
+.ticket-kinds legend { padding: 0; margin-bottom: 0.25rem; }
+.ticket-list { list-style: none; margin: 0; padding: 0; }
+.ticket-list__item { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.6rem 0; border-top: 1px solid var(--border); color: inherit; text-decoration: none; }
+.ticket-list__item:hover strong { text-decoration: underline; }
+.ticket-list__item:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ticket-list__text { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.ticket__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
+.ticket__head h2, .ticket__text { min-width: 0; overflow-wrap: anywhere; }
+.ticket__text { margin: 0; white-space: pre-wrap; }
+.ticket__badges { display: flex; flex: none; gap: 0.35rem; }
+.badge { padding: 0.1rem 0.55rem; border: 1px solid var(--border); border-radius: 999px; font-size: 0.78rem; white-space: nowrap; }
+.badge--closed { color: var(--text-muted); }
+.badge--private { border-color: var(--focus); color: var(--focus); }
+.tickets form[hidden] { display: none; }

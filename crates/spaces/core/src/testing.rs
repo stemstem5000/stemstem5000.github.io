@@ -117,6 +117,20 @@ impl Crypto for TestCrypto {
     async fn verify(&self, key: &VerifyingKey, signature: &[u8], data: &[u8]) -> bool {
         Signature::from_slice(signature).is_ok_and(|s| key.verify(data, &s).is_ok())
     }
+
+    async fn generate_agreement_key(&self) -> Result<(Value, PublicJwk), Error> {
+        // On the same curve, with the same parts.
+        let (mut private, public) = self.generate_signing_key().await?;
+        private["key_ops"] = json!(["deriveBits"]);
+        Ok((private, public))
+    }
+
+    async fn agree(&self, private_jwk: &Value, public: &PublicJwk) -> Result<Vec<u8>, Error> {
+        let private = self.import_sign_key(private_jwk).await?;
+        let public = self.import_verify_key(public).await?;
+        let shared = p256::ecdh::diffie_hellman(private.as_nonzero_scalar(), public.as_affine());
+        Ok(shared.raw_secret_bytes().to_vec())
+    }
 }
 
 pub fn block_on<F: Future>(future: F) -> F::Output {

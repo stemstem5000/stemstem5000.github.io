@@ -22,6 +22,23 @@ anzeigen» wiederherstellen. Ohne
 eingetippten Token gilt der Zugang dieses Geräts. Die Apps stehen in `SPACE_APPS` in
 `web/src/main.rs`; ihre Einstellungen (`SPACE_APP`) liegen im `core` jeder App.
 
+## Feedback
+
+Unter «Feedback» (`#feedback`) melden alle mit einem Konto Fehler, Anregungen und Wünsche für neue
+Funktionen oder Apps. Jedes Ticket ist eine Datei `tickets/<id>.json` im Daten-Repository, mit Status und
+Kommentaren. Alle Angemeldeten sehen die öffentlichen Tickets und können kommentieren; den Status
+ändern die Admins, entfernen können es die Admins und wer es gemeldet hat.
+
+**Private Tickets** sehen nur die Admins und wer sie gemeldet hat (so kommt auch die Antwort an). Weil
+jeder Token das ganze Daten-Repository liest, sind sie verschlüsselt, samt Titel und Namen. Lesbar bleibt,
+dass es ein privates Ticket gibt und wann es geändert wurde. Dafür hat jeder Admin ein Schlüsselpaar in
+`tickets/admins/<name>.json`, der private Teil mit seinem Kontoschlüssel verschlüsselt. Es entsteht, wenn
+der Admin den Hub das erste Mal angemeldet öffnet; vorher lässt sich nichts privat melden. Ein neuer Admin
+liest nur private Tickets, die danach kommen. Tauscht jemand den Schlüssel aus, holt das Gerät des Admins
+den richtigen aus dem Verlauf zurück, und Geräte, die ihn schon kannten, warnen vor dem Senden.
+
+Code: `crates/spaces/core/src/tickets.rs` und `web/src/tickets.rs`.
+
 ## Aufbau
 
 | Ordner | Inhalt |

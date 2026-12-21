@@ -26,6 +26,7 @@ pub mod space;
 pub mod store;
 #[cfg(feature = "test-support")]
 pub mod testing;
+pub mod tickets;
 mod validation;
 
 pub use app::{SpaceApp, Words};

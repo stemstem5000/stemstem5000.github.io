@@ -45,6 +45,10 @@ fn ecdsa() -> Object {
     js_object(&json!({ "name": "ECDSA", "namedCurve": "P-256" }))
 }
 
+fn ecdh() -> Object {
+    js_object(&json!({ "name": "ECDH", "namedCurve": "P-256" }))
+}
+
 fn sign_params() -> Object {
     js_object(&json!({ "name": "ECDSA", "hash": "SHA-256" }))
 }
@@ -71,6 +75,17 @@ async fn pbkdf2_input(passphrase: &str, kdf: &KdfParams, usage: &str) -> Result<
         &salt,
     );
     Ok((material, params))
+}
+
+/// A new key pair: the private key as JWK and its public half.
+async fn generate_key_pair(algorithm: &Object, uses: &[&str]) -> Result<(Value, PublicJwk), Error> {
+    let fail = |_| Error::Other("Der Schlüssel konnte nicht erzeugt werden.".into());
+    let pair = settle(subtle().generate_key_with_object(algorithm, true, &usages(uses))).await.map_err(fail)?;
+    let private: CryptoKey = get(&pair, "privateKey").unchecked_into();
+    let jwk = settle(subtle().export_key("jwk", &private)).await.map_err(fail)?;
+    let private_jwk = to_json(&jwk).ok_or_else(invalid_key)?;
+    let public = PublicJwk::from_private(&private_jwk).ok_or_else(invalid_key)?;
+    Ok((private_jwk, public))
 }
 
 impl Crypto for WebCrypto {
@@ -148,15 +163,7 @@ impl Crypto for WebCrypto {
     }
 
     async fn generate_signing_key(&self) -> Result<(Value, PublicJwk), Error> {
-        let fail = |_| Error::Other("Der Schlüssel konnte nicht erzeugt werden.".into());
-        let pair = settle(subtle().generate_key_with_object(&ecdsa(), true, &usages(&["sign", "verify"])))
-            .await
-            .map_err(fail)?;
-        let private: CryptoKey = get(&pair, "privateKey").unchecked_into();
-        let jwk = settle(subtle().export_key("jwk", &private)).await.map_err(fail)?;
-        let private_jwk = to_json(&jwk).ok_or_else(invalid_key)?;
-        let public = PublicJwk::from_private(&private_jwk).ok_or_else(invalid_key)?;
-        Ok((private_jwk, public))
+        generate_key_pair(&ecdsa(), &["sign", "verify"]).await
     }
 
     async fn import_sign_key(&self, private_jwk: &Value) -> Result<CryptoKey, Error> {
@@ -194,5 +201,31 @@ impl Crypto for WebCrypto {
         ))
         .await;
         result.is_ok_and(|v| v.as_bool() == Some(true))
+    }
+
+    async fn generate_agreement_key(&self) -> Result<(Value, PublicJwk), Error> {
+        generate_key_pair(&ecdh(), &["deriveBits"]).await
+    }
+
+    async fn agree(&self, private_jwk: &Value, public: &PublicJwk) -> Result<Vec<u8>, Error> {
+        let private = settle(subtle().import_key_with_object(
+            "jwk",
+            &js_object(private_jwk),
+            &ecdh(),
+            false,
+            &usages(&["deriveBits"]),
+        ))
+        .await
+        .map_err(|_| invalid_key())?;
+        let jwk = json!({ "kty": public.kty, "crv": public.crv, "x": public.x, "y": public.y });
+        let public = settle(subtle().import_key_with_object("jwk", &js_object(&jwk), &ecdh(), false, &usages(&[])))
+            .await
+            .map_err(|_| invalid_key())?;
+        let params = js_object(&json!({ "name": "ECDH" }));
+        Reflect::set(&params, &"public".into(), &public).expect("plain object");
+        let bits = settle(subtle().derive_bits_with_object(&params, private.unchecked_ref(), 256))
+            .await
+            .map_err(|_| invalid_key())?;
+        Ok(bytes_of(bits))
     }
 }
