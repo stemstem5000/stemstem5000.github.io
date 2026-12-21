@@ -86,7 +86,8 @@ code { font-size: 0.85em; color: var(--text-secondary); }
   transition: transform 0.3s cubic-bezier(0.3, 0.7, 0.2, 1), width 0.3s cubic-bezier(0.3, 0.7, 0.2, 1);
 }
 .tabs--marked .tab--active { background: none; }
-.tab-panel { animation: tab-in 0.22s ease-out; }
+/* Spaced like the page around it, which it stands in for. */
+.tab-panel { display: flex; flex-direction: column; gap: inherit; animation: tab-in 0.22s ease-out; }
 @keyframes tab-in { from { opacity: 0; transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) {
   .tabs--marked::before, .tab { transition: none; }
