@@ -3,6 +3,7 @@
 use budget_core::describe_path;
 use budget_core::storage::{Revision, latest_revision};
 use leptos::prelude::*;
+use spaces_web::tabs::slide_marker;
 use spaces_web::components::info::Info;
 use spaces_web::history::{History, history_buttons, keep_mine};
 
@@ -238,6 +239,9 @@ pub fn DocumentWorkspace(session: Session, #[prop(into)] on_close: Callback<()>)
     };
 
     let has_issues = move || editor.issues.with(|i| !i.is_empty());
+    // The marker slides to the chosen tab; a new tab fades in.
+    let tab_row = NodeRef::<leptos::html::Nav>::new();
+    slide_marker(move || tab_row.get().map(Into::into), move || tab.track());
     let content = move || match tab.get() {
         Tab::Overview => overview_tab(editor.inputs).into_any(),
         Tab::Inputs => inputs_tab(editor.inputs).into_any(),
@@ -252,7 +256,7 @@ pub fn DocumentWorkspace(session: Session, #[prop(into)] on_close: Callback<()>)
                     <h1>{move || editor.document.with(|d| d.name.clone())}</h1>
                     <span class="header__status">{history_buttons(history, None)}</span>
                 </div>
-                <nav class="tabs" role="tablist">
+                <nav class="tabs" role="tablist" node_ref=tab_row>
                     {TABS.into_iter().map(|(id, label)| view! {
                         <button type="button" role="tab" aria-selected=move || (tab.get() == id).to_string()
                             class="tab" class:tab--active=move || tab.get() == id on:click=move |_| tab.set(id)>
@@ -265,7 +269,7 @@ pub fn DocumentWorkspace(session: Session, #[prop(into)] on_close: Callback<()>)
             <Show when=has_issues>
                 <p class="banner" role="status">"Eingaben ungültig – angezeigt werden die Zahlen des letzten gültigen Stands."</p>
             </Show>
-            {content}
+            {move || view! { <div class="tab-panel">{content()}</div> }}
         </main>
     }
 }

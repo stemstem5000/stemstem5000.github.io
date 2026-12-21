@@ -5,6 +5,7 @@
 use std::time::Duration;
 
 use leptos::prelude::*;
+use spaces_web::tabs::slide_marker;
 use leptos::task::spawn_local;
 use mahlzeiten_core::storage::plan_document::export_plan;
 use mahlzeiten_core::{MealPlan, ValidationIssue};
@@ -120,6 +121,9 @@ pub fn PlanEditor(
     };
     let issues = move || ctx.issues();
 
+    // The marker slides to the chosen tab; a new tab fades in.
+    let tab_row = NodeRef::<leptos::html::Nav>::new();
+    slide_marker(move || tab_row.get().map(Into::into), move || tab.track());
     let content = move || match tab.get() {
         Tab::Plan => view! { <PlanView on_go_to_meals=go_to_meals /> }.into_any(),
         Tab::Meals => {
@@ -146,7 +150,7 @@ pub fn PlanEditor(
                         None => view! { <span class="tag">{mode_label}</span> }.into_any(),
                     }}
                 </div>
-                <nav class="tabs" role="tablist">
+                <nav class="tabs" role="tablist" node_ref=tab_row>
                     {TABS.into_iter().map(|(id, label)| view! {
                         <button type="button" role="tab" aria-selected=move || (tab.get() == id).to_string()
                             class="tab" class:tab--active=move || tab.get() == id on:click=move |_| { tab.set(id); scroll_to_top(); }>
@@ -170,7 +174,7 @@ pub fn PlanEditor(
                     }
                 })
             }}
-            {content}
+            {move || view! { <div class="tab-panel">{content()}</div> }}
         </main>
     }
 }

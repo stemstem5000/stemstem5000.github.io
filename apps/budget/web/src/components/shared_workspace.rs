@@ -5,6 +5,7 @@
 use budget_core::Budget;
 use budget_core::storage::{create_document, file_name_for, latest_revision, parse_document, serialize_document};
 use leptos::prelude::*;
+use spaces_web::tabs::slide_marker;
 
 use super::wizard::BudgetWizard;
 use leptos::task::spawn_local;
@@ -148,6 +149,9 @@ pub fn SharedWorkspace(
         })
     };
 
+    // The marker slides to the chosen tab; a new tab fades in.
+    let tab_row = NodeRef::<leptos::html::Nav>::new();
+    slide_marker(move || tab_row.get().map(Into::into), move || tab.track());
     let content = move || {
         match tab.get() {
         Tab::Overview => overview_tab(inputs).into_any(),
@@ -176,7 +180,7 @@ pub fn SharedWorkspace(
                         <h1 class="header__switcher"><SpaceSwitcher /></h1>
                         <span class="header__status">{sync_status(editor)}</span>
                     </div>
-                    <nav class="tabs" role="tablist">
+                    <nav class="tabs" role="tablist" node_ref=tab_row>
                         {TABS.into_iter().map(|(id, label)| view! {
                             <button type="button" role="tab" aria-selected=move || (tab.get() == id).to_string()
                                 class="tab" class:tab--active=move || tab.get() == id on:click=move |_| tab.set(id)>
@@ -192,7 +196,7 @@ pub fn SharedWorkspace(
                     </p>
                 </Show>
                 {empty_card}
-                {content}
+                {move || view! { <div class="tab-panel">{content()}</div> }}
             </main>
         }
     };

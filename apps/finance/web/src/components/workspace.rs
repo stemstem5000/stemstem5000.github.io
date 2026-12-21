@@ -16,7 +16,7 @@ use super::retirement::{
     DrawdownBadge, DrawdownKpis, DrawdownStatus, DrawdownTable, RetiredAssetsTable, RetirementNotice,
 };
 use super::scenarios::ScenariosCard;
-use super::tabs::slide_marker;
+use spaces_web::tabs::slide_marker;
 use super::wealth_chart::{BASE, WealthChart};
 use super::yearly_charts::{GoalCard, GrowthCard, NeedCard};
 use crate::browser::{confirm, focus_field, format_date_time, today};

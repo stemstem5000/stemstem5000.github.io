@@ -3,6 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use leptos::prelude::*;
+use spaces_web::tabs::slide_marker;
 use mahlzeiten_core::recipe_text::card_excerpt;
 use mahlzeiten_core::{CATEGORIES, Category, Meal, MealStatus, create_meal, meal_statuses};
 use spaces_web::components::info::Info;
@@ -138,6 +139,8 @@ pub fn MealList(
     let open = RwSignal::new(None::<(String, Mode)>);
     // The published recipes come first; without sharing there are only the own ones.
     let shown = RwSignal::new(if api.is_some() && !own_first { View::Public } else { View::Own });
+    let view_row = NodeRef::<leptos::html::Div>::new();
+    slide_marker(move || view_row.get().map(Into::into), move || shown.track());
     // Search and category belong to one list; the next one starts with everything.
     let show = move |view: View| {
         if shown.get_untracked() != view {
@@ -317,7 +320,7 @@ pub fn MealList(
         <section class="card">
             <div class="card__head">
                 <h2>"Gerichte" <Info about="Gerichte">{intro}</Info></h2>
-                <div class="tabs tabs--compact" role="tablist" aria-label="Rezepte">
+                <div class="tabs tabs--compact" role="tablist" aria-label="Rezepte" node_ref=view_row>
                     {[(View::Public, "Veröffentlicht"), (View::Own, "Eigene"), (View::Favorites, "★ Favoriten")]
                         .into_iter()
                         .filter(|(v, _)| *v != View::Public || api.is_some())

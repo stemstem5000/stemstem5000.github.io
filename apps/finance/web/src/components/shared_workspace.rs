@@ -14,7 +14,7 @@ use spaces_web::editor::SpaceEditor;
 
 use super::wizard::NewClientWizard;
 use super::workspace::{PLAN_TABS, PlanView, follow_field_requests, plan_view};
-use super::tabs::slide_marker;
+use spaces_web::tabs::slide_marker;
 use crate::browser::{confirm, describe_js_error, now_iso};
 use crate::draft::PlanDraft;
 use crate::file_access::{deliver_file, read_chosen_file};

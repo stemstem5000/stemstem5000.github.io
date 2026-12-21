@@ -15,6 +15,7 @@ pub mod idb;
 pub mod offline;
 pub mod state;
 pub mod store;
+pub mod tabs;
 pub mod web_crypto;
 
 pub use config::{SpaceApp, Words, app, configure};

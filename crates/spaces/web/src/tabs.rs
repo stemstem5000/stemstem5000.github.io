@@ -1,4 +1,5 @@
-//! The marker of a tab row that slides to the chosen tab, as on iOS.
+//! The marker of a tab row that slides to the chosen tab, as on iOS. The apps style it:
+//! `.tabs--marked::before` stands at `--marker-x/-y/-w/-h`, and `.tab-panel` fades in.
 
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;

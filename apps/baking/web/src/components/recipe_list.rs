@@ -6,6 +6,7 @@ use std::collections::HashSet;
 use backen_core::recipe_text::card_excerpt;
 use backen_core::{CATEGORIES, Category, Recipe, create_recipe};
 use leptos::prelude::*;
+use spaces_web::tabs::slide_marker;
 use spaces_web::components::info::Info;
 
 use super::parts::{RecipePhoto, baked_text, excerpt_or_photos};
@@ -163,6 +164,8 @@ pub fn RecipeList() -> impl IntoView {
     let api = use_context::<PublicRecipes>();
     // The published recipes come first; without sharing there are only the own ones.
     let shown = RwSignal::new(if api.is_some() { View::Public } else { View::Own });
+    let view_row = NodeRef::<leptos::html::Div>::new();
+    slide_marker(move || view_row.get().map(Into::into), move || shown.track());
     let new_name = RwSignal::new(String::new());
     let new_category = RwSignal::new(Category::Cake);
     let query = RwSignal::new(String::new());
@@ -344,7 +347,7 @@ pub fn RecipeList() -> impl IntoView {
         <section class="card">
             <div class="card__head">
                 <h2>"Rezepte" <Info about="Rezepte">{intro}</Info></h2>
-                <div class="tabs tabs--compact" role="tablist" aria-label="Rezepte">
+                <div class="tabs tabs--compact" role="tablist" aria-label="Rezepte" node_ref=view_row>
                     {[(View::Public, "Veröffentlicht"), (View::Own, "Eigene"), (View::Favorites, "★ Favoriten")]
                         .into_iter()
                         .filter(|(v, _)| *v != View::Public || api.is_some())

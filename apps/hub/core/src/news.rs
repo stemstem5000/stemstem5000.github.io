@@ -16,6 +16,14 @@ pub struct News {
 pub const NEWS: &[News] = &[
     News {
         date: "2026-12-21",
+        app: "Alle Apps",
+        title: "Reiter mit Animation",
+        text: "Wechselst du den Reiter, gleitet die Markierung zum neuen, und der Inhalt blendet sanft ein. Hast du in \
+               den Einstellungen deines Geräts «Bewegung reduzieren» eingeschaltet, bleibt alles ruhig. Oben steht \
+               der Name deines Bereichs jetzt ganz, der Pfeil direkt daneben.",
+    },
+    News {
+        date: "2026-12-21",
         app: "Finanzen",
         title: "Renten vorsichtiger geschätzt",
         text: "Hast du AHV- oder PK-Rente nicht eingetragen, rechnet die App jetzt standardmässig mit Lücken: Die \
@@ -28,8 +36,8 @@ pub const NEWS: &[News] = &[
         app: "Finanzen",
         title: "Szenarien in allen Diagrammen",
         text: "Unter «Projektion» zeigen jetzt auch «Zuwachs pro Jahr» und «Weg zum Ziel» Bear, Base und Bull. \
-               Wählst du ein Szenario, zeigen alle Diagramme dasselbe. Im «Weg zum Ziel» sind die Halbzeit und die \
-               Hälfte des Ziels markiert.",
+               Wische zur Seite oder tippe auf ein Szenario: Alle Diagramme zeigen dann dasselbe. Im «Weg zum \
+               Ziel» sind die Halbzeit und die Hälfte des Ziels markiert.",
     },
     News {
         date: "2026-12-21",
