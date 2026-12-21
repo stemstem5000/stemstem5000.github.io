@@ -75,6 +75,25 @@ pub struct YearEndSnapshot {
     pub contributions: Amounts,
 }
 
+/// Whether the person still works and saves for retirement, or lives off the wealth.
+/// One plan serves both: assets and history stay when the phase changes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Phase {
+    #[default]
+    Working,
+    Retired,
+}
+
+impl Phase {
+    fn is_working(&self) -> bool {
+        *self == Phase::Working
+    }
+}
+
+/// The age a plan in retirement reaches to, unless the person chooses another.
+pub const DEFAULT_PLAN_UNTIL_AGE: i32 = 95;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Assumptions {
@@ -92,7 +111,7 @@ pub struct Assumptions {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ahv_monthly: Option<f64>,
     /// Pensionskasse pension per month in francs of the year of retirement, as on the
-    /// PK-Ausweis; None: estimated from the salary.
+    /// PK-Ausweis; None: estimated from the salary. In retirement: the pension paid today.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pension_fund_monthly: Option<f64>,
     /// Required retirement income as share of the net salary (averaged over the year), e.g. 0.8.
@@ -109,6 +128,18 @@ pub struct Assumptions {
     /// otherwise they stay the same amount until retirement.
     #[serde(default)]
     pub contributions_grow_with_inflation: bool,
+    /// Not in files of people who work, so those stay as they were before the field existed.
+    #[serde(default, skip_serializing_if = "Phase::is_working")]
+    pub phase: Phase,
+    /// Needed in retirement, for the ages.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub birth_year: Option<f64>,
+    /// In retirement: spending per month in today's money, averaged over the year.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub monthly_need: Option<f64>,
+    /// In retirement: the age the money should last to; None: [`DEFAULT_PLAN_UNTIL_AGE`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan_until_age: Option<f64>,
 }
 
 fn yes() -> bool {
@@ -130,6 +161,14 @@ impl Assumptions {
 
     pub fn retirement_year(&self) -> i32 {
         self.retirement_year as i32
+    }
+
+    pub fn plan_until_age(&self) -> i32 {
+        self.plan_until_age.map_or(DEFAULT_PLAN_UNTIL_AGE, |age| age as i32)
+    }
+
+    pub fn is_retired(&self) -> bool {
+        self.phase == Phase::Retired
     }
 }
 

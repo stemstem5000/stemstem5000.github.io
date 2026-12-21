@@ -18,6 +18,10 @@ fn simple_plan() -> FinancialPlan {
             cash_counts_for_retirement: true,
             contributions_grow_with_inflation: false,
             target_replacement_rate: 0.8,
+            phase: finanzapp_core::Phase::Working,
+            birth_year: None,
+            monthly_need: None,
+            plan_until_age: None,
         },
         assets: vec![
             asset("a", "A", AssetCategory::Free, 1000.0, 100.0, 0.1),

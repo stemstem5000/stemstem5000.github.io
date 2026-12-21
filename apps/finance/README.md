@@ -47,6 +47,14 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
   Zeile über den Eingaben und ändert sich beim Tippen. Dazu Kennzahlen, gestapeltes Diagramm
   der Vermögensentwicklung, Jahr-für-Jahr-Projektion und Kennzahlen pro Anlage. Dazu die erzielte Rendite aus
   der Historie (Modified Dietz).
+- **Ruhestand**: Unter «Eingaben» steht, ob man arbeitet oder pensioniert ist; derselbe Plan
+  gilt für beides. Ist das Pensionierungsjahr erreicht, bietet die App das Umstellen an. Im
+  Ruhestand zählen Geburtsjahr, Bedarf pro Monat, die ausbezahlten Renten und das Alter, bis zu
+  dem das Geld reichen soll (vorgegeben 95). Die App zeigt, bis wann es reicht und wie viel man
+  höchstens ausgeben kann (`core/src/drawdown.rs`). Bedarf und AHV steigen mit der Inflation, die
+  PK-Rente nicht. Entnommen wird anteilig aus allen Anlagen zu Beginn des Jahres; ein Überschuss
+  der Renten wird nicht gespart. Nicht gerechnet: Paare, Steuern, einmalige Ausgaben, eine
+  AHV-Rente, die erst später beginnt.
 - **Ohne Verbindung**: Ein Service Worker (`assets/sw.js`) hält die App auf dem Gerät, sie
   startet auch offline. Online-Bereiche, die das Gerät schon einmal geöffnet hat, öffnen sich
   aus einer verschlüsselten Kopie; Änderungen werden gesendet, sobald wieder Verbindung

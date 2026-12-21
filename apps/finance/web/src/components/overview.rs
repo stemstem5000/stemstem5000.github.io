@@ -11,7 +11,7 @@ use crate::browser::{format_amount, format_chf, format_percent, format_signed_am
 
 /// How the parts of the pension compare with the need: a bar with AHV + PK and the
 /// pension from own wealth, a marker at the need and, if short, the gap hatched.
-fn coverage_bar(state: f64, own: f64, required: f64) -> impl IntoView {
+pub fn coverage_bar(state: f64, own: f64, required: f64) -> impl IntoView {
     let scale = state.max(0.0) + own.max(0.0);
     let scale = scale.max(required).max(1.0);
     let pct = |v: f64| format!("{:.2}%", (v.max(0.0) / scale * 100.0).min(100.0));
@@ -29,6 +29,11 @@ fn coverage_bar(state: f64, own: f64, required: f64) -> impl IntoView {
             </span>
         </div>
     }
+}
+
+/// A part as a share of the need, like the headline's «gedeckt»: the parts add up to it.
+pub fn need_share(part: f64, need: f64) -> impl IntoView {
+    view! { <span class="pension__share">{format!(" · {:.0}% des Bedarfs", (part / need * 100.0).floor())}</span> }
 }
 
 /// The answer to «reicht es?» first: whether the pension gap is closed, how much of the
@@ -61,11 +66,6 @@ pub fn PensionStatus(summary: PlanSummary, retirement_year: i32, target_replacem
         </p>
     };
     let closed = p.gap_closed;
-    // Each part as a share of the need, like the headline's «gedeckt»: AHV + PK and own wealth add up to it.
-    let required = p.required_monthly;
-    let share = move |v: f64| {
-        view! { <span class="pension__share">{format!(" · {:.0}% des Bedarfs", (v / required * 100.0).floor())}</span> }
-    };
     let difference = p.surplus_monthly.abs();
     let headline = if closed {
         "Vorsorgelücke geschlossen".to_owned()
@@ -120,8 +120,8 @@ pub fn PensionStatus(summary: PlanSummary, retirement_year: i32, target_replacem
             </div>
             {coverage_bar(p.state_monthly, p.own_monthly, p.required_monthly)}
             <ul class="legend pension__legend">
-                <li><span class="legend__swatch coverage__part--state"></span>"AHV + PK " <strong>{format_chf(p.state_monthly)}</strong>{share(p.state_monthly)}</li>
-                <li><span class="legend__swatch coverage__part--own"></span>"aus eigenem Vermögen " <strong>{format_chf(p.own_monthly)}</strong>{share(p.own_monthly)}</li>
+                <li><span class="legend__swatch coverage__part--state"></span>"AHV + PK " <strong>{format_chf(p.state_monthly)}</strong>{need_share(p.state_monthly, p.required_monthly)}</li>
+                <li><span class="legend__swatch coverage__part--own"></span>"aus eigenem Vermögen " <strong>{format_chf(p.own_monthly)}</strong>{need_share(p.own_monthly, p.required_monthly)}</li>
                 {(!closed).then(|| view! {
                     <li><span class="legend__swatch coverage__part--gap"></span>"Lücke " <strong>{format_chf(difference)}</strong></li>
                 })}

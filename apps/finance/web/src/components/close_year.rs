@@ -39,6 +39,9 @@ fn CloseYearForm(plan: PlanDraft) -> impl IntoView {
     let year = values.with_untracked(|v| v.year);
     let assets: Vec<(String, String)> =
         plan.draft.with_untracked(|p| p.assets.iter().map(|a| (a.id.clone(), a.name.clone())).collect());
+    // In retirement money is taken out: the field asks for that, the plan keeps it negative.
+    let retired = plan.draft.with_untracked(|p| p.assumptions.is_retired());
+    let signed = move |v: f64| if retired { 0.0 - v } else { v };
     let close = move || plan.closing_year.set(false);
     let confirm = move |_| {
         let actual = values.get_untracked();
@@ -53,7 +56,7 @@ fn CloseYearForm(plan: PlanDraft) -> impl IntoView {
                 (id.clone(), id.clone(), id.clone(), id);
             let balance = Signal::derive(move || values.with(|v| v.balances.get(&id_read_balance).copied()));
             let contribution =
-                Signal::derive(move || values.with(|v| v.contributions.get(&id_read_contribution).copied()));
+                Signal::derive(move || values.with(|v| v.contributions.get(&id_read_contribution).copied()).map(signed));
             view! {
                 <fieldset class="close-year__asset">
                     <legend>{name}</legend>
@@ -62,10 +65,10 @@ fn CloseYearForm(plan: PlanDraft) -> impl IntoView {
                         on_change={move |v: Option<f64>| values.update(|s| {
                             s.balances.insert(id_balance.clone(), v.unwrap_or(f64::NAN));
                         })} />
-                    <NumberField label="Im Jahr eingezahlt" unit="CHF" value=contribution
+                    <NumberField label=if retired { "Im Jahr entnommen" } else { "Im Jahr eingezahlt" } unit="CHF" value=contribution
                         error=Signal::derive(move || contribution.get().and_then(contribution_error))
                         on_change={move |v: Option<f64>| values.update(|s| {
-                            s.contributions.insert(id_contribution.clone(), v.unwrap_or(f64::NAN));
+                            s.contributions.insert(id_contribution.clone(), signed(v.unwrap_or(f64::NAN)));
                         })} />
                 </fieldset>
             }
@@ -78,8 +81,13 @@ fn CloseYearForm(plan: PlanDraft) -> impl IntoView {
                 <h2>"Jahr " {year} " abschliessen"</h2>
                 <p class="muted">
                     "Trag pro Anlage den tatsächlichen Stand am 31. Dezember " {year} " ein und wie viel du im Jahr "
-                    "eingezahlt hast (Entnahmen negativ). Beides steht im Jahresauszug deiner Bank. Vorgeschlagen sind "
-                    "die heutigen Stände und die geplanten Sparraten."
+                    {if retired {
+                        "entnommen hast (Einzahlungen negativ). Beides steht im Jahresauszug deiner Bank. Vorgeschlagen sind \
+                         die heutigen Stände und die geplanten Entnahmen."
+                    } else {
+                        "eingezahlt hast (Entnahmen negativ). Beides steht im Jahresauszug deiner Bank. Vorgeschlagen sind \
+                         die heutigen Stände und die geplanten Sparraten."
+                    }}
                 </p>
                 <p class="muted">
                     "Danach rechnet der Plan ab " {year + 1} " weiter, und unter «Rendite» siehst du, was " {year}

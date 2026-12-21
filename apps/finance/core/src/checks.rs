@@ -1,6 +1,7 @@
 //! Consistency checks on computed results.
 //! `Integrity` checks guard the calculation itself; `Goal` checks evaluate the plan.
 
+use crate::drawdown::Drawdown;
 use crate::math::{approximately_equal, sum};
 use crate::plan::{CalendarDate, FinancialPlan};
 use crate::projection::Projection;
@@ -45,6 +46,47 @@ pub fn format_chf_plain(value: f64) -> String {
     format!("CHF {sign}{grouped}")
 }
 
+fn year_check(plan: &FinancialPlan, as_of: CalendarDate) -> CheckResult {
+    let plan_year = plan.assumptions.current_year();
+    CheckResult {
+        id: "current-year-matches-date",
+        kind: CheckKind::Integrity,
+        label: "Aktuelles Jahr entspricht heutigem Datum",
+        passed: plan_year == as_of.year,
+        detail: format!("Plan: {plan_year}, heute: {}", as_of.year),
+    }
+}
+
+/// The checks of a plan in retirement.
+pub fn run_drawdown_checks(plan: &FinancialPlan, drawdown: &Drawdown, as_of: CalendarDate) -> Vec<CheckResult> {
+    let flows = || drawdown.rows.iter().filter_map(|r| r.flows);
+    let covered = flows().all(|f| {
+        let income = f.pensions + f.withdrawal + f.shortfall;
+        income >= f.need || approximately_equal(income, f.need) || f.need - income <= 0.01
+    });
+    vec![
+        CheckResult {
+            id: "need-is-accounted-for",
+            kind: CheckKind::Integrity,
+            label: "Kontrolle Entnahme: Renten, Entnahmen und Lücken ergeben den Bedarf",
+            passed: covered,
+            detail: format!("{} Jahre geprüft", flows().count()),
+        },
+        year_check(plan, as_of),
+        CheckResult {
+            id: "money-lasts",
+            kind: CheckKind::Goal,
+            label: "Das Geld reicht bis zum geplanten Alter",
+            passed: drawdown.runs_out.is_none(),
+            detail: format!(
+                "höchstens {} / Monat vs. Bedarf {}",
+                format_chf_plain(drawdown.max_monthly),
+                format_chf_plain(drawdown.need_monthly)
+            ),
+        },
+    ]
+}
+
 pub fn run_checks(
     plan: &FinancialPlan,
     projection: &Projection,
@@ -57,8 +99,6 @@ pub fn run_checks(
     let goal_share_sum = sum(rows.iter().map(|r| r.goal_share));
     let retirement_value_sum = sum(rows.iter().map(|r| r.retirement_value_change));
     let pension = &summary.pension;
-    let plan_year = plan.assumptions.current_year();
-
     vec![
         CheckResult {
             id: "goal-shares-sum-to-one",
@@ -86,13 +126,7 @@ pub fn run_checks(
                 format_chf_plain(target)
             ),
         },
-        CheckResult {
-            id: "current-year-matches-date",
-            kind: CheckKind::Integrity,
-            label: "Aktuelles Jahr entspricht heutigem Datum",
-            passed: plan_year == as_of.year,
-            detail: format!("Plan: {plan_year}, heute: {}", as_of.year),
-        },
+        year_check(plan, as_of),
         CheckResult {
             id: "pension-gap-closed",
             kind: CheckKind::Goal,

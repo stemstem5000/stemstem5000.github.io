@@ -1,7 +1,7 @@
 //! Stacked area chart of the year-end balance per asset, drawn as SVG.
 
 use finanzapp_core::chart::{monotone_path, nice_ticks};
-use finanzapp_core::{Asset, AssetCategory, Projection};
+use finanzapp_core::{Amounts, Asset, AssetCategory, Drawdown, Projection};
 use leptos::html::Div;
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
@@ -72,10 +72,37 @@ fn observe_width(container: NodeRef<Div>) -> RwSignal<f64> {
     width
 }
 
+/// The balances at the end of a year.
+#[derive(Clone, PartialEq)]
+pub struct ChartYear {
+    year: i32,
+    balances: Amounts,
+    total: f64,
+}
+
+pub fn projection_years(projection: &Projection) -> Vec<ChartYear> {
+    projection
+        .rows
+        .iter()
+        .map(|r| ChartYear { year: r.year, balances: r.balances.clone(), total: r.total })
+        .collect()
+}
+
+pub fn drawdown_years(drawdown: &Drawdown) -> Vec<ChartYear> {
+    drawdown
+        .rows
+        .iter()
+        .map(|r| ChartYear { year: r.year, balances: r.balances.clone(), total: r.total })
+        .collect()
+}
+
 #[component]
 pub fn WealthChart(
-    #[prop(into)] projection: Signal<Projection>,
+    #[prop(into)] years: Signal<Vec<ChartYear>>,
     #[prop(into)] assets: Signal<Vec<Asset>>,
+    /// The year the money runs out, marked in the chart.
+    #[prop(into)]
+    runs_out: Signal<Option<i32>>,
 ) -> impl IntoView {
     let container = NodeRef::<Div>::new();
     let width = observe_width(container);
@@ -94,8 +121,7 @@ pub fn WealthChart(
     let chart = move || {
         let width = width.get().max(200.0);
         let series = series.get();
-        projection.with(|projection| {
-            let rows = &projection.rows;
+        years.with(|rows| {
             let n = rows.len();
             let plot_width = width - LEFT - RIGHT;
             let plot_height = HEIGHT - TOP - BOTTOM;
@@ -150,6 +176,15 @@ pub fn WealthChart(
                 view! { <line class="chart__cursor" x1=x(i) x2=x(i) y1=TOP y2=TOP + plot_height></line> }
             });
 
+            let marker = runs_out.get().and_then(|year| rows.iter().position(|r| r.year == year)).map(|i| {
+                // The label stays inside the chart, on the side with more room.
+                let (anchor, offset) = if x(i) > width / 2.0 { ("end", -6.0) } else { ("start", 6.0) };
+                view! {
+                    <line class="chart__marker" x1=x(i) x2=x(i) y1=TOP y2=TOP + plot_height></line>
+                    <text class="chart__marker-label" x=x(i) + offset y=TOP + 12.0 text-anchor=anchor>"Geld aufgebraucht"</text>
+                }
+            });
+
             let pick = move |ev: leptos::ev::MouseEvent| {
                 if n == 0 {
                     return;
@@ -173,6 +208,7 @@ pub fn WealthChart(
                     {areas}
                     <line class="chart__axis" x1=LEFT x2=width - RIGHT y1=TOP + plot_height y2=TOP + plot_height></line>
                     {x_labels}
+                    {marker}
                     {cursor}
                 </svg>
             }
@@ -182,9 +218,9 @@ pub fn WealthChart(
     let tooltip = move || {
         let index = hover.get()?;
         let width = width.get();
-        projection.with(|projection| {
-            let n = projection.rows.len();
-            let row = projection.rows.get(index)?;
+        years.with(|rows| {
+            let n = rows.len();
+            let row = rows.get(index)?;
             let mut items: Vec<(Series, f64)> = series
                 .get()
                 .into_iter()

@@ -14,6 +14,8 @@ use crate::plan::{AssumptionField, FinancialPlan};
 const MIN_YEAR: f64 = 1900.0;
 const MAX_YEAR: f64 = 2200.0;
 const MAX_PROJECTION_YEARS: i32 = 100;
+/// Ages a plan in retirement may reach to.
+const UNTIL_AGE: Range = Range { min: 50.0, max: 120.0, integer: true, unit: Unit::Plain };
 const MAX_AMOUNT: f64 = 1e12;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -151,10 +153,26 @@ pub(crate) fn check_plan(plan: &FinancialPlan, prefix: &str, issues: &mut Issues
     let withdrawal = Range { min: 0.0, max: 1.0, integer: false, unit: Unit::Percent };
     issues.number(at("assumptions.withdrawalRate"), a.withdrawal_rate, &withdrawal);
     issues.number(at("assumptions.inflation"), a.inflation, &RATE);
-    for (key, pension) in [("ahvMonthly", a.ahv_monthly), ("pensionFundMonthly", a.pension_fund_monthly)] {
-        if let Some(value) = pension {
-            issues.number(at(&format!("assumptions.{key}")), value, &AMOUNT);
+    // Optional in working life; in retirement there is nothing to estimate them from.
+    for (key, value, range, missing) in [
+        ("birthYear", a.birth_year, &YEAR, "Bitte gib dein Geburtsjahr ein"),
+        ("monthlyNeed", a.monthly_need, &AMOUNT, "Bitte gib ein, wie viel du pro Monat brauchst"),
+        ("ahvMonthly", a.ahv_monthly, &AMOUNT, "Bitte gib deine AHV-Rente ein (0, wenn du keine bekommst)"),
+        (
+            "pensionFundMonthly",
+            a.pension_fund_monthly,
+            &AMOUNT,
+            "Bitte gib deine PK-Rente ein (0, wenn du keine bekommst)",
+        ),
+    ] {
+        match value {
+            Some(value) => issues.number(at(&format!("assumptions.{key}")), value, range),
+            None if a.is_retired() => issues.add(at(&format!("assumptions.{key}")), missing),
+            None => {}
         }
+    }
+    if let Some(age) = a.plan_until_age {
+        issues.number(at("assumptions.planUntilAge"), age, &UNTIL_AGE);
     }
     issues.number(at("assumptions.targetReplacementRate"), a.target_replacement_rate, &SHARE);
     issues.number(at("assumptions.pillar3aMaxYearly"), a.pillar3a_max_yearly, &CHF);
@@ -191,14 +209,28 @@ pub(crate) fn check_plan(plan: &FinancialPlan, prefix: &str, issues: &mut Issues
     normalized
 }
 
+/// In retirement: the birth year is in the past, and the plan reaches beyond today.
+fn check_ages(birth_year: i32, plan: &FinancialPlan, at: &dyn Fn(&str) -> String, issues: &mut Issues) {
+    let age = plan.assumptions.current_year() - birth_year;
+    if age < 0 {
+        issues.add(at("assumptions.birthYear"), "Geburtsjahr muss vor dem aktuellen Jahr liegen");
+    } else if plan.assumptions.plan_until_age() <= age {
+        issues.add(at("assumptions.planUntilAge"), format!("Muss über deinem Alter ({age}) liegen"));
+    }
+}
+
 fn check_consistency(plan: &FinancialPlan, at: &dyn Fn(&str) -> String, issues: &mut Issues) {
     let current_year = plan.assumptions.current_year();
-    let retirement_year = plan.assumptions.retirement_year();
-    if retirement_year <= current_year {
-        issues.add(at("assumptions.retirementYear"), "Pensionierungsjahr muss nach dem aktuellen Jahr liegen");
-    }
-    if retirement_year - current_year > MAX_PROJECTION_YEARS {
-        issues.add(at("assumptions.retirementYear"), format!("Projektion maximal {MAX_PROJECTION_YEARS} Jahre"));
+    if let (true, Some(birth_year)) = (plan.assumptions.is_retired(), plan.assumptions.birth_year) {
+        check_ages(birth_year as i32, plan, at, issues);
+    } else {
+        let retirement_year = plan.assumptions.retirement_year();
+        if retirement_year <= current_year {
+            issues.add(at("assumptions.retirementYear"), "Pensionierungsjahr muss nach dem aktuellen Jahr liegen");
+        }
+        if retirement_year - current_year > MAX_PROJECTION_YEARS {
+            issues.add(at("assumptions.retirementYear"), format!("Projektion maximal {MAX_PROJECTION_YEARS} Jahre"));
+        }
     }
 
     let mut asset_ids = HashSet::new();
@@ -245,6 +277,9 @@ pub fn describe_path(plan: &FinancialPlan, path: &str) -> String {
     };
     let described = match parts.as_slice() {
         ["assumptions", "ahvMonthly"] => Some("AHV-Rente / Monat".to_owned()),
+        ["assumptions", "birthYear"] => Some("Geburtsjahr".to_owned()),
+        ["assumptions", "monthlyNeed"] => Some("Bedarf / Monat".to_owned()),
+        ["assumptions", "planUntilAge"] => Some("Planen bis Alter".to_owned()),
         ["assumptions", "pensionFundMonthly"] => Some("PK-Rente / Monat".to_owned()),
         ["assumptions", key] => {
             AssumptionField::ALL.into_iter().find(|f| f.key() == *key).map(|f| f.label().to_owned())

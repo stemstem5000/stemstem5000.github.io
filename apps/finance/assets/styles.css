@@ -261,6 +261,8 @@ input:disabled { opacity: 0.5; }
 .chart__tick { fill: var(--text-muted); font-size: 12px; }
 .chart__line { fill: none; stroke: var(--surface-1); stroke-width: 2; }
 .chart__cursor { stroke: var(--axis); stroke-width: 1; }
+.chart__marker { stroke: var(--critical); stroke-width: 2; stroke-dasharray: 4 4; }
+.chart__marker-label { fill: var(--critical); font-size: 12px; font-weight: 600; }
 .chart__tooltip { position: absolute; top: 8px; pointer-events: none; background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 0.85rem; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08); white-space: nowrap; }
 .chart__tooltip p { margin: 0; display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
 .chart__tooltip-title { font-weight: 600; margin-bottom: 4px !important; }
@@ -431,6 +433,8 @@ p.pension__next { padding: 10px 14px; }
 .link-button:hover { text-decoration-thickness: 2px; }
 .pension__detail { margin: 6px 0 0; font-size: 0.85rem; }
 .form-note, .wizard-note--warning { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--warning-wash); font-size: 0.9rem; }
+.phase-choice { margin-bottom: 16px; }
+.phase-choice__options { display: flex; flex-wrap: wrap; gap: 8px 20px; }
 .setting { display: flex; flex-direction: column; gap: 4px; }
 .setting .checkbox { align-items: flex-start; }
 .setting .checkbox input { margin-top: 3px; }

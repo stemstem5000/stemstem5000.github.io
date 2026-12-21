@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 
-use finanzapp_core::{Amounts, Asset, AssetCategory, Assumptions, FinancialPlan, YearEndSnapshot};
+use finanzapp_core::{Amounts, Asset, AssetCategory, Assumptions, FinancialPlan, Phase, YearEndSnapshot};
 
 pub fn amounts(pairs: &[(&str, f64)]) -> Amounts {
     pairs.iter().map(|(id, value)| ((*id).to_owned(), *value)).collect()
@@ -40,6 +40,10 @@ pub fn test_plan() -> FinancialPlan {
             cash_counts_for_retirement: true,
             contributions_grow_with_inflation: false,
             target_replacement_rate: 0.8,
+            phase: Phase::Working,
+            birth_year: None,
+            monthly_need: None,
+            plan_until_age: None,
         },
         assets: vec![
             asset("3a", "Säule 3a", AssetCategory::Pillar3a, 20_000.0, 580.0, 0.05),

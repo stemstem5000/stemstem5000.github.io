@@ -105,7 +105,9 @@ pub fn SharedWorkspace(
     let editor = opened.editor();
     let access = StoredValue::new(DeviceAccess { space_id: opened.space.id.clone(), token: opened.store.token() });
     let plan = PlanDraft::new(editor.draft, opened.synced.document.clone());
-    let is_empty = move || editor.draft.with(|p| p.assets.is_empty() && p.assumptions.monthly_net_salary == 0.0);
+    let is_empty = move || editor.draft.with(|p| {
+            p.assets.is_empty() && p.assumptions.monthly_net_salary == 0.0 && !p.assumptions.is_retired()
+        });
     let tab = RwSignal::new(Tab::Plan(if is_empty() { PlanView::Inputs } else { PlanView::Overview }));
     follow_field_requests(plan, move || tab.set(Tab::Plan(PlanView::Inputs)));
     let wizard = RwSignal::new(false);
@@ -137,7 +139,7 @@ pub fn SharedWorkspace(
                 <section class="card stack">
                     <h2>"Wie willst du anfangen?"</h2>
                     <p class="muted">
-                        "Der Assistent fragt Lohn, Pensionierung und Anlagen Schritt für Schritt ab. "
+                        "Der Assistent fragt alles Schritt für Schritt ab, ob du noch arbeitest oder schon pensioniert bist. "
                         "Oder übernimm einen Plan, den du als Datei auf dem Gerät hast."
                     </p>
                     <div class="button-row">

@@ -3,6 +3,7 @@
 
 pub mod chart;
 pub mod checks;
+pub mod drawdown;
 pub mod math;
 pub mod merge;
 pub mod pensions;
@@ -16,7 +17,8 @@ pub mod summary;
 pub mod validation;
 pub mod wizard;
 
-pub use checks::{CheckKind, CheckResult, run_checks};
+pub use checks::{CheckKind, CheckResult, run_checks, run_drawdown_checks};
+pub use drawdown::{Drawdown, DrawdownRow, YearFlows, draw_down};
 pub use pensions::Pensions;
 pub use plan::*;
 pub use plan_edits::*;
@@ -30,6 +32,9 @@ pub use wizard::*;
 pub struct PlanEvaluation {
     pub projection: Projection,
     pub summary: PlanSummary,
+    /// The years of retirement, if the plan is in retirement. `projection` then only
+    /// has the past and the current year, without savings.
+    pub drawdown: Option<Drawdown>,
     pub checks: Vec<CheckResult>,
     /// Actual returns from the recorded history.
     pub performance: Performance,
@@ -37,6 +42,9 @@ pub struct PlanEvaluation {
 
 /// Computes all derived figures for a (validated) plan as of the given month.
 pub fn evaluate_plan(plan: &FinancialPlan, as_of: CalendarDate) -> PlanEvaluation {
+    if let Some(drawdown) = draw_down(plan, as_of) {
+        return evaluate_retired(plan, drawdown, as_of);
+    }
     let projection = project_wealth(plan, as_of);
     let summary = summarize_plan(plan, &projection);
     PlanEvaluation {
@@ -44,6 +52,24 @@ pub fn evaluate_plan(plan: &FinancialPlan, as_of: CalendarDate) -> PlanEvaluatio
         performance: compute_performance(plan),
         projection,
         summary,
+        drawdown: None,
+    }
+}
+
+fn evaluate_retired(plan: &FinancialPlan, drawdown: Drawdown, as_of: CalendarDate) -> PlanEvaluation {
+    // As if working life ended with this year and nothing were saved any more.
+    let mut today = plan.clone();
+    today.assumptions.retirement_year = today.assumptions.current_year + 1.0;
+    for asset in &mut today.assets {
+        asset.monthly_contribution = 0.0;
+    }
+    let projection = project_wealth(&today, as_of);
+    PlanEvaluation {
+        checks: run_drawdown_checks(plan, &drawdown, as_of),
+        performance: compute_performance(plan),
+        summary: summarize_plan(&today, &projection),
+        projection,
+        drawdown: Some(drawdown),
     }
 }
 

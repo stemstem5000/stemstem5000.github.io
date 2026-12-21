@@ -1,8 +1,10 @@
 //! Edit operations on a plan. They keep cross-references consistent
 //! (e.g. removing an asset also removes it from all snapshots).
 
+use crate::drawdown::planned_withdrawals;
+use crate::pensions::{average_monthly_salary, estimated_ahv_monthly, estimated_pension_fund_monthly};
 use crate::plan::{
-    Amounts, Asset, AssetCategory, Assumptions, CalendarDate, DEFAULT_PILLAR3A_MAX_YEARLY, FinancialPlan,
+    Amounts, Asset, AssetCategory, Assumptions, CalendarDate, DEFAULT_PILLAR3A_MAX_YEARLY, FinancialPlan, Phase,
     YearEndSnapshot,
 };
 
@@ -31,10 +33,57 @@ pub fn create_empty_plan(current_year: i32) -> FinancialPlan {
             cash_counts_for_retirement: false,
             contributions_grow_with_inflation: false,
             target_replacement_rate: DEFAULT_TARGET_REPLACEMENT_RATE,
+            phase: Phase::Working,
+            birth_year: None,
+            monthly_need: None,
+            plan_until_age: None,
         },
         assets: Vec::new(),
         history: Vec::new(),
     }
+}
+
+/// Switches the plan to retirement. The inputs of working life stay for a way back;
+/// need and pensions start with what the plan expected so far, unless entered already.
+pub fn retire(plan: &mut FinancialPlan) {
+    // A field left empty would be hidden from now on, and its fault with it.
+    let defaults = create_empty_plan(plan.assumptions.current_year()).assumptions;
+    let a = &mut plan.assumptions;
+    let or = |value: &mut f64, default: f64| {
+        if !value.is_finite() {
+            *value = default;
+        }
+    };
+    or(&mut a.retirement_year, defaults.retirement_year);
+    or(&mut a.monthly_net_salary, defaults.monthly_net_salary);
+    or(&mut a.withdrawal_rate, defaults.withdrawal_rate);
+    or(&mut a.target_replacement_rate, defaults.target_replacement_rate);
+    or(&mut a.pillar3a_max_yearly, defaults.pillar3a_max_yearly);
+    for asset in &mut plan.assets {
+        or(&mut asset.monthly_contribution, 0.0);
+    }
+    if a.monthly_net_salary > 0.0 {
+        let need = (average_monthly_salary(a) * a.target_replacement_rate).round();
+        let (ahv, pension_fund) = (estimated_ahv_monthly(a).round(), estimated_pension_fund_monthly(a).round());
+        a.monthly_need.get_or_insert(need);
+        a.ahv_monthly.get_or_insert(ahv);
+        a.pension_fund_monthly.get_or_insert(pension_fund);
+    }
+    a.phase = Phase::Retired;
+}
+
+/// Back to working life, e.g. after switching by mistake; nothing entered is lost.
+pub fn resume_work(plan: &mut FinancialPlan) {
+    plan.assumptions.phase = Phase::Working;
+}
+
+/// The retirement year if a plan of working life has reached it, so it should
+/// switch to retirement. Years far in the past are typing in progress.
+pub fn retirement_reached(plan: &FinancialPlan, today: CalendarDate) -> Option<i32> {
+    let a = &plan.assumptions;
+    let year = a.retirement_year();
+    let now = a.current_year().max(today.year);
+    (!a.is_retired() && a.retirement_year.fract() == 0.0 && (now - 60..=now).contains(&year)).then_some(year)
 }
 
 pub fn asset_mut<'a>(plan: &'a mut FinancialPlan, id: &str) -> Option<&'a mut Asset> {
@@ -114,19 +163,22 @@ pub fn remove_snapshot(plan: &mut FinancialPlan, year: i32) {
 
 /// Starting values for closing the current year, for the user to correct: the
 /// values already recorded for that year if any, else the current balances and
-/// the planned savings of the year.
+/// the planned savings of the year (in retirement: the planned withdrawals, negative).
 pub fn year_end_proposal(plan: &FinancialPlan) -> YearEndSnapshot {
     let year = plan.assumptions.current_year();
     let recorded = plan.history.iter().find(|s| s.year == year);
+    let withdrawals = plan.assumptions.is_retired().then(|| planned_withdrawals(plan));
+    let planned = |asset: &Asset| match &withdrawals {
+        Some(withdrawals) => 0.0 - withdrawals[&asset.id],
+        None => asset.monthly_contribution * 12.0,
+    };
     let value = |amounts: Option<&Amounts>, asset: &Asset, fallback: f64| {
         amounts.and_then(|a| a.get(&asset.id).copied()).unwrap_or(fallback)
     };
     YearEndSnapshot {
         year,
         balances: per_asset(plan, |asset| value(recorded.map(|s| &s.balances), asset, asset.balance)),
-        contributions: per_asset(plan, |asset| {
-            value(recorded.map(|s| &s.contributions), asset, asset.monthly_contribution * 12.0)
-        }),
+        contributions: per_asset(plan, |asset| value(recorded.map(|s| &s.contributions), asset, planned(asset))),
     }
 }
 
