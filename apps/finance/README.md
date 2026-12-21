@@ -62,7 +62,9 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
   höher und ein Börsencrash im ungünstigsten Moment (im letzten Jahr vor der Pensionierung, im
   Ruhestand im ersten vollen Jahr), danach die normale Rendite ohne Aufholen. Verlust im Crash:
   Konto 0 %, gemischt 20 %, Aktien 40 %, Krypto und Einzeltitel 70 %. Ohne Auswahl wird die
-  Schwankung aus Kategorie und Rendite geschätzt.
+  Schwankung aus Kategorie und Rendite geschätzt. Das Diagramm der Vermögensentwicklung zeigt
+  zuerst den Base Case; Wischen oder die Knöpfe darüber führen zum Bear und zum Bull Case, alle
+  drei mit derselben Skala.
 - **Ohne Verbindung**: Ein Service Worker (`assets/sw.js`) hält die App auf dem Gerät, sie
   startet auch offline. Online-Bereiche, die das Gerät schon einmal geöffnet hat, öffnen sich
   aus einer verschlüsselten Kopie; Änderungen werden gesendet, sobald wieder Verbindung

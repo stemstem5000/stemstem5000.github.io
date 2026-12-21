@@ -25,7 +25,7 @@ pub use plan::*;
 pub use plan_edits::*;
 pub use projection::{Projection, ProjectionRow, RowKind, project_wealth, remaining_contribution_months};
 pub use returns::{AssetPerformance, Performance, PerformanceSummary, YearResult, average_rate, compute_performance};
-pub use scenarios::{Outcome, Scenario, run_scenario};
+pub use scenarios::{Course, Outcome, Scenario, run_scenario, scenario_course};
 pub use summary::{PlanSummary, summarize_plan};
 pub use validation::{ValidationIssue, ValidationResult, describe_path, validate_plan, validate_plan_value};
 pub use wizard::*;

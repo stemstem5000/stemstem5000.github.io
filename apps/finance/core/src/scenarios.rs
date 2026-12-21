@@ -1,9 +1,9 @@
 //! What if things go worse or better than expected? The plan recalculated with one
 //! assumption changed at a time. Nothing of it is stored, and the plan stays as entered.
 
-use crate::drawdown::draw_down_with;
+use crate::drawdown::{Drawdown, draw_down_with};
 use crate::plan::{Asset, CalendarDate, FinancialPlan};
-use crate::projection::project_wealth_with;
+use crate::projection::{Projection, project_wealth_with};
 use crate::summary::summarize_plan;
 
 /// Percentage points the inflation is higher.
@@ -69,9 +69,16 @@ impl Outcome {
     }
 }
 
-/// Calculates a (validated) plan under a scenario; for working life or retirement,
-/// whichever the plan is in.
-pub fn run_scenario(plan: &FinancialPlan, scenario: Scenario, as_of: CalendarDate) -> Outcome {
+/// How the wealth develops year by year; for working life or retirement, whichever
+/// the plan is in.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Course {
+    Working(Projection),
+    Retired(Drawdown),
+}
+
+/// The plan with the assumptions of a scenario, apart from the crash.
+fn plan_under(plan: &FinancialPlan, scenario: Scenario) -> FinancialPlan {
     let mut plan = plan.clone();
     for asset in &mut plan.assets {
         // Chosen first: the estimate depends on the return.
@@ -81,10 +88,32 @@ pub fn run_scenario(plan: &FinancialPlan, scenario: Scenario, as_of: CalendarDat
     if scenario == Scenario::HigherInflation {
         plan.assumptions.inflation += HIGHER_INFLATION;
     }
+    plan
+}
+
+fn course_of(plan: &FinancialPlan, scenario: Scenario, as_of: CalendarDate) -> Course {
     let crash = scenario == Scenario::Crash;
-    if let Some(d) = draw_down_with(&plan, as_of, crash) {
-        return Outcome::Retired { runs_out_age: d.runs_out_age, until_age: d.until_age, max_monthly: d.max_monthly };
+    match draw_down_with(plan, as_of, crash) {
+        Some(drawdown) => Course::Retired(drawdown),
+        None => Course::Working(project_wealth_with(plan, as_of, crash)),
     }
-    let pension = summarize_plan(&plan, &project_wealth_with(&plan, as_of, crash)).pension;
-    Outcome::Working { coverage: pension.coverage, surplus_monthly: pension.surplus_monthly }
+}
+
+/// The years of a (validated) plan under a scenario.
+pub fn scenario_course(plan: &FinancialPlan, scenario: Scenario, as_of: CalendarDate) -> Course {
+    course_of(&plan_under(plan, scenario), scenario, as_of)
+}
+
+/// How a (validated) plan ends under a scenario.
+pub fn run_scenario(plan: &FinancialPlan, scenario: Scenario, as_of: CalendarDate) -> Outcome {
+    let plan = plan_under(plan, scenario);
+    match course_of(&plan, scenario, as_of) {
+        Course::Retired(d) => {
+            Outcome::Retired { runs_out_age: d.runs_out_age, until_age: d.until_age, max_monthly: d.max_monthly }
+        }
+        Course::Working(projection) => {
+            let pension = summarize_plan(&plan, &projection).pension;
+            Outcome::Working { coverage: pension.coverage, surplus_monthly: pension.surplus_monthly }
+        }
+    }
 }

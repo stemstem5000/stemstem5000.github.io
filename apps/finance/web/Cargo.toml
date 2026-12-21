@@ -42,6 +42,8 @@ features = [
   "ResizeObserver",
   "ResizeObserverEntry",
   "DomRectReadOnly",
+  "ScrollBehavior",
+  "ScrollToOptions",
   "Storage",
   "Url",
   "Window",

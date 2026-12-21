@@ -163,3 +163,20 @@ fn merging_keeps_a_risk_chosen_elsewhere() {
     let merged = finanzapp_core::merge::merge_plans(&base, &mine, &theirs);
     assert_eq!((merged.assets[1].balance, merged.assets[1].risk), (16_000.0, Some(Risk::Speculative)));
 }
+
+#[test]
+fn the_base_course_is_the_plan_and_the_other_cases_lie_around_it() {
+    let plan = test_plan();
+    let Course::Working(base) = scenario_course(&plan, Scenario::Base, JANUARY) else { panic!("not retired") };
+    assert_eq!(base, evaluate_plan(&plan, JANUARY).projection);
+    let last = |scenario| match scenario_course(&plan, scenario, JANUARY) {
+        Course::Working(p) => p.rows.last().unwrap().total,
+        Course::Retired(d) => panic!("{d:?}"),
+    };
+    assert!(last(Scenario::Bear) < last(Scenario::Base));
+    assert!(last(Scenario::Base) < last(Scenario::Bull));
+
+    let pensioner = retired(300_000.0, 0.03, 95.0);
+    let Course::Retired(base) = scenario_course(&pensioner, Scenario::Base, JANUARY) else { panic!("retired") };
+    assert_eq!(Some(base), evaluate_plan(&pensioner, JANUARY).drawdown);
+}

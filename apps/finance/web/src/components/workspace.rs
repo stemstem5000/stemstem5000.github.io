@@ -14,7 +14,7 @@ use super::retirement::{
     DrawdownBadge, DrawdownKpis, DrawdownStatus, DrawdownTable, RetiredAssetsTable, RetirementNotice,
 };
 use super::scenarios::ScenariosCard;
-use super::wealth_chart::{WealthChart, drawdown_years, projection_years};
+use super::wealth_chart::WealthChart;
 use crate::browser::{confirm, focus_field, format_date_time, today};
 use crate::draft::PlanDraft;
 use crate::editor::{Editor, SaveProblem, Session};
@@ -49,13 +49,6 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
     let projection = Signal::derive(move || plan.evaluated.with(|(_, e)| e.projection.clone()));
     // Some in retirement: the views then show how the wealth is used up.
     let drawdown = Signal::derive(move || plan.evaluated.with(|(_, e)| e.drawdown.clone()));
-    let years = Signal::derive(move || {
-        plan.evaluated.with(|(_, e)| match &e.drawdown {
-            Some(d) => drawdown_years(d),
-            None => projection_years(&e.projection),
-        })
-    });
-    let runs_out = Signal::derive(move || drawdown.with(|d| d.as_ref().and_then(|d| d.runs_out)));
     let assets = Signal::derive(move || plan.evaluated.with(|(p, _)| p.assets.clone()));
     let retirement_year = move || plan.evaluated.with(|(p, _)| p.assumptions.retirement_year());
     let target_rate = move || plan.evaluated.with(|(p, _)| p.assumptions.target_replacement_rate);
@@ -93,7 +86,7 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
                 }.into_any(),
             }}
             <ScenariosCard evaluated=plan.evaluated />
-            <WealthChart years assets runs_out />
+            <WealthChart evaluated=plan.evaluated />
             {move || if drawdown.with(Option::is_some) {
                 view! { <RetiredAssetsTable summary=summary.get() assets=assets.get() /> }.into_any()
             } else {

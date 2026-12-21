@@ -7,7 +7,7 @@ use leptos::prelude::*;
 use super::overview::StatusIcon;
 use crate::browser::{format_chf, format_percent, today};
 
-fn name(scenario: Scenario) -> &'static str {
+pub fn name(scenario: Scenario) -> &'static str {
     match scenario {
         Scenario::Bear => "Bear Case",
         Scenario::Base => "Base Case",
@@ -17,7 +17,7 @@ fn name(scenario: Scenario) -> &'static str {
     }
 }
 
-fn description(scenario: Scenario, retired: bool) -> String {
+pub fn description(scenario: Scenario, retired: bool) -> String {
     match scenario {
         Scenario::Bear => "es läuft schlechter: tiefere Renditen".to_owned(),
         Scenario::Base => "dein Plan, wie eingegeben".to_owned(),

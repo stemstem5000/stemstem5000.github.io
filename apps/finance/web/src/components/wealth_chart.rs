@@ -1,14 +1,16 @@
-//! Stacked area chart of the year-end balance per asset, drawn as SVG.
+//! Stacked area charts of the year-end balance per asset, drawn as SVG: one each for the
+//! bear, base and bull case, side by side to swipe through.
 
 use finanzapp_core::chart::{monotone_path, nice_ticks};
-use finanzapp_core::{Amounts, Asset, AssetCategory, Drawdown, Projection};
+use finanzapp_core::{Amounts, Asset, AssetCategory, Course, FinancialPlan, PlanEvaluation, Scenario, scenario_course};
 use leptos::html::Div;
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
-use web_sys::{ResizeObserver, ResizeObserverEntry};
+use web_sys::{ResizeObserver, ResizeObserverEntry, ScrollBehavior, ScrollToOptions};
 
-use crate::browser::{format_chf, format_compact};
+use super::scenarios::{description, name};
+use crate::browser::{format_chf, format_compact, today};
 
 /// Categorical slots in fixed order: colour follows the asset's position, never its rank.
 const SERIES_VARS: [&str; 8] =
@@ -18,7 +20,11 @@ const HEIGHT: f64 = 340.0;
 const TOP: f64 = 8.0;
 const BOTTOM: f64 = 28.0;
 const LEFT: f64 = 64.0;
-const RIGHT: f64 = 8.0;
+/// Room for half a year label, which the edge of a slide would cut off.
+const RIGHT: f64 = 18.0;
+
+/// Position of the base case in [`Scenario::CASES`]: the chart shown first.
+const BASE: usize = 1;
 
 #[derive(Clone, PartialEq)]
 struct Series {
@@ -74,40 +80,86 @@ fn observe_width(container: NodeRef<Div>) -> RwSignal<f64> {
 
 /// The balances at the end of a year.
 #[derive(Clone, PartialEq)]
-pub struct ChartYear {
+struct ChartYear {
     year: i32,
     balances: Amounts,
     total: f64,
 }
 
-pub fn projection_years(projection: &Projection) -> Vec<ChartYear> {
-    projection
-        .rows
-        .iter()
-        .map(|r| ChartYear { year: r.year, balances: r.balances.clone(), total: r.total })
-        .collect()
+/// What the chart of one case shows.
+#[derive(Clone, PartialEq)]
+struct ChartCase {
+    years: Vec<ChartYear>,
+    /// The year the money runs out, marked in the chart.
+    runs_out: Option<i32>,
 }
 
-pub fn drawdown_years(drawdown: &Drawdown) -> Vec<ChartYear> {
-    drawdown
-        .rows
-        .iter()
-        .map(|r| ChartYear { year: r.year, balances: r.balances.clone(), total: r.total })
-        .collect()
+fn chart_case(plan: &FinancialPlan, scenario: Scenario) -> ChartCase {
+    match scenario_course(plan, scenario, today()) {
+        Course::Working(p) => ChartCase {
+            years: p
+                .rows
+                .into_iter()
+                .map(|r| ChartYear { year: r.year, balances: r.balances, total: r.total })
+                .collect(),
+            runs_out: None,
+        },
+        Course::Retired(d) => ChartCase {
+            years: d
+                .rows
+                .into_iter()
+                .map(|r| ChartYear { year: r.year, balances: r.balances, total: r.total })
+                .collect(),
+            runs_out: d.runs_out,
+        },
+    }
 }
 
 #[component]
-pub fn WealthChart(
-    #[prop(into)] years: Signal<Vec<ChartYear>>,
-    #[prop(into)] assets: Signal<Vec<Asset>>,
-    /// The year the money runs out, marked in the chart.
-    #[prop(into)]
-    runs_out: Signal<Option<i32>>,
-) -> impl IntoView {
+pub fn WealthChart(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluation)>) -> impl IntoView {
     let container = NodeRef::<Div>::new();
+    let slides = NodeRef::<Div>::new();
     let width = observe_width(container);
+    // The year pointed at, the same in all three charts.
     let hover = RwSignal::new(None::<usize>);
-    let series = Memo::new(move |_| assets.with(|a| series_of(a)));
+    let active = RwSignal::new(BASE);
+    let series = Memo::new(move |_| evaluated.with(|(plan, _)| series_of(&plan.assets)));
+    let cases = Memo::new(move |_| evaluated.with(|(plan, _)| Scenario::CASES.map(|s| chart_case(plan, s))));
+    let retired = move || evaluated.with(|(_, e)| e.drawdown.is_some());
+    // One scale for all three, so that swiping shows how far apart they are.
+    let ticks = Memo::new(move |_| {
+        cases.with(|cases| nice_ticks(cases.iter().flat_map(|c| &c.years).map(|r| r.total).fold(0.0, f64::max), 4))
+    });
+
+    // Starts at the base case, and stays at its case when the width changes.
+    Effect::new(move |_| {
+        width.track();
+        if let Some(slides) = slides.get() {
+            slides.set_scroll_left(active.get_untracked() as i32 * slides.client_width());
+        }
+    });
+    let on_scroll = move |_| {
+        let Some(slides) = slides.get_untracked() else { return };
+        let slide_width = f64::from(slides.client_width());
+        // While the width changes, the position still belongs to the old one.
+        if slide_width <= 0.0 || (slide_width - width.get_untracked()).abs() > 1.0 {
+            return;
+        }
+        let shown = (f64::from(slides.scroll_left()) / slide_width).round().max(0.0) as usize;
+        if shown < Scenario::CASES.len() && shown != active.get_untracked() {
+            active.set(shown);
+        }
+    };
+    let show = move |index: usize| {
+        if let Some(slides) = slides.get_untracked() {
+            let options = ScrollToOptions::new();
+            options.set_left(index as f64 * f64::from(slides.client_width()));
+            let still =
+                window().match_media("(prefers-reduced-motion: reduce)").ok().flatten().is_some_and(|q| q.matches());
+            options.set_behavior(if still { ScrollBehavior::Auto } else { ScrollBehavior::Smooth });
+            slides.scroll_to_with_scroll_to_options(&options);
+        }
+    };
 
     let legend = move || {
         let mut items = series.get();
@@ -118,16 +170,16 @@ pub fn WealthChart(
             .collect_view()
     };
 
-    let chart = move || {
+    let chart = move |index: usize| {
         let width = width.get().max(200.0);
         let series = series.get();
-        years.with(|rows| {
+        let ticks = ticks.get();
+        cases.with(|cases| {
+            let ChartCase { years: rows, runs_out } = &cases[index];
             let n = rows.len();
             let plot_width = width - LEFT - RIGHT;
             let plot_height = HEIGHT - TOP - BOTTOM;
             let x = move |i: usize| LEFT + if n > 1 { plot_width * i as f64 / (n - 1) as f64 } else { plot_width / 2.0 };
-            let max_total = rows.iter().map(|r| r.total).fold(0.0, f64::max);
-            let ticks = nice_ticks(max_total, 4);
             let top_value = *ticks.last().unwrap_or(&1.0);
             let y = move |value: f64| TOP + plot_height * (1.0 - value / top_value);
 
@@ -176,7 +228,7 @@ pub fn WealthChart(
                 view! { <line class="chart__cursor" x1=x(i) x2=x(i) y1=TOP y2=TOP + plot_height></line> }
             });
 
-            let marker = runs_out.get().and_then(|year| rows.iter().position(|r| r.year == year)).map(|i| {
+            let marker = runs_out.and_then(|year| rows.iter().position(|r| r.year == year)).map(|i| {
                 // The label stays inside the chart, on the side with more room.
                 let (anchor, offset) = if x(i) > width / 2.0 { ("end", -6.0) } else { ("start", 6.0) };
                 view! {
@@ -200,7 +252,7 @@ pub fn WealthChart(
                     height=HEIGHT
                     viewBox=format!("0 0 {width} {HEIGHT}")
                     role="img"
-                    aria-label="Vermögensentwicklung pro Anlage"
+                    aria-label=format!("Vermögensentwicklung pro Anlage, {}", name(Scenario::CASES[index]))
                     on:mousemove=pick
                     on:mouseleave=move |_| hover.set(None)
                 >
@@ -218,7 +270,8 @@ pub fn WealthChart(
     let tooltip = move || {
         let index = hover.get()?;
         let width = width.get();
-        years.with(|rows| {
+        cases.with(|cases| {
+            let rows = &cases[active.get()].years;
             let n = rows.len();
             let row = rows.get(index)?;
             let mut items: Vec<(Series, f64)> = series
@@ -253,11 +306,33 @@ pub fn WealthChart(
 
     view! {
         <section class="card">
-            <h2>"Vermögensentwicklung"</h2>
-            <p class="muted">"Jahresendbestand pro Anlage, gestapelt (nominal)"</p>
+            <div class="chart-head">
+                <div>
+                    <h2>"Vermögensentwicklung"</h2>
+                    <p class="muted">"Jahresendbestand pro Anlage, gestapelt (nominal)"</p>
+                </div>
+                <div class="tabs" role="group" aria-label="Szenario im Diagramm">
+                    {Scenario::CASES.into_iter().enumerate().map(|(i, scenario)| view! {
+                        <button type="button" class="tab" class:tab--active=move || active.get() == i
+                            aria-pressed=move || (active.get() == i).to_string() on:click=move |_| show(i)>
+                            {name(scenario).trim_end_matches(" Case")}
+                        </button>
+                    }).collect_view()}
+                </div>
+            </div>
+            <p class="chart-case" aria-live="polite">
+                {move || {
+                    let scenario = Scenario::CASES[active.get()];
+                    view! { <strong>{name(scenario)}</strong> ": " {description(scenario, retired())} }
+                }}
+            </p>
             <ul class="legend">{legend}</ul>
             <div class="chart" node_ref=container>
-                {chart}
+                <div class="chart__slides" node_ref=slides on:scroll=on_scroll>
+                    {(0..Scenario::CASES.len()).map(|i| view! {
+                        <div class="chart__slide">{move || chart(i)}</div>
+                    }).collect_view()}
+                </div>
                 {tooltip}
             </div>
         </section>
