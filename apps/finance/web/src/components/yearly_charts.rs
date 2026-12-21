@@ -372,32 +372,19 @@ fn goal_chart(projection: Projection, retirement_year: i32, scenario: Scenario) 
         let zero = scale.y(0.0);
         let area = format!("{line}L{:.2},{zero:.2}L{:.2},{zero:.2}Z", curve[curve.len() - 1].0, curve[0].0);
         let (x, y) = curve[now];
-        // Two marks close together: the earlier one is named on its left, above the curve, the later
-        // one on its right, below. Without room on the left it is the other way round.
-        let mut marks: Vec<usize> = half.into_iter().chain(milestone).filter(|i| curve[*i].0 - x > 90.0).collect();
-        marks.sort_unstable();
-        marks.dedup();
-        let first_left = marks.first().is_none_or(|i| curve[*i].0 > LEFT + 90.0);
-        let mark = |i: usize, above: bool| {
+        // The halfway year, not too close to this year's point: named on its left above the curve,
+        // without room there on its right below.
+        let halfway = half.filter(|i| curve[*i].0 - x > 90.0).map(|i| {
             let (x, y) = curve[i];
-            // The halfway year carries its name in a line above the year.
-            let named = Some(i) == half;
-            let (anchor, dx, dy) = match (above, named) {
-                (true, _) => ("end", -10.0, -8.0),
-                (false, true) => ("start", 10.0, 36.0),
-                (false, false) => ("start", 10.0, 20.0),
-            };
+            let (anchor, dx, dy) = if x > LEFT + 90.0 { ("end", -10.0, -8.0) } else { ("start", 10.0, 36.0) };
             view! {
                 <circle class="chart__goal-point" cx=x cy=y r="5"></circle>
-                {named.then(|| view! {
-                    <text class="chart__goal-name" x=x + dx y=y + dy - 16.0 text-anchor=anchor>"Halbzeit"</text>
-                })}
+                <text class="chart__goal-name" x=x + dx y=y + dy - 16.0 text-anchor=anchor>"Halbzeit"</text>
                 <text class="chart__goal-label" x=x + dx y=y + dy text-anchor=anchor>
                     {format!("{}: {}", chart_years[i], format_whole_percent(points[i]))}
                 </text>
             }
-        };
-        let marks = marks.iter().enumerate().map(|(n, i)| mark(*i, (n == 0) == first_left)).collect_view();
+        });
         // Below the curve, which rises to the right, but above the axis; left of the point if there is no room.
         let (anchor, dx) = if x > scale.width * 0.7 { ("end", -4.0) } else { ("start", 12.0) };
         let dy = (zero - y - 5.0).min(20.0);
@@ -410,7 +397,7 @@ fn goal_chart(projection: Projection, retirement_year: i32, scenario: Scenario) 
             </text>
             <path d=area class="chart__goal-area"></path>
             <path d=line class="chart__goal-line"></path>
-            {marks}
+            {halfway}
             <circle class="chart__goal-point" cx=x cy=y r="5"></circle>
             <text class="chart__goal-label" x=x + dx y=y + dy text-anchor=anchor>
                 {format!("{year}: {}", format_whole_percent(progress))}
