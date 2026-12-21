@@ -17,10 +17,11 @@ pub const NEWS: &[News] = &[
     News {
         date: "2026-12-21",
         app: "Alle Apps",
-        title: "Reiter mit Animation",
-        text: "Wechselst du den Reiter, gleitet die Markierung zum neuen, und der Inhalt blendet sanft ein. Hast du in \
-               den Einstellungen deines Geräts «Bewegung reduzieren» eingeschaltet, bleibt alles ruhig. Oben steht \
-               der Name deines Bereichs jetzt ganz, der Pfeil direkt daneben.",
+        title: "Sanfte Übergänge",
+        text: "Wechselst du den Reiter, gleitet die Markierung zum neuen, und der Inhalt blendet sanft ein. Zugeklappte \
+               Bereiche wie «Erweitert» gleiten auf und zu, und im Assistenten kommt jeder Schritt von der Seite. Hast \
+               du in den Einstellungen deines Geräts «Bewegung reduzieren» eingeschaltet, bleibt alles ruhig. Oben \
+               steht der Name deines Bereichs jetzt ganz, der Pfeil direkt daneben.",
     },
     News {
         date: "2026-12-21",

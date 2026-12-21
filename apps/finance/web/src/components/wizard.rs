@@ -698,6 +698,7 @@ pub fn NewClientWizard(
     let current_year = today().year;
     let draft = RwSignal::new(Draft::new(initial_name));
     let step = RwSignal::new(0usize);
+    let shown_last = StoredValue::new(0usize);
     let is_summary = move || step.get() == STEP_COUNT;
     let current_blocker = move || {
         draft.with(|d| {
@@ -760,7 +761,13 @@ pub fn NewClientWizard(
                 </div>
                 <h2>{move || draft.with(|d| title(step.get(), d))}</h2>
                 <p class="wizard-intro">{move || intro(step.get(), retired.get())}</p>
-                {body}
+{move || {
+                    // The new step comes in from the side it lies on.
+                    let now = step.get();
+                    let back = now < shown_last.get_value();
+                    shown_last.set_value(now);
+                    view! { <div class="wizard-step" class:wizard-step--back=back>{body()}</div> }
+                }}
                 <div class="wizard-nav">
                     <button type="button" class="button button--ghost" disabled=move || step.get() == 0
                         on:click=move |_| step.update(|s| *s = neighbour(*s, retired.get_untracked(), false))>

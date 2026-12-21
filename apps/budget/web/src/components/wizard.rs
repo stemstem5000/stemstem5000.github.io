@@ -487,6 +487,7 @@ pub fn BudgetWizard(
 ) -> impl IntoView {
     let draft = RwSignal::new(Draft::new(initial_name));
     let step = RwSignal::new(0usize);
+    let shown_last = StoredValue::new(0usize);
     let is_summary = move || step.get() == STEP_COUNT;
     let current_blocker = move || draft.with(|d| blocker(step.get(), d));
     let result = Memo::new(move |_| {
@@ -540,7 +541,13 @@ pub fn BudgetWizard(
                 </div>
                 <h2>{move || title(step.get())}</h2>
                 <p class="wizard-intro">{move || intro(step.get(), draft)}</p>
-                {body}
+{move || {
+                    // The new step comes in from the side it lies on.
+                    let now = step.get();
+                    let back = now < shown_last.get_value();
+                    shown_last.set_value(now);
+                    view! { <div class="wizard-step" class:wizard-step--back=back>{body()}</div> }
+                }}
                 <div class="wizard-nav">
                     <button type="button" class="button button--ghost" disabled=move || step.get() == 0
                         on:click=move |_| go_to(step.get_untracked() - 1)>

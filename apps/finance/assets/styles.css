@@ -580,3 +580,34 @@ p.pension__next { padding: 10px 14px; }
   .projection-table .sticky-col .tag { display: none; }
   .projection-table .progress__bar { display: none; }
 }
+
+/* Folding sections glide open and shut, where the browser can. */
+@supports selector(::details-content) {
+  details { interpolate-size: allow-keywords; }
+  details::details-content {
+    block-size: 0; overflow-y: clip; overflow-clip-margin: 6px;
+    transition: block-size 0.25s ease, content-visibility 0.25s allow-discrete;
+  }
+  details[open]::details-content { block-size: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  details::details-content { transition: none; }
+}
+
+/* A new step of the assistant slides in from its side. */
+.wizard-step { animation: step-in 0.25s ease-out; }
+.wizard-step--back { animation-name: step-back; }
+@keyframes step-in { from { opacity: 0; transform: translateX(24px); } }
+@keyframes step-back { from { opacity: 0; transform: translateX(-24px); } }
+.wizard-progress-bar span { transition: width 0.35s ease; }
+@media (prefers-reduced-motion: reduce) {
+  .wizard-step { animation: none; }
+  .wizard-progress-bar span { transition: none; }
+}
+
+/* What only shows with unsaved changes fades in. */
+.savebar__note, .savebar .button--ghost { animation: savebar-in 0.2s ease-out; }
+@keyframes savebar-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .savebar__note, .savebar .button--ghost { animation: none; }
+}
