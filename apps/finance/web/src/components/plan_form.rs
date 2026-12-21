@@ -723,7 +723,7 @@ fn HistorySection(editor: PlanDraft) -> impl IntoView {
                     </tbody>
                 </table>
             </div>
-            <div class="button-row">
+            <div class="button-row history-close">
                 <button type="button" class="button" on:click=move |_| editor.closing_year.set(true)>
                     "Jahr " {current_year} " abschliessen …"
                 </button>

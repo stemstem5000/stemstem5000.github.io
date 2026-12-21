@@ -209,6 +209,7 @@ input:disabled { opacity: 0.5; }
 }
 
 .history-add { margin: 12px 0; }
+.history-close { margin-top: 18px; }
 .history-table td { min-width: 260px; vertical-align: top; }
 .history-cell { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .history-table .history-table__year,
@@ -519,7 +520,10 @@ p.pension__next { padding: 10px 14px; }
 .milestones span { font-size: 0.85rem; color: var(--text-secondary); }
 .chart__goal-area { fill: var(--accent); fill-opacity: 0.12; }
 .chart__goal-line { fill: none; stroke: var(--accent); stroke-width: 2; }
-.chart__milestone { fill: none; stroke: var(--text-muted); stroke-width: 1; stroke-dasharray: 4 4; }
+.goal-stops { margin-top: 12px; }
+.goal-stops th:first-child, .goal-stops td:first-child { padding-left: 0; }
+.goal-stops th:last-child, .goal-stops td:last-child { padding-right: 0; }
+.goal-stops tr:last-child td { border-bottom: 0; }
 .chart__goal-point { fill: var(--accent); stroke: var(--surface-1); stroke-width: 2; }
 .chart__goal-label { fill: var(--text-primary); font-size: 13px; font-weight: 600; paint-order: stroke; stroke: var(--surface-1); stroke-width: 3; }
 
@@ -531,6 +535,15 @@ p.pension__next { padding: 10px 14px; }
 .mix__bar span { flex: 0 1 0; min-width: 2px; }
 .table .asset-table__narrow { display: none; }
 
+/* The returns of each year, on phones in place of the table */
+.year-returns { display: none; list-style: none; margin: 0; padding: 0; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+.year-returns li { padding: 10px 0; border-bottom: 1px solid var(--grid); }
+.year-returns li:last-child { border-bottom: 0; }
+.year-returns__line { display: grid; grid-template-columns: minmax(0, 1fr) 64px 92px; gap: 0 8px; padding: 2px 0; color: var(--text-secondary); overflow-wrap: anywhere; }
+.year-returns__total { font-weight: 600; font-size: 0.95rem; color: var(--text-primary); }
+.year-returns .num { text-align: right; }
+.year-returns .negative { color: var(--critical); }
+
 @media (max-width: 600px) {
   .asset-table .asset-table__wide { display: none; }
   .asset-table .asset-table__narrow { display: block; }
@@ -539,6 +552,9 @@ p.pension__next { padding: 10px 14px; }
   .asset-table th:first-child, .asset-table td:first-child { padding-left: 0; white-space: normal; overflow-wrap: anywhere; }
   .asset-table .asset-name { align-items: baseline; }
   .asset-table tfoot .cell-detail { font-weight: 400; }
+
+  .year-returns { display: block; }
+  .returns-wide { display: none; }
 
   .projection-table .sticky-col .tag { display: none; }
   .projection-table .progress__bar { display: none; }

@@ -98,6 +98,11 @@ pub(super) fn tooltip_position(x: f64, width: f64) -> String {
     }
 }
 
+/// A round sum in the space of a year: `250T`, `1 Mio.`.
+fn format_short(sum: f64) -> String {
+    if sum < 1e6 { format!("{}T", sum / 1e3) } else { format_compact(sum) }
+}
+
 /// The balances at the end of a year.
 #[derive(Clone, PartialEq)]
 struct ChartYear {
@@ -280,20 +285,18 @@ pub fn WealthChart(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluatio
                 .rev()
                 .map(|(sum, i)| {
                     let (px, py) = (x(*i), y(rows[*i].total));
-                    let room = px - 8.0 - LEFT;
-                    let text = match room {
-                        r if r > 100.0 => Some((format!("{}: {}", rows[*i].year, format_compact(*sum)), 100.0)),
-                        r if r > 34.0 => Some((rows[*i].year.to_string(), 34.0)),
-                        _ => None,
-                    };
-                    let label = text.filter(|_| px - 8.0 < placed.0 || py - placed.1 >= 16.0).map(|(text, width)| {
-                        placed = (px - 8.0 - width, py);
-                        text
-                    });
+                    let amount = format_short(*sum);
+                    // About 7px per character, the year has four.
+                    let left = px - 8.0 - 7.0 * amount.chars().count().max(4) as f64;
+                    let fits = left >= LEFT && (px - 8.0 < placed.0 || py - placed.1 >= 32.0);
+                    if fits {
+                        placed = (left, py);
+                    }
                     view! {
                         <circle class="chart__sum-point" cx=px cy=py r="4"></circle>
-                        {label.map(|text| view! {
-                            <text class="chart__sum-label" x=px - 8.0 y=py - 5.0 text-anchor="end">{text}</text>
+                        {fits.then(|| view! {
+                            <text class="chart__sum-label" x=px - 8.0 y=py - 19.0 text-anchor="end">{rows[*i].year}</text>
+                            <text class="chart__sum-label" x=px - 8.0 y=py - 5.0 text-anchor="end">{amount}</text>
                         })}
                     }
                 })

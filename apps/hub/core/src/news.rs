@@ -17,6 +17,13 @@ pub const NEWS: &[News] = &[
     News {
         date: "2026-12-21",
         app: "Finanzen",
+        title: "Rendite ohne Wischen",
+        text: "Auf dem Handy hat unter «Rendite» jetzt jedes Jahr einen eigenen Block: zuoberst das Total, darunter \
+               jede Anlage mit Rendite und Gewinn. Das neuste Jahr steht oben.",
+    },
+    News {
+        date: "2026-12-21",
+        app: "Finanzen",
         title: "Wann hast du die erste Million?",
         text: "Die Vermögensentwicklung steht jetzt unter «Projektion». Sie markiert, in welchem Jahr du nach Plan \
                100'000, 250'000, 500'000, eine Million und mehr erreichst, und zeigt beim Antippen das Total in \

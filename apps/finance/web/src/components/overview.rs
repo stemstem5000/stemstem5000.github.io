@@ -543,7 +543,7 @@ fn rate_cell(result: Option<&YearResult>) -> impl IntoView {
                 None => "–".into_any(),
                 Some(r) => view! {
                     <span>{format_rate(r.rate)}</span>
-                    <span class="cell-detail">{format_chf(r.gain)}</span>
+                    <span class="cell-detail" class:negative=r.gain < 0.0>{format_signed_amount(r.gain)}</span>
                 }.into_any(),
             }}
         </td>
@@ -554,11 +554,36 @@ fn summary_row(name: String, summary: &PerformanceSummary, expected: Option<f64>
     view! {
         <tr>
             <td>{name}</td>
-            <td class="num strong">{format_rate(summary.average_rate)}</td>
-            <td class="num">{expected.map(format_percent).unwrap_or_default()}</td>
-            <td class="num">{format_chf(summary.total_gain)}</td>
-            <td class="num">{format_chf(summary.total_contributions)}</td>
+            <td class="num">
+                <span class="strong">{format_rate(summary.average_rate)}</span>
+                {expected.map(|e| view! {
+                    <span class="cell-detail asset-table__narrow">"Annahme " {format_percent(e)}</span>
+                })}
+            </td>
+            <td class="num asset-table__wide">{expected.map(format_percent).unwrap_or_default()}</td>
+            <td class="num" class:negative=summary.total_gain < 0.0>
+                {format_signed_amount(summary.total_gain)}
+                <span class="cell-detail asset-table__narrow">"eingezahlt " {format_amount(summary.total_contributions)}</span>
+            </td>
+            <td class="num asset-table__wide">{format_amount(summary.total_contributions)}</td>
         </tr>
+    }
+}
+
+/// One year on a phone: the total, below it a line per asset.
+fn year_block(year: i32, total: Option<&YearResult>, assets: Vec<(String, &YearResult)>) -> impl IntoView {
+    let line = |name: String, result: &YearResult| {
+        view! {
+            <span>{name}</span>
+            <span class="num">{format_rate(result.rate)}</span>
+            <span class="num" class:negative=result.gain < 0.0>{format_signed_amount(result.gain)}</span>
+        }
+    };
+    view! {
+        <li>
+            <div class="year-returns__line year-returns__total">{total.map(|t| line(year.to_string(), t))}</div>
+            {assets.into_iter().map(|(name, r)| view! { <div class="year-returns__line">{line(name, r)}</div> }).collect_view()}
+        </li>
     }
 }
 
@@ -590,9 +615,24 @@ pub fn ReturnsView(performance: Performance) -> impl IntoView {
                 }
             })
             .collect_view();
+        // Every asset is a column in the table, too many for a phone: there each year is a block, the latest on top.
+        let year_blocks = evaluated_years
+            .iter()
+            .enumerate()
+            .rev()
+            .map(|(i, year)| {
+                let held = |r: &&YearResult| r.rate.is_some() || r.gain != 0.0;
+                let results = assets
+                    .iter()
+                    .filter_map(|a| Some((a.name.clone(), a.summary.years.get(i).filter(held)?)))
+                    .collect();
+                year_block(*year, total.years.get(i), results)
+            })
+            .collect_view();
         view! {
             <h3>"Pro Jahr"</h3>
-            <div class="table-scroll">
+            <ul class="year-returns">{year_blocks}</ul>
+            <div class="table-scroll returns-wide">
                 <table class="table returns-table">
                     <thead>
                         <tr>
@@ -606,14 +646,14 @@ pub fn ReturnsView(performance: Performance) -> impl IntoView {
             </div>
             <h3>"Zusammenfassung " {range}</h3>
             <div class="table-scroll">
-                <table class="table">
+                <table class="table asset-table">
                     <thead>
                         <tr>
                             <th>"Anlage"</th>
                             <th class="num">"Ø Rendite p.a."</th>
-                            <th class="num">"Annahme"</th>
+                            <th class="num asset-table__wide">"Annahme"</th>
                             <th class="num">"Gewinn"</th>
-                            <th class="num">"Eingezahlt"</th>
+                            <th class="num asset-table__wide">"Eingezahlt"</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -629,7 +669,7 @@ pub fn ReturnsView(performance: Performance) -> impl IntoView {
     view! {
         <section class="card">
             <h2>"Rendite" <Info about="Rendite">
-                "Erzielte Rendite aus der Historie: Gewinn = Endstand − Anfangsstand − Einzahlungen, geteilt durch "
+                "Erzielte Rendite aus der Historie, Beträge in CHF: Gewinn = Endstand − Anfangsstand − Einzahlungen, geteilt durch "
                 "Anfangsstand plus halbe Einzahlungen (sie fliessen übers Jahr verteilt). Der Durchschnitt verkettet die "
                 "Jahresrenditen und ist damit unabhängig von der Höhe der Einzahlungen."
             </Info></h2>
