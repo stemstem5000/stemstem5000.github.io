@@ -79,6 +79,9 @@ fn YearFrame(
     #[prop(into)] label: String,
     years: Vec<i32>,
     ticks: Vec<f64>,
+    /// The lowest value drawn: below 0 the chart ends there, a whole step for a small loss would waste the space.
+    #[prop(default = 0.0)]
+    lowest: f64,
     format_tick: fn(f64) -> String,
     slots: bool,
     draw: impl Fn(Scale) -> AnyView + Send + Sync + 'static,
@@ -88,7 +91,8 @@ fn YearFrame(
     let width = observe_width(container);
     let hover = RwSignal::new(None::<usize>);
     let count = years.len();
-    let (low, high) = (ticks[0], ticks[ticks.len() - 1]);
+    let (low, high) = (lowest.clamp(ticks[0], 0.0), ticks[ticks.len() - 1]);
+    let ticks: Vec<f64> = ticks.into_iter().filter(|tick| *tick >= low).collect();
     let scale = move || Scale { width: width.get().max(200.0), count, low, high, slots };
 
     let svg = move || {
@@ -219,7 +223,7 @@ fn StackedBars(#[prop(into)] label: String, bars: Vec<Bar>) -> impl IntoView {
                 <li><span class="legend__swatch" style:background=part.color aria-hidden="true"></span>{part.name}</li>
             }).collect_view()}
         </ul>
-        <YearFrame label years ticks=signed_ticks(lowest, highest, 4) format_tick=format_compact slots=true draw tooltip />
+        <YearFrame label years ticks=signed_ticks(lowest, highest, 4) lowest format_tick=format_compact slots=true draw tooltip />
     }
 }
 

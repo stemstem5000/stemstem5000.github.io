@@ -515,9 +515,6 @@ p.pension__next { padding: 10px 14px; }
 .chart__bar { stroke: var(--surface-1); stroke-width: 1; }
 .chart__sum-point { fill: var(--text-primary); stroke: var(--surface-1); stroke-width: 2; }
 .chart__sum-label { fill: var(--text-primary); font-size: 12px; font-weight: 600; paint-order: stroke; stroke: var(--surface-1); stroke-width: 3; }
-.milestones { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 10px 12px; margin: 0; padding: 0; }
-.milestones li { display: grid; font-variant-numeric: tabular-nums; }
-.milestones span { font-size: 0.85rem; color: var(--text-secondary); }
 .chart__goal-area { fill: var(--accent); fill-opacity: 0.12; }
 .chart__goal-line { fill: none; stroke: var(--accent); stroke-width: 2; }
 .goal-stops { margin-top: 12px; }

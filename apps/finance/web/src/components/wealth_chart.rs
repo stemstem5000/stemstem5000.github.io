@@ -165,9 +165,9 @@ pub fn WealthChart(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluatio
     let series = Memo::new(move |_| evaluated.with(|(plan, _)| series_of(&plan.assets)));
     let cases = Memo::new(move |_| evaluated.with(|(plan, _)| Scenario::CASES.map(|s| chart_case(plan, s))));
     let retired = move || evaluated.with(|(_, e)| e.drawdown.is_some());
-    // One scale for all three, so that swiping shows how far apart they are.
+    // Each case fills its chart; how far apart they are show the axis and the years at the milestones.
     let ticks = Memo::new(move |_| {
-        cases.with(|cases| nice_ticks(cases.iter().flat_map(|c| &c.years).map(|r| r.total).fold(0.0, f64::max), 4))
+        cases.with(|cases| cases.each_ref().map(|c| nice_ticks(c.years.iter().map(|r| r.total).fold(0.0, f64::max), 4)))
     });
 
     // Starts at the base case, and stays at its case when the width changes.
@@ -212,7 +212,7 @@ pub fn WealthChart(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluatio
     let chart = move |index: usize| {
         let width = width.get().max(200.0);
         let series = series.get();
-        let ticks = ticks.get();
+        let ticks = ticks.with(|ticks| ticks[index].clone());
         cases.with(|cases| {
             let ChartCase { years: rows, runs_out, milestones } = &cases[index];
             let n = rows.len();
@@ -277,7 +277,6 @@ pub fn WealthChart(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluatio
             });
 
             // From the highest down, so that where the labels get too close the larger sum keeps its own.
-            // The list below the chart has them all.
             // Left edge and height of the label placed last.
             let mut placed = (f64::INFINITY, f64::NEG_INFINITY);
             let milestone_marks = milestones
@@ -405,17 +404,6 @@ pub fn WealthChart(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluatio
                 </div>
                 {tooltip}
             </div>
-            {move || cases.with(|cases| {
-                let case = &cases[active.get()];
-                (!case.milestones.is_empty()).then(|| view! {
-                    <h3>"Meilensteine"</h3>
-                    <ul class="milestones">
-                        {case.milestones.iter().map(|(sum, i)| view! {
-                            <li><span>{format_compact(*sum)}</span><strong>{case.years[*i].year}</strong></li>
-                        }).collect_view()}
-                    </ul>
-                })
-            })}
         </section>
     }
 }
