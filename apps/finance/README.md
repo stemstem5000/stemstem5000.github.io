@@ -55,12 +55,14 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
   PK-Rente nicht. Entnommen wird anteilig aus allen Anlagen zu Beginn des Jahres; ein Überschuss
   der Renten wird nicht gespart. Nicht gerechnet: Paare, Steuern, einmalige Ausgaben, eine
   AHV-Rente, die erst später beginnt.
-- **Wenn es schlechter läuft**: Die Übersicht stellt dem Plan drei Szenarien gegenüber
-  (`core/src/scenarios.rs`): Renditen 2 Prozentpunkte tiefer, Inflation 1,5 Punkte höher und ein
-  Börsencrash im ungünstigsten Moment (im letzten Jahr vor der Pensionierung, im Ruhestand im
-  ersten vollen Jahr), danach die normale Rendite ohne Aufholen. Wie viel eine Anlage im Crash
-  verliert, hängt von ihrer «Schwankung» ab: Konto 0 %, gemischt 20 %, Aktien 40 %, Krypto und
-  Einzeltitel 70 %. Ohne Auswahl wird sie aus Kategorie und Rendite geschätzt.
+- **Szenarien** (`core/src/scenarios.rs`): Die eingegebene Rendite ist der Base Case. Die Übersicht
+  stellt ihm einen Bear und einen Bull Case gegenüber, mit jedes Jahr tieferen oder höheren
+  Renditen, je nach «Schwankung» der Anlage: Konto ±0,5 Prozentpunkte, gemischt ±1,5, Aktien ±2,
+  Krypto und Einzeltitel ±5 (nie unter 0 %). Dazu zwei Belastungsproben: Inflation 1,5 Punkte
+  höher und ein Börsencrash im ungünstigsten Moment (im letzten Jahr vor der Pensionierung, im
+  Ruhestand im ersten vollen Jahr), danach die normale Rendite ohne Aufholen. Verlust im Crash:
+  Konto 0 %, gemischt 20 %, Aktien 40 %, Krypto und Einzeltitel 70 %. Ohne Auswahl wird die
+  Schwankung aus Kategorie und Rendite geschätzt.
 - **Ohne Verbindung**: Ein Service Worker (`assets/sw.js`) hält die App auf dem Gerät, sie
   startet auch offline. Online-Bereiche, die das Gerät schon einmal geöffnet hat, öffnen sich
   aus einer verschlüsselten Kopie; Änderungen werden gesendet, sobald wieder Verbindung

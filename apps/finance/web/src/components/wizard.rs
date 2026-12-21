@@ -321,7 +321,7 @@ fn intro(step: usize, retired: bool) -> &'static str {
 }
 
 const RETURN_HINT: &str =
-    "Deine eigene Annahme pro Jahr. Höhere erwartete Renditen gehen meist mit stärkeren Schwankungen einher.";
+    "Dein Base Case: was du im Durchschnitt realistisch erwartest. Höhere Renditen gehen meist mit stärkeren Schwankungen einher.";
 
 #[derive(Clone, Copy, Default)]
 struct SavingsHints {

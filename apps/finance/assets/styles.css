@@ -377,6 +377,8 @@ p.pension__next { padding: 10px 14px; }
 .scenario:first-child { border-top: 0; padding-top: 0; }
 .scenario__name { flex: 1; min-width: 0; }
 .scenario__result { text-align: right; font-variant-numeric: tabular-nums; }
+.scenarios + h3 { margin-top: 20px; }
+.scenario-table td:first-child { white-space: normal; }
 .scenarios__note { margin: 12px 0 0; font-size: 0.85rem; }
 
 .pension-badge { margin: 0; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: var(--radius); border: 2px solid; background: var(--surface-1); font-weight: 600; font-size: 0.95rem; }

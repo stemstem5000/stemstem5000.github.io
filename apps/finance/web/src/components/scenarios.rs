@@ -1,31 +1,30 @@
-//! «Wenn es schlechter läuft»: the plan next to three worse courses.
+//! «Szenarien»: the plan as bear, base and bull case, and two stress tests.
 
-use finanzapp_core::scenarios::{HIGHER_INFLATION, LOWER_RETURN};
+use finanzapp_core::scenarios::HIGHER_INFLATION;
 use finanzapp_core::{Asset, FinancialPlan, Outcome, PlanEvaluation, Scenario, run_scenario};
 use leptos::prelude::*;
 
 use super::overview::StatusIcon;
-use crate::browser::{format_chf, today};
+use crate::browser::{format_chf, format_percent, today};
 
 fn name(scenario: Scenario) -> &'static str {
     match scenario {
-        Scenario::Plan => "Dein Plan",
-        Scenario::LowerReturn => "Tiefere Rendite",
+        Scenario::Bear => "Bear Case",
+        Scenario::Base => "Base Case",
+        Scenario::Bull => "Bull Case",
         Scenario::HigherInflation => "Höhere Inflation",
         Scenario::Crash => "Börsencrash",
     }
 }
 
-/// «2» or «1.5», for a number of percentage points.
-fn points(value: f64) -> String {
-    format!("{}", (value * 1000.0).round() / 10.0)
-}
-
 fn description(scenario: Scenario, retired: bool) -> String {
     match scenario {
-        Scenario::Plan => "wie eingegeben".to_owned(),
-        Scenario::LowerReturn => format!("jedes Jahr {} Prozentpunkte weniger, mindestens 0%", points(LOWER_RETURN)),
-        Scenario::HigherInflation => format!("jedes Jahr {} Prozentpunkte mehr", points(HIGHER_INFLATION)),
+        Scenario::Bear => "es läuft schlechter: tiefere Renditen".to_owned(),
+        Scenario::Base => "dein Plan, wie eingegeben".to_owned(),
+        Scenario::Bull => "es läuft besser: höhere Renditen".to_owned(),
+        Scenario::HigherInflation => {
+            format!("jedes Jahr {} Prozentpunkte mehr", (HIGHER_INFLATION * 1000.0).round() / 10.0)
+        }
         Scenario::Crash if retired => "gleich im nächsten Jahr".to_owned(),
         Scenario::Crash => "im letzten Jahr vor der Pensionierung".to_owned(),
     }
@@ -52,20 +51,45 @@ fn result(outcome: Outcome) -> (String, String) {
     }
 }
 
-/// What the crash does to each asset, so an estimate that is wrong stands out.
-fn crash_losses(assets: &[Asset]) -> String {
-    assets
+/// What the scenarios assume for each asset, so an estimate that is wrong stands out.
+fn assumptions_table(assets: &[Asset]) -> impl IntoView + use<> {
+    let rows = assets
         .iter()
         .map(|asset| {
-            let loss = match asset.risk().crash_loss() {
-                0.0 => "kein Verlust".to_owned(),
+            let crash = match asset.risk().crash_loss() {
+                0.0 => "–".to_owned(),
                 loss => format!("−{:.0}%", loss * 100.0),
             };
-            let estimated = if asset.risk.is_none() { " (geschätzt)" } else { "" };
-            format!("{} {loss}{estimated}", asset.name)
+            view! {
+                <tr>
+                    <td>
+                        {asset.name.clone()}
+                        <span class="cell-detail">
+                            {asset.risk.is_none().then_some("geschätzt: ")} {asset.risk().label()}
+                        </span>
+                    </td>
+                    {Scenario::CASES
+                        .map(|s| view! { <td class="num">{format_percent(s.expected_return(asset))}</td> })
+                        .collect_view()}
+                    <td class="num">{crash}</td>
+                </tr>
+            }
         })
-        .collect::<Vec<_>>()
-        .join(" · ")
+        .collect_view();
+    view! {
+        <div class="table-scroll">
+            <table class="table scenario-table">
+                <thead>
+                    <tr>
+                        <th>"Rendite p.a."</th>
+                        {Scenario::CASES.map(|s| view! { <th class="num">{name(s).trim_end_matches(" Case")}</th> }).collect_view()}
+                        <th class="num">"Crash"</th>
+                    </tr>
+                </thead>
+                <tbody>{rows}</tbody>
+            </table>
+        </div>
+    }
 }
 
 /// Nothing without a need or without money to live off: then there is nothing to compare.
@@ -81,9 +105,8 @@ pub fn ScenariosCard(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluat
                 return None;
             }
             let retired = evaluation.drawdown.is_some();
-            let rows = Scenario::ALL
-                .into_iter()
-                .map(|scenario| {
+            let list = |scenarios: &[Scenario]| {
+                let rows = scenarios.iter().map(|&scenario| {
                     let outcome = run_scenario(plan, scenario, today());
                     let (text, amount) = result(outcome);
                     view! {
@@ -99,23 +122,30 @@ pub fn ScenariosCard(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluat
                             </span>
                         </li>
                     }
-                })
-                .collect_view();
+                });
+                view! { <ul class="scenarios">{rows.collect_view()}</ul> }
+            };
             Some(view! {
                 <section class="card">
-                    <h2>"Wenn es schlechter läuft"</h2>
+                    <h2>"Szenarien"</h2>
                     <p class="muted">
-                        "Dein Plan, wenn sich jeweils eine Annahme verschlechtert. Beträge in heutiger Kaufkraft."
+                        "Was, wenn deine Anlagen über all die Jahre schlechter oder besser laufen als erwartet? "
+                        "Beträge in heutiger Kaufkraft."
                     </p>
-                    <ul class="scenarios">{rows}</ul>
+                    {list(&Scenario::CASES)}
+                    <h3>"Belastungsproben"</h3>
+                    <p class="muted">"Dein Base Case, wenn eine einzelne Sache schiefgeht."</p>
+                    {list(&Scenario::STRESS_TESTS)}
+                    <h3>"Womit gerechnet wird"</h3>
+                    {assumptions_table(&plan.assets)}
                     <p class="muted scenarios__note">
-                        "Im Crash: " {crash_losses(&plan.assets)}
+                        "Je stärker eine Anlage schwankt, desto weiter liegen Bear und Bull Case auseinander. Rendite und "
+                        "Schwankung änderst du unter «Eingaben». "
                         {if retired {
-                            ". Danach gilt wieder deine Rendite, ohne dass der Verlust aufgeholt wird."
+                            "Nach dem Crash gilt wieder deine Rendite, ohne dass der Verlust aufgeholt wird. "
                         } else {
-                            ". Bis zur Pensionierung bleibt keine Zeit, den Verlust aufzuholen."
+                            "Nach dem Crash bleibt bis zur Pensionierung keine Zeit, den Verlust aufzuholen. "
                         }}
-                        " Wie stark eine Anlage schwankt, wählst du unter «Eingaben». "
                         "Das sind Beispiele, keine Vorhersagen."
                     </p>
                 </section>

@@ -81,6 +81,17 @@ impl Risk {
         }
     }
 
+    /// How far the average return over many years may be off the expected one, up or
+    /// down: half a point for an account, more for what fluctuates more. Rounded assumptions.
+    pub fn return_spread(self) -> f64 {
+        match self {
+            Risk::Account => 0.005,
+            Risk::Mixed => 0.015,
+            Risk::Stocks => 0.02,
+            Risk::Speculative => 0.05,
+        }
+    }
+
     /// Share lost in a severe crash. Rounded assumptions, for comparison: Swiss stocks
     /// lost about 34 % in 2008, Bitcoin between 60 and 75 % in 2014, 2018 and 2022.
     pub fn crash_loss(self) -> f64 {

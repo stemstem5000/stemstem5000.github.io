@@ -40,23 +40,25 @@ fn the_plan_itself_gives_the_figures_of_the_overview() {
     let plan = test_plan();
     let pension = evaluate_plan(&plan, JANUARY).summary.pension;
     let expected = Outcome::Working { coverage: pension.coverage, surplus_monthly: pension.surplus_monthly };
-    assert_eq!(run_scenario(&plan, Scenario::Plan, JANUARY), expected);
+    assert_eq!(run_scenario(&plan, Scenario::Base, JANUARY), expected);
 
     let plan = retired(300_000.0, 0.03, 95.0);
     let d = evaluate_plan(&plan, JANUARY).drawdown.unwrap();
     let expected =
         Outcome::Retired { runs_out_age: d.runs_out_age, until_age: d.until_age, max_monthly: d.max_monthly };
-    assert_eq!(run_scenario(&plan, Scenario::Plan, JANUARY), expected);
+    assert_eq!(run_scenario(&plan, Scenario::Base, JANUARY), expected);
 }
 
 #[test]
-fn every_scenario_is_worse_than_the_plan() {
+fn only_the_bull_case_is_better_than_the_base_case() {
     let mut pensioner = retired(300_000.0, 0.05, 95.0);
     pensioner.assumptions.pension_fund_monthly = Some(500.0);
-    for scenario in [Scenario::LowerReturn, Scenario::HigherInflation, Scenario::Crash] {
-        assert!(surplus(&test_plan(), scenario) < surplus(&test_plan(), Scenario::Plan), "{scenario:?}");
-        assert!(max(&pensioner, scenario) < max(&pensioner, Scenario::Plan), "{scenario:?}");
+    for scenario in [Scenario::Bear, Scenario::HigherInflation, Scenario::Crash] {
+        assert!(surplus(&test_plan(), scenario) < surplus(&test_plan(), Scenario::Base), "{scenario:?}");
+        assert!(max(&pensioner, scenario) < max(&pensioner, Scenario::Base), "{scenario:?}");
     }
+    assert!(surplus(&test_plan(), Scenario::Bull) > surplus(&test_plan(), Scenario::Base));
+    assert!(max(&pensioner, Scenario::Bull) > max(&pensioner, Scenario::Base));
 }
 
 #[test]
@@ -65,7 +67,7 @@ fn in_retirement_the_crash_hits_the_first_full_year() {
     // enough for 2028 and 2029 but not for 2030 (without return).
     let mut plan = retired(72_000.0, 0.0, 74.0);
     plan.assets[0].risk = Some(Risk::Stocks);
-    assert!(run_scenario(&plan, Scenario::Plan, JANUARY).is_enough());
+    assert!(run_scenario(&plan, Scenario::Base, JANUARY).is_enough());
     let crash = run_scenario(&plan, Scenario::Crash, JANUARY);
     assert!(matches!(crash, Outcome::Retired { runs_out_age: Some(74), .. }), "{crash:?}");
 }
@@ -104,15 +106,26 @@ fn a_crash_leaves_accounts_alone() {
 }
 
 #[test]
-fn lower_returns_stop_at_zero_and_keep_planned_losses() {
-    let mut plan = worker(2029.0);
-    let at = |plan: &mut FinancialPlan, rate: f64| {
-        plan.assets[0].expected_return = rate;
-        surplus(plan, Scenario::LowerReturn)
+fn the_cases_move_the_return_by_the_risk_of_the_asset() {
+    let returns = |rate: f64, risk: Option<Risk>| {
+        let mut a = asset("x", "X", AssetCategory::Free, 0.0, 0.0, rate);
+        a.risk = risk;
+        Scenario::CASES.map(|s| (s.expected_return(&a) * 10_000.0).round() / 100.0)
     };
-    assert_close(at(&mut plan, 0.01), 0.0, 6);
-    let planned_loss = at(&mut plan, -0.01);
-    assert_close(planned_loss, surplus(&plan, Scenario::Plan), 6);
+    assert_eq!(returns(0.05, None), [3.0, 5.0, 7.0]);
+    assert_eq!(returns(0.03, None), [1.5, 3.0, 4.5]);
+    assert_eq!(returns(0.01, None), [0.5, 1.0, 1.5]);
+    assert_eq!(returns(0.08, Some(Risk::Speculative)), [3.0, 8.0, 13.0]);
+    // Not below zero, but a loss that is planned stays.
+    assert_eq!(returns(0.03, Some(Risk::Speculative)), [0.0, 3.0, 8.0]);
+    assert_eq!(returns(-0.01, Some(Risk::Stocks)), [-1.0, -1.0, 1.0]);
+}
+
+#[test]
+fn the_bear_case_calculates_with_the_lower_return() {
+    // 2027 and 2028 grow by 3 % instead of 5 %.
+    let own = 300_000.0 * 1.03 * 1.03 * 0.04 / 12.0;
+    assert_close(surplus(&worker(2029.0), Scenario::Bear), own - 1_000.0, 6);
 }
 
 #[test]

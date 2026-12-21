@@ -444,6 +444,11 @@ fn AssetsSection(editor: PlanDraft) -> impl IntoView {
     let draft = editor.draft;
     view! {
         <div class="asset-list">
+            <p class="muted">
+                "Gib als Rendite deinen Base Case ein: was du im Durchschnitt über viele Jahre realistisch erwartest, weder "
+                "vorsichtig noch optimistisch. Den schlechteren und den besseren Fall (Bear und Bull Case) rechnet die "
+                "Übersicht unter «Szenarien» selbst, je nach Schwankung der Anlage."
+            </p>
             <For
                 each=move || draft.with(|p| p.assets.iter().map(|a| a.id.clone()).collect::<Vec<_>>())
                 key=|id| id.clone()

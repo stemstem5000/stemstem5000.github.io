@@ -1,21 +1,22 @@
-//! What if things go worse than planned? The plan recalculated with one assumption
-//! changed at a time. Nothing of it is stored, and the plan stays as entered.
+//! What if things go worse or better than expected? The plan recalculated with one
+//! assumption changed at a time. Nothing of it is stored, and the plan stays as entered.
 
 use crate::drawdown::draw_down_with;
-use crate::plan::{CalendarDate, FinancialPlan};
+use crate::plan::{Asset, CalendarDate, FinancialPlan};
 use crate::projection::project_wealth_with;
 use crate::summary::summarize_plan;
 
-/// Percentage points the expected returns are lower.
-pub const LOWER_RETURN: f64 = 0.02;
 /// Percentage points the inflation is higher.
 pub const HIGHER_INFLATION: f64 = 0.015;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scenario {
-    /// The plan as entered, for comparison.
-    Plan,
-    LowerReturn,
+    /// Returns below the expected ones, year after year.
+    Bear,
+    /// The plan as entered.
+    Base,
+    /// Returns above the expected ones, year after year.
+    Bull,
     HigherInflation,
     /// One year with heavy losses at the worst moment, then the expected returns
     /// again, without making up for the loss.
@@ -23,7 +24,22 @@ pub enum Scenario {
 }
 
 impl Scenario {
-    pub const ALL: [Scenario; 4] = [Self::Plan, Self::LowerReturn, Self::HigherInflation, Self::Crash];
+    /// How the returns turn out over the years.
+    pub const CASES: [Scenario; 3] = [Self::Bear, Self::Base, Self::Bull];
+    /// Single things going wrong, with the expected returns otherwise.
+    pub const STRESS_TESTS: [Scenario; 2] = [Self::HigherInflation, Self::Crash];
+
+    /// The return per year of an asset, apart from the year of a crash.
+    pub fn expected_return(self, asset: &Asset) -> f64 {
+        let base = asset.expected_return;
+        let spread = asset.risk().return_spread();
+        match self {
+            // An account does not go below zero; a loss that is planned stays.
+            Scenario::Bear if base > 0.0 => (base - spread).max(0.0),
+            Scenario::Bull => base + spread,
+            _ => base,
+        }
+    }
 }
 
 /// How a scenario ends. All amounts in today's money.
@@ -57,17 +73,13 @@ impl Outcome {
 /// whichever the plan is in.
 pub fn run_scenario(plan: &FinancialPlan, scenario: Scenario, as_of: CalendarDate) -> Outcome {
     let mut plan = plan.clone();
-    match scenario {
-        Scenario::Plan | Scenario::Crash => {}
-        Scenario::LowerReturn => {
-            for asset in &mut plan.assets {
-                // An account does not go below zero, a loss that is planned stays.
-                if asset.expected_return > 0.0 {
-                    asset.expected_return = (asset.expected_return - LOWER_RETURN).max(0.0);
-                }
-            }
-        }
-        Scenario::HigherInflation => plan.assumptions.inflation += HIGHER_INFLATION,
+    for asset in &mut plan.assets {
+        // Chosen first: the estimate depends on the return.
+        asset.risk = Some(asset.risk());
+        asset.expected_return = scenario.expected_return(asset);
+    }
+    if scenario == Scenario::HigherInflation {
+        plan.assumptions.inflation += HIGHER_INFLATION;
     }
     let crash = scenario == Scenario::Crash;
     if let Some(d) = draw_down_with(&plan, as_of, crash) {
