@@ -4,6 +4,7 @@
 use finanzapp_core::{Asset, Drawdown, PlanSummary, RowKind, retire, retirement_reached};
 use leptos::prelude::*;
 
+use super::info::Info;
 use super::overview::{StatusIcon, coverage_bar, need_share};
 use super::wealth_chart::asset_color;
 use crate::browser::{format_amount, format_chf, format_percent, today};
@@ -88,6 +89,11 @@ pub fn DrawdownStatus(drawdown: Drawdown, wealth: f64) -> impl IntoView {
                 <li>
                     <span class="legend__swatch coverage__part--state"></span>
                     "AHV + PK " <strong>{format_chf(d.pensions_monthly)}</strong>{need_share(d.pensions_monthly, need)}
+                    <Info about="AHV + PK">
+                        "Bedarf und AHV steigen mit der Inflation. Die PK-Rente bleibt gleich hoch und verliert dadurch "
+                        "jedes Jahr an Kaufkraft; dein Vermögen gleicht das aus. Die 13. AHV-Rente ist auf die Monate "
+                        "verteilt. Steuern sind nicht eingerechnet, plane sie beim Bedarf mit ein."
+                    </Info>
                 </li>
                 <li>
                     <span class="legend__swatch coverage__part--own"></span>
@@ -97,13 +103,11 @@ pub fn DrawdownStatus(drawdown: Drawdown, wealth: f64) -> impl IntoView {
                     <li><span class="legend__swatch coverage__part--gap"></span>"Lücke " <strong>{format_chf(difference)}</strong></li>
                 })}
             </ul>
-            <p class="muted pension__detail">
-                "Bedarf und AHV steigen mit der Inflation. Die PK-Rente bleibt gleich hoch und verliert dadurch jedes Jahr "
-                "an Kaufkraft; dein Vermögen gleicht das aus. Die 13. AHV-Rente ist auf die Monate verteilt. Steuern sind "
-                "nicht eingerechnet, plane sie beim Bedarf mit ein."
-                {(reserve > 0.5).then(|| format!(
-                    " Deine Liquidität von {} bleibt als Reserve stehen und ist nicht eingerechnet.", format_chf(reserve)))}
-            </p>
+            {(reserve > 0.5).then(|| view! {
+                <p class="muted pension__detail">
+                    "Deine Liquidität von " {format_chf(reserve)} " bleibt als Reserve stehen und ist nicht eingerechnet."
+                </p>
+            })}
             {next}
         </section>
     }
@@ -210,8 +214,7 @@ pub fn RetiredAssetsTable(summary: PlanSummary, assets: Vec<Asset>) -> impl Into
         .collect_view();
     view! {
         <section class="card">
-            <h2>"Anlagen"</h2>
-            <p class="muted">"Beträge in CHF. Darunter der Anteil am Total."</p>
+            <h2>"Anlagen" <Info about="Anlagen">"Beträge in CHF. Darunter der Anteil am Total."</Info></h2>
             <div class="table-scroll">
                 <table class="table">
                     <thead>
@@ -268,12 +271,11 @@ pub fn DrawdownTable(drawdown: Drawdown) -> impl IntoView {
         .collect_view();
     view! {
         <section class="card">
-            <h2>"Projektion"</h2>
-            <p class="muted">
+            <h2>"Projektion" <Info about="Projektion">
                 "Beträge in CHF pro Jahr, in Franken des jeweiligen Jahres. Was die Renten nicht decken, kommt zu Beginn des "
                 "Jahres anteilig aus deinen Anlagen. Renten über dem Bedarf gelten als ausgegeben. Vom laufenden Jahr zählen "
                 "nur die Monate, die noch kommen. «real» ist das Vermögen in heutiger Kaufkraft."
-            </p>
+            </Info></h2>
             <div class="table-scroll">
                 <table class="table projection-table">
                     <thead>

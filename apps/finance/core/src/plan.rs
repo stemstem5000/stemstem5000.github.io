@@ -4,6 +4,7 @@
 //! Numbers the user types in a form are `f64`, like in the JSON file: while
 //! typing, a field may hold a fraction or NaN, and validation rejects it.
 
+use crate::yearly_limits::limits_of;
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
@@ -201,10 +202,6 @@ pub struct Assumptions {
     pub career_gaps: bool,
     /// Required retirement income as share of the net salary (averaged over the year), e.g. 0.8.
     pub target_replacement_rate: f64,
-    /// Most that may be paid into the pillar 3a per year; changes from time to time.
-    /// Plans written before the field existed get today's value.
-    #[serde(default = "default_pillar3a_max_yearly")]
-    pub pillar3a_max_yearly: f64,
     /// Whether cash assets (e.g. the emergency fund) count towards the wealth that
     /// pays for retirement. Plans written before the setting existed counted them.
     #[serde(default = "yes")]
@@ -233,13 +230,6 @@ fn is_no(value: &bool) -> bool {
 
 fn yes() -> bool {
     true
-}
-
-/// Maximum pillar 3a payment per year for employees with a pension fund (2025/26).
-pub const DEFAULT_PILLAR3A_MAX_YEARLY: f64 = 7258.0;
-
-fn default_pillar3a_max_yearly() -> f64 {
-    DEFAULT_PILLAR3A_MAX_YEARLY
 }
 
 impl Assumptions {
@@ -271,9 +261,14 @@ impl FinancialPlan {
             .sum()
     }
 
+    /// Most that may be paid into the pillar 3a in the plan's year.
+    pub fn pillar3a_max_yearly(&self) -> f64 {
+        limits_of(self.assumptions.current_year()).pillar3a_max
+    }
+
     /// How much the planned pillar 3a payments exceed the yearly maximum, if they do.
     pub fn pillar3a_excess(&self) -> Option<f64> {
-        let excess = self.pillar3a_yearly_contribution() - self.assumptions.pillar3a_max_yearly;
+        let excess = self.pillar3a_yearly_contribution() - self.pillar3a_max_yearly();
         (excess > 0.5).then_some(excess)
     }
 }
@@ -296,11 +291,10 @@ pub enum AssumptionField {
     WithdrawalRate,
     Inflation,
     TargetReplacementRate,
-    Pillar3aMaxYearly,
 }
 
 impl AssumptionField {
-    pub const ALL: [AssumptionField; 8] = [
+    pub const ALL: [AssumptionField; 7] = [
         Self::CurrentYear,
         Self::RetirementYear,
         Self::MonthlyNetSalary,
@@ -308,7 +302,6 @@ impl AssumptionField {
         Self::WithdrawalRate,
         Self::Inflation,
         Self::TargetReplacementRate,
-        Self::Pillar3aMaxYearly,
     ];
 
     /// The label of the input, also used in messages.
@@ -321,7 +314,6 @@ impl AssumptionField {
             Self::WithdrawalRate => "Entnahmerate",
             Self::Inflation => "Inflation",
             Self::TargetReplacementRate => "Nötige Rente (vom Lohn)",
-            Self::Pillar3aMaxYearly => "3a-Maximum / Jahr",
         }
     }
 
@@ -335,7 +327,6 @@ impl AssumptionField {
             Self::WithdrawalRate => "withdrawalRate",
             Self::Inflation => "inflation",
             Self::TargetReplacementRate => "targetReplacementRate",
-            Self::Pillar3aMaxYearly => "pillar3aMaxYearly",
         }
     }
 
@@ -348,7 +339,6 @@ impl AssumptionField {
             Self::WithdrawalRate => a.withdrawal_rate,
             Self::Inflation => a.inflation,
             Self::TargetReplacementRate => a.target_replacement_rate,
-            Self::Pillar3aMaxYearly => a.pillar3a_max_yearly,
         }
     }
 
@@ -361,7 +351,6 @@ impl AssumptionField {
             Self::WithdrawalRate => &mut a.withdrawal_rate,
             Self::Inflation => &mut a.inflation,
             Self::TargetReplacementRate => &mut a.target_replacement_rate,
-            Self::Pillar3aMaxYearly => &mut a.pillar3a_max_yearly,
         };
         *field = value;
     }

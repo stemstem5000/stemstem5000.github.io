@@ -2,12 +2,14 @@
 //! Answers are kept as a draft (fields may still be empty) and turned into a
 //! validated plan at the end.
 
+use std::borrow::Cow;
+
 use finanzapp_core::pensions::{ahv_pension_for_net_salary, career_share, pension_fund_for_net_salary};
+use finanzapp_core::yearly_limits::limits_of;
 use finanzapp_core::{
-    DEFAULT_INFLATION, DEFAULT_PILLAR3A_MAX_YEARLY, DEFAULT_PLAN_UNTIL_AGE, DEFAULT_RETIREMENT_AGE,
-    DEFAULT_TARGET_REPLACEMENT_RATE, DEFAULT_WITHDRAWAL_RATE, FinancialPlan, InvestmentAnswer, RetiredAnswers,
-    SavingsAnswer, WizardAnswers, evaluate_plan, plan_from_wizard, retired_plan_from_wizard, retirement_year_of,
-    validate_plan,
+    DEFAULT_INFLATION, DEFAULT_PLAN_UNTIL_AGE, DEFAULT_RETIREMENT_AGE, DEFAULT_TARGET_REPLACEMENT_RATE,
+    DEFAULT_WITHDRAWAL_RATE, FinancialPlan, InvestmentAnswer, RetiredAnswers, SavingsAnswer, WizardAnswers,
+    evaluate_plan, plan_from_wizard, retired_plan_from_wizard, retirement_year_of, validate_plan,
 };
 use leptos::prelude::*;
 
@@ -324,13 +326,12 @@ fn intro(step: usize, retired: bool) -> &'static str {
     }
 }
 
-const RETURN_HINT: &str =
-    "Dein Base Case: was du im Durchschnitt realistisch erwartest. Höhere Renditen gehen meist mit stärkeren Schwankungen einher.";
+const RETURN_HINT: &str = "Dein Base Case: was du im Durchschnitt realistisch erwartest. Höhere Renditen gehen meist mit stärkeren Schwankungen einher.";
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Default)]
 struct SavingsHints {
     balance: Option<&'static str>,
-    monthly_contribution: Option<&'static str>,
+    monthly_contribution: Option<Cow<'static, str>>,
     expected_return: Option<&'static str>,
 }
 
@@ -359,7 +360,7 @@ fn savings_fields(
             <NumberField label="Stand heute" unit="CHF" hint=hints.balance.unwrap_or_default()
                 value=read(|s| s.balance) on_change=write(|s, v| s.balance = v) />
             {move || saves.get().then(|| view! {
-                <NumberField label="Sparen pro Monat" unit="CHF" hint=hints.monthly_contribution.unwrap_or_default()
+                <NumberField label="Sparen pro Monat" unit="CHF" hint=hints.monthly_contribution.clone().unwrap_or_default()
                     value=read(|s| s.monthly_contribution) on_change=write(|s, v| s.monthly_contribution = v) />
             })}
             <NumberField label=return_label percent=true hint=hints.expected_return.unwrap_or_default()
@@ -497,7 +498,7 @@ fn step_emergency_fund(draft: RwSignal<Draft>) -> impl IntoView {
         |d| Some(&mut d.emergency_fund),
         "Zins pro Jahr",
         SavingsHints {
-            monthly_contribution: Some("Falls du den Notgroschen noch aufbaust. Sonst 0."),
+            monthly_contribution: Some("Falls du den Notgroschen noch aufbaust. Sonst 0.".into()),
             expected_return: Some("Den aktuellen Zins deines Sparkontos findest du im E-Banking."),
             ..SavingsHints::default()
         },
@@ -506,13 +507,16 @@ fn step_emergency_fund(draft: RwSignal<Draft>) -> impl IntoView {
 
 fn step_pillar3a(draft: RwSignal<Draft>) -> impl IntoView {
     let has = move || draft.with(|d| d.has_pillar3a);
+    let year = today().year;
+    let max = limits_of(year).pillar3a_max;
     view! {
         {choice("Säule 3a vorhanden?", [(true, "Ja, habe ich"), (false, "Nein")], has,
             move |value| draft.update(|d| d.has_pillar3a = Some(value)))}
         <Show when=move || has() == Some(true)>
             {savings_fields(draft, |d| Some(&mut d.pillar3a), "Erwartete Rendite p.a.", SavingsHints {
                 balance: Some("Zusammen über alle deine 3a-Konten und -Depots."),
-                monthly_contribution: Some("Mit Pensionskasse höchstens 7'258 pro Jahr (2026), also rund 605 pro Monat."),
+                monthly_contribution: Some(format!("Mit Pensionskasse höchstens {} pro Jahr ({year}), also rund {} pro Monat.",
+                    format_amount(max), format_amount((max / 12.0).round())).into()),
                 expected_return: Some("Ein 3a-Konto bringt meist nur einen tiefen Zins, eine Wertschriftenlösung je nach Aktienanteil mehr – mit Schwankungen."),
             })}
             {move || draft.with(|d| {
@@ -520,10 +524,10 @@ fn step_pillar3a(draft: RwSignal<Draft>) -> impl IntoView {
                     return None;
                 }
                 let yearly = d.pillar3a.monthly_contribution.filter(|v| v.is_finite())? * 12.0;
-                (yearly > DEFAULT_PILLAR3A_MAX_YEARLY + 0.5).then(|| view! {
+                (yearly > max + 0.5).then(|| view! {
                     <p class="wizard-note wizard-note--warning" role="status">
                         "Das wären " {format_amount(yearly)} " pro Jahr. In die Säule 3a darfst du höchstens "
-                        {format_amount(DEFAULT_PILLAR3A_MAX_YEARLY)} " einzahlen; spar den Rest besser im nächsten Schritt als freie Anlage."
+                        {format_amount(max)} " einzahlen; spar den Rest besser im nächsten Schritt als freie Anlage."
                     </p>
                 })
             })}
@@ -612,7 +616,7 @@ fn step_assumptions(draft: RwSignal<Draft>) -> impl IntoView {
             {field("Nötige Rente (vom Lohn)", "Wie viel deines heutigen Lohns du im Alter zum Leben brauchst. Oft rechnet man mit 70–80 %.", |d| &mut d.target_replacement_rate)}
             {pension_field("AHV-Rente pro Monat",
                 "Kennst du sie nicht, lass das Feld leer: Ich schätze sie aus deinem Lohn. Genau erfährst du sie mit einer Rentenvorausberechnung deiner Ausgleichskasse. Die 13. AHV-Rente rechne ich dazu.",
-                |d| &mut d.ahv_monthly, ahv_pension_for_net_salary)}
+                |d| &mut d.ahv_monthly, |salary, payments| ahv_pension_for_net_salary(salary, payments, today().year))}
             {pension_field("Rente der Pensionskasse pro Monat",
                 "Steht auf deinem PK-Ausweis als voraussichtliche Altersrente (pro Jahr, also durch 12 teilen). Leer lassen: Ich rechne mit 25 % deines heutigen Lohns. Beides gilt in Franken des Pensionierungsjahres; ich rechne es mit der Inflation in die Kaufkraft von heute um.",
                 |d| &mut d.pension_fund_monthly, pension_fund_for_net_salary)}

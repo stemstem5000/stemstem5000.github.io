@@ -4,6 +4,7 @@ use finanzapp_core::scenarios::HIGHER_INFLATION;
 use finanzapp_core::{Asset, FinancialPlan, Outcome, PlanEvaluation, Scenario, run_scenario};
 use leptos::prelude::*;
 
+use super::info::{Info, More};
 use super::overview::StatusIcon;
 use crate::browser::{format_chf, format_percent, today};
 
@@ -95,6 +96,8 @@ fn assumptions_table(assets: &[Asset]) -> impl IntoView + use<> {
 /// Nothing without a need or without money to live off: then there is nothing to compare.
 #[component]
 pub fn ScenariosCard(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluation)>) -> impl IntoView {
+    // Outside the content, so what is unfolded stays so when the figures change.
+    let (stress_open, assumptions_open) = (RwSignal::new(false), RwSignal::new(false));
     move || {
         evaluated.with(|(plan, evaluation)| {
             let comparable = match &evaluation.drawdown {
@@ -125,19 +128,23 @@ pub fn ScenariosCard(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluat
                 });
                 view! { <ul class="scenarios">{rows.collect_view()}</ul> }
             };
+            let (stress_tests, assumptions) = (list(&Scenario::STRESS_TESTS), assumptions_table(&plan.assets));
+            let passed =
+                Scenario::STRESS_TESTS.iter().filter(|&&s| run_scenario(plan, s, today()).is_enough()).count();
+            let stress_detail = format!("{passed} von {} bestanden", Scenario::STRESS_TESTS.len());
             Some(view! {
                 <section class="card">
-                    <h2>"Szenarien"</h2>
-                    <p class="muted">
+                    <h2>"Szenarien" <Info about="Szenarien">
                         "Was, wenn deine Anlagen über all die Jahre schlechter oder besser laufen als erwartet? "
-                        "Beträge in heutiger Kaufkraft."
-                    </p>
+                        "Beträge in heutiger Kaufkraft. Das sind Beispiele, keine Vorhersagen."
+                    </Info></h2>
                     {list(&Scenario::CASES)}
-                    <h3>"Belastungsproben"</h3>
-                    <p class="muted">"Dein Base Case, wenn eine einzelne Sache schiefgeht."</p>
-                    {list(&Scenario::STRESS_TESTS)}
-                    <h3>"Womit gerechnet wird"</h3>
-                    {assumptions_table(&plan.assets)}
+                    <More title="Belastungsproben" detail=stress_detail open=stress_open>
+                        <p class="muted">"Dein Base Case, wenn eine einzelne Sache schiefgeht."</p>
+                        {stress_tests}
+                    </More>
+                    <More title="Womit gerechnet wird" detail="Rendite und Crash pro Anlage" open=assumptions_open>
+                    {assumptions}
                     <p class="muted scenarios__note">
                         "Je stärker eine Anlage schwankt, desto weiter liegen Bear und Bull Case auseinander. Rendite und "
                         "Schwankung änderst du unter «Eingaben». "
@@ -146,8 +153,8 @@ pub fn ScenariosCard(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluat
                         } else {
                             "Nach dem Crash bleibt bis zur Pensionierung keine Zeit, den Verlust aufzuholen. "
                         }}
-                        "Das sind Beispiele, keine Vorhersagen."
                     </p>
+                    </More>
                 </section>
             })
         })

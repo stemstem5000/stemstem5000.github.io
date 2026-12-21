@@ -1,4 +1,8 @@
+use std::borrow::Cow;
+
 use leptos::prelude::*;
+
+use super::info::Info;
 
 /// Thousands separator as `Intl` writes it for de-CH (`1’234`), like the rest of the app.
 const GROUP_SEPARATOR: char = '’';
@@ -73,8 +77,11 @@ pub fn NumberField(
     optional: bool,
     #[prop(into, optional)] error: MaybeProp<String>,
     /// Short explanation shown below the field; empty for none.
+    #[prop(into, optional)]
+    hint: Cow<'static, str>,
+    /// Longer explanation behind an info symbol next to the label; empty for none.
     #[prop(optional)]
-    hint: &'static str,
+    info: &'static str,
     /// The field's path in validation messages, so a message can lead to it.
     #[prop(into, optional)]
     path: MaybeProp<String>,
@@ -106,10 +113,15 @@ pub fn NumberField(
     let has_error = move || error.get().is_some();
     view! {
         <label class="field" class:field--invalid=has_error>
-            <span class="field__label">{label}</span>
+            <span class="field__label">
+                {label}
+                {(!info.is_empty()).then(|| view! { <Info about=label>{info}</Info> })}
+            </span>
             <span class="field__control">
                 <input
                     inputmode="decimal"
+                    // Without the info symbol, which is inside the label.
+                    aria-label=(!info.is_empty()).then_some(label)
                     data-path=move || path.get()
                     placeholder=move || placeholder.get()
                     prop:value=move || text.get()
@@ -126,7 +138,7 @@ pub fn NumberField(
             </span>
             {move || match error.get() {
                 Some(message) => Some(view! { <span class="field__error">{message}</span> }.into_any()),
-                None if !hint.is_empty() => Some(view! { <span class="field__hint">{hint}</span> }.into_any()),
+                None if !hint.is_empty() => Some(view! { <span class="field__hint">{hint.to_string()}</span> }.into_any()),
                 None => None,
             }}
         </label>

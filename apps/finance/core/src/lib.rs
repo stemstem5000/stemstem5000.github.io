@@ -17,6 +17,7 @@ pub mod storage;
 pub mod summary;
 pub mod validation;
 pub mod wizard;
+pub mod yearly_limits;
 
 pub use checks::{CheckKind, CheckResult, run_checks, run_drawdown_checks};
 pub use drawdown::{Drawdown, DrawdownRow, YearFlows, draw_down};

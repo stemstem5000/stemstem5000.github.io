@@ -3,10 +3,7 @@
 
 use crate::drawdown::planned_withdrawals;
 use crate::pensions::{average_monthly_salary, estimated_ahv_monthly, estimated_pension_fund_monthly};
-use crate::plan::{
-    Amounts, Asset, AssetCategory, Assumptions, CalendarDate, DEFAULT_PILLAR3A_MAX_YEARLY, FinancialPlan, Phase,
-    YearEndSnapshot,
-};
+use crate::plan::{Amounts, Asset, AssetCategory, Assumptions, CalendarDate, FinancialPlan, Phase, YearEndSnapshot};
 
 /// Common starting values for the general assumptions; users adjust them.
 pub const DEFAULT_WITHDRAWAL_RATE: f64 = 0.04;
@@ -30,7 +27,6 @@ pub fn create_empty_plan(current_year: i32) -> FinancialPlan {
             ahv_monthly: None,
             pension_fund_monthly: None,
             career_gaps: false,
-            pillar3a_max_yearly: DEFAULT_PILLAR3A_MAX_YEARLY,
             cash_counts_for_retirement: false,
             contributions_grow_with_inflation: false,
             target_replacement_rate: DEFAULT_TARGET_REPLACEMENT_RATE,
@@ -59,7 +55,6 @@ pub fn retire(plan: &mut FinancialPlan) {
     or(&mut a.monthly_net_salary, defaults.monthly_net_salary);
     or(&mut a.withdrawal_rate, defaults.withdrawal_rate);
     or(&mut a.target_replacement_rate, defaults.target_replacement_rate);
-    or(&mut a.pillar3a_max_yearly, defaults.pillar3a_max_yearly);
     for asset in &mut plan.assets {
         or(&mut asset.monthly_contribution, 0.0);
     }

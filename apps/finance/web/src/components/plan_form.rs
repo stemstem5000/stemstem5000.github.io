@@ -11,9 +11,10 @@ use finanzapp_core::{
 };
 use leptos::prelude::*;
 
+use super::info::{Info, More};
 use super::number_field::NumberField;
 use super::retirement::switch_to_retirement;
-use crate::browser::{confirm, format_amount};
+use crate::browser::{confirm, format_amount, format_percent};
 use crate::draft::PlanDraft;
 
 fn error_at(editor: PlanDraft, path: String) -> Signal<Option<String>> {
@@ -26,14 +27,13 @@ struct AssumptionInput {
     field: AssumptionField,
     unit: Option<&'static str>,
     percent: bool,
-    hint: &'static str,
 }
 
 const fn input(field: AssumptionField, unit: Option<&'static str>, percent: bool) -> AssumptionInput {
-    AssumptionInput { field, unit, percent, hint: "" }
+    AssumptionInput { field, unit, percent }
 }
 
-const ASSUMPTION_GROUPS: [(&str, &[AssumptionInput]); 3] = [
+const ASSUMPTION_GROUPS: [(&str, &[AssumptionInput]); 2] = [
     (
         "Zeitraum",
         &[input(AssumptionField::CurrentYear, None, false), input(AssumptionField::RetirementYear, None, false)],
@@ -43,21 +43,21 @@ const ASSUMPTION_GROUPS: [(&str, &[AssumptionInput]); 3] = [
         &[
             input(AssumptionField::MonthlyNetSalary, Some("CHF"), false),
             input(AssumptionField::SalaryPaymentsPerYear, None, false),
-            AssumptionInput {
-                hint: "Höchstbetrag für die Säule 3a mit Pensionskasse, 2026: 7'258. Der Bund passt ihn ab und zu an.",
-                ..input(AssumptionField::Pillar3aMaxYearly, Some("CHF"), false)
-            },
-        ],
-    ),
-    (
-        "Pension",
-        &[
-            input(AssumptionField::WithdrawalRate, None, true),
-            input(AssumptionField::Inflation, None, true),
-            input(AssumptionField::TargetReplacementRate, None, true),
         ],
     ),
 ];
+
+/// Under «Erweitert»: most people keep the usual values.
+const PENSION_INPUTS: [AssumptionInput; 3] = [
+    input(AssumptionField::WithdrawalRate, None, true),
+    input(AssumptionField::Inflation, None, true),
+    input(AssumptionField::TargetReplacementRate, None, true),
+];
+
+/// A rate for the line of a folded section; «–» while the input is invalid.
+fn rate_text(rate: f64) -> String {
+    if rate.is_finite() { format_percent(rate) } else { "–".to_owned() }
+}
 
 /// 12, 13 or 14 salaries a year; only these are valid.
 #[component]
@@ -91,14 +91,14 @@ fn PensionInputs(editor: PlanDraft) -> impl IntoView {
     let draft = editor.draft;
     let field = move |label: &'static str,
                       key: &'static str,
-                      hint: &'static str,
+                      info: &'static str,
                       get: Get,
                       set: Set,
                       estimate: fn(&Assumptions) -> f64| {
         let placeholder =
             Signal::derive(move || draft.with(|p| format!("Schätzung {}", format_amount(estimate(&p.assumptions)))));
         view! {
-            <NumberField label unit="CHF" optional=true hint placeholder
+            <NumberField label unit="CHF" optional=true info placeholder
                 path=format!("assumptions.{key}")
                 value=Signal::derive(move || draft.with(|p| get(&p.assumptions)))
                 error=error_at(editor, format!("assumptions.{key}"))
@@ -122,6 +122,19 @@ fn PensionInputs(editor: PlanDraft) -> impl IntoView {
     }
 }
 
+fn assumption_info(field: AssumptionField) -> &'static str {
+    match field {
+        AssumptionField::WithdrawalRate => {
+            "So viel Prozent deines Vermögens entnimmst du im Alter pro Jahr. 4 % ist eine verbreitete Faustregel."
+        }
+        AssumptionField::Inflation => "Damit rechnet die App alle Beträge in die Kaufkraft von heute um.",
+        AssumptionField::TargetReplacementRate => {
+            "Wie viel deines heutigen Lohns du im Alter zum Leben brauchst. Oft rechnet man mit 70–80 %."
+        }
+        _ => "",
+    }
+}
+
 /// One of the general assumptions; it must have a value.
 fn assumption_field(editor: PlanDraft, f: &AssumptionInput) -> impl IntoView + use<> {
     let draft = editor.draft;
@@ -132,7 +145,7 @@ fn assumption_field(editor: PlanDraft, f: &AssumptionInput) -> impl IntoView + u
             path=format!("assumptions.{}", field.key())
             unit=f.unit.unwrap_or_default()
             percent=f.percent
-            hint=f.hint
+            info=assumption_info(f.field)
             value=Signal::derive(move || Some(draft.with(|p| field.get(&p.assumptions))))
             error=error_at(editor, format!("assumptions.{}", field.key()))
             on_change={move |v: Option<f64>| draft.update(|p| field.set(&mut p.assumptions, v.unwrap_or(f64::NAN)))}
@@ -146,7 +159,12 @@ fn PhaseChoice(editor: PlanDraft) -> impl IntoView {
     let retired = move || editor.draft.with(|p| p.assumptions.is_retired());
     view! {
         <fieldset class="form-group phase-choice">
-            <legend>"Lebensphase"</legend>
+            <legend>
+                "Lebensphase"
+                <Info about="Lebensphase">
+                    "Beim Umstellen bleibt alles gespeichert: Anlagen, Historie und die Angaben der anderen Lebensphase."
+                </Info>
+            </legend>
             <div class="phase-choice__options">
                 <label class="checkbox">
                     <input type="radio" name="phase" prop:checked=move || !retired()
@@ -158,9 +176,6 @@ fn PhaseChoice(editor: PlanDraft) -> impl IntoView {
                     "Ich bin pensioniert"
                 </label>
             </div>
-            <span class="field__hint">
-                "Beim Umstellen bleibt alles gespeichert: Anlagen, Historie und die Angaben der anderen Lebensphase."
-            </span>
         </fieldset>
     }
 }
@@ -170,16 +185,18 @@ fn PhaseChoice(editor: PlanDraft) -> impl IntoView {
 fn RetiredAssumptions(editor: PlanDraft) -> impl IntoView {
     type Get = fn(&Assumptions) -> Option<f64>;
     type Set = fn(&mut Assumptions, Option<f64>);
+    let detail =
+        Signal::derive(move || editor.draft.with(|p| format!("Inflation {}", rate_text(p.assumptions.inflation))));
     let draft = editor.draft;
     let field = move |label: &'static str,
                       unit: &'static str,
                       key: &'static str,
-                      hint: &'static str,
+                      info: &'static str,
                       placeholder: Option<String>,
                       get: Get,
                       set: Set| {
         view! {
-            <NumberField label unit optional=true hint placeholder=MaybeProp::from(placeholder)
+            <NumberField label unit optional=true info placeholder=MaybeProp::from(placeholder)
                 path=format!("assumptions.{key}")
                 value=Signal::derive(move || draft.with(|p| get(&p.assumptions)))
                 error=error_at(editor, format!("assumptions.{key}"))
@@ -201,7 +218,6 @@ fn RetiredAssumptions(editor: PlanDraft) -> impl IntoView {
                 {field("Bedarf pro Monat", "CHF", "monthlyNeed",
                     "Alles, was du zum Leben brauchst, mit Steuern und Krankenkasse. Was nur einmal im Jahr kommt, geteilt durch 12.",
                     None, |a| a.monthly_need, |a, v| a.monthly_need = v)}
-                {assumption_field(editor, &input(AssumptionField::Inflation, None, true))}
             </fieldset>
             <fieldset class="form-group">
                 <legend>"Renten pro Monat"</legend>
@@ -212,11 +228,16 @@ fn RetiredAssumptions(editor: PlanDraft) -> impl IntoView {
                     "Der Betrag, den du jeden Monat bekommst. Hast du dir das Geld auszahlen lassen, trag 0 ein und erfasse es als Anlage.",
                     None, |a| a.pension_fund_monthly, |a, v| a.pension_fund_monthly = v)}
             </fieldset>
-            <fieldset class="form-group">
-                <legend>"Rechnung"</legend>
-                {cash_setting(editor)}
-            </fieldset>
         </div>
+        <More title="Erweitert" detail open=RwSignal::new(false)>
+            <div class="form-groups">
+                <fieldset class="form-group">
+                    <legend>"Rechnung"</legend>
+                    {assumption_field(editor, &input(AssumptionField::Inflation, None, true))}
+                    {cash_setting(editor)}
+                </fieldset>
+            </div>
+        </More>
     }
 }
 
@@ -235,6 +256,17 @@ fn AssumptionsSection(editor: PlanDraft) -> impl IntoView {
 
 #[component]
 fn WorkingAssumptions(editor: PlanDraft) -> impl IntoView {
+    let detail = Signal::derive(move || {
+        editor.draft.with(|p| {
+            let a = &p.assumptions;
+            format!(
+                "Entnahme {}, Inflation {}, nötige Rente {}",
+                rate_text(a.withdrawal_rate),
+                rate_text(a.inflation),
+                rate_text(a.target_replacement_rate)
+            )
+        })
+    });
     view! {
         <div class="form-groups">
             {ASSUMPTION_GROUPS.iter().map(|(title, fields)| view! {
@@ -249,8 +281,16 @@ fn WorkingAssumptions(editor: PlanDraft) -> impl IntoView {
                 </fieldset>
             }).collect_view()}
             <PensionInputs editor />
-            <CalculationSettings editor />
         </div>
+        <More title="Erweitert" detail open=RwSignal::new(false)>
+            <div class="form-groups">
+                <fieldset class="form-group">
+                    <legend>"Pension"</legend>
+                    {PENSION_INPUTS.iter().map(|f| assumption_field(editor, f)).collect_view()}
+                </fieldset>
+                <CalculationSettings editor />
+            </div>
+        </More>
     }
 }
 
@@ -258,7 +298,7 @@ fn WorkingAssumptions(editor: PlanDraft) -> impl IntoView {
 fn setting(
     editor: PlanDraft,
     label: &'static str,
-    hint: &'static str,
+    info: &'static str,
     get: fn(&Assumptions) -> bool,
     set: fn(&mut Assumptions, bool),
 ) -> impl IntoView {
@@ -271,7 +311,7 @@ fn setting(
                     on:change=move |ev| draft.update(|p| set(&mut p.assumptions, event_target_checked(&ev))) />
                 {label}
             </label>
-            <span class="field__hint">{hint}</span>
+            <Info about=label>{info}</Info>
         </div>
     }
 }
@@ -299,6 +339,8 @@ fn CalculationSettings(editor: PlanDraft) -> impl IntoView {
         </fieldset>
     }
 }
+
+const RETURN_INFO: &str = "Was du im Durchschnitt über viele Jahre realistisch erwartest, weder vorsichtig noch optimistisch: dein Base Case. Den schlechteren und den besseren Fall (Bear und Bull Case) rechnet die Übersicht unter «Szenarien» selbst, je nach Schwankung der Anlage.";
 
 #[component]
 fn AssetRow(editor: PlanDraft, id: String) -> impl IntoView {
@@ -353,6 +395,12 @@ fn AssetRow(editor: PlanDraft, id: String) -> impl IntoView {
             })
         })
     };
+    let detail = Signal::derive(move || {
+        risk.get().map_or_else(String::new, |(chosen, estimate, _)| match chosen {
+            Some(chosen) => format!("Schwankung {}", chosen.label()),
+            None => format!("Schwankung geschätzt: {}", estimate.label()),
+        })
+    });
     let id_name = id.clone();
     let id_category = id.clone();
     let id_risk = id.clone();
@@ -374,7 +422,7 @@ fn AssetRow(editor: PlanDraft, id: String) -> impl IntoView {
         move || {
             working.get().then(|| view! {
             <NumberField label="Kurs (optional)" unit="CHF" optional=true value error=err("unitPrice") path=path("unitPrice")
-                hint="Preis pro Stück, z. B. für Bitcoin. Die Auswertung zeigt dann den Kurs bei der Pensionierung." on_change />
+                info="Preis pro Stück, z. B. für Bitcoin. Die Auswertung zeigt dann den Kurs bei der Pensionierung." on_change />
         })
         }
     };
@@ -408,28 +456,30 @@ fn AssetRow(editor: PlanDraft, id: String) -> impl IntoView {
             <NumberField label="Stand heute" unit="CHF" value=read(|a| Some(a.balance)) error=err("balance") path=path("balance")
                 on_change=write(|a, v| a.balance = v.unwrap_or(f64::NAN)) />
             {saving}
-            <NumberField label="Rendite p.a." percent=true value=read(|a| Some(a.expected_return)) error=err("expectedReturn") path=path("expectedReturn")
+            <NumberField label="Rendite p.a." percent=true info=RETURN_INFO value=read(|a| Some(a.expected_return)) error=err("expectedReturn") path=path("expectedReturn")
                 on_change=write(|a, v| a.expected_return = v.unwrap_or(f64::NAN)) />
-            <label class="field">
-                <span class="field__label">"Schwankung"</span>
-                <select data-path=move || path("risk").get() on:change=move |ev| {
-                    let chosen = Risk::from_key(&event_target_value(&ev));
-                    draft.update(|p| if let Some(a) = asset_mut(p, &id_risk) { a.risk = chosen });
-                }>
-                    <option value="" prop:selected=move || risk.get().is_some_and(|(chosen, ..)| chosen.is_none())>
-                        "Geschätzt: " {move || risk.get().map(|(_, estimate, _)| estimate.label())}
-                    </option>
-                    {Risk::ALL.into_iter().map(|r| view! {
-                        <option value=r.key() prop:selected=move || risk.get().is_some_and(|(chosen, ..)| chosen == Some(r))>
-                            {r.label()}
+            <More title="Erweitert" detail open=RwSignal::new(false)>
+                <label class="field">
+                    <span class="field__label">"Schwankung"</span>
+                    <select data-path=move || path("risk").get() on:change=move |ev| {
+                        let chosen = Risk::from_key(&event_target_value(&ev));
+                        draft.update(|p| if let Some(a) = asset_mut(p, &id_risk) { a.risk = chosen });
+                    }>
+                        <option value="" prop:selected=move || risk.get().is_some_and(|(chosen, ..)| chosen.is_none())>
+                            "Geschätzt: " {move || risk.get().map(|(_, estimate, _)| estimate.label())}
                         </option>
-                    }).collect_view()}
-                </select>
-                {move || risk.get().is_some_and(|(chosen, _, priced)| chosen.is_none() && priced).then(|| view! {
-                    <span class="field__hint">"Für Krypto oder einzelne Aktien «sehr hoch» wählen."</span>
-                })}
-            </label>
-            {price}
+                        {Risk::ALL.into_iter().map(|r| view! {
+                            <option value=r.key() prop:selected=move || risk.get().is_some_and(|(chosen, ..)| chosen == Some(r))>
+                                {r.label()}
+                            </option>
+                        }).collect_view()}
+                    </select>
+                    {move || risk.get().is_some_and(|(chosen, _, priced)| chosen.is_none() && priced).then(|| view! {
+                        <span class="field__hint">"Für Krypto oder einzelne Aktien «sehr hoch» wählen."</span>
+                    })}
+                </label>
+                {price}
+            </More>
             <button
                 type="button"
                 class="button button--ghost"
@@ -451,11 +501,6 @@ fn AssetsSection(editor: PlanDraft) -> impl IntoView {
     let draft = editor.draft;
     view! {
         <div class="asset-list">
-            <p class="muted">
-                "Gib als Rendite deinen Base Case ein: was du im Durchschnitt über viele Jahre realistisch erwartest, weder "
-                "vorsichtig noch optimistisch. Den schlechteren und den besseren Fall (Bear und Bull Case) rechnet die "
-                "Übersicht unter «Szenarien» selbst, je nach Schwankung der Anlage."
-            </p>
             <For
                 each=move || draft.with(|p| p.assets.iter().map(|a| a.id.clone()).collect::<Vec<_>>())
                 key=|id| id.clone()
@@ -464,7 +509,7 @@ fn AssetsSection(editor: PlanDraft) -> impl IntoView {
             {move || draft.with(|p| p.pillar3a_excess().filter(|_| !p.assumptions.is_retired()).map(|excess| view! {
                 <p class="form-note" role="status">
                     "In die Säule 3a sind " {format_amount(p.pillar3a_yearly_contribution())} " pro Jahr geplant, "
-                    {format_amount(excess)} " mehr als das Maximum von " {format_amount(p.assumptions.pillar3a_max_yearly)}
+                    {format_amount(excess)} " mehr als das Maximum mit Pensionskasse von " {format_amount(p.pillar3a_max_yearly())}
                     ". Mehr lässt sich nicht einzahlen: Senke die Sparrate oder spare den Rest frei an."
                 </p>
             }))}
@@ -561,12 +606,6 @@ fn HistorySection(editor: PlanDraft) -> impl IntoView {
 
     view! {
         <div>
-            <p class="muted">
-                "Tatsächliche Werte vergangener Jahre: Stand am Jahresende und im Jahr eingezahlter Betrag "
-                "(Entnahmen negativ). Daraus berechnet der Reiter «Rendite» die erzielte Rendite. "
-                "«Jahr abschliessen» fragt die Stände am 31.12." {current_year}
-                " und die Einzahlungen ab und wechselt ins Folgejahr. Frühere Jahre fügst du mit «Jahr " {past_year} " hinzufügen» nachträglich ein."
-            </p>
             <div class="table-scroll">
                 <table class="table history-table">
                     <thead>
@@ -625,7 +664,14 @@ pub fn PlanForm(editor: PlanDraft) -> impl IntoView {
             <AssumptionsSection editor />
             <h3>"Anlagen"</h3>
             <AssetsSection editor />
-            <h3>"Historie"</h3>
+            <h3>
+                "Historie"
+                <Info about="Historie">
+                    "Tatsächliche Werte vergangener Jahre: Stand am Jahresende und im Jahr eingezahlter Betrag (Entnahmen "
+                    "negativ). Daraus berechnet der Reiter «Rendite» die erzielte Rendite. «Jahr abschliessen» fragt die "
+                    "Stände am 31.12. und die Einzahlungen ab und wechselt ins Folgejahr."
+                </Info>
+            </h3>
             <HistorySection editor />
         </section>
     }

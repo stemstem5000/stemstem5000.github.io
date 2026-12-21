@@ -17,6 +17,14 @@ pub const NEWS: &[News] = &[
     News {
         date: "2026-12-21",
         app: "Finanzen",
+        title: "Weniger Text, weniger Felder",
+        text: "Erklärungen öffnest du jetzt mit dem kleinen «i», und was du selten brauchst, steht unter «Erweitert». \
+               Das 3a-Maximum kennt die App selbst: 7'258 für 2026 und 7'373 für 2027. Ab 2027 schätzt sie auch die \
+               AHV mit den neuen Renten.",
+    },
+    News {
+        date: "2026-12-21",
+        app: "Finanzen",
         title: "Renten vorsichtiger schätzen",
         text: "Hast du ein paar Beitragslücken oder bis vor Kurzem deutlich weniger verdient? Kreuz es bei den Renten \
                an, dann schätzt die App AHV und Pensionskasse tiefer.",

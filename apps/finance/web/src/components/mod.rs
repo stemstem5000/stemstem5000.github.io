@@ -1,4 +1,5 @@
 pub mod close_year;
+pub mod info;
 pub mod modal;
 pub mod number_field;
 pub mod overview;

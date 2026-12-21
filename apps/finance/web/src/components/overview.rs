@@ -6,6 +6,7 @@ use finanzapp_core::{
 };
 use leptos::prelude::*;
 
+use super::info::Info;
 use super::wealth_chart::asset_color;
 use crate::browser::{format_amount, format_chf, format_percent, format_signed_amount};
 
@@ -54,8 +55,9 @@ pub fn PensionStatus(summary: PlanSummary, retirement_year: i32, target_replacem
         .into_any();
     }
     let pensions = p.pensions.clone();
+    let estimated = pensions.any_estimated();
     let pension_detail = view! {
-        <p class="muted pension__detail">
+        <Info about="AHV + PK">
             "AHV " {format_chf(pensions.ahv_monthly)} {pensions.ahv_estimated.then_some(" (geschätzt)")}
             ", 13-mal im Jahr · Pensionskasse " {format_chf(pensions.pension_fund_monthly)}
             {pensions.pension_fund_estimated.then_some(" (geschätzt)")} ", 12-mal im Jahr"
@@ -63,7 +65,7 @@ pub fn PensionStatus(summary: PlanSummary, retirement_year: i32, target_replacem
                 " ({} in Franken von {retirement_year})", format_chf(pensions.pension_fund_at_retirement)))}
             ". Alle Beträge in der Kaufkraft von heute."
             {pensions.any_estimated().then_some(" Genauere Werte kannst du unter «Eingaben» eintragen.")}
-        </p>
+        </Info>
     };
     let closed = p.gap_closed;
     let difference = p.surplus_monthly.abs();
@@ -120,13 +122,12 @@ pub fn PensionStatus(summary: PlanSummary, retirement_year: i32, target_replacem
             </div>
             {coverage_bar(p.state_monthly, p.own_monthly, p.required_monthly)}
             <ul class="legend pension__legend">
-                <li><span class="legend__swatch coverage__part--state"></span>"AHV + PK " <strong>{format_chf(p.state_monthly)}</strong>{need_share(p.state_monthly, p.required_monthly)}</li>
+                <li><span class="legend__swatch coverage__part--state"></span>{if estimated { "AHV + PK (geschätzt) " } else { "AHV + PK " }}<strong>{format_chf(p.state_monthly)}</strong>{need_share(p.state_monthly, p.required_monthly)}{pension_detail}</li>
                 <li><span class="legend__swatch coverage__part--own"></span>"aus eigenem Vermögen " <strong>{format_chf(p.own_monthly)}</strong>{need_share(p.own_monthly, p.required_monthly)}</li>
                 {(!closed).then(|| view! {
                     <li><span class="legend__swatch coverage__part--gap"></span>"Lücke " <strong>{format_chf(difference)}</strong></li>
                 })}
             </ul>
-            {pension_detail}
             {next}
         </section>
     }
@@ -226,8 +227,7 @@ pub fn AssetSummaryTable(summary: PlanSummary, retirement_year: i32, assets: Vec
     let category_of = |id: &str| assets.iter().find(|a| a.id == id).map(|a| a.category.label()).unwrap_or_default();
     view! {
         <section class="card">
-            <h2>"Anlagen"</h2>
-            <p class="muted">"Beträge in CHF. Darunter der Anteil am Total."</p>
+            <h2>"Anlagen" <Info about="Anlagen">"Beträge in CHF. Darunter der Anteil am Total."</Info></h2>
             <div class="table-scroll">
                 <table class="table">
                     <thead>
@@ -390,12 +390,11 @@ pub fn ProjectionTable(projection: Projection, assets: Vec<Asset>) -> impl IntoV
     let asset_count = assets.len();
     view! {
         <section class="card">
-            <h2>"Projektion"</h2>
-            <p class="muted">
+            <h2>"Projektion" <Info about="Projektion">
                 "Beträge in CHF, Bestand jeweils Ende Jahr. «Wert bei Pension» = Bestand des Jahres, ohne weitere "
                 "Einzahlungen bis zur Pensionierung verzinst; «erreicht» zeigt, wie viel des Vermögens bei der "
                 "Pensionierung damit schon angespart ist."
-            </p>
+            </Info></h2>
             <div class="table-scroll">
                 <table class="table projection-table">
                     <thead>
@@ -550,12 +549,11 @@ pub fn ReturnsView(performance: Performance) -> impl IntoView {
 
     view! {
         <section class="card">
-            <h2>"Rendite"</h2>
-            <p class="muted">
+            <h2>"Rendite" <Info about="Rendite">
                 "Erzielte Rendite aus der Historie: Gewinn = Endstand − Anfangsstand − Einzahlungen, geteilt durch "
                 "Anfangsstand plus halbe Einzahlungen (sie fliessen übers Jahr verteilt). Der Durchschnitt verkettet die "
                 "Jahresrenditen und ist damit unabhängig von der Höhe der Einzahlungen."
-            </p>
+            </Info></h2>
             {body}
         </section>
     }

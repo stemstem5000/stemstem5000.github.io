@@ -32,13 +32,16 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
   zeigt am Schluss, ob die Vorsorgelücke geschlossen ist.
 - **Eingaben**: Anlagen (Säule 3a, frei investiert, Liquidität) mit Stand, Sparrate,
   Rendite und optional einem Kurs. AHV- und PK-Rente pro Monat; leer geschätzt aus dem
-  Lohn (AHV-Rentenformel 2025/26, PK 25 % des Lohns), die 13. AHV-Rente eingerechnet.
+  Lohn (AHV-Rentenformel mit den Werten des Planjahrs, PK 25 % des Lohns), die 13. AHV-Rente eingerechnet.
   Mit Lücken oder bis vor Kurzem deutlich tieferem Lohn (ankreuzbar) sind beide
   Schätzungen 15 % tiefer, eine Faustregel.
   Die PK-Rente gilt wie auf dem PK-Ausweis in Franken des Pensionierungsjahres und wird
   mit der Inflation in heutige Kaufkraft umgerechnet, auch die Schätzung (25 % des heutigen
   Lohns, wie ein PK-Ausweis ohne Lohnerhöhungen); die AHV-Rente gilt in heutiger Kaufkraft.
-  3a-Maximum pro Jahr (vorgegeben 7'258), mit Hinweis, wenn die 3a-Sparrate darüber liegt.
+  Hinweis, wenn die 3a-Sparrate über dem Maximum mit Pensionskasse liegt. Dieses Maximum und die
+  AHV-Renten stehen pro Jahr in `core/src/yearly_limits.rs`; neue Beträge kommen dort dazu, bis
+  dahin gelten die letzten bekannten.
+  Erklärungen öffnen sich über ein Info-Symbol, seltener Gebrauchtes steht unter «Erweitert».
   Einstellbar, ob Liquidität (Notgroschen) zum Altersvermögen zählt und ob die Sparraten
   mit der Inflation steigen.
   Annahmen zu Pensionierung, Lohn, Entnahmerate,

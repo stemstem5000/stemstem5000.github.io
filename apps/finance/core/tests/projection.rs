@@ -15,7 +15,6 @@ fn simple_plan() -> FinancialPlan {
             ahv_monthly: Some(1500.0),
             pension_fund_monthly: Some(1000.0),
             career_gaps: false,
-            pillar3a_max_yearly: 7258.0,
             cash_counts_for_retirement: true,
             contributions_grow_with_inflation: false,
             target_replacement_rate: 0.8,
@@ -162,11 +161,25 @@ fn projects_unit_prices_to_retirement() {
 #[test]
 fn ahv_estimate_follows_the_ahv_formula() {
     use finanzapp_core::pensions::*;
-    assert_eq!(ahv_pension_for_income(0.0), AHV_MIN_MONTHLY);
-    assert_close(ahv_pension_for_income(15_120.0), 1260.0, 6);
-    assert_close(ahv_pension_for_income(45_360.0), 1915.2, 6);
-    assert_close(ahv_pension_for_income(90_720.0), 2520.0, 6);
-    assert_eq!(ahv_pension_for_income(200_000.0), AHV_MAX_MONTHLY);
+    assert_eq!(ahv_pension_for_income(0.0, 2026), 1260.0);
+    assert_close(ahv_pension_for_income(15_120.0, 2026), 1260.0, 6);
+    assert_close(ahv_pension_for_income(45_360.0, 2026), 1915.2, 6);
+    assert_close(ahv_pension_for_income(90_720.0, 2026), 2520.0, 6);
+    assert_eq!(ahv_pension_for_income(200_000.0, 2026), 2520.0);
+    assert_eq!(ahv_pension_for_income(0.0, 2027), 1280.0);
+    assert_close(ahv_pension_for_income(92_160.0, 2027), 2560.0, 6);
+    assert_eq!(ahv_pension_for_income(200_000.0, 2027), 2560.0);
+}
+
+#[test]
+fn yearly_limits_apply_from_their_year_and_the_last_ones_stay() {
+    use finanzapp_core::yearly_limits::*;
+    let max = |year| limits_of(year).pillar3a_max;
+    assert_eq!([2020, 2025, 2026, 2027, 2040].map(max), [7258.0, 7258.0, 7258.0, 7373.0, 7373.0]);
+    // By law the 3a maximum is 8 % of 72 lowest AHV pensions; catches typing errors.
+    for limits in YEARLY_LIMITS {
+        assert_eq!(limits.pillar3a_max, (limits.ahv_min_monthly * 72.0 * 0.08).round());
+    }
 }
 
 #[test]

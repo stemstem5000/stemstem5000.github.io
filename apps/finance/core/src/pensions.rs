@@ -5,7 +5,7 @@
 //!
 //! - AHV: in today's money, like the Rentenvorausberechnung of the Ausgleichskasse,
 //!   because the AHV adjusts its pensions to prices and wages. The estimate uses the
-//!   pension formula of the AHV with the values of 2025/26, applied to today's salary
+//!   pension formula of the AHV with the values of the plan's year, applied to today's salary
 //!   as if it had been earned over a full career. From December 2026 the AHV pays a
 //!   13th pension once a year, so a year has 13 AHV pensions.
 //! - PK: the PK-Ausweis states the expected pension in francs of the year of
@@ -19,10 +19,8 @@
 
 use crate::math::growth_factor;
 use crate::plan::Assumptions;
+use crate::yearly_limits::limits_of;
 
-/// Lowest and highest full single AHV pension per month (2025/26).
-pub const AHV_MIN_MONTHLY: f64 = 1260.0;
-pub const AHV_MAX_MONTHLY: f64 = 2520.0;
 /// AHV pensions per year, with the 13th AHV pension (from December 2026).
 pub const AHV_PAYMENTS_PER_YEAR: f64 = 13.0;
 /// PK pensions per year.
@@ -46,28 +44,30 @@ pub fn average_monthly_salary(a: &Assumptions) -> f64 {
     a.monthly_net_salary * a.salary_payments_per_year / 12.0
 }
 
-/// The AHV pension per month for an average yearly income (gross), by the AHV formula:
+/// The AHV pension per month for an average yearly income (gross), by the AHV formula of `year`:
 /// up to 36 minimum pensions of income 74 % of the minimum plus 13/600 of the income,
 /// above that 104 % of the minimum plus 8/600, between the minimum and the maximum pension.
-pub fn ahv_pension_for_income(yearly_income: f64) -> f64 {
-    let min = AHV_MIN_MONTHLY;
+pub fn ahv_pension_for_income(yearly_income: f64, year: i32) -> f64 {
+    let limits = limits_of(year);
+    let min = limits.ahv_min_monthly;
     let pension = if yearly_income <= 36.0 * min {
         0.74 * min + 13.0 / 600.0 * yearly_income
     } else {
         1.04 * min + 8.0 / 600.0 * yearly_income
     };
-    pension.clamp(AHV_MIN_MONTHLY, AHV_MAX_MONTHLY)
+    pension.clamp(min, limits.ahv_max_monthly())
 }
 
 /// AHV pension estimated from today's net salary.
 pub fn estimated_ahv_monthly(a: &Assumptions) -> f64 {
-    ahv_pension_for_net_salary(a.monthly_net_salary, a.salary_payments_per_year) * career_share(a.career_gaps)
+    ahv_pension_for_net_salary(a.monthly_net_salary, a.salary_payments_per_year, a.current_year())
+        * career_share(a.career_gaps)
 }
 
 /// AHV pension estimated from a net salary per month, paid `payments` times a year.
-pub fn ahv_pension_for_net_salary(monthly_net_salary: f64, payments: f64) -> f64 {
+pub fn ahv_pension_for_net_salary(monthly_net_salary: f64, payments: f64, year: i32) -> f64 {
     let yearly_gross = (monthly_net_salary * payments / NET_SHARE_OF_GROSS).max(0.0);
-    ahv_pension_for_income(if yearly_gross.is_finite() { yearly_gross } else { 0.0 })
+    ahv_pension_for_income(if yearly_gross.is_finite() { yearly_gross } else { 0.0 }, year)
 }
 
 /// PK pension estimated from today's net salary, in francs of the year of retirement
@@ -105,8 +105,7 @@ pub struct Pensions {
 impl Pensions {
     pub fn of(a: &Assumptions) -> Self {
         let inflation_until_retirement = inflation_until_retirement(a);
-        let pension_fund_at_retirement =
-            a.pension_fund_monthly.unwrap_or_else(|| estimated_pension_fund_monthly(a));
+        let pension_fund_at_retirement = a.pension_fund_monthly.unwrap_or_else(|| estimated_pension_fund_monthly(a));
         Pensions {
             ahv_monthly: a.ahv_monthly.unwrap_or_else(|| estimated_ahv_monthly(a)),
             ahv_estimated: a.ahv_monthly.is_none(),

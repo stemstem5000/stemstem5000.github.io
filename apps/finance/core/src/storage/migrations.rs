@@ -43,11 +43,12 @@ fn split_state_pension(mut raw: Value) -> Value {
     let number = |key: &str| assumptions.get(key).and_then(Value::as_f64);
     let (Some(rate), Some(salary)) = (rate.as_f64(), number("monthlyNetSalary")) else { return raw };
     let payments = number("salaryPaymentsPerYear").unwrap_or(12.0);
+    let year = number("currentYear").unwrap_or(0.0) as i32;
     let total = rate * salary;
     if !total.is_finite() || total < 0.0 {
         return raw;
     }
-    let ahv = ahv_pension_for_net_salary(salary, payments).min(total).round();
+    let ahv = ahv_pension_for_net_salary(salary, payments, year).min(total).round();
     let pension_fund = (total - ahv).max(0.0).round();
     // In the order of the fields, before targetReplacementRate.
     let target = assumptions.shift_remove("targetReplacementRate");

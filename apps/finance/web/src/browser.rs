@@ -27,6 +27,10 @@ pub fn focus_field(path: &str) -> bool {
     let Some(element) = window().document().and_then(|d| d.query_selector(&selector).ok().flatten()) else {
         return false;
     };
+    // A field inside a folded section shows only once the section is open.
+    if let Ok(Some(folded)) = element.closest("details:not([open])") {
+        let _ = folded.set_attribute("open", "");
+    }
     let call = |method: &str, argument: JsValue| {
         if let Ok(function) = Reflect::get(&element, &method.into()).and_then(|f| f.dyn_into::<Function>()) {
             let _ = function.call1(&element, &argument);
@@ -35,6 +39,39 @@ pub fn focus_field(path: &str) -> bool {
     call("focus", options(&[("preventScroll", true.into())]).into());
     call("scrollIntoView", options(&[("block", "center".into()), ("behavior", "smooth".into())]).into());
     true
+}
+
+/// Calls a popover method; browsers without popovers show the text on the page anyway.
+fn call_popover(popover: &web_sys::Element, method: &str) {
+    if let Ok(function) = Reflect::get(popover, &method.into()).and_then(|f| f.dyn_into::<Function>()) {
+        let _ = function.call0(popover); // throws if it is in that state already
+    }
+}
+
+pub fn show_popover(popover: &web_sys::Element) {
+    call_popover(popover, "showPopover");
+}
+
+pub fn hide_popover(popover: &web_sys::Element) {
+    call_popover(popover, "hidePopover");
+}
+
+/// Puts a popover below its button, or above it in the lower part of the window, within the edges.
+pub fn place_popover(button: &web_sys::Element, popover: &web_sys::Element) {
+    const WIDTH: f64 = 320.0;
+    const MARGIN: f64 = 12.0;
+    const GAP: f64 = 6.0;
+    let size = |value: Result<JsValue, JsValue>| value.ok().and_then(|v| v.as_f64()).unwrap_or(0.0);
+    let (window_width, window_height) = (size(window().inner_width()), size(window().inner_height()));
+    let rect = button.get_bounding_client_rect();
+    let width = WIDTH.min(window_width - 2.0 * MARGIN);
+    let left = (rect.left() - MARGIN).min(window_width - width - MARGIN).max(MARGIN);
+    let vertical = if rect.bottom() > window_height * 0.55 {
+        format!("top: auto; bottom: {}px", window_height - rect.top() + GAP)
+    } else {
+        format!("top: {}px; bottom: auto", rect.bottom() + GAP)
+    };
+    let _ = popover.set_attribute("style", &format!("width: {width}px; left: {left}px; {vertical}"));
 }
 
 pub fn confirm(message: &str) -> bool {
