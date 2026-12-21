@@ -22,6 +22,9 @@ anzeigen» wiederherstellen. Ohne
 eingetippten Token gilt der Zugang dieses Geräts. Die Apps stehen in `SPACE_APPS` in
 `web/src/main.rs`; ihre Einstellungen (`SPACE_APP`) liegen im `core` jeder App.
 
+Wer keinen Zugang hat, fragt unter «Anmelden» danach: Es entsteht ein Link mit Name und Nachricht, den die Person
+dem Admin schickt. Öffnet der Admin ihn, erscheint die Anfrage im Adminbereich, der Name ist schon eingetragen.
+
 ## Feedback
 
 Unter «Feedback» (`#feedback`) melden alle mit einem Konto Fehler, Anregungen und Wünsche für neue
@@ -49,7 +52,7 @@ einfachen Worten. Die Startseite zeigt pro Gerät, wie viele Einträge noch nich
 
 | Ordner | Inhalt |
 |---|---|
-| `core/` | Liste der Apps und Fusszeile (reines Rust), dazu Tests in `core/tests/` |
+| `core/` | Liste der Apps, Neuigkeiten und die Texte von «Über die Apps» (`#info`) (reines Rust), dazu Tests in `core/tests/` |
 | `web/` | Oberfläche mit Leptos (CSR) |
 | `assets/` | Stylesheet, Icons (`icons/src/` mit den SVG-Quellen), Manifest und `boot.js`, das das WebAssembly startet |
 | `index.html`, `Trunk.toml` | Einstieg für Trunk |
@@ -79,7 +82,7 @@ trunk serve          # http://localhost:8080
    `[workspace.dependencies]`. `scripts/build.sh` baut sie nach `/<pfad>/`;
    für die Veröffentlichung gehört sie in die Liste `matrix.app` in `deploy.yml`.
 2. Icon (quadratisches PNG, z. B. `icon-192.png` der App) nach `assets/icons/` kopieren.
-3. In `core/src/lib.rs` einen Eintrag in `APPS` ergänzen. Die Tests prüfen, dass das Icon existiert.
+3. In `core/src/lib.rs` einen Eintrag in `APPS` ergänzen (`about` steht auf der Seite «Über die Apps»). Die Tests prüfen, dass das Icon existiert.
 4. Hat die App gemeinsame Bereiche: ihr `SPACE_APP` in `SPACE_APPS` (`web/src/main.rs`) eintragen,
    dann erscheint sie in der Admin-Übersicht.
 

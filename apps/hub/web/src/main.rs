@@ -4,23 +4,27 @@
 //! spaces of every app.
 //! At `#feedback` people report bugs and wishes (see [`tickets`]).
 //! At `#neuigkeiten` they read what is new (see [`news`]).
-//! At `#anmelden` signing in (or creating the account) without opening an app.
+//! At `#info` is how to install the apps and where the data is (see [`info`]).
+//! At `#anmelden` signing in (or creating the account) without opening an app,
+//! or asking for access. Such a request is a link (`#request=…`) that opens the
+//! admin page.
 //! A personal access link (`#access=…`) opened here is kept for every app and
 //! leads to signing in.
 
+mod info;
 mod news;
 mod tickets;
 
-use hub_core::{APPS, FOOTER, INSTALL, INSTALL_INTRO, INSTALL_NOTE, INSTALL_TITLE};
+use hub_core::APPS;
 use leptos::prelude::*;
-use spaces_core::links::parse_access;
+use spaces_core::links::{SpaceRequest, parse_access, parse_request};
 use spaces_web::SpaceApp;
 use spaces_web::account::{note_app, signed_in_user};
 use spaces_web::state::fill_space_lists;
 use spaces_web::browser::{app_url, location_hash, replace_url, scroll_to_top, window};
 use spaces_web::components::admin::{AccessLinkForm, AccountOverview, AdminGate, SpaceOverview};
 use spaces_web::components::settings::AccountSettings;
-use spaces_web::components::start::{AccountForm, gear_icon, mark_hub_shown};
+use spaces_web::components::start::{AccountForm, RequestCard, gear_icon, mark_hub_shown};
 use spaces_web::device::{load_own_access, store_grant};
 
 /// The apps with shared spaces. The first one (Budget) also opens the admin area, so it stays first.
@@ -48,6 +52,7 @@ enum Page {
     Admin,
     Tickets,
     News,
+    Info,
 }
 
 fn page() -> Page {
@@ -56,7 +61,9 @@ fn page() -> Page {
         "#einstellungen" => Page::Settings,
         "#anmelden" => Page::SignIn,
         news::HASH => Page::News,
+        info::HASH => Page::Info,
         hash if hash.starts_with(tickets::HASH) => Page::Tickets,
+        hash if parse_request(hash).is_some() => Page::Admin,
         _ => Page::Home,
     }
 }
@@ -78,8 +85,11 @@ fn Root() -> impl IntoView {
     tickets::prepare_admin_key();
     // An access link just opened: straight on to signing in.
     let welcomed = RwSignal::new(take_access());
+    // Someone's request for access, opened from its link.
+    let request = RwSignal::new(parse_request(&location_hash()));
     let current = RwSignal::new(if welcomed.get_untracked() { Page::SignIn } else { page() });
     let listener = window_event_listener_untyped("hashchange", move |_| {
+        request.set(parse_request(&location_hash()));
         if take_access() {
             welcomed.set(true);
             current.set(Page::SignIn);
@@ -92,14 +102,16 @@ fn Root() -> impl IntoView {
     on_cleanup(move || listener.remove());
     let leave = move || {
         replace_url(&window().location().pathname().unwrap_or_default());
+        request.set(None);
         current.set(Page::Home);
     };
     move || match current.get() {
-        Page::Admin => view! { <Admin on_back=leave /> }.into_any(),
+        Page::Admin => view! { <Admin request on_back=leave /> }.into_any(),
         Page::Settings => view! { <Settings on_back=leave /> }.into_any(),
         Page::SignIn => view! { <SignIn welcomed on_back=leave /> }.into_any(),
         Page::Tickets => view! { <tickets::TicketsPage on_back=leave /> }.into_any(),
         Page::News => view! { <news::NewsPage on_back=leave /> }.into_any(),
+        Page::Info => view! { <info::InfoPage on_back=leave /> }.into_any(),
         Page::Home => view! { <Home /> }.into_any(),
     }
 }
@@ -182,6 +194,8 @@ fn SignIn(welcomed: RwSignal<bool>, #[prop(into)] on_back: Callback<()>) -> impl
                                 </button>
                             </div>
                         </form>
+                        // For those who have no link yet.
+                        <RequestCard subject="alle Apps" />
                     }
                     .into_any()
                 }
@@ -217,7 +231,7 @@ fn Settings(#[prop(into)] on_back: Callback<()>) -> impl IntoView {
 /// Personal access links, the accounts, and all spaces of all apps in the data
 /// repository with their names and when each was last changed.
 #[component]
-fn Admin(#[prop(into)] on_back: Callback<()>) -> impl IntoView {
+fn Admin(request: RwSignal<Option<SpaceRequest>>, #[prop(into)] on_back: Callback<()>) -> impl IntoView {
     let back = move |_| on_back.run(());
     view! {
         <main class="screen admin">
@@ -226,22 +240,41 @@ fn Admin(#[prop(into)] on_back: Callback<()>) -> impl IntoView {
                 <h1>"Admin"</h1>
             </header>
             <AdminGate app=SPACE_APPS[0]>
-                <AdminContent />
+                <AdminContent request />
             </AdminGate>
         </main>
     }
 }
 
 #[component]
-fn AdminContent() -> impl IntoView {
+fn AdminContent(request: RwSignal<Option<SpaceRequest>>) -> impl IntoView {
     let token = RwSignal::new(String::new());
     let person = RwSignal::new(String::new());
+    // Whom the link is for: their request names them.
+    Effect::new(move |_| {
+        if let Some(name) = request.with(|r| r.as_ref().map(|r| r.name.to_lowercase())) {
+            person.set(name);
+        }
+    });
+    let dismiss = move |_| {
+        replace_url("#admin");
+        person.set(String::new());
+        request.set(None);
+    };
     let refresh = RwSignal::new(0u32);
     let first = SPACE_APPS[0];
     let repo = format!("{}/{}", first.repo_owner, first.repo_name);
     // The link opens the home screen; from there every app signs in with it.
     let base = app_url();
     view! {
+            {move || request.get().map(|r| view! {
+                <section class="card stack">
+                    <h2>"Anfrage von «" {r.name} "»"</h2>
+                    {(!r.message.is_empty()).then(|| view! { <p class="ticket__text">{r.message}</p> })}
+                    <p class="muted">"Erstelle unten einen Zugangslink und schick ihn der Person zurück."</p>
+                    <div><button type="button" class="button button--ghost" on:click=dismiss>"Anfrage schliessen"</button></div>
+                </section>
+            })}
             <AccessLinkForm base repo share_title="Zugang zu den Apps" token person />
             <section class="card stack">
                 <h2>"Übersicht"</h2>
@@ -316,7 +349,7 @@ fn Home() -> impl IntoView {
                     })
                     .collect_view()}
             </nav>
-            <nav class="more" aria-label="Neuigkeiten und Feedback">
+            <nav class="more" aria-label="Neuigkeiten, Feedback und Infos">
                 <a class="more__item" href=news::HASH>
                     <span class="more__icon">{news::icon()}</span>
                     <span class="more__text">
@@ -334,33 +367,15 @@ fn Home() -> impl IntoView {
                     </span>
                     {chevron()}
                 </a>
+                <a class="more__item" href=info::HASH>
+                    <span class="more__icon">{info::icon()}</span>
+                    <span class="more__text">
+                        <strong>"Über die Apps"</strong>
+                        <span>"Installieren, Daten und Zugang"</span>
+                    </span>
+                    {chevron()}
+                </a>
             </nav>
-            <details class="install">
-                <summary>{INSTALL_TITLE}</summary>
-                <p class="install__intro">{INSTALL_INTRO}</p>
-                <div class="install__guides">
-                    {INSTALL
-                        .iter()
-                        .map(|guide| {
-                            view! {
-                                <section>
-                                    <h2>{guide.platform}</h2>
-                                    <ol>{guide.steps.iter().map(|step| view! { <li>{*step}</li> }).collect_view()}</ol>
-                                </section>
-                            }
-                        })
-                        .collect_view()}
-                </div>
-                <p class="install__note">{INSTALL_NOTE}</p>
-            </details>
-            <footer class="dock">
-                <div class="dock__note">
-                    {FOOTER
-                        .iter()
-                        .map(|(lead, text)| view! { <p><strong>{*lead}</strong> " " {*text}</p> })
-                        .collect_view()}
-                </div>
-            </footer>
         </main>
     }
 }

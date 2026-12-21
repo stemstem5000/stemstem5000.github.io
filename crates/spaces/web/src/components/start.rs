@@ -462,20 +462,21 @@ fn paste_card(spaces: Spaces, has_access: bool, on_access: Callback<()>, on_open
     }
 }
 
-/// Without access: a request the admin answers with an access link.
-fn request_card() -> impl IntoView {
+/// Without access: a request the admin answers with an access link. `subject`
+/// is what the access is for, e.g. the app's name; the link opens this page's app.
+#[component]
+pub fn RequestCard(subject: &'static str) -> impl IntoView {
     let name = RwSignal::new(String::new());
     let message = RwSignal::new(String::new());
     let link = RwSignal::new(None::<String>);
     let copied = RwSignal::new(false);
-    let title = app().title;
     let submit = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
         let request = SpaceRequest { name: name.get_untracked(), message: message.get_untracked() };
         let url = request_link(&request, &app_url());
         link.set(Some(url.clone()));
         copied.set(false);
-        let text = format!("Zugang für {title}: {}", request.name.trim());
+        let text = format!("Zugang für {subject}: {}", request.name.trim());
         spawn_local(async move {
             if can_share() {
                 match share("Zugang anfragen", Some(&text), &url).await {
@@ -549,7 +550,7 @@ pub fn online_cards<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callba
         (true, None) => account_card(spaces).into_any(),
         (false, _) => view! {
             {paste_card(spaces, false, on_access, on_open)}
-            {request_card()}
+            <RequestCard subject=app().title />
         }
         .into_any(),
     }

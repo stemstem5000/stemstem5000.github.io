@@ -1,8 +1,9 @@
 use std::collections::HashSet;
 use std::path::Path;
 
+use hub_core::APPS;
+use hub_core::about::TOPICS;
 use hub_core::news::NEWS;
-use hub_core::{APPS, FOOTER, INSTALL};
 
 #[test]
 fn names_and_links_are_unique() {
@@ -31,18 +32,23 @@ fn every_icon_exists() {
 
 #[test]
 fn texts_are_not_empty() {
-    assert!(!FOOTER.is_empty());
-    assert!(FOOTER.iter().all(|(lead, text)| !lead.is_empty() && !text.is_empty()));
     for app in APPS {
-        assert!(!app.name.is_empty() && !app.hint.is_empty());
+        assert!(!app.name.is_empty() && !app.hint.is_empty() && !app.about.is_empty());
+    }
+    for topic in TOPICS {
+        assert!(!topic.title.is_empty() && !topic.hint.is_empty() && !topic.blocks.is_empty());
+        for block in topic.blocks {
+            assert!(!block.heading.is_empty(), "{}", topic.title);
+            assert!(!block.text.is_empty() || !block.steps.is_empty(), "{}", block.heading);
+        }
     }
 }
 
 #[test]
 fn install_guides_cover_iphone_and_android() {
-    assert!(INSTALL.iter().any(|g| g.platform.contains("iPhone")));
-    assert!(INSTALL.iter().any(|g| g.platform.contains("Android")));
-    assert!(INSTALL.iter().all(|g| !g.steps.is_empty()));
+    let guides: Vec<_> = TOPICS.iter().flat_map(|t| t.blocks).filter(|b| !b.steps.is_empty()).collect();
+    assert!(guides.iter().any(|g| g.heading.contains("iPhone")));
+    assert!(guides.iter().any(|g| g.heading.contains("Android")));
 }
 
 #[test]

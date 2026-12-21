@@ -17,6 +17,20 @@ pub const NEWS: &[News] = &[
     News {
         date: "2026-12-21",
         app: "Home",
+        title: "Zugang anfragen",
+        text: "Wer noch keinen Zugang hat, fragt ihn jetzt auf der Startseite unter «Anmelden» an. Zeig die Apps also \
+               ruhig weiter.",
+    },
+    News {
+        date: "2026-12-21",
+        app: "Home",
+        title: "Alles über die Apps auf einer Seite",
+        text: "Unter «Über die Apps» auf der Startseite steht jetzt ausführlich, was die Apps können, wie du sie \
+               installierst, wo deine Daten liegen und wie du mit anderen teilst.",
+    },
+    News {
+        date: "2026-12-21",
+        app: "Home",
         title: "Neuigkeiten zum Nachlesen",
         text: "Hier steht ab jetzt, was in den Apps neu ist. Auf der Startseite siehst du, wenn etwas dazugekommen ist.",
     },
