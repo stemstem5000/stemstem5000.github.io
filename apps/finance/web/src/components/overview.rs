@@ -1,6 +1,7 @@
 //! Read-only views of the figures: pension status, KPI tiles, per-asset table, checks,
 //! projection table and returns.
 
+use finanzapp_core::summary::AssetSummary;
 use finanzapp_core::{
     Asset, CheckKind, CheckResult, Performance, PerformanceSummary, PlanSummary, Projection, RowKind, YearGrowth,
     YearResult,
@@ -217,15 +218,30 @@ pub fn KpiTiles(summary: PlanSummary, retirement_year: i32) -> impl IntoView {
 }
 
 /// An amount with a share below it, as in the per-asset table.
-fn amount_cell(label: impl Into<String>, amount: f64, share: Option<f64>) -> impl IntoView {
+fn amount_cell(amount: f64, share: f64) -> impl IntoView {
     view! {
-        <td class="num" data-label=label.into()>
+        <td class="num">
             {format_amount(amount)}
-            {share.map(|s| view! { <span class="cell-detail">{format_percent(s)}</span> })}
+            <span class="cell-detail">{format_whole_percent(share)}</span>
         </td>
     }
 }
 
+/// How the wealth is divided, as a bar in the colours of the assets: (colour, share).
+pub fn mix_bar(label: String, parts: Vec<(String, f64)>) -> impl IntoView {
+    view! {
+        <div class="mix">
+            <span class="mix__label">{label}</span>
+            <span class="mix__bar" aria-hidden="true">
+                {parts.into_iter().filter(|(_, share)| *share > 0.0).map(|(color, share)| view! {
+                    <span style:background=color style:flex-grow=share.to_string()></span>
+                }).collect_view()}
+            </span>
+        </div>
+    }
+}
+
+/// The assets in one line each. On a phone what is saved and the price move below the name.
 #[component]
 pub fn AssetSummaryTable(summary: PlanSummary, retirement_year: i32, assets: Vec<Asset>) -> impl IntoView {
     let end_label = format!("Ende {}", retirement_year - 1);
@@ -233,26 +249,39 @@ pub fn AssetSummaryTable(summary: PlanSummary, retirement_year: i32, assets: Vec
     let PlanSummary { wealth, savings, assets: rows, .. } = summary;
     let has_prices = rows.iter().any(|a| a.unit_price_at_retirement.is_some());
     let category_of = |id: &str| assets.iter().find(|a| a.id == id).map(|a| a.category.label()).unwrap_or_default();
+    let mix = |share: fn(&AssetSummary) -> f64| -> Vec<_> {
+        rows.iter().map(|a| (asset_color(&assets, &a.asset_id), share(a))).collect()
+    };
+    let bars = (wealth.current > 0.0).then(|| {
+        view! {
+            <div class="mixes">
+                {mix_bar("Heute".to_owned(), mix(|a| a.share_of_current_wealth))}
+                {mix_bar(end_label.clone(), mix(|a| a.share_at_retirement))}
+            </div>
+        }
+    });
     view! {
         <section class="card">
-            <h2>"Anlagen" <Info about="Anlagen">"Beträge in CHF. Darunter der Anteil am Total."</Info></h2>
+            <h2>"Anlagen" <Info about="Anlagen">"Beträge in CHF. Darunter der Anteil am Total, wie im Balken."</Info></h2>
+            {bars}
             <div class="table-scroll">
                 <table class="table asset-table">
                     <thead>
                         <tr>
                             <th>"Anlage"</th>
+                            <th class="num asset-table__wide">"Sparen / Monat"</th>
                             <th class="num">"Heute"</th>
-                            <th class="num">"Sparen / Monat"</th>
-                            <th class="num">{end_label.clone()}</th>
-                            {has_prices.then(|| view! { <th class="num">{price_label.clone()}</th> })}
+                            <th class="num">{end_label}</th>
+                            {has_prices.then(|| view! { <th class="num asset-table__wide">{price_label.clone()}</th> })}
                         </tr>
                     </thead>
                     <tbody>
                         {rows
-                            .into_iter()
+                            .iter()
                             .map(|a| {
                                 let color = asset_color(&assets, &a.asset_id);
                                 let category = category_of(&a.asset_id);
+                                let monthly = a.annual_contribution / 12.0;
                                 view! {
                                     <tr>
                                         <td>
@@ -260,15 +289,30 @@ pub fn AssetSummaryTable(summary: PlanSummary, retirement_year: i32, assets: Vec
                                                 <span class="legend__swatch" style:background=color></span>
                                                 <span>
                                                     {a.name.clone()}
-                                                    {(a.name != category).then(|| view! { <span class="cell-detail">{category}</span> })}
+                                                    {(a.name != category).then(|| view! {
+                                                        <span class="cell-detail asset-table__wide">{category}</span>
+                                                    })}
+                                                    {(monthly > 0.0).then(|| view! {
+                                                        <span class="cell-detail asset-table__narrow">
+                                                            "+" {format_amount(monthly)} " / Monat"
+                                                        </span>
+                                                    })}
+                                                    {a.unit_price_at_retirement.map(|price| view! {
+                                                        <span class="cell-detail asset-table__narrow">
+                                                            {price_label.clone()} ": " {format_amount(price)}
+                                                        </span>
+                                                    })}
                                                 </span>
                                             </span>
                                         </td>
-                                        {amount_cell("Heute", a.current_balance, Some(a.share_of_current_wealth))}
-                                        {amount_cell("Sparen / Monat", a.annual_contribution / 12.0, Some(a.share_of_contributions))}
-                                        {amount_cell(end_label.clone(), a.value_at_retirement, Some(a.share_at_retirement))}
+                                        <td class="num asset-table__wide">
+                                            {format_amount(monthly)}
+                                            <span class="cell-detail">{format_whole_percent(a.share_of_contributions)}</span>
+                                        </td>
+                                        {amount_cell(a.current_balance, a.share_of_current_wealth)}
+                                        {amount_cell(a.value_at_retirement, a.share_at_retirement)}
                                         {has_prices.then(|| view! {
-                                            <td class="num" class:asset-table__none=a.unit_price_at_retirement.is_none() data-label=price_label.clone()>
+                                            <td class="num asset-table__wide">
                                                 {a.unit_price_at_retirement.map_or("–".to_owned(), format_amount)}
                                             </td>
                                         })}
@@ -279,11 +323,14 @@ pub fn AssetSummaryTable(summary: PlanSummary, retirement_year: i32, assets: Vec
                     </tbody>
                     <tfoot>
                         <tr>
-                            <td>"Total"</td>
-                            <td class="num" data-label="Heute">{format_amount(wealth.current)}</td>
-                            <td class="num" data-label="Sparen / Monat">{format_amount(savings.monthly)}</td>
-                            <td class="num" data-label=end_label.clone()>{format_amount(wealth.at_retirement_nominal)}</td>
-                            {has_prices.then(|| view! { <td class="asset-table__none"></td> })}
+                            <td>
+                                "Total"
+                                <span class="cell-detail asset-table__narrow">"+" {format_amount(savings.monthly)} " / Monat"</span>
+                            </td>
+                            <td class="num asset-table__wide">{format_amount(savings.monthly)}</td>
+                            <td class="num">{format_amount(wealth.current)}</td>
+                            <td class="num">{format_amount(wealth.at_retirement_nominal)}</td>
+                            {has_prices.then(|| view! { <td class="asset-table__wide"></td> })}
                         </tr>
                     </tfoot>
                 </table>
@@ -412,79 +459,77 @@ pub fn ProjectionTable(
     let details = projection.rows.clone();
     let names = assets.clone();
     view! {
-        <section class="card">
-            <More title="Alle Zahlen" detail="Jahr für Jahr als Tabelle, auch pro Anlage" open>
-            <p class="muted">
-                "Beträge in CHF, Vermögen jeweils Ende Jahr. «Sparen» ist der Anteil des Zuwachses, den du selbst einzahlst; "
-                "der Rest ist Rendite. «Ziel» ist der Anteil am Vermögen bei der Pensionierung, den du auch ohne weitere "
-                "Einzahlungen erreichst."
-            </p>
-            <div class="table-scroll">
-                <table class="table projection-table">
-                    <thead>
-                        <tr>
-                            <th class="sticky-col">"Jahr"</th>
-                            <th class="num">"Vermögen"</th>
-                            <th class="num">"Zuwachs"</th>
-                            <th class="num">"Sparen"</th>
-                            <th class="num">"Ziel"</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {projection.rows.into_iter().map(|row| {
-                            let progress = format!("{:.1}%", (row.goal_progress * 100.0).clamp(0.0, 100.0));
-                            // The first year has none before it to grow from.
-                            let growth = growth.iter().find(|g| g.year == row.year);
-                            let change = growth.map(|_| row.total_change);
-                            let share = growth.and_then(YearGrowth::savings_share);
-                            view! {
-                                <tr class=format!("row--{}", row.kind.key())>
-                                    {year_cell(row.year, row.kind)}
-                                    <td class="num strong">{format_amount(row.total)}</td>
-                                    <td class="num" class:negative=change.is_some_and(|c| c < 0.0)>
-                                        {change.map_or("–".to_owned(), format_signed_amount)}
-                                    </td>
-                                    <td class="num">{share.map_or("–".to_owned(), format_whole_percent)}</td>
-                                    <td class="num">
-                                        <span class="progress">
-                                            {format_whole_percent(row.goal_progress)}
-                                            <span class="progress__bar"><span style:width=progress></span></span>
-                                        </span>
-                                    </td>
-                                </tr>
-                            }
-                        }).collect_view()}
-                    </tbody>
-                </table>
-            </div>
-            {(!assets.is_empty()).then(|| view! {
-            <h3>"Pro Anlage"</h3>
-            <p class="muted">"Ohne den Notgroschen, der kaum wächst. Im Vermögen oben ist er enthalten."</p>
+            <section class="card">
+                <More title="Alle Zahlen" detail="Jahr für Jahr als Tabelle, auch pro Anlage" open>
+                <p class="muted">
+    "Beträge in CHF, Vermögen jeweils Ende Jahr. Sparen und Rendite ergeben zusammen, wie stark es sich im Jahr verändert hat; "
+    "eine Rendite unter null ist ein Verlust. «Ziel» ist der Anteil am Vermögen bei der Pensionierung, den du auch ohne "
+    "weitere Einzahlungen erreichst. Im ersten Jahr fehlt das Vorjahr zum Vergleich."
+    </p>
                 <div class="table-scroll">
                     <table class="table projection-table">
                         <thead>
                             <tr>
                                 <th class="sticky-col">"Jahr"</th>
-                                {names.into_iter().map(|a| view! { <th class="num">{a.name}</th> }).collect_view()}
+                                <th class="num">"Vermögen"</th>
+                                <th class="num">"Sparen"</th>
+                                <th class="num">"Rendite"</th>
+                                <th class="num">"Ziel"</th>
                             </tr>
                         </thead>
                         <tbody>
-                            {details.into_iter().map(|row| view! {
-                                <tr class=format!("row--{}", row.kind.key())>
-                                    {year_cell(row.year, row.kind)}
-                                    {assets.iter().map(|a| {
-                                        let balance = row.balances.get(&a.id).copied().unwrap_or(0.0);
-                                        view! { <td class="num">{format_amount(balance)}</td> }
-                                    }).collect_view()}
-                                </tr>
+                            {projection.rows.into_iter().map(|row| {
+                                let progress = format!("{:.1}%", (row.goal_progress * 100.0).clamp(0.0, 100.0));
+                                // The first year has none before it to compare with.
+                                let growth = growth.iter().find(|g| g.year == row.year);
+                                let amount = |value: Option<f64>| value.map_or("–".to_owned(), format_signed_amount);
+                                let (savings, returns) = (growth.map(|g| g.savings), growth.map(|g| g.returns));
+                                view! {
+                                    <tr class=format!("row--{}", row.kind.key())>
+                                        {year_cell(row.year, row.kind)}
+                                        <td class="num strong">{format_amount(row.total)}</td>
+                                        <td class="num">{amount(savings)}</td>
+                                        <td class="num" class:negative=returns.is_some_and(|r| r < 0.0)>{amount(returns)}</td>
+                                        <td class="num">
+                                            <span class="progress">
+                                                {format_whole_percent(row.goal_progress)}
+                                                <span class="progress__bar"><span style:width=progress></span></span>
+                                            </span>
+                                        </td>
+                                    </tr>
+                                }
                             }).collect_view()}
                         </tbody>
                     </table>
                 </div>
-            })}
-            </More>
-        </section>
-    }
+                {(!assets.is_empty()).then(|| view! {
+                <h3>"Pro Anlage"</h3>
+                <p class="muted">"Ohne den Notgroschen, der kaum wächst. Im Vermögen oben ist er enthalten."</p>
+                    <div class="table-scroll">
+                        <table class="table projection-table">
+                            <thead>
+                                <tr>
+                                    <th class="sticky-col">"Jahr"</th>
+                                    {names.into_iter().map(|a| view! { <th class="num">{a.name}</th> }).collect_view()}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {details.into_iter().map(|row| view! {
+                                    <tr class=format!("row--{}", row.kind.key())>
+                                        {year_cell(row.year, row.kind)}
+                                        {assets.iter().map(|a| {
+                                            let balance = row.balances.get(&a.id).copied().unwrap_or(0.0);
+                                            view! { <td class="num">{format_amount(balance)}</td> }
+                                        }).collect_view()}
+                                    </tr>
+                                }).collect_view()}
+                            </tbody>
+                        </table>
+                    </div>
+                })}
+                </More>
+            </section>
+        }
 }
 
 fn format_rate(rate: Option<f64>) -> String {

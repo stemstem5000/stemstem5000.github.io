@@ -267,3 +267,9 @@ pub fn yearly_growth(plan: &FinancialPlan, projection: &Projection) -> Vec<YearG
 pub fn returns_lead_from(growth: &[YearGrowth]) -> Option<i32> {
     growth.iter().rev().take_while(|g| g.kind == RowKind::Forecast && g.returns > g.savings).last().map(|g| g.year)
 }
+
+/// The year from which on `share` of the goal is reached without paying in any more.
+/// Counts from the current year: what was reached before may have been lost again.
+pub fn goal_reached_in(projection: &Projection, share: f64) -> Option<i32> {
+    projection.rows.iter().find(|r| r.kind != RowKind::Actual && r.goal_progress >= share).map(|r| r.year)
+}

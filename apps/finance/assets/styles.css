@@ -514,25 +514,27 @@ p.pension__next { padding: 10px 14px; }
 .chart__bar { stroke: var(--surface-1); stroke-width: 1; }
 .chart__goal-area { fill: var(--accent); fill-opacity: 0.12; }
 .chart__goal-line { fill: none; stroke: var(--accent); stroke-width: 2; }
+.chart__milestone { fill: none; stroke: var(--text-muted); stroke-width: 1; stroke-dasharray: 4 4; }
 .chart__goal-point { fill: var(--accent); stroke: var(--surface-1); stroke-width: 2; }
 .chart__goal-label { fill: var(--text-primary); font-size: 13px; font-weight: 600; paint-order: stroke; stroke: var(--surface-1); stroke-width: 3; }
 
-/* On a phone every asset is a block with labelled amounts instead of a wide row. */
-@media (max-width: 600px) {
-  .asset-table thead { display: none; }
-  .asset-table, .asset-table tbody, .asset-table tfoot { display: block; }
-  .asset-table tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 10px; padding: 12px 0; border-bottom: 1px solid var(--grid); }
-  .asset-table--two tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .asset-table td, .asset-table tfoot td { display: block; padding: 0; border: 0; white-space: normal; }
-  .asset-table td:first-child { grid-column: 1 / -1; font-weight: 600; }
-  .asset-table td .cell-detail { font-weight: 400; }
-  .asset-table .num { text-align: left; }
-  .asset-table td[data-label]::before { content: attr(data-label); display: block; font-size: 0.78rem; font-weight: 400; color: var(--text-secondary); }
-  .asset-table .asset-table__none { display: none; }
-  .asset-table tbody tr:hover { background: none; }
-  .asset-table tfoot tr { border-bottom: 0; padding-bottom: 0; }
+/* How the assets divide the wealth */
+.mixes { display: grid; gap: 8px; margin: 14px 0 12px; }
+.mix { display: grid; grid-template-columns: 5.5em 1fr; align-items: center; gap: 10px; }
+.mix__label { font-size: 0.85rem; color: var(--text-secondary); }
+.mix__bar { display: flex; gap: 2px; height: 12px; border-radius: 6px; overflow: hidden; }
+.mix__bar span { flex: 0 1 0; min-width: 2px; }
+.table .asset-table__narrow { display: none; }
 
-/* The row itself shows the kind: past years are grey, the current one is highlighted. */
+@media (max-width: 600px) {
+  .asset-table .asset-table__wide { display: none; }
+  .asset-table .asset-table__narrow { display: block; }
+  .asset-table th { padding: 6px 0 6px 10px; }
+  .asset-table td { padding: 10px 0 10px 10px; vertical-align: top; }
+  .asset-table th:first-child, .asset-table td:first-child { padding-left: 0; white-space: normal; overflow-wrap: anywhere; }
+  .asset-table .asset-name { align-items: baseline; }
+  .asset-table tfoot .cell-detail { font-weight: 400; }
+
   .projection-table .sticky-col .tag { display: none; }
   .projection-table .progress__bar { display: none; }
 }

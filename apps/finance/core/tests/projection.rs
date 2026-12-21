@@ -323,3 +323,14 @@ fn returns_lead_only_from_the_year_they_stay_ahead() {
     assert_eq!(returns_lead_from(&[year(2027, 10.0, 11.0), year(2028, 10.0, 9.0)]), None);
     assert_eq!(returns_lead_from(&[]), None);
 }
+
+#[test]
+fn the_year_a_share_of_the_goal_is_reached() {
+    let projection = evaluate_plan(&simple_plan(), AS_OF).projection;
+    let progress: Vec<f64> = projection.rows.iter().map(|r| r.goal_progress).collect();
+    assert!(progress[0] < progress[1] && progress[1] < 1.0);
+    assert_eq!(goal_reached_in(&projection, progress[0]), Some(2026));
+    assert_eq!(goal_reached_in(&projection, progress[1]), Some(2027));
+    assert_eq!(goal_reached_in(&projection, progress[1] + 0.001), Some(2028));
+    assert_eq!(goal_reached_in(&projection, 1.1), None);
+}

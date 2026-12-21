@@ -5,9 +5,9 @@ use finanzapp_core::{Asset, Drawdown, PlanSummary, RowKind, retire, retirement_r
 use leptos::prelude::*;
 
 use super::info::{Info, More};
-use super::overview::{StatusIcon, coverage_bar, need_share};
+use super::overview::{StatusIcon, coverage_bar, mix_bar, need_share};
 use super::wealth_chart::asset_color;
-use crate::browser::{format_amount, format_chf, format_percent, today};
+use crate::browser::{format_amount, format_chf, format_percent, format_whole_percent, today};
 use crate::draft::PlanDraft;
 
 /// «Dein Geld reicht bis Alter 95» or when it runs out, in a few words.
@@ -185,6 +185,9 @@ pub fn DrawdownKpis(drawdown: Drawdown, wealth: f64) -> impl IntoView {
 /// The assets today; what is saved or reached by retirement no longer matters.
 #[component]
 pub fn RetiredAssetsTable(summary: PlanSummary, assets: Vec<Asset>) -> impl IntoView {
+    let parts = summary.assets.iter().map(|a| (asset_color(&assets, &a.asset_id), a.share_of_current_wealth)).collect();
+    let bar =
+        (summary.wealth.current > 0.0).then(|| view! { <div class="mixes">{mix_bar("Heute".to_owned(), parts)}</div> });
     let rows = assets
         .iter()
         .zip(summary.assets)
@@ -203,20 +206,21 @@ pub fn RetiredAssetsTable(summary: PlanSummary, assets: Vec<Asset>) -> impl Into
                             </span>
                         </span>
                     </td>
-                    <td class="num" data-label="Heute">
+                    <td class="num">
                         {format_amount(asset.balance)}
-                        <span class="cell-detail">{format_percent(row.share_of_current_wealth)}</span>
+                        <span class="cell-detail">{format_whole_percent(row.share_of_current_wealth)}</span>
                     </td>
-                    <td class="num" data-label="Rendite p.a.">{format_percent(asset.expected_return)}</td>
+                    <td class="num">{format_percent(asset.expected_return)}</td>
                 </tr>
             }
         })
         .collect_view();
     view! {
         <section class="card">
-            <h2>"Anlagen" <Info about="Anlagen">"Beträge in CHF. Darunter der Anteil am Total."</Info></h2>
+            <h2>"Anlagen" <Info about="Anlagen">"Beträge in CHF. Darunter der Anteil am Total, wie im Balken."</Info></h2>
+            {bar}
             <div class="table-scroll">
-                <table class="table asset-table asset-table--two">
+                <table class="table asset-table">
                     <thead>
                         <tr>
                             <th>"Anlage"</th>
@@ -228,8 +232,8 @@ pub fn RetiredAssetsTable(summary: PlanSummary, assets: Vec<Asset>) -> impl Into
                     <tfoot>
                         <tr>
                             <td>"Total"</td>
-                            <td class="num" data-label="Heute">{format_amount(summary.wealth.current)}</td>
-                            <td class="asset-table__none"></td>
+                            <td class="num">{format_amount(summary.wealth.current)}</td>
+                            <td></td>
                         </tr>
                     </tfoot>
                 </table>
