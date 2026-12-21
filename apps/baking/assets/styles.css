@@ -143,7 +143,8 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1
 input:disabled { opacity: 0.5; }
 
 .button { font: inherit; border: 1px solid var(--axis); background: var(--surface-1); color: var(--text-primary); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
-.button:hover:not(:disabled) { border-color: var(--text-muted); }
+/* Only with a mouse: on a phone the hover stays after a tap. */
+@media (hover: hover) { .button:hover:not(:disabled) { border-color: var(--text-muted); } }
 .button:disabled { opacity: 0.45; cursor: default; }
 .button--primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .button--ghost { border-color: transparent; background: none; color: var(--text-secondary); }
@@ -484,6 +485,7 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 .chip:hover { color: var(--text-primary); }
 .chip--active, .chip--active:hover { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .badge--favorite { background: #fde68a; color: #78350f; }
+.favorite-toggle, .favorite-toggle:hover:not(:disabled) { border-color: transparent; }
 .favorite-toggle { font-size: 1.3rem; line-height: 1; color: var(--text-muted); margin-left: auto; }
 .favorite-toggle--on { color: #d97706; }
 .favorite-toggle__star { display: inline-block; }
