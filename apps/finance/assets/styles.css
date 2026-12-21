@@ -504,6 +504,12 @@ p.pension__next { padding: 10px 14px; }
 .kpi--pair .kpi__figure { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 0; }
 .kpi--pair .kpi__label { align-self: end; }
 
+/* A card that is nothing but a fold */
+.card > .more:only-child { margin: 0; border-top: 0; }
+.card > .more:only-child > summary { padding: 0; }
+.card > .more:only-child .more__title { font-size: 1.05rem; color: var(--text-primary); }
+.card > .more:only-child > .more__content { padding: 8px 0 0; }
+
 /* Charts per year under «Projektion» */
 .chart__bar { stroke: var(--surface-1); stroke-width: 1; }
 .chart__goal-area { fill: var(--accent); fill-opacity: 0.12; }

@@ -223,11 +223,17 @@ fn files_of_the_typescript_app_open_and_round_trip_after_the_upgrade() {
     let written = serialize_document(&document);
     assert!(written.contains("\"ahvMonthly\": 2506,\n"));
     assert!(written.contains("\"pensionFundMonthly\": 1094,\n          \"targetReplacementRate\": 0.8"));
-    assert!(
-        written.contains("\"cashCountsForRetirement\": true,\n          \"contributionsGrowWithInflation\": false\n")
-    );
-    // Per revision three lines more: two amounts instead of one rate, and two settings.
-    assert_eq!(written.lines().count(), original.lines().count() + 3 * document.revisions.len());
+    assert!(written.contains("\"contributionsGrowWithInflation\": false\n"));
+    // Per revision two lines more: two amounts instead of one rate, and one setting.
+    assert_eq!(written.lines().count(), original.lines().count() + 2 * document.revisions.len());
     let reopened = parse_document(&written, "Anna.json", T2).unwrap();
     assert_eq!(serialize_document(&reopened), written);
+}
+
+/// Files with the former setting still open; it no longer has any effect.
+#[test]
+fn the_former_setting_for_cash_is_ignored() {
+    let mut raw = serde_json::to_value(common::test_plan()).unwrap();
+    raw["assumptions"]["cashCountsForRetirement"] = json!(true);
+    assert_eq!(validate_plan_value(raw).unwrap(), common::test_plan());
 }

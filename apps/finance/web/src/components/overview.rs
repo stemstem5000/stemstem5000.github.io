@@ -196,8 +196,8 @@ pub fn KpiTiles(summary: PlanSummary, retirement_year: i32) -> impl IntoView {
             <article class="card kpi kpi--pair">
                 {kpi_figure(
                     "Nettolohn pro Monat".to_owned(),
-                    savings.annual_net_salary / 12.0,
-                    format!("{} pro Jahr", format_chf(savings.annual_net_salary)),
+                    savings.monthly_net_salary,
+                    format!("{} Monatslöhne · {} pro Jahr", savings.salary_payments, format_chf(savings.annual_net_salary)),
                 )}
                 {kpi_figure(
                     format!("Rente pro Monat ab {retirement_year}"),
@@ -400,23 +400,25 @@ fn year_cell(year: i32, kind: RowKind) -> impl IntoView {
     }
 }
 
-/// The figures behind the charts, year by year; the balance per asset is folded.
+/// The figures behind the charts, year by year, folded to look them up.
 #[component]
 pub fn ProjectionTable(
     projection: Projection,
     growth: Vec<YearGrowth>,
+    /// Shown one by one: all but the emergency fund.
     assets: Vec<Asset>,
-    details_open: RwSignal<bool>,
+    open: RwSignal<bool>,
 ) -> impl IntoView {
     let details = projection.rows.clone();
     let names = assets.clone();
     view! {
         <section class="card">
-            <h2>"Jahr für Jahr" <Info about="Jahr für Jahr">
+            <More title="Alle Zahlen" detail="Jahr für Jahr als Tabelle, auch pro Anlage" open>
+            <p class="muted">
                 "Beträge in CHF, Vermögen jeweils Ende Jahr. «Sparen» ist der Anteil des Zuwachses, den du selbst einzahlst; "
                 "der Rest ist Rendite. «Ziel» ist der Anteil am Vermögen bei der Pensionierung, den du auch ohne weitere "
                 "Einzahlungen erreichst."
-            </Info></h2>
+            </p>
             <div class="table-scroll">
                 <table class="table projection-table">
                     <thead>
@@ -455,19 +457,15 @@ pub fn ProjectionTable(
                     </tbody>
                 </table>
             </div>
-            <More title="Pro Anlage" detail="Bestand jeder Anlage und Wert bei der Pensionierung" open=details_open>
-                <p class="muted">
-                    "«Bei Pension» ist, was der Bestand des Jahres bis zur Pensionierung wert wird, ohne weitere Einzahlungen; "
-                    "«real» in heutiger Kaufkraft."
-                </p>
+            {(!assets.is_empty()).then(|| view! {
+            <h3>"Pro Anlage"</h3>
+            <p class="muted">"Ohne den Notgroschen, der kaum wächst. Im Vermögen oben ist er enthalten."</p>
                 <div class="table-scroll">
                     <table class="table projection-table">
                         <thead>
                             <tr>
                                 <th class="sticky-col">"Jahr"</th>
                                 {names.into_iter().map(|a| view! { <th class="num">{a.name}</th> }).collect_view()}
-                                <th class="num">"Bei Pension"</th>
-                                <th class="num">"real"</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -478,13 +476,12 @@ pub fn ProjectionTable(
                                         let balance = row.balances.get(&a.id).copied().unwrap_or(0.0);
                                         view! { <td class="num">{format_amount(balance)}</td> }
                                     }).collect_view()}
-                                    <td class="num">{format_amount(row.value_at_retirement_nominal)}</td>
-                                    <td class="num">{format_amount(row.value_at_retirement_real)}</td>
                                 </tr>
                             }).collect_view()}
                         </tbody>
                     </table>
                 </div>
+            })}
             </More>
         </section>
     }

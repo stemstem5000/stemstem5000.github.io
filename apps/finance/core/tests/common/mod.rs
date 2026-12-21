@@ -40,7 +40,6 @@ pub fn test_plan() -> FinancialPlan {
             pension_fund_monthly: None,
             career_gaps: false,
             without_pension_fund: false,
-            cash_counts_for_retirement: true,
             contributions_grow_with_inflation: false,
             target_replacement_rate: 0.8,
             phase: Phase::Working,

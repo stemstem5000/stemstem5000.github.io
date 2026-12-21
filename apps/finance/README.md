@@ -43,8 +43,8 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
   AHV-Renten stehen pro Jahr in `core/src/yearly_limits.rs`; neue Beträge kommen dort dazu, bis
   dahin gelten die letzten bekannten.
   Erklärungen öffnen sich über ein Info-Symbol, seltener Gebrauchtes steht unter «Erweitert».
-  Einstellbar, ob Liquidität (Notgroschen) zum Altersvermögen zählt und ob die Sparraten
-  mit der Inflation steigen.
+  Einstellbar, ob die Sparraten mit der Inflation steigen. Liquidität (Notgroschen) bleibt auch im
+  Alter Reserve und zählt nicht zum Vermögen, das die Rente zahlt.
   Annahmen zu Pensionierung, Lohn, Entnahmerate,
   Inflation und Renten. Die Historie vergangener Jahre mit «Jahr abschliessen» steht unter «Rendite».
   Das Pensionierungsjahr folgt aus dem Geburtsjahr (mit 65), bis jemand unter «Erweitert» ein
@@ -54,7 +54,7 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
   zusätzliches Sparen pro Monat oder Vermögen sie schliessen würde. Dieselbe Angabe steht als
   Zeile über den Eingaben und ändert sich beim Tippen. Dazu Kennzahlen und die
   Anlagen. Unter «Projektion» der Weg dorthin: Vermögensentwicklung, Zuwachs pro Jahr (Sparen und
-  Rendite), Weg zum Ziel als Kurve und die Zahlen Jahr für Jahr; im Ruhestand, wer den Bedarf deckt.
+  Rendite), Weg zum Ziel als Kurve und alle Zahlen als zugeklappte Tabelle; im Ruhestand, wer den Bedarf deckt.
   Unter «Rendite» die erzielte Rendite aus der Historie (Modified Dietz).
 - **Ruhestand**: Unter «Eingaben» steht, ob man arbeitet oder pensioniert ist; derselbe Plan
   gilt für beides. Ist das Pensionierungsjahr erreicht, bietet die App das Umstellen an. Im

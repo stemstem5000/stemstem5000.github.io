@@ -17,7 +17,6 @@ fn simple_plan() -> FinancialPlan {
             pension_fund_monthly: Some(1000.0),
             career_gaps: false,
             without_pension_fund: false,
-            cash_counts_for_retirement: true,
             contributions_grow_with_inflation: false,
             target_replacement_rate: 0.8,
             phase: finanzapp_core::Phase::Working,
@@ -261,14 +260,13 @@ fn the_pk_pension_from_the_pk_ausweis_counts_in_todays_money() {
 }
 
 #[test]
-fn cash_can_be_left_out_of_the_retirement_wealth() {
+fn cash_stays_a_reserve_and_pays_no_pension() {
     let mut plan = simple_plan();
     let with_cash = evaluate_plan(&plan, AS_OF).summary;
-    plan.assumptions.cash_counts_for_retirement = false;
+    plan.assets[1].balance = 0.0;
     let without = evaluate_plan(&plan, AS_OF).summary;
-    // Same wealth, but the 1'000 reserve pays no pension.
-    assert_eq!(without.wealth.at_retirement_nominal, with_cash.wealth.at_retirement_nominal);
-    assert_close(with_cash.pension.own_monthly - without.pension.own_monthly, 1000.0 * 0.04 / 12.0, 9);
+    assert_close(with_cash.wealth.at_retirement_nominal - without.wealth.at_retirement_nominal, 1000.0, 9);
+    assert_eq!(with_cash.pension.own_monthly, without.pension.own_monthly);
 }
 
 #[test]

@@ -41,7 +41,6 @@ fn derives_the_years_and_takes_over_income_and_assumptions() {
             career_gaps: false,
             without_pension_fund: false,
             target_replacement_rate: 0.8,
-            cash_counts_for_retirement: false,
             contributions_grow_with_inflation: false,
             phase: finanzapp_core::Phase::Working,
             birth_year: Some(1995.0),

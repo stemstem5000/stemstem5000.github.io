@@ -92,11 +92,7 @@ fn withdrawals_are_taken_in_proportion_and_cash_stays_as_a_reserve() {
     assert_close(first.balances["3a"], 27_000.0, 4);
     assert_close(first.balances["cash"], 20_000.0, 4);
 
-    let reserve = result(&plan);
-    plan.assumptions.cash_counts_for_retirement = true;
-    let all = result(&plan);
-    assert_close(all.available - reserve.available, 20_000.0, 4);
-    assert!(all.max_monthly > reserve.max_monthly);
+    assert_close(result(&plan).available, 120_000.0, 4);
 }
 
 #[test]

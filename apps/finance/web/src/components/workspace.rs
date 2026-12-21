@@ -1,7 +1,7 @@
 //! Everything for one client's file: overview, inputs, projection, returns and versions.
 
 use finanzapp_core::storage::{Revision, latest_revision};
-use finanzapp_core::{describe_path, year_is_over, yearly_growth};
+use finanzapp_core::{describe_path, emergency_fund_id, year_is_over, yearly_growth};
 use leptos::prelude::*;
 use spaces_web::history::{History, history_buttons, keep_mine};
 
@@ -71,7 +71,7 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
     let year_over =
         Signal::derive(move || plan.draft.with(|p| year_is_over(p, today()).then(|| p.assumptions.current_year())));
     let on_close_year = Callback::new(move |()| plan.closing_year.set(true));
-    let details_open = RwSignal::new(false);
+    let table_open = RwSignal::new(false);
     match view {
         PlanView::Overview => view! {
             <CloseYearDialog plan />
@@ -120,15 +120,19 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
             {move || match drawdown.get() {
                 Some(drawdown) => view! {
                     <NeedCard drawdown=drawdown.clone() />
-                    <DrawdownTable drawdown />
+                    <DrawdownTable drawdown open=table_open />
                 }.into_any(),
                 None => {
                     let projection = projection.get();
                     let growth = plan.evaluated.with(|(p, _)| yearly_growth(p, &projection));
+                    let growing = plan.evaluated.with(|(p, _)| {
+                        let fund = emergency_fund_id(p);
+                        p.assets.iter().filter(|a| Some(a.id.as_str()) != fund).cloned().collect::<Vec<_>>()
+                    });
                     view! {
                         <GrowthCard growth=growth.clone() />
                         <GoalCard projection=projection.clone() retirement_year=retirement_year() />
-                        <ProjectionTable projection growth assets=assets.get() details_open />
+                        <ProjectionTable projection growth assets=growing open=table_open />
                     }.into_any()
                 }
             }}

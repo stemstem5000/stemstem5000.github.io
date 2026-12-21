@@ -71,9 +71,10 @@ pub struct Drawdown {
     pub available: f64,
 }
 
-/// Whether withdrawals are taken from this asset.
-fn is_spendable(asset: &Asset, a: &Assumptions) -> bool {
-    a.cash_counts_for_retirement || asset.category != AssetCategory::Cash
+/// Whether withdrawals are taken from this asset. Cash always stays as a reserve:
+/// a cushion is needed in retirement too.
+fn is_spendable(asset: &Asset) -> bool {
+    asset.category != AssetCategory::Cash
 }
 
 /// AHV and PK in the year `years` from now, per month averaged over the year.
@@ -91,11 +92,11 @@ fn withdrawal_monthly(a: &Assumptions) -> f64 {
 /// The planned withdrawal of a whole year per asset, in proportion to the balances.
 pub fn planned_withdrawals(plan: &FinancialPlan) -> Amounts {
     let a = &plan.assumptions;
-    let available = sum(plan.assets.iter().filter(|x| is_spendable(x, a)).map(|x| x.balance));
+    let available = sum(plan.assets.iter().filter(|x| is_spendable(x)).map(|x| x.balance));
     let share = safe_divide((withdrawal_monthly(a) * 12.0).min(available), available);
     plan.assets
         .iter()
-        .map(|x| (x.id.clone(), if is_spendable(x, a) { (x.balance * share).round() } else { 0.0 }))
+        .map(|x| (x.id.clone(), if is_spendable(x) { (x.balance * share).round() } else { 0.0 }))
         .collect()
 }
 
@@ -223,7 +224,7 @@ pub(crate) fn draw_down_with(plan: &FinancialPlan, as_of: CalendarDate, crash: b
             balance: x.balance,
             rate: x.expected_return,
             crash_loss: x.risk().crash_loss(),
-            spendable: is_spendable(x, a),
+            spendable: is_spendable(x),
         })
         .collect();
 

@@ -17,9 +17,17 @@ pub const NEWS: &[News] = &[
     News {
         date: "2026-12-21",
         app: "Finanzen",
+        title: "Notgroschen bleibt auch im Alter",
+        text: "Notgroschen und andere Liquidität zählen nicht mehr zum Vermögen, das deine Rente zahlt: Ein Polster \
+               brauchst du auch dann. Hattest du sie eingerechnet, fällt die geschätzte Rente jetzt etwas tiefer aus.",
+    },
+    News {
+        date: "2026-12-21",
+        app: "Finanzen",
         title: "Projektion mit Diagrammen",
         text: "Unter «Projektion» siehst du, wie viel vom Zuwachs du selbst sparst und wie viel die Rendite bringt. Eine \
-               Kurve zeigt, wie viel vom Ziel du jedes Jahr erreicht hast. Die Vermögensentwicklung steht jetzt auch dort.",
+               Kurve zeigt, wie viel vom Ziel du jedes Jahr erreicht hast. Die Vermögensentwicklung steht jetzt auch dort \
+               und zeigt beim Antippen das Total in heutiger Kaufkraft.",
     },
     News {
         date: "2026-12-21",
@@ -55,7 +63,8 @@ pub const NEWS: &[News] = &[
         app: "Finanzen",
         title: "Heute und Pensionierung nebeneinander",
         text: "In der Übersicht siehst du dein Vermögen heute neben dem bei der Pensionierung und deinen Lohn neben der \
-               Rente. Die Sparrate steht pro Monat und pro Jahr.",
+               Rente. Beim Lohn steht, ob du 12, 13 oder 14 Monatslöhne hast. Die Sparrate steht pro Monat \
+               und pro Jahr.",
     },
     News {
         date: "2026-12-21",

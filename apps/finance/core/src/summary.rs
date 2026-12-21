@@ -68,6 +68,10 @@ pub struct SavingsSummary {
     pub monthly: f64,
     /// Monthly savings relative to the monthly net salary.
     pub rate: f64,
+    /// As entered, for one of the `salary_payments` of the year.
+    pub monthly_net_salary: f64,
+    /// 12, 13 or 14.
+    pub salary_payments: f64,
     pub annual_net_salary: f64,
 }
 
@@ -94,10 +98,9 @@ pub fn summarize_plan(plan: &FinancialPlan, projection: &Projection) -> PlanSumm
     let at_retirement_real = at_retirement_nominal / growth_factor(a.inflation, years_until_retirement);
 
     let savings_annual = total_annual_contribution(assets);
-    // Cash left out of the retirement wealth stays a reserve and pays no pension.
-    let cash_at_retirement = if a.cash_counts_for_retirement { 0.0 } else { final_row.cash };
+    // Cash stays a reserve in retirement too and pays no pension.
     let retirement_capital_real =
-        (at_retirement_nominal - cash_at_retirement) / growth_factor(a.inflation, years_until_retirement);
+        (at_retirement_nominal - final_row.cash) / growth_factor(a.inflation, years_until_retirement);
     let own_monthly = retirement_capital_real * a.withdrawal_rate / 12.0;
     let pensions = Pensions::of(a);
     let state_monthly = pensions.average_monthly();
@@ -146,6 +149,8 @@ pub fn summarize_plan(plan: &FinancialPlan, projection: &Projection) -> PlanSumm
             annual: savings_annual,
             monthly: savings_annual / 12.0,
             rate: safe_divide(savings_annual / 12.0, a.monthly_net_salary),
+            monthly_net_salary: a.monthly_net_salary,
+            salary_payments: a.salary_payments_per_year,
             annual_net_salary: a.monthly_net_salary * a.salary_payments_per_year,
         },
         assets: assets

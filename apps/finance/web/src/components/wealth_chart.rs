@@ -2,7 +2,10 @@
 //! bear, base and bull case, side by side to swipe through.
 
 use finanzapp_core::chart::{monotone_path, nice_ticks};
-use finanzapp_core::{Amounts, Asset, AssetCategory, Course, FinancialPlan, PlanEvaluation, Scenario, scenario_course};
+use finanzapp_core::math::growth_factor;
+use finanzapp_core::{
+    Amounts, Asset, AssetCategory, Course, FinancialPlan, PlanEvaluation, RowKind, Scenario, scenario_course,
+};
 use leptos::html::Div;
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
@@ -100,6 +103,8 @@ struct ChartYear {
     year: i32,
     balances: Amounts,
     total: f64,
+    /// `total` in today's purchasing power; None for past years.
+    total_real: Option<f64>,
 }
 
 /// What the chart of one case shows.
@@ -116,7 +121,12 @@ fn chart_case(plan: &FinancialPlan, scenario: Scenario) -> ChartCase {
             years: p
                 .rows
                 .into_iter()
-                .map(|r| ChartYear { year: r.year, balances: r.balances, total: r.total })
+                .map(|r| {
+                    let years = f64::from(r.year - plan.assumptions.current_year());
+                    let real = r.total / growth_factor(plan.assumptions.inflation, years);
+                    let total_real = (r.kind != RowKind::Actual).then_some(real);
+                    ChartYear { year: r.year, balances: r.balances, total: r.total, total_real }
+                })
                 .collect(),
             runs_out: None,
         },
@@ -124,7 +134,10 @@ fn chart_case(plan: &FinancialPlan, scenario: Scenario) -> ChartCase {
             years: d
                 .rows
                 .into_iter()
-                .map(|r| ChartYear { year: r.year, balances: r.balances, total: r.total })
+                .map(|r| {
+                    let total_real = (r.kind != RowKind::Actual).then_some(r.total_real);
+                    ChartYear { year: r.year, balances: r.balances, total: r.total, total_real }
+                })
                 .collect(),
             runs_out: d.runs_out,
         },
@@ -313,6 +326,12 @@ pub fn WealthChart(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluatio
                         <span class="legend__swatch" aria-hidden="true"></span>
                         "Total: " {format_chf(row.total)}
                     </p>
+                    {row.total_real.map(|real| view! {
+                        <p class="chart__tooltip-item">
+                            <span class="legend__swatch" aria-hidden="true"></span>
+                            "in heutiger Kaufkraft: " {format_chf(real)}
+                        </p>
+                    })}
                 </div>
             })
         })

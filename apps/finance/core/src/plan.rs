@@ -210,10 +210,6 @@ pub struct Assumptions {
     pub without_pension_fund: bool,
     /// Required retirement income as share of the net salary (averaged over the year), e.g. 0.8.
     pub target_replacement_rate: f64,
-    /// Whether cash assets (e.g. the emergency fund) count towards the wealth that
-    /// pays for retirement. Plans written before the setting existed counted them.
-    #[serde(default = "yes")]
-    pub cash_counts_for_retirement: bool,
     /// Whether the monthly contributions rise with inflation each year;
     /// otherwise they stay the same amount until retirement.
     #[serde(default)]
@@ -234,10 +230,6 @@ pub struct Assumptions {
 
 fn is_no(value: &bool) -> bool {
     !value
-}
-
-fn yes() -> bool {
-    true
 }
 
 impl Assumptions {

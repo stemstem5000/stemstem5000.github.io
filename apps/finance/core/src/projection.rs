@@ -52,8 +52,6 @@ pub struct ProjectionRow {
     /// This year's balance per asset grown to retirement without further contributions.
     pub value_at_retirement: Amounts,
     pub value_at_retirement_nominal: f64,
-    /// `value_at_retirement_nominal` in today's purchasing power.
-    pub value_at_retirement_real: f64,
     /// Change of `total` vs. previous year (first row: the total itself).
     pub total_change: f64,
     /// Planned annual contributions relative to `total_change` (first row: 1).
@@ -172,7 +170,6 @@ pub(crate) fn project_wealth_with(plan: &FinancialPlan, as_of: CalendarDate, cra
     };
     let free_ids = ids_where(AssetCategory::Free);
     let cash_ids = ids_where(AssetCategory::Cash);
-    let real_discount = growth_factor(a.inflation, f64::from(a.retirement_year() - a.current_year()));
     let planned_contribution = total_annual_contribution(assets);
 
     let balance_rows = build_balance_rows(plan, as_of, crash);
@@ -213,7 +210,6 @@ pub(crate) fn project_wealth_with(plan: &FinancialPlan, as_of: CalendarDate, cra
             years_to_retirement,
             value_at_retirement,
             value_at_retirement_nominal,
-            value_at_retirement_real: value_at_retirement_nominal / real_discount,
             total_change,
             contribution_share_of_change,
             retirement_value_change,

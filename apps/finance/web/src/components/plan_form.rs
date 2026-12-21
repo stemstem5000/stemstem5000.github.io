@@ -285,7 +285,6 @@ fn RetiredAssumptions(editor: PlanDraft) -> impl IntoView {
                 <fieldset class="form-group">
                     <legend>"Rechnung"</legend>
                     {assumption_field(editor, &input(AssumptionField::Inflation, None, true))}
-                    {cash_setting(editor)}
                 </fieldset>
             </div>
         </More>
@@ -370,23 +369,11 @@ fn setting(
     }
 }
 
-/// In both phases: whether cash pays for retirement or stays a reserve.
-fn cash_setting(editor: PlanDraft) -> impl IntoView {
-    setting(
-        editor,
-        "Liquidität fürs Alter einrechnen",
-        "Angehakt: Notgroschen und andere Liquidität zählen zum Vermögen, von dem du im Alter lebst. Sonst bleiben sie Reserve.",
-        |a| a.cash_counts_for_retirement,
-        |a, v| a.cash_counts_for_retirement = v,
-    )
-}
-
 #[component]
 fn CalculationSettings(editor: PlanDraft) -> impl IntoView {
     view! {
         <fieldset class="form-group">
             <legend>"Rechnung"</legend>
-            {cash_setting(editor)}
             {setting(editor, "Sparraten steigen mit der Inflation",
                 "Angehakt: Du sparst jedes Jahr um die Inflation mehr, z. B. weil dein Lohn mitwächst. Sonst bleibt der Betrag gleich.",
                 |a| a.contributions_grow_with_inflation, |a, v| a.contributions_grow_with_inflation = v)}
@@ -488,8 +475,9 @@ fn AssetRow(editor: PlanDraft, id: String) -> impl IntoView {
             <h4 class="asset-row__fixed">
                 {EMERGENCY_FUND_NAME}
                 <Info about=EMERGENCY_FUND_NAME>
-                    "Deine Reserve für Unvorhergesehenes, zum Beispiel auf einem Sparkonto. Er gehört zu jedem Plan. Hast du "
-                    "keinen, lass den Stand auf 0. Weiteres Geld auf Konten erfasst du als eigene Anlage mit der Kategorie «Liquidität»."
+                    "Dein Polster für Unvorhergesehenes, zum Beispiel auf einem Sparkonto. Es bleibt auch im Alter stehen: Die "
+                    "Rente rechnet ohne den Notgroschen und andere Liquidität. Hast du keinen, lass den Stand auf 0. Weiteres Geld "
+                    "auf Konten erfasst du als eigene Anlage mit der Kategorie «Liquidität»."
                 </Info>
             </h4>
         }.into_any()

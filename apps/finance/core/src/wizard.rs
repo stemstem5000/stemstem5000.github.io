@@ -128,7 +128,6 @@ pub fn plan_from_wizard(answers: &WizardAnswers, current_year: i32) -> Financial
             pension_fund_monthly: answers.pension_fund_monthly,
             career_gaps: answers.career_gaps,
             without_pension_fund: answers.without_pension_fund,
-            cash_counts_for_retirement: false,
             contributions_grow_with_inflation: false,
             target_replacement_rate: answers.target_replacement_rate,
             phase: Phase::Working,
