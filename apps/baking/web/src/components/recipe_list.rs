@@ -114,7 +114,8 @@ fn RecipeCard(id: String, invalid: Memo<HashSet<String>>, #[prop(into)] on_open:
 pub fn RecipeList() -> impl IntoView {
     let ctx = use_book();
     let api = use_context::<PublicRecipes>();
-    let public_view = RwSignal::new(false);
+    // The published recipes come first; without sharing there are only the own ones.
+    let public_view = RwSignal::new(api.is_some());
     let new_name = RwSignal::new(String::new());
     let new_category = RwSignal::new(Category::Cake);
     let query = RwSignal::new(String::new());
@@ -302,10 +303,10 @@ pub fn RecipeList() -> impl IntoView {
                 </div>
                 {api.map(|_| view! {
                     <div class="tabs tabs--compact" role="tablist" aria-label="Rezepte">
-                        <button type="button" role="tab" aria-selected=move || (!public_view.get()).to_string()
-                            class="tab" class:tab--active=move || !public_view.get() on:click=move |_| public_view.set(false)>"Eigene"</button>
                         <button type="button" role="tab" aria-selected=move || public_view.get().to_string()
                             class="tab" class:tab--active=move || public_view.get() on:click=move |_| public_view.set(true)>"Veröffentlicht"</button>
+                        <button type="button" role="tab" aria-selected=move || (!public_view.get()).to_string()
+                            class="tab" class:tab--active=move || !public_view.get() on:click=move |_| public_view.set(false)>"Eigene"</button>
                     </div>
                 })}
             </div>

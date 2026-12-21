@@ -112,14 +112,18 @@ fn MealCard(
 }
 
 #[component]
-pub fn MealList() -> impl IntoView {
+pub fn MealList(
+    /// Start with the own dishes, to add some.
+    own_first: bool,
+) -> impl IntoView {
     let ctx = use_plan();
     let api = use_context::<PublicRecipes>();
     let new_name = RwSignal::new(String::new());
     let query = RwSignal::new(String::new());
     let order = RwSignal::new(Order::List);
     let open = RwSignal::new(None::<(String, Mode)>);
-    let public_view = RwSignal::new(false);
+    // The published recipes come first; without sharing there are only the own ones.
+    let public_view = RwSignal::new(api.is_some() && !own_first);
 
     let statuses = Memo::new(move |_| ctx.today.with(|today| ctx.plan.with(|p| meal_statuses(p, today))));
     // Meals with invalid input are marked, so they can be found and fixed.
@@ -263,10 +267,10 @@ pub fn MealList() -> impl IntoView {
                 </div>
                 {api.map(|_| view! {
                     <div class="tabs tabs--compact" role="tablist" aria-label="Rezepte">
-                        <button type="button" role="tab" aria-selected=move || (!public_view.get()).to_string()
-                            class="tab" class:tab--active=move || !public_view.get() on:click=move |_| public_view.set(false)>"Eigene"</button>
                         <button type="button" role="tab" aria-selected=move || public_view.get().to_string()
                             class="tab" class:tab--active=move || public_view.get() on:click=move |_| public_view.set(true)>"Veröffentlicht"</button>
+                        <button type="button" role="tab" aria-selected=move || (!public_view.get()).to_string()
+                            class="tab" class:tab--active=move || !public_view.get() on:click=move |_| public_view.set(false)>"Eigene"</button>
                     </div>
                 })}
             </div>

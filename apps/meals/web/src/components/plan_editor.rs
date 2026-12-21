@@ -112,11 +112,20 @@ pub fn PlanEditor(
     provide_context(ctx);
     provide_context::<PhotoContext>(StoredValue::new_local(photos));
     let tab = RwSignal::new(Tab::Meals);
+    // Set when the plan sends here to add dishes; used up by the next look at the list.
+    let own_first = StoredValue::new(false);
+    let go_to_meals = move || {
+        own_first.set_value(true);
+        tab.set(Tab::Meals);
+    };
     let issues = move || ctx.issues();
 
     let content = move || match tab.get() {
-        Tab::Plan => view! { <PlanView on_go_to_meals=move || tab.set(Tab::Meals) /> }.into_any(),
-        Tab::Meals => view! { <MealList /> }.into_any(),
+        Tab::Plan => view! { <PlanView on_go_to_meals=go_to_meals /> }.into_any(),
+        Tab::Meals => {
+            let own_first = own_first.try_update_value(std::mem::take).unwrap_or_default();
+            view! { <MealList own_first /> }.into_any()
+        }
         Tab::Settings => view! { <SettingsForm /> }.into_any(),
         Tab::More => view! { <div class="stack">{more.run()}</div> }.into_any(),
     };
