@@ -16,6 +16,7 @@ use super::retirement::{
     DrawdownBadge, DrawdownKpis, DrawdownStatus, DrawdownTable, RetiredAssetsTable, RetirementNotice,
 };
 use super::scenarios::ScenariosCard;
+use super::tabs::slide_marker;
 use super::wealth_chart::{BASE, WealthChart};
 use super::yearly_charts::{GoalCard, GrowthCard, NeedCard};
 use crate::browser::{confirm, focus_field, format_date_time, today};
@@ -347,10 +348,16 @@ pub fn DocumentWorkspace(session: Session, #[prop(into)] on_close: Callback<()>)
 
     let plan = editor.plan;
     follow_field_requests(plan, move |view| tab.set(Tab::Plan(view)));
-    let content = move || match tab.get() {
-        Tab::Revisions => view! { <RevisionList editor /> }.into_any(),
-        Tab::Plan(view) => plan_view(plan, view),
+    // A new tab fades in.
+    let content = move || {
+        let view = match tab.get() {
+            Tab::Revisions => view! { <RevisionList editor /> }.into_any(),
+            Tab::Plan(view) => plan_view(plan, view),
+        };
+        view! { <div class="tab-panel">{view}</div> }
     };
+    let tab_row = NodeRef::<leptos::html::Nav>::new();
+    slide_marker(move || tab_row.get().map(Into::into), move || tab.track());
 
     view! {
         <main class="app">
@@ -360,7 +367,7 @@ pub fn DocumentWorkspace(session: Session, #[prop(into)] on_close: Callback<()>)
                     <h1>{move || editor.document.with(|d| d.name.clone())}</h1>
                     <span class="header__status">{history_buttons(history, None)}</span>
                 </div>
-                <nav class="tabs" role="tablist">
+                <nav class="tabs" role="tablist" node_ref=tab_row>
                     {PLAN_TABS.into_iter().map(|(v, label)| (Tab::Plan(v), label))
                         .chain([(Tab::Revisions, "Versionen")])
                         .map(|(id, label)| view! {

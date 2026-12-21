@@ -14,6 +14,7 @@ use spaces_web::editor::SpaceEditor;
 
 use super::wizard::NewClientWizard;
 use super::workspace::{PLAN_TABS, PlanView, follow_field_requests, plan_view};
+use super::tabs::slide_marker;
 use crate::browser::{confirm, describe_js_error, now_iso};
 use crate::draft::PlanDraft;
 use crate::file_access::{deliver_file, read_chosen_file};
@@ -148,8 +149,9 @@ pub fn SharedWorkspace(
         })
     };
 
+    // A new tab fades in.
     let content = move || {
-        match tab.get() {
+        let view = match tab.get() {
         Tab::Plan(view) => plan_view(plan, view),
         Tab::More => view! {
             {more_tab(editor, access.get_value(), on_leave, view! {
@@ -163,10 +165,13 @@ pub fn SharedWorkspace(
             })}
         }
         .into_any(),
-    }
+        };
+        view! { <div class="tab-panel">{view}</div> }
     };
 
     let workspace = move || {
+        let tab_row = NodeRef::<leptos::html::Nav>::new();
+        slide_marker(move || tab_row.get().map(Into::into), move || tab.track());
         view! {
             <main class="app">
                 <header class="header">
@@ -175,7 +180,7 @@ pub fn SharedWorkspace(
                         <h1 class="header__switcher"><SpaceSwitcher /></h1>
                         <span class="header__status">{sync_status(editor)}</span>
                     </div>
-                    <nav class="tabs" role="tablist">
+                    <nav class="tabs" role="tablist" node_ref=tab_row>
                         {PLAN_TABS.into_iter().map(|(v, label)| (Tab::Plan(v), label))
                             .chain([(Tab::More, "Mehr")])
                             .map(|(id, label)| view! {

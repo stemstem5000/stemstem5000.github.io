@@ -48,6 +48,13 @@ pub fn SpaceSwitcher() -> impl IntoView {
     view! {
         <label class="space-switcher">
             <span class="visually-hidden">{app().words.space}</span>
+            // What shows: the name and an arrow, as wide as the name. The menu lies invisibly on top,
+            // since a menu is as wide as its longest entry.
+            <span class="space-switcher__name" aria-hidden="true">
+                {move || nav.list.with(|l| {
+                    l.active.as_deref().and_then(|id| l.spaces.iter().find(|s| s.id == id)).map(|s| space_name(&s.label, &s.id))
+                })}
+            </span>
             <select class="space-switcher__select" on:change=change prop:value=active>
                 {move || nav.list.with(|l| l.spaces.iter().map(|s| {
                     let name = space_name(&s.label, &s.id);

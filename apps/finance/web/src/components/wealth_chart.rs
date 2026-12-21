@@ -14,6 +14,7 @@ use wasm_bindgen::closure::Closure;
 use web_sys::{ResizeObserver, ResizeObserverEntry, ScrollBehavior, ScrollToOptions};
 
 use super::scenarios::{description, name};
+use super::tabs::slide_marker;
 use crate::browser::{format_chf, format_compact, today};
 
 /// Categorical slots in fixed order: colour follows the asset's position, never its rank.
@@ -430,8 +431,10 @@ pub fn WealthChart(
 /// Bear, base and bull to choose from; the choice holds for all charts of the projection.
 #[component]
 pub fn CaseTabs(active: RwSignal<usize>) -> impl IntoView {
+    let row = NodeRef::<Div>::new();
+    slide_marker(move || row.get().map(Into::into), move || active.track());
     view! {
-        <div class="tabs" role="group" aria-label="Szenario im Diagramm">
+        <div class="tabs" role="group" aria-label="Szenario im Diagramm" node_ref=row>
             {Scenario::CASES.into_iter().enumerate().map(|(i, scenario)| view! {
                 <button type="button" class="tab" class:tab--active=move || active.get() == i
                     aria-pressed=move || (active.get() == i).to_string() on:click=move |_| active.set(i)>

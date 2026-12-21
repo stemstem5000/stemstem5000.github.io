@@ -8,6 +8,7 @@ pub mod retirement;
 pub mod scenarios;
 pub mod shared_workspace;
 pub mod start_screen;
+pub mod tabs;
 pub mod wealth_chart;
 pub mod wizard;
 pub mod workspace;

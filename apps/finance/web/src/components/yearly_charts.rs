@@ -246,7 +246,7 @@ pub fn GrowthCard(cases: [Vec<YearGrowth>; 3], active: RwSignal<usize>) -> impl 
                     </Info></h2>
                     <CaseTabs active />
                 </div>
-                {move || cases.with_value(|cases| growth_chart(&cases[active.get()]))}
+                {move || cases.with_value(|cases| view! { <div class="tab-panel">{growth_chart(&cases[active.get()])}</div> })}
             </section>
         }
     })
@@ -312,7 +312,8 @@ pub fn GoalCard(cases: [Projection; 3], retirement_year: i32, active: RwSignal<u
                 </div>
                 {move || {
                     let index = active.get();
-                    cases.with_value(|cases| goal_chart(cases[index].clone(), retirement_year, Scenario::CASES[index]))
+                    let chart = cases.with_value(|cases| goal_chart(cases[index].clone(), retirement_year, Scenario::CASES[index]));
+                    view! { <div class="tab-panel">{chart}</div> }
                 }}
             </section>
         }
