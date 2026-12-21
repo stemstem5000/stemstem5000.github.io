@@ -53,7 +53,8 @@ trunk serve          # http://localhost:8080
 1. Die App als Ordner `apps/<pfad>/` anlegen (wie `apps/budget/`: `core/`, `web/`, `assets/`,
    `index.html`, `Trunk.toml`). In der `Cargo.toml` im Hauptordner `core` und `web` unter
    `members` eintragen (einzeln, Dependabot versteht keine Platzhalter) und den `core` in
-   `[workspace.dependencies]`. `scripts/build.sh` baut sie nach `/<pfad>/`.
+   `[workspace.dependencies]`. `scripts/build.sh` baut sie nach `/<pfad>/`;
+   für die Veröffentlichung gehört sie in die Liste `matrix.app` in `deploy.yml`.
 2. Icon (quadratisches PNG, z. B. `icon-192.png` der App) nach `assets/icons/` kopieren.
 3. In `core/src/lib.rs` einen Eintrag in `APPS` ergänzen. Die Tests prüfen, dass das Icon existiert.
 4. Hat die App gemeinsame Bereiche: ihr `SPACE_APP` in `SPACE_APPS` (`web/src/main.rs`) eintragen,

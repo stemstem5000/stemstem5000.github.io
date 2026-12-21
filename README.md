@@ -22,7 +22,7 @@ Die Daten liegen nicht hier, sondern verschlüsselt im privaten Repository
 | `apps/<app>/` | eine App: `core/` (reines Rust, getestet), `web/` (Oberfläche), `assets/`, `index.html`, `Trunk.toml`, eigene README |
 | `crates/spaces/` | gemeinsame, verschlüsselte Bereiche (Speichern, Teilen, Zusammenführen, ohne Verbindung) für Kochen, Backen, Budget und Finanzen |
 | `shared/` | was alle Apps gleich haben: Service Worker (`sw.js`, App ohne Verbindung), `update.js` (neue Versionen laden sich selbst) und `cache-bust.sh` (Versionsnummern der Dateien) |
-| `scripts/build.sh` | baut die ganze Website nach `dist/`: Home im Hauptordner, jede App in `dist/<ordner>/` |
+| `scripts/build.sh` | baut die ganze Website nach `dist/`: Home im Hauptordner, jede App in `dist/<ordner>/`; `build-app.sh` baut eine einzelne |
 
 Ein Cargo-Workspace mit einem `Cargo.lock` für alles. Die Apps hängen über den Pfad von
 `crates/spaces` ab: Eine Änderung dort wird sofort mit allen Apps getestet.
@@ -46,5 +46,8 @@ sh scripts/build.sh         # ganze Website nach dist/ (Release)
 ## Veröffentlichen
 
 Bei jedem Push auf `main` testet [`deploy.yml`](.github/workflows/deploy.yml) alles, baut die
-Website mit `scripts/build.sh` und veröffentlicht sie auf GitHub Pages
-(Settings → Pages → Source: GitHub Actions).
+Website und veröffentlicht sie auf GitHub Pages (Settings → Pages → Source: GitHub Actions).
+Tests und Apps laufen gleichzeitig. Neu gebaut wird eine App nur, wenn sich ihr Ordner oder
+etwas Gemeinsames geändert hat (`crates/`, `shared/`, `scripts/`, `Cargo.toml`, `Cargo.lock`,
+`deploy.yml`); sonst kommt ihr letzter Build aus dem Zwischenspeicher. Home wird auch neu
+gebaut, wenn sich der `core/` einer App ändert. Eine neue App gehört in die Liste `matrix.app`.

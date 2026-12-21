@@ -4,11 +4,10 @@
 # Without arguments a release build; extra arguments go to `trunk build`.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
-args=${*:---release}
 rm -rf "$root/dist"
-(cd "$root/apps/hub" && trunk build $args --dist "$root/dist")
+# The hub first: Trunk empties its target folder.
+sh "$root/scripts/build-app.sh" hub "$root/dist" "$@"
 for dir in "$root"/apps/*/; do
     app=$(basename "$dir")
-    [ "$app" = hub ] && continue
-    (cd "$dir" && trunk build $args --dist "$root/dist/$app")
+    [ "$app" = hub ] || sh "$root/scripts/build-app.sh" "$app" "$root/dist" "$@"
 done
