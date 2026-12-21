@@ -5,7 +5,7 @@
 
 use finanzapp_core::pensions::{estimated_ahv_monthly, estimated_pension_fund_monthly};
 use finanzapp_core::{
-    AssetCategory, AssumptionField, Assumptions, DEFAULT_PLAN_UNTIL_AGE, FinancialPlan, add_asset, add_past_year,
+    AssetCategory, AssumptionField, Assumptions, DEFAULT_PLAN_UNTIL_AGE, FinancialPlan, Risk, add_asset, add_past_year,
     asset_mut, next_past_year, remove_asset, remove_snapshot, resume_work, set_snapshot_balance,
     set_snapshot_contribution,
 };
@@ -336,8 +336,19 @@ fn AssetRow(editor: PlanDraft, id: String) -> impl IntoView {
         let id = id.clone();
         move || draft.with(|p| p.assets.iter().find(|a| a.id == id).map(|a| a.category))
     };
+    // The chosen risk, the estimate that applies without one, and whether a price hints at more.
+    let risk = {
+        let id = id.clone();
+        Memo::new(move |_| {
+            draft.with(|p| {
+                let asset = p.assets.iter().find(|a| a.id == id)?;
+                Some((asset.risk, asset.estimated_risk(), asset.unit_price.is_some()))
+            })
+        })
+    };
     let id_name = id.clone();
     let id_category = id.clone();
+    let id_risk = id.clone();
     let id_remove = id.clone();
     let name_for_label = name.clone();
     // Saving and the price at retirement only matter in working life.
@@ -392,6 +403,25 @@ fn AssetRow(editor: PlanDraft, id: String) -> impl IntoView {
             {saving}
             <NumberField label="Rendite p.a." percent=true value=read(|a| Some(a.expected_return)) error=err("expectedReturn") path=path("expectedReturn")
                 on_change=write(|a, v| a.expected_return = v.unwrap_or(f64::NAN)) />
+            <label class="field">
+                <span class="field__label">"Schwankung"</span>
+                <select data-path=move || path("risk").get() on:change=move |ev| {
+                    let chosen = Risk::from_key(&event_target_value(&ev));
+                    draft.update(|p| if let Some(a) = asset_mut(p, &id_risk) { a.risk = chosen });
+                }>
+                    <option value="" prop:selected=move || risk.get().is_some_and(|(chosen, ..)| chosen.is_none())>
+                        "Geschätzt: " {move || risk.get().map(|(_, estimate, _)| estimate.label())}
+                    </option>
+                    {Risk::ALL.into_iter().map(|r| view! {
+                        <option value=r.key() prop:selected=move || risk.get().is_some_and(|(chosen, ..)| chosen == Some(r))>
+                            {r.label()}
+                        </option>
+                    }).collect_view()}
+                </select>
+                {move || risk.get().is_some_and(|(chosen, _, priced)| chosen.is_none() && priced).then(|| view! {
+                    <span class="field__hint">"Für Krypto oder einzelne Aktien «sehr hoch» wählen."</span>
+                })}
+            </label>
             {price}
             <button
                 type="button"

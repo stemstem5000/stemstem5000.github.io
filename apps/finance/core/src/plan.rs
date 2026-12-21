@@ -45,6 +45,54 @@ impl AssetCategory {
     }
 }
 
+/// How strongly an asset fluctuates; decides what a stock market crash does to it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Risk {
+    Account,
+    Mixed,
+    Stocks,
+    Speculative,
+}
+
+impl Risk {
+    pub const ALL: [Risk; 4] = [Risk::Account, Risk::Mixed, Risk::Stocks, Risk::Speculative];
+
+    /// The value used in the file, e.g. `stocks`.
+    pub fn key(self) -> &'static str {
+        match self {
+            Risk::Account => "account",
+            Risk::Mixed => "mixed",
+            Risk::Stocks => "stocks",
+            Risk::Speculative => "speculative",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|r| r.key() == key)
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Risk::Account => "Konto (keine)",
+            Risk::Mixed => "Gemischt (mittel)",
+            Risk::Stocks => "Aktien (hoch)",
+            Risk::Speculative => "Krypto, Einzeltitel (sehr hoch)",
+        }
+    }
+
+    /// Share lost in a severe crash. Rounded assumptions, for comparison: Swiss stocks
+    /// lost about 34 % in 2008, Bitcoin between 60 and 75 % in 2014, 2018 and 2022.
+    pub fn crash_loss(self) -> f64 {
+        match self {
+            Risk::Account => 0.0,
+            Risk::Mixed => 0.2,
+            Risk::Stocks => 0.4,
+            Risk::Speculative => 0.7,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Asset {
@@ -60,6 +108,28 @@ pub struct Asset {
     /// Optional current unit price (e.g. BTC price) to project its development.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unit_price: Option<f64>,
+    /// How strongly it fluctuates; None: estimated, see [`Asset::risk`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub risk: Option<Risk>,
+}
+
+impl Asset {
+    /// The chosen risk, or the estimate.
+    pub fn risk(&self) -> Risk {
+        self.risk.unwrap_or_else(|| self.estimated_risk())
+    }
+
+    /// Estimated from the expected return: more return mostly comes with more
+    /// fluctuation. Never `Speculative`; only the person can know that.
+    pub fn estimated_risk(&self) -> Risk {
+        if self.category == AssetCategory::Cash || self.expected_return <= 0.015 {
+            Risk::Account
+        } else if self.expected_return <= 0.04 {
+            Risk::Mixed
+        } else {
+            Risk::Stocks
+        }
+    }
 }
 
 /// Actual figures of a past year, keyed by asset id.

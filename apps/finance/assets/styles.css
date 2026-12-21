@@ -372,6 +372,13 @@ p.pension__next { padding: 10px 14px; }
 .coverage__marker--end .coverage__marker-label { transform: translateX(-100%); margin-left: -4px; }
 .legend__swatch.coverage__part--gap { opacity: 0.8; }
 
+.scenarios { list-style: none; margin: 0; padding: 0; }
+.scenario { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--grid); }
+.scenario:first-child { border-top: 0; padding-top: 0; }
+.scenario__name { flex: 1; min-width: 0; }
+.scenario__result { text-align: right; font-variant-numeric: tabular-nums; }
+.scenarios__note { margin: 12px 0 0; font-size: 0.85rem; }
+
 .pension-badge { margin: 0; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: var(--radius); border: 2px solid; background: var(--surface-1); font-weight: 600; font-size: 0.95rem; }
 .pension-badge--good { border-color: var(--good); }
 .pension-badge--gap { border-color: var(--critical); }

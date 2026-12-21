@@ -13,6 +13,7 @@ use super::plan_form::PlanForm;
 use super::retirement::{
     DrawdownBadge, DrawdownKpis, DrawdownStatus, DrawdownTable, RetiredAssetsTable, RetirementNotice,
 };
+use super::scenarios::ScenariosCard;
 use super::wealth_chart::{WealthChart, drawdown_years, projection_years};
 use crate::browser::{confirm, focus_field, format_date_time, today};
 use crate::draft::PlanDraft;
@@ -91,6 +92,7 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
                     <KpiTiles summary=summary.get() retirement_year=retirement_year() />
                 }.into_any(),
             }}
+            <ScenariosCard evaluated=plan.evaluated />
             <WealthChart years assets runs_out />
             {move || if drawdown.with(Option::is_some) {
                 view! { <RetiredAssetsTable summary=summary.get() assets=assets.get() /> }.into_any()

@@ -108,6 +108,7 @@ pub fn add_asset(plan: &mut FinancialPlan) {
         monthly_contribution: 0.0,
         expected_return: 0.05,
         unit_price: None,
+        risk: None,
     });
 }
 

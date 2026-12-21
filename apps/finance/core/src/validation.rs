@@ -292,6 +292,7 @@ pub fn describe_path(plan: &FinancialPlan, path: &str) -> String {
                 "balance" => "Stand heute",
                 "monthlyContribution" => "Sparen / Monat",
                 "expectedReturn" => "Rendite p.a.",
+                "risk" => "Schwankung",
                 "unitPrice" => "Kurs",
                 other => other,
             };

@@ -104,6 +104,8 @@ pub fn planned_withdrawals(plan: &FinancialPlan) -> Amounts {
 struct Pot {
     balance: f64,
     rate: f64,
+    /// Share lost in a crash.
+    crash_loss: f64,
     spendable: bool,
 }
 
@@ -113,6 +115,8 @@ struct Simulation<'a> {
     months: f64,
     /// Years after the current one.
     years: i32,
+    /// Whether the first full year brings a crash instead of the expected return.
+    crash: bool,
 }
 
 impl Simulation<'_> {
@@ -140,7 +144,8 @@ impl Simulation<'_> {
                     pot.balance *= left;
                 }
                 if i > 0 {
-                    pot.balance *= 1.0 + pot.rate;
+                    let crash = self.crash && i == 1;
+                    pot.balance *= if crash { 1.0 - pot.crash_loss } else { 1.0 + pot.rate };
                 }
             }
             let shortfall = if wanted - withdrawal > TOLERANCE { wanted - withdrawal } else { 0.0 };
@@ -191,6 +196,12 @@ fn double_until(start: f64, reached: impl Fn(f64) -> bool) -> Option<f64> {
 
 /// The years of retirement; None unless the plan is in retirement and has a birth year.
 pub fn draw_down(plan: &FinancialPlan, as_of: CalendarDate) -> Option<Drawdown> {
+    draw_down_with(plan, as_of, false)
+}
+
+/// [`draw_down`], if `crash` with a crash in the first full year: the worst moment,
+/// as the most money is still invested and all withdrawals are yet to come.
+pub(crate) fn draw_down_with(plan: &FinancialPlan, as_of: CalendarDate, crash: bool) -> Option<Drawdown> {
     let a = &plan.assumptions;
     if a.phase != Phase::Retired {
         return None;
@@ -203,11 +214,17 @@ pub fn draw_down(plan: &FinancialPlan, as_of: CalendarDate) -> Option<Drawdown> 
         a,
         months: f64::from(remaining_contribution_months(as_of, current_year)),
         years: (birth_year + until_age - current_year).max(0),
+        crash,
     };
     let pots: Vec<Pot> = plan
         .assets
         .iter()
-        .map(|x| Pot { balance: x.balance, rate: x.expected_return, spendable: is_spendable(x, a) })
+        .map(|x| Pot {
+            balance: x.balance,
+            rate: x.expected_return,
+            crash_loss: x.risk().crash_loss(),
+            spendable: is_spendable(x, a),
+        })
         .collect();
 
     let mut history: Vec<_> = plan.history.iter().filter(|s| s.year < current_year).collect();
@@ -255,10 +272,13 @@ pub fn draw_down(plan: &FinancialPlan, as_of: CalendarDate) -> Option<Drawdown> 
     let max_monthly = if lasts { max_monthly.max(need_monthly) } else { max_monthly };
 
     // More money would be invested like the money that is there.
-    let rate = safe_divide(sum(pots.iter().filter(|p| p.spendable).map(|p| p.balance * p.rate)), available);
+    let average = |value: fn(&Pot) -> f64| {
+        safe_divide(sum(pots.iter().filter(|p| p.spendable).map(|p| p.balance * value(p))), available)
+    };
+    let (rate, crash_loss) = (average(|p| p.rate), average(|p| p.crash_loss));
     let lasts_with = |extra: f64| {
         let mut pots = pots.clone();
-        pots.push(Pot { balance: extra, rate, spendable: true });
+        pots.push(Pot { balance: extra, rate, crash_loss, spendable: true });
         simulation.lasts(need_monthly, &pots)
     };
     let missing_capital = if lasts {

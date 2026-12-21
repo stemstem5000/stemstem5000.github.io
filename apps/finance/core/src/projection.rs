@@ -112,10 +112,21 @@ fn balances_from(assets: &[Asset], value_of: impl Fn(&Asset) -> f64) -> Amounts 
     assets.iter().map(|asset| (asset.id.clone(), value_of(asset))).collect()
 }
 
-fn build_balance_rows(plan: &FinancialPlan, as_of: CalendarDate) -> Vec<BalanceRow> {
+fn build_balance_rows(plan: &FinancialPlan, as_of: CalendarDate, crash: bool) -> Vec<BalanceRow> {
     let assets = &plan.assets;
     let current_year = plan.assumptions.current_year();
     let retirement_year = plan.assumptions.retirement_year();
+
+    // What is left after the year of an asset's balance at its start.
+    let growth = |a: &Asset, year: i32| {
+        if crash && year == retirement_year - 1 {
+            1.0 - a.risk().crash_loss()
+        } else if year == current_year {
+            1.0
+        } else {
+            1.0 + a.expected_return
+        }
+    };
 
     let mut history: Vec<_> = plan.history.iter().filter(|s| s.year < current_year).collect();
     history.sort_by_key(|s| s.year);
@@ -132,21 +143,26 @@ fn build_balance_rows(plan: &FinancialPlan, as_of: CalendarDate) -> Vec<BalanceR
     rows.push(BalanceRow {
         year: current_year,
         kind: RowKind::Estimate,
-        balances: balances_from(assets, |a| a.balance + months * a.monthly_contribution),
+        balances: balances_from(assets, |a| a.balance * growth(a, current_year) + months * a.monthly_contribution),
     });
 
     for year in current_year + 1..retirement_year {
         let previous = &rows.last().expect("at least the estimate row").balances;
         let indexation = contribution_indexation(plan, year);
-        let balances = balances_from(assets, |a| {
-            previous[&a.id] * (1.0 + a.expected_return) + annual_contribution(a) * indexation
-        });
+        let balances =
+            balances_from(assets, |a| previous[&a.id] * growth(a, year) + annual_contribution(a) * indexation);
         rows.push(BalanceRow { year, kind: RowKind::Forecast, balances });
     }
     rows
 }
 
 pub fn project_wealth(plan: &FinancialPlan, as_of: CalendarDate) -> Projection {
+    project_wealth_with(plan, as_of, false)
+}
+
+/// [`project_wealth`], if `crash` with a crash in the last year before retirement:
+/// the worst moment, as the most money is invested and no time is left to recover.
+pub(crate) fn project_wealth_with(plan: &FinancialPlan, as_of: CalendarDate, crash: bool) -> Projection {
     let assets = &plan.assets;
     let a = &plan.assumptions;
     let last_year = a.retirement_year() - 1;
@@ -159,7 +175,7 @@ pub fn project_wealth(plan: &FinancialPlan, as_of: CalendarDate) -> Projection {
     let real_discount = growth_factor(a.inflation, f64::from(a.retirement_year() - a.current_year()));
     let planned_contribution = total_annual_contribution(assets);
 
-    let balance_rows = build_balance_rows(plan, as_of);
+    let balance_rows = build_balance_rows(plan, as_of, crash);
     let target_wealth = sum(balance_rows.last().expect("at least one row").balances.values().copied());
 
     let mut rows: Vec<ProjectionRow> = Vec::with_capacity(balance_rows.len());
