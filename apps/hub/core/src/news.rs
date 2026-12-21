@@ -19,9 +19,10 @@ pub const NEWS: &[News] = &[
         app: "Alle Apps",
         title: "Sanfte Übergänge",
         text: "Wechselst du den Reiter, gleitet die Markierung zum neuen, und der Inhalt blendet sanft ein. Zugeklappte \
-               Bereiche wie «Erweitert» gleiten auf und zu, und im Assistenten kommt jeder Schritt von der Seite. Hast \
-               du in den Einstellungen deines Geräts «Bewegung reduzieren» eingeschaltet, bleibt alles ruhig. Oben \
-               steht der Name deines Bereichs jetzt ganz, der Pfeil direkt daneben.",
+               Bereiche wie «Erweitert» gleiten auf und zu, im Assistenten kommt jeder Schritt von der Seite, und der \
+               Favoriten-Stern ploppt beim Antippen kurz auf. Hast du in den Einstellungen deines Geräts «Bewegung \
+               reduzieren» eingeschaltet, bleibt alles ruhig. Oben steht der Name deines Bereichs jetzt ganz, der \
+               Pfeil direkt daneben.",
     },
     News {
         date: "2026-12-21",

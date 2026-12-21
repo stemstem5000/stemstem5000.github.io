@@ -246,11 +246,14 @@ pub fn RecipeView(
 #[component]
 pub fn FavoriteButton(#[prop(into)] on: Signal<bool>, #[prop(into)] on_toggle: Callback<()>) -> impl IntoView {
     let label = move || if on.get() { "Aus den Favoriten entfernen" } else { "Zu den Favoriten" };
+    // Pops only when tapped, not when a favourite is shown.
+    let tapped = RwSignal::new(false);
     view! {
         <button type="button" class="button button--ghost button--icon favorite-toggle"
-            class:favorite-toggle--on=move || on.get() aria-pressed=move || on.get().to_string()
-            aria-label=label title=label on:click=move |_| on_toggle.run(())>
-            {move || if on.get() { "★" } else { "☆" }}
+            class:favorite-toggle--on=move || on.get() class:favorite-toggle--pop=move || on.get() && tapped.get()
+            aria-pressed=move || on.get().to_string()
+            aria-label=label title=label on:click=move |_| { tapped.set(true); on_toggle.run(()) }>
+            <span class="favorite-toggle__star">{move || if on.get() { "★" } else { "☆" }}</span>
         </button>
     }
 }
