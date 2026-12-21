@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 use leptos::prelude::*;
 use mahlzeiten_core::recipe_text::card_excerpt;
 use mahlzeiten_core::{CATEGORIES, Category, Meal, MealStatus, create_meal, meal_statuses};
+use spaces_web::components::info::Info;
 
 use super::meal_dialogs::{MealDetail, MealEditor};
 use super::parts::{CategoryChips, MealPhoto, PhotoOf, excerpt_or_photos, is_due, nothing_found, status_text};
@@ -304,7 +305,7 @@ pub fn MealList(
 
     let intro = move || match shown.get() {
         View::Public => {
-            "Was andere Haushalte veröffentlicht haben. Tippe auf ein Rezept, um es zu lesen, zu kopieren oder mit dem Stern zu den Favoriten zu nehmen."
+            "Was andere Haushalte veröffentlicht haben. Tippe auf ein Rezept, um es zu lesen, zu kopieren oder mit dem Stern zu den Favoriten zu nehmen. Ändern kann ein Rezept nur der Haushalt, der es veröffentlicht hat."
         }
         View::Own => "Euer Repertoire. Tippe auf ein Gericht, um das Rezept zu lesen oder es zu bearbeiten.",
         View::Favorites => {
@@ -315,7 +316,7 @@ pub fn MealList(
     view! {
         <section class="card">
             <div class="card__head">
-                <h2>"Gerichte"</h2>
+                <h2>"Gerichte" <Info about="Gerichte">{intro}</Info></h2>
                 <div class="tabs tabs--compact" role="tablist" aria-label="Rezepte">
                     {[(View::Public, "Veröffentlicht"), (View::Own, "Eigene"), (View::Favorites, "★ Favoriten")]
                         .into_iter()
@@ -327,8 +328,6 @@ pub fn MealList(
                         .collect_view()}
                 </div>
             </div>
-            // Below the tabs: its length differs per tab and must not move them.
-            <p class="muted card__intro">{intro}</p>
             {move || if shown.get() == View::Public {
                 view! {
                     <PublicRecipeList on_taken=move |id: String| {

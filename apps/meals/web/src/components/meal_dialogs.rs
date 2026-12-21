@@ -9,6 +9,8 @@ use mahlzeiten_core::{
     CATEGORIES, Category, Effort, Frequency, Meal, MealStatus, guess_category, parse_tags, remove_meal, update_meal,
 };
 use spaces_web::components::date_field::SwissDateInput;
+use spaces_web::components::info::Info;
+use spaces_web::components::workspace::fold;
 use wasm_bindgen::JsCast;
 
 use super::page_photos::{PagePhotosField, PhotoChange};
@@ -316,11 +318,10 @@ pub fn MealEditor(
         }).collect_view();
         view! {
             <label class="field">
-                <span class="field__label">"Aufwand"</span>
-                <select on:change=move |ev| {
+                <span class="field__label">"Aufwand" <Info about="Aufwand">"An welchen Tagen das passt, legst du in den Einstellungen fest."</Info></span>
+                <select aria-label="Aufwand" on:change=move |ev| {
                     if let Some(effort) = Effort::from_key(&event_target_value(&ev)) { up(Box::new(move |m| m.effort = effort)); }
                 }>{options}</select>
-                <span class="field__hint">"An welchen Tagen das passt, legst du in den Einstellungen fest."</span>
             </label>
         }
     });
@@ -334,15 +335,14 @@ pub fn MealEditor(
             .collect_view();
         view! {
             <label class="field">
-                <span class="field__label">"Kategorie"</span>
-                <select on:change=move |ev| {
+                <span class="field__label">"Kategorie" <Info about="Kategorie">"Automatisch richtet sich nach Name und Stichworten."</Info></span>
+                <select aria-label="Kategorie" on:change=move |ev| {
                     let category = Category::from_key(&event_target_value(&ev));
                     up(Box::new(move |m| m.category = category));
                 }>
                     <option value="" selected=move || current().is_none()>"Automatisch: " {guessed}</option>
                     {options}
                 </select>
-                <span class="field__hint">"Automatisch richtet sich nach Name und Stichworten."</span>
             </label>
         }
     });
@@ -407,6 +407,7 @@ pub fn MealEditor(
     };
     let (up_freq, up_last, up_note, up_active) = (up.clone(), up.clone(), up.clone(), up);
 
+    let advanced = if imported { "zuletzt gekocht, passt zu" } else { "Kategorie, zuletzt gekocht, passt zu" };
     let last_day = Signal::derive(move || meal.with(|m| m.as_ref().and_then(|m| m.last_cooked.clone())));
     let set_last_day = move |day: Option<String>| up_last(Box::new(move |m| m.last_cooked = day));
 
@@ -427,17 +428,9 @@ pub fn MealEditor(
                         if let Some(f) = Frequency::from_key(&event_target_value(&ev)) { up_freq(Box::new(move |m| m.frequency = f)); }
                     }>{frequency_options}</select>
                 </label>
-                {category_field}
                 {effort_field}
                 {tags_field}
 
-                <label class="field">
-                    <span class="field__label">"Zuletzt gekocht (vor dem Plan)"</span>
-                    <SwissDateInput value=last_day on_change=set_last_day />
-                    <span class="field__hint">"Damit der erste Vorschlag weiss, was länger her ist. Danach zählt der Plan."</span>
-                </label>
-
-                {slot_boxes}
                 {recipe_fields}
 
                 <label class="field field--wide" class:field--invalid=move || note_error().is_some()>
@@ -446,6 +439,20 @@ pub fn MealEditor(
                         on:input=move |ev| { let v = event_target_value(&ev); up_note(Box::new(move |m| m.note = v)); }></textarea>
                     {move || note_error().map(|e| view! { <span class="field__error">{e}</span> })}
                 </label>
+
+                <div class="field--wide">
+                    {fold("Erweitert", advanced.to_owned(), view! {
+                        {category_field}
+                        <label class="field">
+                            <span class="field__label">
+                                "Zuletzt gekocht (vor dem Plan)"
+                                <Info about="Zuletzt gekocht">"Damit der erste Vorschlag weiss, was länger her ist. Danach zählt der Plan."</Info>
+                            </span>
+                            <SwissDateInput value=last_day on_change=set_last_day />
+                        </label>
+                        {slot_boxes}
+                    })}
+                </div>
 
                 <div class="meal__detail-actions field--wide">
                     <label class="checkbox">

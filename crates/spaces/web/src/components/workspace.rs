@@ -115,8 +115,58 @@ fn expiry_notice() -> Option<String> {
     })
 }
 
-/// «Dein Zugang»: who is signed in and until when the access is valid, for «Mehr».
-pub fn access_section() -> impl IntoView {
+/// A folded line: what it is about, and in a few words what it holds. The content
+/// stays in place while folded, so nothing being worked on gets lost.
+pub fn fold(title: &'static str, detail: impl Into<Signal<String>>, content: impl IntoView) -> impl IntoView {
+    let detail = detail.into();
+    view! {
+        <details class="fold">
+            <summary>
+                <span class="fold__title">{title}</span>
+                <span class="fold__detail">{move || detail.get()}</span>
+            </summary>
+            <div class="fold__content stack">{content}</div>
+        </details>
+    }
+}
+
+/// The tab «Mehr»: who shares the space, the space itself (with `extras`, the folded
+/// lines of the app), and the person's account. Only what is used often is open.
+pub fn more_tab<D: Doc>(
+    editor: SpaceEditor<D>,
+    access: DeviceAccess,
+    on_leave: Callback<()>,
+    extras: impl IntoView,
+) -> impl IntoView {
+    let label = Signal::derive(move || editor.name.get());
+    view! {
+        <div class="stack">
+            <section class="card stack">
+                {members_section(editor)}
+                <div>
+                    {invite_section(access, label)}
+                    {renew_section(editor)}
+                </div>
+            </section>
+            <section class="card">
+                <h2>{app().words.space}</h2>
+                {name_section(editor)}
+                {extras}
+                {fold("Entfernen oder löschen", "nur für dich oder für alle".to_owned(), view! {
+                    {leave_section(label, on_leave)}
+                    {delete_section(editor, on_leave)}
+                })}
+            </section>
+            <section class="card">
+                <h2>"Dein Zugang"</h2>
+                {access_section()}
+            </section>
+        </div>
+    }
+}
+
+/// Who is signed in and until when the access is valid.
+fn access_section() -> impl IntoView {
     let today: String = now_iso().chars().take(10).collect();
     let validity = match access_expiry(&today) {
         Some((day, days)) if days < 0 => format!("Abgelaufen am {}.", format_day(&day)),
@@ -127,11 +177,10 @@ pub fn access_section() -> impl IntoView {
     };
     let renew = expiring_access(&today).is_some().then_some(" Bitte den Admin um einen neuen Zugangslink.");
     view! {
-        <div class="stack">
-            <h2>"Dein Zugang"</h2>
-            {signed_in_user().map(|user| view! { <p>"Angemeldet als " <strong>{user}</strong> "."</p> })}
-            <p>{validity}{renew}</p>
-        </div>
+        <p class="muted">
+            {signed_in_user().map(|user| view! { "Angemeldet als " <strong>{user}</strong> ". " })}
+            {validity}{renew}
+        </p>
     }
 }
 
@@ -186,21 +235,19 @@ async fn invitation(space_id: &str, name: &str) -> String {
 
 /// Invite someone else to this space. The link carries the space's key, no
 /// access: the person needs their own account.
-pub fn invite_section(access: DeviceAccess, name: String) -> impl IntoView {
+fn invite_section(access: DeviceAccess, name: Signal<String>) -> impl IntoView {
     let show_link = RwSignal::new(false);
     let copied = RwSignal::new(false);
     let link = RwSignal::new(String::new());
-    let data = StoredValue::new((access.space_id, name));
+    let id = StoredValue::new(access.space_id);
     let refresh = move || {
         spawn_local(async move {
-            let (id, name) = data.get_value();
-            link.try_set(invitation(&id, &name).await);
+            link.try_set(invitation(&id.get_value(), &name.get_untracked()).await);
         });
     };
     let copy = move |_| {
         spawn_local(async move {
-            let (id, name) = data.get_value();
-            let text = invitation(&id, &name).await;
+            let text = invitation(&id.get_value(), &name.get_untracked()).await;
             link.try_set(text.clone());
             if copy_to_clipboard(&text).await {
                 copied.try_set(true);
@@ -210,20 +257,6 @@ pub fn invite_section(access: DeviceAccess, name: String) -> impl IntoView {
         });
     };
     view! {
-        <div>
-            <h2>"Jemanden einladen"</h2>
-            <p class="muted">
-                "Schick diesen Link der Person, die mitmachen soll. Er enthält den Schlüssel " {app().words.of_space}
-                ": Wer ihn hat und ein eigenes Konto (Zugangslink vom Admin), kommt hinein, ohne Passphrase. "
-            </p>
-            <p class="banner" role="note">
-                "Schick ihn nur über einen Ende-zu-Ende-verschlüsselten Messenger wie Signal, Threema, WhatsApp oder "
-                "iMessage – nicht per Mail oder SMS – und gib ihn niemandem sonst."
-            </p>
-            <p class="muted">
-                "Auf dem iPhone in der App vom Home-Bildschirm: Link unter «Einladung einfügen» einfügen. "
-                "Deine eigenen Geräte brauchen keine Einladung: Dort reicht die Anmeldung."
-            </p>
             <div class="button-row">
                 <button type="button" class="button" on:click=copy>
                     {move || if copied.get() { "Kopiert ✓" } else { "Einladungslink kopieren" }}
@@ -240,19 +273,25 @@ pub fn invite_section(access: DeviceAccess, name: String) -> impl IntoView {
                         if let Some(t) = ev.target().and_then(|t| t.dyn_into::<web_sys::HtmlTextAreaElement>().ok()) { t.select(); }
                     }></textarea>
             </Show>
-        </div>
+            <p class="muted invite-note">
+                "Schick den Link nur über einen Ende-zu-Ende-verschlüsselten Messenger wie Signal, Threema, WhatsApp oder "
+                "iMessage, nicht per Mail oder SMS: Er enthält den Schlüssel."
+            </p>
+            {fold("So funktioniert die Einladung", String::new(), view! {
+                <p class="muted">
+                    "Wer den Link hat und ein eigenes Konto (Zugangslink vom Admin), öffnet " {app().words.content}
+                    " ohne Passphrase. Gib ihn darum niemandem sonst."
+                </p>
+                <p class="muted">
+                    "Auf dem iPhone in der App vom Home-Bildschirm: Link unter «Einladung einfügen» einfügen. "
+                    "Deine eigenen Geräte brauchen keine Einladung: Dort reicht die Anmeldung."
+                </p>
+            })}
     }
 }
 
-/// Who is in the space, and a new key for it: everyone else (also whoever got
-/// a link meant for someone else) loses access until they get a new invitation.
-pub fn members_section<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
-    let words = app().words;
-    let busy = RwSignal::new(false);
-    let error = RwSignal::new(None::<String>);
-    let done = RwSignal::new(false);
-    // A new key that did not get into the account yet: kept here to try again.
-    let unsaved = StoredValue::new(None::<(String, Vec<u8>, String, String)>);
+/// Who is in the space.
+fn members_section<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
     let me = cached_member().map(|m| m.id);
     let rows = move || {
         let me = me.clone();
@@ -267,6 +306,28 @@ pub fn members_section<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
         })
     };
     let empty = move || editor.synced.with(|s| s.members.is_empty());
+    view! {
+        <div>
+            <h2>"Wer dabei ist"</h2>
+            {move || if empty() {
+                view! { <p class="muted">"Noch niemand eingetragen: Wer " {app().words.content} " öffnet, erscheint hier."</p> }
+                    .into_any()
+            } else {
+                view! { <ul class="member-list">{rows()}</ul> }.into_any()
+            }}
+        </div>
+    }
+}
+
+/// A new key for the space: everyone else (also whoever got a link meant for
+/// someone else) loses access until they get a new invitation.
+fn renew_section<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
+    let words = app().words;
+    let busy = RwSignal::new(false);
+    let error = RwSignal::new(None::<String>);
+    let done = RwSignal::new(false);
+    // A new key that did not get into the account yet: kept here to try again.
+    let unsaved = StoredValue::new(None::<(String, Vec<u8>, String, String)>);
     let save_key = move || {
         spawn_local(async move {
             let Some((id, raw, salt, name)) = unsaved.get_value() else { return };
@@ -331,15 +392,7 @@ pub fn members_section<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
             }
         });
     };
-    view! {
-        <div class="stack">
-            <h2>"Wer dabei ist"</h2>
-            {move || if empty() {
-                view! { <p class="muted">"Noch niemand eingetragen: Wer " {words.content} " öffnet, erscheint hier."</p> }
-                    .into_any()
-            } else {
-                view! { <ul class="member-list">{rows()}</ul> }.into_any()
-            }}
+    let content = view! {
             <p class="muted">
                 "Soll jemand nicht mehr dabei sein, oder ist ein Einladungslink in falsche Hände geraten? Erneuere den "
                 "Schlüssel: Dann kommt niemand mehr mit dem alten hinein. Wer dabei bleiben soll, bekommt von dir einen "
@@ -363,12 +416,12 @@ pub fn members_section<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
                     })}
                 </div>
             })}
-        </div>
-    }
+    };
+    fold("Schlüssel erneuern", "wenn jemand nicht mehr dabei sein soll".to_owned(), content)
 }
 
 /// The space's name, for everyone in it.
-pub fn name_section<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
+fn name_section<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
     let draft = RwSignal::new(editor.name.get_untracked());
     Effect::new(move |_| draft.set(editor.name.get()));
     let changed = move || draft.with(|d| editor.name.with(|n| !d.trim().is_empty() && d.trim() != n.trim()));
@@ -378,9 +431,8 @@ pub fn name_section<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
             editor.rename(&draft.get_untracked());
         }
     };
-    view! {
+    let content = view! {
         <form class="stack" on:submit=submit>
-            <h2>"Name"</h2>
             <div class="rename-row">
                 <input maxlength=spaces_core::space::MAX_NAME.to_string() aria-label="Name"
                     prop:value=move || draft.get() on:input=move |ev| draft.set(event_target_value(&ev)) />
@@ -389,27 +441,26 @@ pub fn name_section<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
             <p class="muted">"Der Name ist nicht verschlüsselt, damit der Admin die Bereiche auseinanderhalten kann: Er und alle "
                 "mit einem Zugangslink können ihn sehen. Der Inhalt bleibt verschlüsselt."</p>
         </form>
-    }
+    };
+    fold("Name", Signal::derive(move || editor.name.get()), content)
 }
 
 /// Take this space out of the person's account (on all their devices).
-pub fn leave_section(label: String, on_leave: Callback<()>) -> impl IntoView {
+fn leave_section(label: Signal<String>, on_leave: Callback<()>) -> impl IntoView {
     let words = app().words;
     let leave = move |_| {
         if confirm(&format!(
-            "«{label}» aus deinem Konto entfernen? Es verschwindet auf allen deinen Geräten; die Daten bleiben für die \
-             anderen erhalten. Zurück kommst du mit einem neuen Einladungslink."
+            "«{}» aus deinem Konto entfernen? Es verschwindet auf allen deinen Geräten; die Daten bleiben für die \
+             anderen erhalten. Zurück kommst du mit einem neuen Einladungslink.",
+            label.get_untracked()
         )) {
             on_leave.run(());
         }
     };
-    let user = signed_in_user().unwrap_or_default();
     view! {
         <div class="stack">
-            <h2>"Dein Konto"</h2>
             <p class="muted">
-                "Angemeldet als «" {user} "». Entfernen nimmt " {words.content} " aus deinem Konto, auf all "
-                "deinen Geräten. Die Daten bleiben erhalten, für dich und alle anderen, die dabei sind."
+                "Entfernen nimmt " {words.content} " aus deinem Konto, auf all deinen Geräten. Die Daten bleiben erhalten, für dich und alle anderen, die dabei sind."
             </p>
             <div>
                 <button type="button" class="button button--ghost button--danger" on:click=leave>"Aus meinem Konto entfernen"</button>
@@ -420,7 +471,7 @@ pub fn leave_section(label: String, on_leave: Callback<()>) -> impl IntoView {
 
 /// Delete the space for everyone in it; the name must be typed to confirm.
 /// `on_deleted` removes it from this device.
-pub fn delete_section<D: Doc>(editor: SpaceEditor<D>, on_deleted: Callback<()>) -> impl IntoView {
+fn delete_section<D: Doc>(editor: SpaceEditor<D>, on_deleted: Callback<()>) -> impl IntoView {
     let words = app().words;
     let open = RwSignal::new(false);
     let typed = RwSignal::new(String::new());
@@ -455,7 +506,6 @@ pub fn delete_section<D: Doc>(editor: SpaceEditor<D>, on_deleted: Callback<()>) 
     };
     view! {
         <div class="stack">
-            <h2>{format!("{} löschen", words.space)}</h2>
             <p class="muted">
                 "Löscht " {words.content} " für alle, die dabei sind – nicht nur auf diesem Gerät. "
                 "Ihre Geräte zeigen danach, dass gelöscht wurde. Wer dabei war, kann die letzte Version "

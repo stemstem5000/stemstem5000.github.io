@@ -5,9 +5,7 @@ use leptos::prelude::*;
 use mahlzeiten_core::links::DeviceAccess;
 use mahlzeiten_core::{MealPlan, SharedRecipe, apply_recipe_updates};
 use spaces_web::components::gate::Opened;
-use spaces_web::components::workspace::{
-    access_section, delete_section, invite_section, leave_section, members_section, name_section, sync_notices, sync_status,
-};
+use spaces_web::components::workspace::{fold, more_tab, sync_notices, sync_status};
 
 use super::plan_editor::{PlanEditor, download_plan_copy, today_signal};
 use crate::photos::PhotoSource;
@@ -19,13 +17,12 @@ use crate::public_api::{PublicRecipes, PublicState};
 fn BackupCopy(label: String, plan: RwSignal<MealPlan>, photos: PhotoSource) -> impl IntoView {
     let photos = StoredValue::new_local(photos);
     let download = move |_| download_plan_copy(label.clone(), plan.get_untracked(), photos.get_value());
-    view! {
+    fold("Sicherungskopie", "als Datei herunterladen".to_owned(), view! {
         <div>
-            <h2>"Sicherungskopie"</h2>
             <p class="muted">"Lädt den aktuellen Plan als unverschlüsselte JSON-Datei herunter. Sie lässt sich auf der Startseite unter «Datei auf diesem Gerät» öffnen."</p>
             <button type="button" class="button" on:click=download>"Kopie herunterladen"</button>
         </div>
-    }
+    })
 }
 
 #[component]
@@ -63,15 +60,9 @@ pub fn SharedWorkspace(
             invalid_note="Gespeichert wird erst, wenn alle Eingaben gültig sind:" on_close=on_home
             bar=move || sync_notices(editor) status=move || sync_status(editor)
             more=move || view! {
-                <section class="card stack">
-                    {invite_section(access.clone(), editor.name.get_untracked())}
-                    {members_section(editor)}
-                    {access_section()}
-                    {name_section(editor)}
+                {more_tab(editor, access.clone(), on_leave, view! {
                     <BackupCopy label=editor.name.get_untracked() plan=editor.draft photos=more_photos.get_value() />
-                    {leave_section(editor.name.get_untracked(), on_leave)}
-                    {delete_section(editor, on_leave)}
-                </section>
+                })}
             } />
     }
 }

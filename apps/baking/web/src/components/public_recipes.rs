@@ -188,7 +188,6 @@ pub fn PublicRecipeList(
             });
             view! {
                 <div class="meal-toolbar">
-                    <p class="muted meal-toolbar__note">"Ändern kann ein Rezept nur das Rezeptbuch, aus dem es stammt."</p>
                     <div class="meal-toolbar__filters">
                         <input type="search" placeholder="Suchen" aria-label="Veröffentlichte Rezepte suchen"
                             prop:value=move || query.get() on:input=move |ev| query.set(event_target_value(&ev)) />

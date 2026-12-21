@@ -163,40 +163,54 @@ pub fn PensionBadge(#[prop(into)] summary: Signal<PlanSummary>) -> impl IntoView
     }
 }
 
+/// One figure of a tile: label, value, detail.
+fn kpi_figure(label: String, value: f64, detail: String) -> impl IntoView {
+    view! {
+        <div class="kpi__figure">
+            <h3 class="kpi__label">{label}</h3>
+            <p class="kpi__value">{format_chf(value)}</p>
+            <p class="kpi__detail">{detail}</p>
+        </div>
+    }
+}
+
+/// Today beside retirement: first the wealth, then the income; and what is saved for it.
 #[component]
 pub fn KpiTiles(summary: PlanSummary, retirement_year: i32) -> impl IntoView {
-    let PlanSummary { wealth, savings, .. } = summary;
-    let tiles = [
-        (
-            "Vermögen heute".to_owned(),
-            format_chf(wealth.current),
-            format!("davon {} frei verfügbar (ohne 3a)", format_percent(wealth.available_share)),
-        ),
-        (
-            format!("Vermögen bei Pensionierung {retirement_year}"),
-            format_chf(wealth.at_retirement_real),
-            format!("in heutiger Kaufkraft · nominal {}", format_chf(wealth.at_retirement_nominal)),
-        ),
-        (
-            "Sparrate pro Monat".to_owned(),
-            format_chf(savings.monthly),
-            format!("{} des Nettolohns", format_percent(savings.rate)),
-        ),
-    ];
+    let PlanSummary { wealth, savings, pension, .. } = summary;
     view! {
-        <section class="kpis" aria-label="Kennzahlen">
-            {tiles
-                .into_iter()
-                .map(|(label, value, detail)| {
-                    view! {
-                        <article class="card kpi">
-                            <h3 class="kpi__label">{label}</h3>
-                            <p class="kpi__value">{value}</p>
-                            <p class="kpi__detail">{detail}</p>
-                        </article>
-                    }
-                })
-                .collect_view()}
+        <section class="kpis kpis--pairs" aria-label="Kennzahlen">
+            <article class="card kpi kpi--pair">
+                {kpi_figure(
+                    "Vermögen heute".to_owned(),
+                    wealth.current,
+                    format!("davon {} frei verfügbar (ohne 3a)", format_percent(wealth.available_share)),
+                )}
+                {kpi_figure(
+                    format!("Bei Pensionierung {retirement_year}"),
+                    wealth.at_retirement_real,
+                    format!("in heutiger Kaufkraft · nominal {}", format_chf(wealth.at_retirement_nominal)),
+                )}
+            </article>
+            <article class="card kpi kpi--pair">
+                {kpi_figure(
+                    "Nettolohn pro Monat".to_owned(),
+                    savings.annual_net_salary / 12.0,
+                    format!("{} pro Jahr", format_chf(savings.annual_net_salary)),
+                )}
+                {kpi_figure(
+                    format!("Rente pro Monat ab {retirement_year}"),
+                    pension.total_monthly,
+                    format!("{} pro Jahr, in heutiger Kaufkraft", format_chf(pension.total_annual)),
+                )}
+            </article>
+            <article class="card kpi">
+                {kpi_figure(
+                    "Sparrate pro Monat".to_owned(),
+                    savings.monthly,
+                    format!("{} pro Jahr · {} des Nettolohns", format_chf(savings.annual), format_percent(savings.rate)),
+                )}
+            </article>
         </section>
     }
 }
@@ -214,13 +228,8 @@ fn amount_cell(amount: f64, share: Option<f64>) -> impl IntoView {
 #[component]
 pub fn AssetSummaryTable(summary: PlanSummary, retirement_year: i32, assets: Vec<Asset>) -> impl IntoView {
     let last_year = retirement_year - 1;
-    let PlanSummary { wealth, pension, savings, assets: rows } = summary;
+    let PlanSummary { wealth, savings, assets: rows, .. } = summary;
     let has_prices = rows.iter().any(|a| a.unit_price_at_retirement.is_some());
-    let facts = [
-        ("Sparrate pro Jahr", savings.annual),
-        ("Nettolohn pro Jahr", savings.annual_net_salary),
-        ("Rente pro Jahr", pension.total_annual),
-    ];
     let category_of = |id: &str| assets.iter().find(|a| a.id == id).map(|a| a.category.label()).unwrap_or_default();
     view! {
         <section class="card">
@@ -275,12 +284,6 @@ pub fn AssetSummaryTable(summary: PlanSummary, retirement_year: i32, assets: Vec
                     </tfoot>
                 </table>
             </div>
-            <dl class="facts">
-                {facts
-                    .into_iter()
-                    .map(|(label, value)| view! { <div><dt>{label}</dt><dd>{format_chf(value)}</dd></div> })
-                    .collect_view()}
-            </dl>
         </section>
     }
 }

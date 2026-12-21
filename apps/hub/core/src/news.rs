@@ -16,12 +16,47 @@ pub struct News {
 pub const NEWS: &[News] = &[
     News {
         date: "2026-12-21",
+        app: "Alle Apps",
+        title: "«Mehr» aufgeräumt",
+        text: "In allen Apps steht unter «Mehr» zuoberst, wer dabei ist, mit dem Einladungslink. Was du selten \
+               brauchst, ist zugeklappt: Tippe auf eine Zeile, zum Beispiel «Name» oder «Entfernen oder löschen».",
+    },
+    News {
+        date: "2026-12-21",
+        app: "Budget",
+        title: "Weniger Text, klarere Beträge",
+        text: "Erklärungen öffnest du mit dem kleinen «i». Beträge darfst du auch mit Trennzeichen eintippen, zum \
+               Beispiel 6'500. Stimmt eine Eingabe nicht, steht in Worten, wo. Der Assistent nennt das Maximum für die \
+               Säule 3a.",
+    },
+    News {
+        date: "2026-12-21",
+        app: "Kochen und Backen",
+        title: "Weniger Text",
+        text: "Auch hier öffnest du Erklärungen mit dem kleinen «i». Beim Bearbeiten eines Gerichts steht in Kochen \
+               unter «Erweitert», was du selten brauchst: Kategorie, zuletzt gekocht und zu welcher Mahlzeit es passt.",
+    },
+    News {
+        date: "2026-12-21",
+        app: "Finanzen",
+        title: "Heute und Pensionierung nebeneinander",
+        text: "In der Übersicht siehst du dein Vermögen heute neben dem bei der Pensionierung und deinen Lohn neben der \
+               Rente. Die Sparrate steht pro Monat und pro Jahr.",
+    },
+    News {
+        date: "2026-12-21",
         app: "Finanzen",
         title: "Weniger Text, weniger Felder",
         text: "Erklärungen öffnest du jetzt mit dem kleinen «i», und was du selten brauchst, steht unter «Erweitert». \
                Das 3a-Maximum kennt die App selbst: 7'258 für 2026 und 7'373 für 2027. Ab 2027 schätzt sie auch die \
-               AHV mit den neuen Renten. Bist du selbständig ohne Pensionskasse, kreuz es beim Einkommen an, dann gilt \
-               das höhere Maximum.",
+               AHV mit den neuen Renten.",
+    },
+    News {
+        date: "2026-12-21",
+        app: "Finanzen",
+        title: "Selbständig ohne Pensionskasse",
+        text: "Kreuz es beim Einkommen an: Dann gilt für die Säule 3a das höhere Maximum, 20 % deines Einkommens bis \
+               36'288 für 2026 und 36'864 für 2027. Eine PK-Rente schätzt die App dann nicht mehr.",
     },
     News {
         date: "2026-12-21",
@@ -152,6 +187,13 @@ pub const NEWS: &[News] = &[
     },
     News {
         date: "2026-12-19",
+        app: "Finanzen",
+        title: "Zuoberst, ob die Vorsorge reicht",
+        text: "Die Übersicht beginnt mit der Vorsorgelücke: wie viel im Alter pro Monat fehlt oder übrig bleibt und was du \
+               tun kannst, um eine Lücke zu schliessen.",
+    },
+    News {
+        date: "2026-12-19",
         app: "Budget",
         title: "Zuoberst, ob dein Budget aufgeht",
         text: "Die Übersicht beginnt damit, wie viel noch frei ist oder wie viel fehlt, und zeigt die grössten \
@@ -163,6 +205,13 @@ pub const NEWS: &[News] = &[
         title: "Teilen ohne Passphrase",
         text: "Neue Bereiche brauchen keine Passphrase mehr: Du teilst sie mit einem Einladungslink. Schick ihn nur \
                über einen verschlüsselten Messenger, denn er enthält den Schlüssel.",
+    },
+    News {
+        date: "2026-12-19",
+        app: "Alle Apps",
+        title: "Jemanden wieder ausschliessen",
+        text: "Soll jemand nicht mehr dabei sein, erneuerst du unter «Mehr» den Schlüssel. Danach kommen alle anderen erst \
+               mit einem neuen Einladungslink von dir wieder hinein.",
     },
     News {
         date: "2026-12-19",
@@ -183,5 +232,18 @@ pub const NEWS: &[News] = &[
         app: "Alle Apps",
         title: "Ein Konto für alles",
         text: "Mit Benutzername und Passwort hast du auf jedem Gerät alle deine Bereiche in allen Apps.",
+    },
+    News {
+        date: "2026-12-18",
+        app: "Alle Apps",
+        title: "Gleichzeitig bearbeiten",
+        text: "Ändert ihr gleichzeitig etwas, führt die App es zusammen, statt dass jemand den anderen überschreibt.",
+    },
+    News {
+        date: "2026-12-17",
+        app: "Kochen",
+        title: "Rezepte veröffentlichen",
+        text: "Mit «Veröffentlichen» teilst du ein Rezept mit allen, die Kochen benutzen. Ändern kann es nur \
+               dein Haushalt.",
     },
 ];

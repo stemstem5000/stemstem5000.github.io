@@ -117,6 +117,11 @@ code { font-size: 0.85em; color: var(--text-secondary); }
 .savebar__status { color: var(--text-secondary); font-size: 0.9rem; margin-right: auto; }
 .savebar__error { color: var(--critical); font-size: 0.9rem; }
 .savebar__note { min-width: 220px; }
+/* Narrower: status and buttons share one line, the note gets the next while there is something to save. */
+@media (max-width: 960px) {
+  .savebar:not(.savebar--sync) .savebar__status { flex: 1 1 0; min-width: 0; margin-right: 0; }
+  .savebar:not(.savebar--sync) .savebar__note { order: 1; flex: 1 1 100%; min-width: 0; }
+}
 
 input, select { font: inherit; color: var(--text-primary); background: var(--page); border: 1px solid var(--axis); border-radius: 8px; padding: 6px 8px; min-width: 0; }
 input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
@@ -192,9 +197,10 @@ input:disabled { opacity: 0.5; }
   .kpis { grid-template-columns: 1fr 1fr; gap: 10px; }
   .kpi__value { font-size: 1.2rem; }
   .kpi__detail { font-size: 0.78rem; }
-  .savebar { padding: 10px; }
-  .savebar__status { width: 100%; }
-  .savebar__note { min-width: 0; flex: 1; }
+  .savebar { padding: 6px 6px 6px 12px; gap: 6px; }
+  .savebar__status { font-size: 0.82rem; line-height: 1.3; }
+  .savebar .button { padding: 5px 10px; font-size: 0.85rem; }
+  .savebar__note { padding: 4px 8px; }
   .asset-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   input, select { font-size: 16px; } /* prevents iOS from zooming into focused fields */
 }
@@ -208,7 +214,6 @@ input:disabled { opacity: 0.5; }
 .empty { color: var(--text-secondary); padding: 32px 0; text-align: center; margin: 0; }
 .card__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .card__head > h2 { align-self: center; margin: 0; }
-.card__intro { margin-top: 8px; }
 .button--icon { padding: 6px 8px; min-width: 32px; }
 .issues { margin: 0; padding-left: 18px; }
 textarea { font: inherit; color: var(--text-primary); background: var(--page); border: 1px solid var(--axis); border-radius: 8px; padding: 6px 8px; width: 100%; resize: vertical; }
@@ -258,7 +263,7 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .history[open] summary { margin-bottom: 8px; }
 
 /* Meals: cards */
-.meal-toolbar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin: 4px 0 16px; }
+.meal-toolbar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin: 16px 0; }
 .add-meal { display: flex; gap: 8px; flex: 1 1 320px; max-width: 520px; }
 .add-meal input { flex: 1; min-width: 0; }
 .meal-toolbar__filters { display: flex; gap: 8px; flex: 0 1 auto; }
@@ -368,7 +373,6 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 
 /* Published recipes */
 .tabs--compact { flex: none; align-self: flex-start; }
-.meal-toolbar__note { margin: 0; flex: 1 1 280px; }
 .public-panel { display: grid; gap: 8px; padding: 12px 14px; border: 1px dashed var(--border); border-radius: 12px; background: var(--page); }
 .public-panel p { margin: 0; }
 .public-panel .button { justify-self: start; }

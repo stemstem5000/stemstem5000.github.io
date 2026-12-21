@@ -466,19 +466,6 @@ p.pension__next { padding: 10px 14px; }
 .account-corner__settings { display: inline-flex; padding: 7px; border-radius: 999px; color: var(--text-secondary); }
 .account-corner__settings:hover { color: var(--text-primary); background: var(--surface-1); }
 
-/* Info symbol: the explanation opens on a tap or under the mouse. The ring is small,
-   the area to tap reaches beyond it. */
-.info { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 17px; height: 17px;
-  margin: 0 0 0 5px; padding: 0; border: 1px solid var(--axis); border-radius: 50%; background: none; color: var(--text-secondary);
-  font: 600 0.7rem/1 system-ui, sans-serif; text-transform: none; letter-spacing: 0; vertical-align: 1px; cursor: help; }
-.info::after { content: ''; position: absolute; inset: -9px; }
-.info:hover, .info:focus-visible { border-color: var(--accent); color: var(--accent); }
-.info__text { color: var(--text-primary); font-size: 0.88rem; font-weight: 400; line-height: 1.45; text-transform: none; letter-spacing: 0;
-  text-align: left; white-space: normal; }
-@supports selector(:popover-open) {
-  .info__text { position: fixed; inset: auto; box-sizing: border-box; margin: 0; padding: 10px 12px; max-height: 50vh; overflow: auto;
-    border: 1px solid var(--border); border-radius: 10px; background: var(--surface-1); box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25); }
-}
 
 /* Folded section: its line says what is inside. */
 .more { margin-top: 14px; border-top: 1px solid var(--grid); }
@@ -493,3 +480,24 @@ p.pension__next { padding: 10px 14px; }
 .asset-row .more { grid-column: 1 / -1; margin-top: 0; }
 .asset-row .more__content { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-items: start; }
 @media (prefers-reduced-motion: reduce) { .more__title::before { transition: none; } }
+
+/* Overview: today and retirement side by side in one tile, the savings beside them. */
+.kpis--pairs { grid-template-columns: 2fr 2fr 1.2fr; }
+.kpi--pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.kpi__figure { display: flex; flex-direction: column; min-width: 0; }
+.kpis--pairs .kpi__value { font-size: 1.4rem; white-space: nowrap; }
+.kpi--pair .kpi__figure + .kpi__figure { padding-left: 16px; border-left: 1px solid var(--grid); }
+@media (max-width: 1100px) {
+  .kpis--pairs { grid-template-columns: 1fr 1fr; }
+  .kpis--pairs .kpi:last-child { grid-column: 1 / -1; }
+}
+@media (max-width: 860px) {
+  .kpis--pairs { grid-template-columns: 1fr; }
+  .kpi--pair { gap: 0 12px; }
+  .kpi--pair .kpi__figure + .kpi__figure { padding-left: 12px; }
+  .kpis--pairs .kpi__value { font-size: 1.2rem; }
+}
+/* Labels of different length: the values still stand on one line. */
+.kpi--pair { grid-template-rows: auto auto 1fr; }
+.kpi--pair .kpi__figure { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 0; }
+.kpi--pair .kpi__label { align-self: end; }

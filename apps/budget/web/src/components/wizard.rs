@@ -11,6 +11,7 @@ use budget_core::wizard::{
 };
 use budget_core::{Budget, validate_budget};
 use leptos::prelude::*;
+use spaces_web::components::info::Info;
 
 use super::number_field::NumberField;
 use super::overview::StatusIcon;
@@ -184,7 +185,7 @@ fn AmountFields(draft: RwSignal<Draft>, fields: &'static [WizardField], group: G
             {fields.iter().map(|f| {
                 let key = f.key;
                 view! {
-                    <NumberField label=f.label unit="CHF" optional=true hint=f.hint
+                    <NumberField label=f.label unit="CHF" optional=true hint=f.hint info=f.info
                         value=Signal::derive(move || draft.with(|d| group.of(d).get(key).copied().flatten()))
                         on_change={move |v: Option<f64>| draft.update(|d| { group.of_mut(d).insert(key, v); })}
                     />
@@ -274,10 +275,15 @@ fn income_step(draft: RwSignal<Draft>) -> impl IntoView {
             <NumberField label="Nettolohn pro Monat" unit="CHF" optional=true
                 value=Signal::derive(move || draft.with(|d| d.monthly_salary))
                 on_change={move |v: Option<f64>| draft.update(|d| d.monthly_salary = v)}
-                hint="Der Betrag, der auf deinem Konto landet – nach Abzug von AHV, Pensionskasse usw." />
+                info="Der Betrag, der auf deinem Konto landet – nach Abzug von AHV, Pensionskasse usw." />
             <label class="field">
-                <span class="field__label">"Monatslöhne pro Jahr"</span>
-                <select prop:value=move || draft.with(|d| d.salary_payments_per_year.to_string())
+                <span class="field__label">
+                    "Monatslöhne pro Jahr"
+                    <Info about="Monatslöhne pro Jahr">
+                        "Einen 13. Monatslohn verteile ich auf 12 Monate. So hast du jeden Monat gleich viel und musst nicht auf den Dezember warten."
+                    </Info>
+                </span>
+                <select aria-label="Monatslöhne pro Jahr" prop:value=move || draft.with(|d| d.salary_payments_per_year.to_string())
                     on:change=move |ev| {
                         let value = event_target_value(&ev).parse().unwrap_or(12.0);
                         draft.update(|d| d.salary_payments_per_year = value);
@@ -286,9 +292,6 @@ fn income_step(draft: RwSignal<Draft>) -> impl IntoView {
                     <option value="13">"13 (mit 13. Monatslohn)"</option>
                     <option value="14">"14"</option>
                 </select>
-                <span class="field__hint">
-                    "Einen 13. Monatslohn verteile ich auf 12 Monate. So hast du jeden Monat gleich viel und musst nicht auf den Dezember warten."
-                </span>
             </label>
             <NumberField label="Weitere Einnahmen" unit="CHF" optional=true
                 value=Signal::derive(move || draft.with(|d| d.other_income))

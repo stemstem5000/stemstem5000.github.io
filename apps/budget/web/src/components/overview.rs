@@ -1,7 +1,8 @@
 //! Whether the budget fits, the category table and the checks.
 
-use budget_core::{BudgetSummary, CategorySummary, CheckResult, ValidationIssue};
+use budget_core::{BudgetSummary, CategorySummary, CheckResult};
 use leptos::prelude::*;
+use spaces_web::components::info::Info;
 
 use crate::browser::{format_amount, format_chf, format_percent};
 
@@ -216,8 +217,7 @@ pub fn CategoryTable(#[prop(into)] summary: Signal<BudgetSummary>) -> impl IntoV
     };
     view! {
         <section class="card">
-            <h2>"Kategorien"</h2>
-            <p class="muted">"Beträge in CHF pro Monat und Anteil am Einkommen"</p>
+            <h2>"Kategorien" <Info about="Kategorien">"Beträge in CHF pro Monat und Anteil am Einkommen."</Info></h2>
             <div class="table-scroll">
                 <table class="table">
                     <thead>
@@ -240,7 +240,9 @@ pub fn CategoryTable(#[prop(into)] summary: Signal<BudgetSummary>) -> impl IntoV
 #[component]
 pub fn ChecksPanel(
     #[prop(into)] checks: Signal<Vec<CheckResult>>,
-    #[prop(into)] issues: Signal<Vec<ValidationIssue>>,
+    /// Where each problem is, in words, and what it is.
+    #[prop(into)]
+    issues: Signal<Vec<(String, String)>>,
 ) -> impl IntoView {
     move || {
         let issues = issues.get();
@@ -250,10 +252,10 @@ pub fn ChecksPanel(
             <section class="card checks-notice" role="status">
                 <h2>"Bitte prüfen"</h2>
                 <ul class="checks">
-                    {issues.into_iter().map(|issue| view! {
+                    {issues.into_iter().map(|(place, message)| view! {
                         <li class="check">
                             <StatusIcon passed=false />
-                            <span><strong>"Ungültige Eingabe"</strong> " " <code>{issue.path}</code> ": " {issue.message}</span>
+                            <span><strong>{place}</strong> ": " {message}</span>
                         </li>
                     }).collect_view()}
                     {failed.into_iter().map(|check| view! {

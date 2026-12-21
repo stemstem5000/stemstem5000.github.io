@@ -6,6 +6,7 @@ use std::collections::HashSet;
 use backen_core::recipe_text::card_excerpt;
 use backen_core::{CATEGORIES, Category, Recipe, create_recipe};
 use leptos::prelude::*;
+use spaces_web::components::info::Info;
 
 use super::parts::{RecipePhoto, baked_text, excerpt_or_photos};
 use super::public_recipes::PublicRecipeList;
@@ -333,7 +334,7 @@ pub fn RecipeList() -> impl IntoView {
     };
     let intro = move || match shown.get() {
         View::Public => {
-            "Was andere veröffentlicht haben. Tippe auf ein Rezept, um es zu lesen, zu kopieren oder mit dem Stern zu den Favoriten zu nehmen."
+            "Was andere veröffentlicht haben. Tippe auf ein Rezept, um es zu lesen, zu kopieren oder mit dem Stern zu den Favoriten zu nehmen. Ändern kann ein Rezept nur das Rezeptbuch, aus dem es stammt."
         }
         View::Own => "Eure Backrezepte. Tippe auf ein Rezept, um es zu lesen oder zu bearbeiten.",
         View::Favorites => "Was ihr am liebsten backt, eigene Rezepte und solche von anderen.",
@@ -342,7 +343,7 @@ pub fn RecipeList() -> impl IntoView {
     view! {
         <section class="card">
             <div class="card__head">
-                <h2>"Rezepte"</h2>
+                <h2>"Rezepte" <Info about="Rezepte">{intro}</Info></h2>
                 <div class="tabs tabs--compact" role="tablist" aria-label="Rezepte">
                     {[(View::Public, "Veröffentlicht"), (View::Own, "Eigene"), (View::Favorites, "★ Favoriten")]
                         .into_iter()
@@ -354,8 +355,6 @@ pub fn RecipeList() -> impl IntoView {
                         .collect_view()}
                 </div>
             </div>
-            // Below the tabs: its length differs per tab and must not move them.
-            <p class="muted card__intro">{intro}</p>
             {move || if shown.get() == View::Public {
                 view! {
                     <PublicRecipeList on_taken=move |id: String| {

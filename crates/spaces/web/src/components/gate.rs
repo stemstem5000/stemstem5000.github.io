@@ -377,7 +377,7 @@ fn needs_invite_card<D: Doc>(
             })}
             <p class="muted">
                 {words.this_space} " hat keine Passphrase. Du kommst mit einem Einladungslink hinein, der den Schlüssel "
-                "enthält: Bitte jemanden, der dabei ist, ihn dir zu schicken (unter «Mehr» → «Jemanden einladen»). "
+                "enthält: Bitte jemanden, der dabei ist, ihn dir zu schicken (unter «Mehr» → «Einladungslink kopieren»). "
                 "Danach liegt der Schlüssel in deinem Konto."
             </p>
             {invite_paste(gate, entry.id, on_retry)}

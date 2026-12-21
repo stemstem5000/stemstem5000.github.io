@@ -6,6 +6,7 @@ use mahlzeiten_core::validation::{MAX_HORIZON_DAYS, MAX_REPEAT_DAYS};
 use mahlzeiten_core::{
     Effort, add_slot, move_slot, remove_slot, rename_slot, set_horizon_days, set_min_repeat_days, set_slot_rule,
 };
+use spaces_web::components::info::Info;
 
 use crate::browser::confirm;
 use crate::plan_ctx::use_plan;
@@ -20,7 +21,8 @@ fn error_at(path: &str) -> Option<String> {
 #[component]
 fn DaysField(
     label: &'static str,
-    hint: &'static str,
+    /// Explanation behind an info symbol next to the label.
+    info: &'static str,
     max: i64,
     error_path: &'static str,
     #[prop(into)] value: Signal<i64>,
@@ -29,8 +31,8 @@ fn DaysField(
     let error = move || error_at(error_path);
     view! {
         <label class="field" class:field--invalid=move || error().is_some()>
-            <span class="field__label">{label}</span>
-            <input type="number" inputmode="numeric" min="0" max=max.to_string() step="1"
+            <span class="field__label">{label} <Info about=label>{info}</Info></span>
+            <input type="number" aria-label=label inputmode="numeric" min="0" max=max.to_string() step="1"
                 prop:value=move || { let v = value.get(); if v < 0 { String::new() } else { v.to_string() } }
                 on:input=move |ev| {
                     let text = event_target_value(&ev);
@@ -38,7 +40,6 @@ fn DaysField(
                     on_change.run(parsed);
                 } />
             {move || error().map(|e| view! { <span class="field__error">{e}</span> })}
-            <span class="field__hint">{hint}</span>
         </label>
     }
 }
@@ -141,8 +142,10 @@ pub fn SettingsForm() -> impl IntoView {
     view! {
         <div class="stack">
             <section class="card">
-                <h2>"Mahlzeiten am Tag"</h2>
-                <p class="muted">"Welche Mahlzeiten ihr plant, in der Reihenfolge des Tages."</p>
+                <h2>
+                    "Mahlzeiten am Tag"
+                    <Info about="Mahlzeiten am Tag">"Welche Mahlzeiten ihr plant, in der Reihenfolge des Tages."</Info>
+                </h2>
                 <ul class="slots">
                     <For each=move || slots.with(|l| l.iter().map(|s| s.id.clone()).collect::<Vec<_>>()) key=|id| id.clone() children=slot_row />
                 </ul>
@@ -150,11 +153,13 @@ pub fn SettingsForm() -> impl IntoView {
             </section>
 
             <section class="card">
-                <h2>"Wochenablauf"</h2>
-                <p class="muted">
-                    "Pro Wochentag: welche Mahlzeiten geplant werden und wie viel Aufwand drinliegt. "
-                    "Aufwändige Gerichte werden nur dort vorgeschlagen, wo «auch aufwändig» steht."
-                </p>
+                <h2>
+                    "Wochenablauf"
+                    <Info about="Wochenablauf">
+                        "Pro Wochentag: welche Mahlzeiten geplant werden und wie viel Aufwand drinliegt. "
+                        "Aufwändige Gerichte werden nur dort vorgeschlagen, wo «auch aufwändig» steht."
+                    </Info>
+                </h2>
                 <div class="table-scroll">
                     <table class="table week-table">
                         <thead>
@@ -172,11 +177,11 @@ pub fn SettingsForm() -> impl IntoView {
                 <h2>"Planung"</h2>
                 <div class="form-groups">
                     <DaysField label="Plan reicht (Tage)" max=MAX_HORIZON_DAYS error_path="settings.horizonDays"
-                        hint="Wie viele Tage ab heute der Plan zeigt und vorschlägt, z. B. 14 für zwei Wochen."
+                        info="Wie viele Tage ab heute der Plan zeigt und vorschlägt, z. B. 14 für zwei Wochen."
                         value=Signal::derive(move || ctx.plan.with(|p| p.settings.horizon_days))
                         on_change=move |v| ctx.edit_step(|p| set_horizon_days(p, v)) />
                     <DaysField label="Frühestens wieder nach (Tagen)" max=MAX_REPEAT_DAYS error_path="settings.minRepeatDays"
-                        hint="Ein Gericht wird innerhalb dieser Anzahl Tage nicht nochmals vorgeschlagen."
+                        info="Ein Gericht wird innerhalb dieser Anzahl Tage nicht nochmals vorgeschlagen."
                         value=Signal::derive(move || ctx.plan.with(|p| p.settings.min_repeat_days))
                         on_change=move |v| ctx.edit_step(|p| set_min_repeat_days(p, v)) />
                 </div>

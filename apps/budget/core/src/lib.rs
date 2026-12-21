@@ -22,7 +22,7 @@ pub use edits::*;
 pub use flow::{Flow, FlowLink, FlowNode, FlowNodeKind, build_flow, without_items};
 pub use merge::merge_budgets;
 pub use summary::{BudgetSummary, CategorySummary, ItemSummary, category_total, summarize_budget};
-pub use validation::{ValidationIssue, ValidationResult, validate_budget, validate_budget_value};
+pub use validation::{ValidationIssue, ValidationResult, describe_path, validate_budget, validate_budget_value};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct BudgetEvaluation {

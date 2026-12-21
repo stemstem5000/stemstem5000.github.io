@@ -1,7 +1,9 @@
 //! Everything for one budget file: overview, inputs and versions.
 
+use budget_core::describe_path;
 use budget_core::storage::{Revision, latest_revision};
 use leptos::prelude::*;
+use spaces_web::components::info::Info;
 use spaces_web::history::{History, history_buttons, keep_mine};
 
 use super::budget_form::BudgetForm;
@@ -95,18 +97,23 @@ fn SaveBar(editor: Editor) -> impl IntoView {
     view! {
         <div class="savebar">
             <span class="savebar__status">
-                "Version " {move || editor.latest.with(|l| l.version)} " · " {move || file_status(editor)}
-                {move || dirty().then_some(" · ungespeicherte Änderungen")}
-                {move || (!is_valid()).then_some(" · Eingaben ungültig")}
+                {move || if !is_valid() {
+                    "Eingaben ungültig".to_owned()
+                } else if dirty() {
+                    "Ungespeicherte Änderungen".to_owned()
+                } else {
+                    format!("Version {} · {}", editor.latest.with(|l| l.version), file_status(editor))
+                }}
             </span>
-            <input class="savebar__note" placeholder="Notiz zur Änderung (optional)" maxlength="200"
-                prop:value=move || note.get()
-                on:input=move |ev| note.set(event_target_value(&ev))
-                disabled=move || !dirty() />
-            <button type="button" class="button button--ghost" disabled=move || !dirty() || editor.busy.get()
-                on:click=discard>
-                "Verwerfen"
-            </button>
+            // Only with something to save, so the bar stays small the rest of the time.
+            <Show when=dirty>
+                <input class="savebar__note" placeholder="Notiz zur Änderung (optional)" maxlength="200"
+                    prop:value=move || note.get()
+                    on:input=move |ev| note.set(event_target_value(&ev)) />
+                <button type="button" class="button button--ghost" disabled=move || editor.busy.get() on:click=discard>
+                    "Verwerfen"
+                </button>
+            </Show>
             {move || if write_only() {
                 view! {
                     <button type="button" class="button button--primary" disabled=move || editor.busy.get()
@@ -155,11 +162,13 @@ fn RevisionList(editor: Editor) -> impl IntoView {
     };
     view! {
         <section class="card">
-            <h2>"Versionen"</h2>
-            <p class="muted">
-                "Jede Speicherung wird als neue Version in der Datei abgelegt – nichts wird überschrieben. "
-                "Wiederherstellen legt den alten Stand als neue Version an."
-            </p>
+            <h2>
+                "Versionen"
+                <Info about="Versionen">
+                    "Jede Speicherung wird als neue Version in der Datei abgelegt – nichts wird überschrieben. "
+                    "Wiederherstellen legt den alten Stand als neue Version an."
+                </Info>
+            </h2>
             <button type="button" class="button" on:click=move |_| editor.download_copy()>"Kopie der Datei herunterladen"</button>
             <ol class="revisions">
                 {move || editor.document.with(|d| d.revisions.iter().rev().cloned().map(row).collect_view())}
@@ -168,12 +177,21 @@ fn RevisionList(editor: Editor) -> impl IntoView {
     }
 }
 
+/// The problems in the inputs, each with its place in the words of the form.
+fn described_issues(inputs: BudgetDraft) -> Signal<Vec<(String, String)>> {
+    Signal::derive(move || {
+        inputs.issues.with(|issues| {
+            inputs.draft.with(|b| issues.iter().map(|i| (describe_path(b, &i.path), i.message.clone())).collect())
+        })
+    })
+}
+
 /// Figures, chart, categories and checks of the budget.
 pub fn overview_tab(inputs: BudgetDraft) -> impl IntoView {
     let evaluation: Signal<_> = inputs.evaluation.into();
     let summary = Signal::derive(move || inputs.evaluation.with(|e| e.summary.clone()));
     let checks = Signal::derive(move || inputs.evaluation.with(|e| e.checks.clone()));
-    let issues: Signal<_> = inputs.issues.into();
+    let issues = described_issues(inputs);
     view! {
         <ChecksPanel checks issues />
         <BudgetStatus summary />
@@ -186,7 +204,7 @@ pub fn overview_tab(inputs: BudgetDraft) -> impl IntoView {
 pub fn inputs_tab(inputs: BudgetDraft) -> impl IntoView {
     let summary = Signal::derive(move || inputs.evaluation.with(|e| e.summary.clone()));
     let checks = Signal::derive(move || inputs.evaluation.with(|e| e.checks.clone()));
-    let issues: Signal<_> = inputs.issues.into();
+    let issues = described_issues(inputs);
     view! {
         <div class="grid-2 grid-2--inputs">
             <BudgetForm editor=inputs />

@@ -91,3 +91,18 @@ fn trims_names_and_ids() {
     b.incomes[0].name = "  Lohn ".into();
     assert_eq!(validate_budget(&b).unwrap().incomes[0].name, "Lohn");
 }
+
+#[test]
+fn issues_are_described_in_the_words_of_the_form() {
+    let budget: budget_core::Budget = serde_json::from_value(serde_json::json!({
+        "incomes": [{ "id": "a", "name": "Lohn", "amount": 5000.0 }],
+        "categories": [{ "id": "b", "name": "Wohnen", "amount": 0.0, "items": [{ "id": "c", "name": " ", "amount": 1.0 }] }]
+    }))
+    .unwrap();
+    let describe = |path: &str| budget_core::describe_path(&budget, path);
+    assert_eq!(describe("incomes.0.amount"), "Lohn – Betrag");
+    assert_eq!(describe("categories.0.name"), "Wohnen – Name");
+    assert_eq!(describe("categories.0.items.0.amount"), "Wohnen, Position 1 – Betrag");
+    assert_eq!(describe("categories.7.amount"), "Kategorie 8 – Betrag");
+    assert_eq!(describe("something.else"), "something.else");
+}

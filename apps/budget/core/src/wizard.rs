@@ -126,18 +126,25 @@ pub struct WizardField {
     pub key: &'static str,
     pub label: &'static str,
     pub hint: &'static str,
+    /// Longer explanation, shown on request; empty for none.
+    pub info: &'static str,
 }
 
 const fn field(key: &'static str, label: &'static str, hint: &'static str) -> WizardField {
-    WizardField { key, label, hint }
+    WizardField { key, label, hint, info: "" }
+}
+
+const fn explained(key: &'static str, label: &'static str, hint: &'static str, info: &'static str) -> WizardField {
+    WizardField { key, label, hint, info }
 }
 
 pub const FIXED_FIELDS: [WizardField; 7] = [
     field("housing", "Wohnen", "Miete inkl. Nebenkosten. Faustregel: höchstens rund ein Drittel deines Einkommens."),
     field("healthInsurance", "Krankenkasse", "Monatliche Prämien für Grund- und Zusatzversicherung."),
-    field(
+    explained(
         "taxes",
         "Steuern",
+        "Am besten monatlich zurücklegen.",
         "Wird dir keine Quellensteuer abgezogen, legst du die Steuern am besten monatlich zurück. Eine Schätzung liefert der Steuerrechner deines Kantons.",
     ),
     field("groceries", "Lebensmittel & Haushalt", "Einkäufe für Essen zuhause, Drogerie und Haushalt."),
@@ -147,20 +154,23 @@ pub const FIXED_FIELDS: [WizardField; 7] = [
 ];
 
 pub const SAVINGS_FIELDS: [WizardField; 3] = [
-    field(
+    explained(
         "emergencyFund",
         "Notgroschen",
-        "Reserve für Unvorhergesehenes wie Jobverlust oder eine grosse Reparatur. Üblich sind 3–6 Monatsausgaben auf einem separaten Sparkonto. Ist er voll, fliesst dieser Betrag ins Anlegen.",
+        "Üblich sind 3–6 Monatsausgaben.",
+        "Reserve für Unvorhergesehenes wie Jobverlust oder eine grosse Reparatur, auf einem separaten Sparkonto. Ist er voll, fliesst dieser Betrag ins Anlegen.",
     ),
-    field(
+    explained(
         "pillar3a",
         "Säule 3a",
-        "Private Vorsorge mit Steuervorteil: Einzahlungen kannst du vom steuerbaren Einkommen abziehen, das Geld ist bis kurz vor der Pensionierung gebunden. Pro Jahr gibt es einen Maximalbetrag; den aktuellen Wert kennt deine Bank.",
+        "Mit Pensionskasse höchstens rund 600 pro Monat.",
+        "Private Vorsorge mit Steuervorteil: Einzahlungen kannst du vom steuerbaren Einkommen abziehen, das Geld ist bis kurz vor der Pensionierung gebunden. Mit Pensionskasse sind höchstens 7'258 Franken im Jahr 2026 und 7'373 im Jahr 2027 erlaubt. Selbständige ohne Pensionskasse dürfen 20 % ihres Einkommens einzahlen, höchstens 36'288 bzw. 36'864.",
     ),
-    field(
+    explained(
         "investing",
         "Anlegen",
-        "Langfristiger Vermögensaufbau, z. B. mit einem breit gestreuten ETF. Nur Geld, das du mehrere Jahre nicht brauchst.",
+        "Z. B. mit einem breit gestreuten ETF.",
+        "Langfristiger Vermögensaufbau. Nur Geld, das du mehrere Jahre nicht brauchst.",
     ),
 ];
 

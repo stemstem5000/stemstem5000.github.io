@@ -8,6 +8,7 @@ use budget_core::{
     remove_category, remove_income, remove_item,
 };
 use leptos::prelude::*;
+use spaces_web::components::info::Info;
 
 use super::number_field::NumberField;
 use super::overview::category_color;
@@ -308,10 +309,12 @@ pub fn BudgetForm(editor: BudgetDraft) -> impl IntoView {
         Memo::new(move |_| draft.with(|b| b.categories.iter().map(|c| c.id.clone()).collect::<Vec<_>>()));
     view! {
         <section class="card">
-            <h2>"Eingaben"</h2>
-            <p class="muted">
-                "Alle Beträge pro Monat. Eine Kategorie hat entweder einen eigenen Betrag oder setzt sich aus Positionen zusammen."
-            </p>
+            <h2>
+                "Eingaben pro Monat"
+                <Info about="Eingaben">
+                    "Alle Beträge gelten pro Monat. Eine Kategorie hat entweder einen eigenen Betrag oder setzt sich aus Positionen zusammen."
+                </Info>
+            </h2>
             <h3>"Einkommen"</h3>
             <div class="rows">
                 <For each=move || income_ids.get() key=|id| id.clone() let:id>

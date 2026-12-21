@@ -8,6 +8,7 @@ use mahlzeiten_core::{
     EntryContent, EntryKind, IsoDate, MealPlan, SlotRef, find_entry, plan_dates, reroll_slot, rules_for_date,
     set_entry, suggest_plan, swap_entries, toggle_pinned,
 };
+use spaces_web::components::info::Info;
 
 use super::parts::{MealPhoto, PhotoOf};
 use crate::browser::{clear_after_a_moment, compare_names, random_seed};
@@ -398,9 +399,7 @@ pub fn PlanView(#[prop(into)] on_go_to_meals: Callback<()>) -> impl IntoView {
             1 => " · 1 Vorschlag".to_owned(),
             n => format!(" · {n} Vorschläge"),
         };
-        format!(
-            "{open}{suggested} · 📌 fixiert bleibt bei einem neuen Vorschlag, ⇄ ziehen oder antippen zum Verschieben."
-        )
+        format!("{open}{suggested}")
     };
     let suggest = move |_| {
         let today = ctx.today.get_untracked();
@@ -411,7 +410,11 @@ pub fn PlanView(#[prop(into)] on_go_to_meals: Callback<()>) -> impl IntoView {
     view! {
         <section class="card plan-head">
             <div class="plan-head__text">
-                <h2>"Plan " {move || format_day(&ctx.today.get())} " – " {move || format_day(&end())}</h2>
+                <h2>"Plan " {move || format_day(&ctx.today.get())} " – " {move || format_day(&end())}
+                    <Info about="Plan">
+                        "📌 Fixiertes bleibt bei einem neuen Vorschlag. Mit ⇄ verschiebst du: ziehen oder antippen."
+                    </Info>
+                </h2>
                 <p class="muted">{summary}</p>
             </div>
             {move || if has_active_meals() {

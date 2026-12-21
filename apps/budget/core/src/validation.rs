@@ -130,3 +130,38 @@ pub(crate) fn check_budget(budget: &Budget, prefix: &str, issues: &mut Issues) -
     }
     normalized
 }
+
+/// Where an issue is, in the words of the form: «Lohn – Betrag», «Wohnen, Miete – Name».
+/// Unknown paths are returned as they are.
+pub fn describe_path(budget: &Budget, path: &str) -> String {
+    let named = |name: Option<&String>, kind: &str, index: usize| match name.map(|n| n.trim()) {
+        Some(name) if !name.is_empty() => name.to_owned(),
+        _ => format!("{kind} {}", index + 1),
+    };
+    let label = |field: &str| match field {
+        "name" => Some("Name"),
+        "amount" => Some("Betrag"),
+        _ => None,
+    };
+    let parts: Vec<&str> = path.split('.').collect();
+    let described =
+        match parts.as_slice() {
+            ["incomes", i, field] => i.parse::<usize>().ok().zip(label(field)).map(|(i, label)| {
+                format!("{} – {label}", named(budget.incomes.get(i).map(|x| &x.name), "Einkommen", i))
+            }),
+            ["categories", c, rest @ ..] => c.parse::<usize>().ok().and_then(|c| {
+                let category = budget.categories.get(c);
+                let category_name = named(category.map(|x| &x.name), "Kategorie", c);
+                match rest {
+                    [field] => label(field).map(|label| format!("{category_name} – {label}")),
+                    ["items", i, field] => i.parse::<usize>().ok().zip(label(field)).map(|(i, label)| {
+                        let item = category.and_then(|x| x.items.get(i)).map(|x| &x.name);
+                        format!("{category_name}, {} – {label}", named(item, "Position", i))
+                    }),
+                    _ => None,
+                }
+            }),
+            _ => None,
+        };
+    described.unwrap_or_else(|| path.to_owned())
+}

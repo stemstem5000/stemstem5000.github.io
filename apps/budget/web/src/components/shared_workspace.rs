@@ -11,9 +11,7 @@ use leptos::task::spawn_local;
 use spaces_core::links::DeviceAccess;
 use spaces_web::components::gate::Opened;
 use spaces_web::components::switcher::SpaceSwitcher;
-use spaces_web::components::workspace::{
-    access_section, delete_section, invite_section, leave_section, members_section, name_section, sync_notices, sync_status,
-};
+use spaces_web::components::workspace::{fold, more_tab, sync_notices, sync_status};
 use spaces_web::editor::SpaceEditor;
 
 use super::workspace::{inputs_tab, overview_tab};
@@ -78,9 +76,7 @@ fn FileCopy(editor: SpaceEditor<Budget>) -> impl IntoView {
     let error = RwSignal::new(None::<String>);
     let download = move |_| download_copy(editor.name.get_untracked(), editor.draft.get_untracked());
     let chosen = take_over_file(editor, error);
-    view! {
-        <div class="stack">
-            <h2>"Datei"</h2>
+    fold("Datei", "herunterladen oder übernehmen".to_owned(), view! {
             <p class="muted">
                 "Lädt das Budget als unverschlüsselte Budget-Datei herunter. Sie lässt sich auf der Startseite "
                 "unter «Datei auf diesem Gerät» öffnen. Umgekehrt übernimmt «Datei übernehmen» ein Budget aus einer Datei hierher."
@@ -93,8 +89,7 @@ fn FileCopy(editor: SpaceEditor<Budget>) -> impl IntoView {
                 </label>
             </div>
             {move || error.get().map(|message| view! { <p class="banner banner--error" role="alert">{message}</p> })}
-        </div>
-    }
+    })
 }
 
 #[component]
@@ -158,22 +153,15 @@ pub fn SharedWorkspace(
         Tab::Overview => overview_tab(inputs).into_any(),
         Tab::Inputs => inputs_tab(inputs).into_any(),
         Tab::More => view! {
-            <section class="card stack">
-                {invite_section(access.get_value(), editor.name.get_untracked())}
-                {members_section(editor)}
-                {access_section()}
-                {name_section(editor)}
-                <div class="stack">
-                    <h2>"Assistent"</h2>
+            {more_tab(editor, access.get_value(), on_leave, view! {
+                {fold("Assistent", "alles neu abfragen".to_owned(), view! {
                     <p class="muted">"Fragt alles neu ab und ersetzt danach den aktuellen Stand."</p>
                     <div class="button-row">
                         <button type="button" class="button button--ghost" on:click=move |_| start_wizard()>"Assistent neu durchlaufen"</button>
                     </div>
-                </div>
+                })}
                 <FileCopy editor />
-                {leave_section(editor.name.get_untracked(), on_leave)}
-                {delete_section(editor, on_leave)}
-            </section>
+            })}
         }
         .into_any(),
     }
