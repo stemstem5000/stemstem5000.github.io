@@ -1,6 +1,7 @@
 //! Kochen (the meal plan): data model, suggestion, merging and storage formats, without any user interface.
 //! Everything here is plain Rust and tested with `cargo test`.
 
+pub mod category;
 pub mod dates;
 pub mod dish_emoji;
 pub mod edits;
@@ -15,6 +16,7 @@ pub mod storage;
 pub mod suggest;
 pub mod validation;
 
+pub use category::{CATEGORIES, Category, guess_category};
 pub use dates::IsoDate;
 pub use edits::*;
 pub use examples::create_example_plan;

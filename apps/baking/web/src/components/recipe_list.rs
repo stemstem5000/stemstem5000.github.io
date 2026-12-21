@@ -19,6 +19,7 @@ enum Order {
     Name,
     Added,
     Baked,
+    Category,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -29,7 +30,7 @@ enum Mode {
 
 /// Which recipes are shown: all, one category or the favourites.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Filter {
+pub enum Filter {
     All,
     Favorites,
     Category(Category),
@@ -47,6 +48,50 @@ fn matches(recipe: &Recipe, query: &str, filter: Filter) -> bool {
             .into_iter()
             .chain(recipe.tags.iter())
             .any(|text| search_text(text).contains(&q)))
+}
+
+/// Filter buttons: only for the categories that occur (`used`), and the favourites if there are any.
+#[component]
+pub fn FilterChips(
+    used: Memo<Vec<Category>>,
+    #[prop(optional, into)] favorites: Signal<bool>,
+    filter: RwSignal<Filter>,
+) -> impl IntoView {
+    let chip = move |value: Filter, label: String| {
+        view! {
+            <button type="button" class="chip" class:chip--active=move || filter.get() == value
+                aria-pressed=move || (filter.get() == value).to_string()
+                on:click=move |_| filter.set(if filter.get_untracked() == value { Filter::All } else { value })>
+                {label}
+            </button>
+        }
+    };
+    move || {
+        let (used, current) = (used.get(), filter.get());
+        // The chosen one stays, so it can be switched off even if its last recipe is gone.
+        let categories: Vec<Category> =
+            CATEGORIES.into_iter().filter(|c| used.contains(c) || current == Filter::Category(*c)).collect();
+        let favorites = favorites.get() || current == Filter::Favorites;
+        (categories.len() > 1 || favorites || current != Filter::All).then(|| {
+            view! {
+                <div class="chips" role="group" aria-label="Filter">
+                    {chip(Filter::All, "Alle".to_owned())}
+                    {favorites.then(|| chip(Filter::Favorites, "★ Favoriten".to_owned()))}
+                    {categories.into_iter().map(|c| chip(Filter::Category(c), format!("{} {}", c.emoji(), c.label()))).collect_view()}
+                </div>
+            }
+        })
+    }
+}
+
+/// What to say when search and filter leave nothing.
+pub fn nothing_found(query: &str) -> String {
+    let query = query.trim();
+    if query.is_empty() {
+        "Kein Rezept in dieser Auswahl.".to_owned()
+    } else {
+        format!("Kein Rezept passt zu «{query}».")
+    }
 }
 
 #[component]
@@ -145,6 +190,10 @@ pub fn RecipeList() -> impl IntoView {
             match order.get() {
                 Order::Added => {}
                 Order::Name => recipes.sort_by(|a, b| compare_names(&a.name, &b.name)),
+                Order::Category => {
+                    let rank = |r: &Recipe| CATEGORIES.iter().position(|c| *c == r.category);
+                    recipes.sort_by(|a, b| rank(a).cmp(&rank(b)).then_with(|| compare_names(&a.name, &b.name)));
+                }
                 // Never baked last; the most recent first.
                 Order::Baked => recipes.sort_by(|a, b| b.last_baked.cmp(&a.last_baked)),
             }
@@ -156,7 +205,7 @@ pub fn RecipeList() -> impl IntoView {
         ctx.book
             .with(|b| CATEGORIES.into_iter().filter(|c| b.recipes.iter().any(|r| r.category == *c)).collect::<Vec<_>>())
     });
-    let has_favorites = move || ctx.book.with(|b| b.recipes.iter().any(|r| r.favorite));
+    let has_favorites = Signal::derive(move || ctx.book.with(|b| b.recipes.iter().any(|r| r.favorite)));
 
     let add = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
@@ -173,28 +222,6 @@ pub fn RecipeList() -> impl IntoView {
         });
         new_name.set(String::new());
         open.set(Some((id, Mode::Edit)));
-    };
-
-    let chip = move |value: Filter, label: String| {
-        view! {
-            <button type="button" class="chip" class:chip--active=move || filter.get() == value
-                aria-pressed=move || (filter.get() == value).to_string()
-                on:click=move |_| filter.set(if filter.get_untracked() == value { Filter::All } else { value })>
-                {label}
-            </button>
-        }
-    };
-    let chips = move || {
-        let categories = used_categories.get();
-        (categories.len() > 1 || has_favorites()).then(|| {
-            view! {
-                <div class="chips" role="group" aria-label="Filter">
-                    {chip(Filter::All, "Alle".to_owned())}
-                    {has_favorites().then(|| chip(Filter::Favorites, "★ Favoriten".to_owned()))}
-                    {categories.into_iter().map(|c| chip(Filter::Category(c), format!("{} {}", c.emoji(), c.label()))).collect_view()}
-                </div>
-            }
-        })
     };
 
     let category_options = move || {
@@ -253,25 +280,22 @@ pub fn RecipeList() -> impl IntoView {
                         <select aria-label="Sortieren" on:change=move |ev| order.set(match event_target_value(&ev).as_str() {
                             "added" => Order::Added,
                             "baked" => Order::Baked,
+                            "category" => Order::Category,
                             _ => Order::Name,
                         })>
                             <option value="name" selected=move || order.get() == Order::Name>"nach Name"</option>
+                            <option value="category" selected=move || order.get() == Order::Category>"nach Kategorie"</option>
                             <option value="added" selected=move || order.get() == Order::Added>"wie erfasst"</option>
                             <option value="baked" selected=move || order.get() == Order::Baked>"zuletzt gebacken"</option>
                         </select>
                     </div>
                 </Show>
             </div>
-            {chips}
+            <FilterChips used=used_categories favorites=has_favorites filter />
             {move || if count() == 0 {
                 view! { <p class="empty">"Noch keine Rezepte. Erfasst oben eure Lieblingsrezepte – vom Zopf bis zur Geburtstagstorte."</p> }.into_any()
             } else if sorted_ids.with(Vec::is_empty) {
-                let message = if query.with(|q| q.trim().is_empty()) {
-                    "Kein Rezept in dieser Auswahl.".to_owned()
-                } else {
-                    format!("Kein Rezept passt zu «{}».", query.get_untracked().trim())
-                };
-                view! { <p class="empty">{message}</p> }.into_any()
+                view! { <p class="empty">{nothing_found(&query.get_untracked())}</p> }.into_any()
             } else {
                 view! {
                     <ul class="meal-grid">

@@ -6,6 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::category::Category;
 use crate::dates::IsoDate;
 
 /// How often a meal should come up roughly.
@@ -34,6 +35,9 @@ pub struct Meal {
     pub name: String,
     pub frequency: Frequency,
     pub effort: Effort,
+    /// Only set if chosen by hand; see [`Meal::shown_category`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<Category>,
     /// Free labels such as «vegetarisch» or «Fisch»; suggestions avoid the same label on neighbouring days.
     pub tags: Vec<String>,
     /// Slots the meal fits into (e.g. only «Abend»); empty means every slot.
@@ -52,8 +56,8 @@ pub struct Meal {
     /// A photo of the dish, kept apart from the plan (see the photo stores).
     #[serde(default)]
     pub photo_id: Option<String>,
-    /// Set for a recipe imported from another household: name, effort, tags,
-    /// recipe and photo come from there and cannot be changed here.
+    /// Set for a recipe imported from another household: name, effort, category,
+    /// tags, recipe and photo come from there and cannot be changed here.
     #[serde(default)]
     pub source: Option<MealSource>,
     /// Set while this household's own meal is published for the others.
@@ -87,6 +91,9 @@ pub struct SharedRecipe {
     pub version: u64,
     pub name: String,
     pub effort: Effort,
+    /// Only set if chosen by hand; see [`SharedRecipe::shown_category`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<Category>,
     pub tags: Vec<String>,
     pub ingredients: String,
     pub recipe: String,

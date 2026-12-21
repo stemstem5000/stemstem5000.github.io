@@ -5,7 +5,7 @@ use leptos::prelude::*;
 use mahlzeiten_core::dish_emoji::{dish_emoji, placeholder_hue};
 use mahlzeiten_core::format::{format_ago, format_day};
 use mahlzeiten_core::recipe_text::{IngredientKind, TextPart, ingredient_lines, linked_text};
-use mahlzeiten_core::{Meal, MealPlan, MealStatus};
+use mahlzeiten_core::{CATEGORIES, Category, Meal, MealPlan, MealStatus};
 use wasm_bindgen::JsCast;
 
 use crate::photos::{PhotoContext, PhotoState, photo_state};
@@ -35,6 +35,44 @@ pub fn slot_names(plan: &MealPlan, meal: &Meal) -> String {
         slots.filter(|s| meal.slot_ids.contains(&s.id)).map(|s| s.name.as_str()).collect()
     };
     names.join(", ")
+}
+
+/// Buttons to show one category only; `used` are those that occur in the list.
+#[component]
+pub fn CategoryChips(used: Memo<Vec<Category>>, filter: RwSignal<Option<Category>>) -> impl IntoView {
+    let chip = move |value: Option<Category>, label: String| {
+        view! {
+            <button type="button" class="chip" class:chip--active=move || filter.get() == value
+                aria-pressed=move || (filter.get() == value).to_string()
+                on:click=move |_| filter.set(if filter.get_untracked() == value { None } else { value })>
+                {label}
+            </button>
+        }
+    };
+    move || {
+        let used = used.get();
+        // The chosen one stays, so it can be switched off even if its last recipe is gone.
+        let shown: Vec<Category> =
+            CATEGORIES.into_iter().filter(|c| used.contains(c) || filter.get() == Some(*c)).collect();
+        (shown.len() > 1 || filter.get().is_some()).then(|| {
+            view! {
+                <div class="chips" role="group" aria-label="Kategorie">
+                    {chip(None, "Alle".to_owned())}
+                    {shown.into_iter().map(|c| chip(Some(c), format!("{} {}", c.emoji(), c.label()))).collect_view()}
+                </div>
+            }
+        })
+    }
+}
+
+/// What to say when search and filter leave nothing.
+pub fn nothing_found(query: &str) -> String {
+    let query = query.trim();
+    if query.is_empty() {
+        "Kein Rezept in dieser Auswahl.".to_owned()
+    } else {
+        format!("Kein Rezept passt zu «{query}».")
+    }
 }
 
 /// A modal dialog: Escape or a click beside it closes it.

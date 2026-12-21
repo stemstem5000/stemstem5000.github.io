@@ -5,7 +5,9 @@ use leptos::task::spawn_local;
 use mahlzeiten_core::labels::{EFFORTS, FREQUENCIES};
 use mahlzeiten_core::recipe_text::MAX_INGREDIENTS_LENGTH;
 use mahlzeiten_core::validation::{MAX_NOTE_LENGTH, MAX_RECIPE_LENGTH};
-use mahlzeiten_core::{Effort, Frequency, Meal, MealStatus, parse_tags, remove_meal, update_meal};
+use mahlzeiten_core::{
+    CATEGORIES, Category, Effort, Frequency, Meal, MealStatus, guess_category, parse_tags, remove_meal, update_meal,
+};
 use spaces_web::components::date_field::SwissDateInput;
 use wasm_bindgen::JsCast;
 
@@ -46,6 +48,7 @@ pub fn MealDetail(
         let slots = ctx.plan.with(|p| (p.settings.slots.len() > 1).then(|| slot_names(p, &m)));
         let tags = m.tags.iter().map(|t| view! { <span class="tag">{t.clone()}</span> }).collect_view();
         Some(view! {
+            <span>{m.shown_category().emoji()} " " {m.shown_category().label()}</span>
             <span>"↻ " {m.frequency.short()}</span>
             <span>"⏱ " {m.effort.short()}</span>
             {slots.map(|s| view! { <span>"🍽 " {s}</span> })}
@@ -314,6 +317,28 @@ pub fn MealEditor(
             </label>
         }
     });
+    let category_field = (!imported).then(|| {
+        let up = update.clone();
+        let current = move || meal.with(|m| m.as_ref().and_then(|m| m.category));
+        let guessed = move || meal.with(|m| m.as_ref().map(|m| guess_category(&m.name, &m.tags).label()));
+        let options = CATEGORIES
+            .into_iter()
+            .map(|c| view! { <option value=c.key() selected=move || current() == Some(c)>{c.label()}</option> })
+            .collect_view();
+        view! {
+            <label class="field">
+                <span class="field__label">"Kategorie"</span>
+                <select on:change=move |ev| {
+                    let category = Category::from_key(&event_target_value(&ev));
+                    up(Box::new(move |m| m.category = category));
+                }>
+                    <option value="" selected=move || current().is_none()>"Automatisch: " {guessed}</option>
+                    {options}
+                </select>
+                <span class="field__hint">"Automatisch richtet sich nach Name und Stichworten."</span>
+            </label>
+        }
+    });
     let tags_field = (!imported).then(|| view! { <TagsField id=id.clone() initial=initial.tags.clone() /> });
     let recipe_fields = (!imported).then(|| {
         let (up1, up2) = (update.clone(), update.clone());
@@ -390,6 +415,7 @@ pub fn MealEditor(
                         if let Some(f) = Frequency::from_key(&event_target_value(&ev)) { up_freq(Box::new(move |m| m.frequency = f)); }
                     }>{frequency_options}</select>
                 </label>
+                {category_field}
                 {effort_field}
                 {tags_field}
 

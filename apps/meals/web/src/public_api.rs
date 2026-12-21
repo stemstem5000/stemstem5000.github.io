@@ -126,8 +126,16 @@ async fn trusted_keys(store: &Store, household_ids: &[String]) -> HashMap<String
 
 /// What was published of a meal; a failed attempt is shown until this changes.
 fn content_key(meal: &Meal) -> String {
-    serde_json::json!([meal.name.trim(), meal.effort, meal.tags, meal.ingredients, meal.recipe, meal.photo_id])
-        .to_string()
+    serde_json::json!([
+        meal.name.trim(),
+        meal.effort,
+        meal.category,
+        meal.tags,
+        meal.ingredients,
+        meal.recipe,
+        meal.photo_id
+    ])
+    .to_string()
 }
 
 impl PublicRecipes {

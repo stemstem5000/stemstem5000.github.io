@@ -10,6 +10,7 @@ pub fn meal(id: &str, name: &str) -> Meal {
         name: name.into(),
         frequency: Frequency::Often,
         effort: Effort::Normal,
+        category: None,
         tags: vec![],
         slot_ids: vec![],
         active: true,

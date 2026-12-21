@@ -4,9 +4,9 @@
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use mahlzeiten_core::recipe_text::card_excerpt;
-use mahlzeiten_core::{Meal, detach_meal, import_recipe, imported_meal, update_meal};
+use mahlzeiten_core::{CATEGORIES, Category, Meal, detach_meal, import_recipe, imported_meal, update_meal};
 
-use super::parts::{MealPhoto, Modal, PhotoOf, RecipeView};
+use super::parts::{CategoryChips, MealPhoto, Modal, PhotoOf, RecipeView, nothing_found};
 use crate::browser::{compare_names, confirm, search_text};
 use crate::plan_ctx::use_plan;
 use crate::public_api::{ChangeStatus, PublicEntry, PublicRecipes, PublicState};
@@ -29,14 +29,16 @@ enum Order {
     Newest,
     Name,
     Author,
+    Category,
     Effort,
 }
 
 impl Order {
-    const ALL: [(Order, &'static str, &'static str); 4] = [
+    const ALL: [(Order, &'static str, &'static str); 5] = [
         (Order::Newest, "newest", "neueste zuerst"),
         (Order::Name, "name", "nach Name"),
         (Order::Author, "author", "nach Haushalt"),
+        (Order::Category, "category", "nach Kategorie"),
         (Order::Effort, "effort", "schnelle zuerst"),
     ];
 
@@ -49,6 +51,10 @@ impl Order {
             Order::Newest => entries.sort_by(|a, b| b.listed.public.published_at.cmp(&a.listed.public.published_at)),
             Order::Name => entries.sort_by(by_name),
             Order::Author => entries.sort_by(|a, b| compare_names(&a.author, &b.author).then_with(|| by_name(a, b))),
+            Order::Category => {
+                let rank = |e: &PublicEntry| CATEGORIES.iter().position(|c| *c == recipe(e).shown_category());
+                entries.sort_by(|a, b| rank(a).cmp(&rank(b)).then_with(|| by_name(a, b)));
+            }
             Order::Effort => entries
                 .sort_by(|a, b| recipe(a).effort.rank().cmp(&recipe(b).effort.rank()).then_with(|| by_name(a, b))),
         }
@@ -67,6 +73,14 @@ pub fn PublicRecipeList(
     let api = expect_context::<PublicRecipes>();
     let query = RwSignal::new(String::new());
     let order = RwSignal::new(Order::Newest);
+    let filter = RwSignal::new(None::<Category>);
+    let used_categories = Memo::new(move |_| match &*api.state.read() {
+        PublicState::Ready { entries, .. } => CATEGORIES
+            .into_iter()
+            .filter(|c| entries.iter().any(|e| e.listed.public.recipe.shown_category() == *c))
+            .collect::<Vec<_>>(),
+        _ => vec![],
+    });
     let open = RwSignal::new(None::<(String, String)>);
 
     let take = move |entry: PublicEntry, copy: bool| {
@@ -101,8 +115,9 @@ pub fn PublicRecipeList(
                     <span class="meal-card__body">
                         <span class="meal-card__name">{recipe.name.clone()}</span>
                         <span class="meal-card__meta">
-                            <span title="Von">"👤 " {entry.author.clone()}</span>
+                            <span title="Kategorie">{recipe.shown_category().label()}</span>
                             <span title="Aufwand">"⏱ " {recipe.effort.short()}</span>
+                            <span title="Rezept von">"👤 " {entry.author.clone()}</span>
                         </span>
                         {tags}
                         {if excerpt.is_empty() {
@@ -128,12 +143,16 @@ pub fn PublicRecipeList(
         .into_any(),
         PublicState::Ready { entries, rejected } => {
             let total = entries.len();
-            let mut shown: Vec<PublicEntry> = entries.into_iter().filter(|e| query.with(|q| matches(e, q))).collect();
+            let mut shown: Vec<PublicEntry> = entries
+                .into_iter()
+                .filter(|e| filter.get().is_none_or(|c| e.listed.public.recipe.shown_category() == c))
+                .filter(|e| query.with(|q| matches(e, q)))
+                .collect();
             order.get().sort(&mut shown);
             let list = if total == 0 {
                 view! { <p class="empty">"Noch keine veröffentlichten Rezepte. Öffne eines eurer Gerichte und wähle «Veröffentlichen»."</p> }.into_any()
             } else if shown.is_empty() {
-                view! { <p class="empty">"Kein Rezept passt zu «" {query.get_untracked()} "»."</p> }.into_any()
+                view! { <p class="empty">{nothing_found(&query.get_untracked())}</p> }.into_any()
             } else {
                 view! { <ul class="meal-grid">{shown.into_iter().map(card).collect_view()}</ul> }.into_any()
             };
@@ -165,6 +184,7 @@ pub fn PublicRecipeList(
                             title="Veröffentlichte Rezepte neu laden" aria-label="Veröffentlichte Rezepte neu laden">"↻"</button>
                     </div>
                 </div>
+                <CategoryChips used=used_categories filter />
                 {list}
                 {rejected_note}
             }
@@ -231,8 +251,9 @@ fn PublicRecipeDetail(
                     <button type="button" class="button button--ghost button--icon" aria-label="Schliessen" on:click=move |_| on_close.run(())>"✕"</button>
                 </div>
                 <p class="meal-detail__meta">
-                    <span>"👤 " {author}</span>
+                    <span>{recipe.shown_category().emoji()} " " {recipe.shown_category().label()}</span>
                     <span>"⏱ " {recipe.effort.short()}</span>
+                    <span>"👤 " {author}</span>
                     {tags}
                 </p>
                 <RecipeView ingredients=recipe.ingredients.clone() recipe=recipe.recipe.clone() empty="Ohne Rezepttext." />
@@ -267,7 +288,7 @@ pub fn SourceNote(#[prop(into)] meal: Signal<Option<Meal>>) -> impl IntoView {
         let text = if gone {
             "Es ist nicht mehr veröffentlicht; ihr behaltet die letzte Version."
         } else {
-            "Name, Foto, Aufwand, Stichworte und Rezept kann nur dieser Haushalt ändern. Wie oft und wann ihr es kocht, bestimmt ihr."
+            "Name, Foto, Aufwand, Kategorie, Stichworte und Rezept kann nur dieser Haushalt ändern. Wie oft und wann ihr es kocht, bestimmt ihr."
         };
         let copy = {
             let author = author.clone();

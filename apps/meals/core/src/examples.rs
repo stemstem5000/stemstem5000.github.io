@@ -74,6 +74,7 @@ pub fn create_example_plan() -> MealPlan {
                 name: (*name).to_owned(),
                 frequency: *frequency,
                 effort: *effort,
+                category: None,
                 tags: tags.iter().map(|t| (*t).to_owned()).collect(),
                 slot_ids: vec![],
                 active: true,

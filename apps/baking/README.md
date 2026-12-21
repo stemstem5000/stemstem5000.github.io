@@ -19,7 +19,8 @@ Eure Backrezepte gesammelt, in Rust als WebAssembly im Browser. Gebaut wie
   Desserts, Anderes), Stichworte, Menge/Form, Backen (Temperatur, Zeit), Zutaten, Zubereitung,
   Foto, Notiz, Favorit und wann es zuletzt gebacken wurde («Heute gebacken»).
 - **Finden**: Suche über Name, Zutaten, Zubereitung, Notiz und Stichworte; Filter nach
-  Kategorie und Favoriten; sortiert nach Name, wie erfasst oder zuletzt gebacken.
+  Kategorie (auch bei den veröffentlichten) und Favoriten; sortiert nach Name, Kategorie,
+  wie erfasst oder zuletzt gebacken.
 - **Veröffentlichte Rezepte** (nur online, wie in Kochen): Ein Rezept lässt sich für alle mit
   Zugang zur App veröffentlichen. Unter «Rezepte → Veröffentlicht» sieht man die Rezepte aller
   Rezeptbücher und kann sie **übernehmen** (bleiben mit dem Original verbunden, neue Versionen

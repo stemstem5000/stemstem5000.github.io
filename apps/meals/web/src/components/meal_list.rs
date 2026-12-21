@@ -4,10 +4,10 @@ use std::collections::{HashMap, HashSet};
 
 use leptos::prelude::*;
 use mahlzeiten_core::recipe_text::card_excerpt;
-use mahlzeiten_core::{Meal, MealStatus, create_meal, meal_statuses};
+use mahlzeiten_core::{CATEGORIES, Category, Meal, MealStatus, create_meal, meal_statuses};
 
 use super::meal_dialogs::{MealDetail, MealEditor};
-use super::parts::{MealPhoto, PhotoOf, is_due, status_text};
+use super::parts::{CategoryChips, MealPhoto, PhotoOf, is_due, nothing_found, status_text};
 use super::public_recipes::PublicRecipeList;
 use crate::browser::{compare_names, search_text};
 use crate::plan_ctx::use_plan;
@@ -18,6 +18,7 @@ enum Order {
     List,
     Due,
     Name,
+    Category,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -76,6 +77,7 @@ fn MealCard(
         Some(view! {
             <span class="meal-card__name">{if m.name.is_empty() { "Ohne Namen".to_owned() } else { m.name.clone() }}</span>
             <span class="meal-card__meta">
+                <span title="Kategorie">{m.shown_category().label()}</span>
                 <span title="Wie oft">"↻ " {m.frequency.short()}</span>
                 <span title="Aufwand">"⏱ " {m.effort.short()}</span>
                 {author.map(|a| view! { <span title="Rezept von">"👤 " {a}</span> })}
@@ -121,6 +123,7 @@ pub fn MealList(
     let new_name = RwSignal::new(String::new());
     let query = RwSignal::new(String::new());
     let order = RwSignal::new(Order::List);
+    let filter = RwSignal::new(None::<Category>);
     let open = RwSignal::new(None::<(String, Mode)>);
     // The published recipes come first; without sharing there are only the own ones.
     let public_view = RwSignal::new(api.is_some() && !own_first);
@@ -142,16 +145,30 @@ pub fn MealList(
     let meal_count = move || ctx.plan.with(|p| p.meals.len());
     let sorted_ids = Memo::new(move |_| {
         ctx.plan.with(|p| {
-            let mut meals: Vec<&Meal> = p.meals.iter().filter(|m| query.with(|q| matches(m, q))).collect();
+            let mut meals: Vec<&Meal> = p
+                .meals
+                .iter()
+                .filter(|m| filter.get().is_none_or(|c| m.shown_category() == c) && query.with(|q| matches(m, q)))
+                .collect();
             match order.get() {
                 Order::List => {}
                 Order::Name => meals.sort_by(|a, b| compare_names(&a.name, &b.name)),
+                Order::Category => {
+                    let rank = |m: &Meal| CATEGORIES.iter().position(|c| *c == m.shown_category());
+                    meals.sort_by(|a, b| rank(a).cmp(&rank(b)).then_with(|| compare_names(&a.name, &b.name)));
+                }
                 Order::Due => statuses.with(|s| {
                     let ratio = |m: &Meal| s.get(&m.id).and_then(|s| s.due_ratio).unwrap_or(f64::INFINITY);
                     meals.sort_by(|a, b| ratio(b).total_cmp(&ratio(a)));
                 }),
             }
             meals.into_iter().map(|m| m.id.clone()).collect::<Vec<_>>()
+        })
+    });
+
+    let used_categories = Memo::new(move |_| {
+        ctx.plan.with(|p| {
+            CATEGORIES.into_iter().filter(|c| p.meals.iter().any(|m| m.shown_category() == *c)).collect::<Vec<_>>()
         })
     });
 
@@ -189,19 +206,22 @@ pub fn MealList(
                         <select aria-label="Sortieren" on:change=move |ev| order.set(match event_target_value(&ev).as_str() {
                             "due" => Order::Due,
                             "name" => Order::Name,
+                            "category" => Order::Category,
                             _ => Order::List,
                         })>
                             <option value="list" selected=move || order.get() == Order::List>"wie erfasst"</option>
                             <option value="due" selected=move || order.get() == Order::Due>"am längsten her"</option>
                             <option value="name" selected=move || order.get() == Order::Name>"nach Name"</option>
+                            <option value="category" selected=move || order.get() == Order::Category>"nach Kategorie"</option>
                         </select>
                     </div>
                 </Show>
             </div>
+            <CategoryChips used=used_categories filter />
             {move || if meal_count() == 0 {
                 view! { <p class="empty">"Noch keine Gerichte. Erfasst oben, was ihr regelmässig oder ab und zu kocht."</p> }.into_any()
             } else if sorted_ids.with(Vec::is_empty) {
-                view! { <p class="empty">"Kein Gericht passt zu «" {query.get_untracked()} "»."</p> }.into_any()
+                view! { <p class="empty">{nothing_found(&query.get_untracked())}</p> }.into_any()
             } else {
                 view! {
                     <ul class="meal-grid">

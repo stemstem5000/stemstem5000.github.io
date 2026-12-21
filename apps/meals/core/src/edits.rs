@@ -68,6 +68,7 @@ pub fn create_meal(plan: &MealPlan, name: &str) -> Meal {
         name: name.to_owned(),
         frequency: Frequency::Regular,
         effort: Effort::Normal,
+        category: None,
         tags: vec![],
         slot_ids: vec![],
         active: true,
@@ -237,6 +238,7 @@ pub fn swap_entries(plan: &mut MealPlan, a: &SlotRef, b: &SlotRef) {
 fn apply_recipe_fields(meal: &mut Meal, recipe: &SharedRecipe) {
     meal.name = recipe.name.clone();
     meal.effort = recipe.effort;
+    meal.category = recipe.category;
     meal.tags = recipe.tags.clone();
     meal.ingredients = recipe.ingredients.clone();
     meal.recipe = recipe.recipe.clone();
@@ -299,6 +301,7 @@ pub fn apply_recipe_updates(plan: &mut MealPlan, recipes: &[SharedRecipe]) -> bo
 pub fn changed_since_published(meal: &Meal, recipe: &SharedRecipe) -> bool {
     meal.name.trim() != recipe.name
         || meal.effort != recipe.effort
+        || meal.category != recipe.category
         || meal.tags != recipe.tags
         || meal.ingredients != recipe.ingredients
         || meal.recipe != recipe.recipe

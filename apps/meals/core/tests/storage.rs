@@ -23,7 +23,7 @@ use mahlzeiten_core::storage::public_recipes::{
 };
 use mahlzeiten_core::storage::{Crypto, DataStore, Error, KdfParams, MemoryStore, RemoteFile};
 use mahlzeiten_core::{
-    EntryContent, Meal, Publication, add_meal, apply_recipe_updates, detach_meal, import_recipe, set_entry,
+    Category, EntryContent, Meal, Publication, add_meal, apply_recipe_updates, detach_meal, import_recipe, set_entry,
     update_meal, validate_meal_plan_value,
 };
 use serde_json::{Value, json};
@@ -494,4 +494,27 @@ fn a_renamed_household_publishes_its_recipes_under_the_new_name() {
     assert_eq!(listing.recipes.len(), 1);
     assert_eq!(listing.recipes[0].public.author, "WG Bern");
     assert_eq!(listing.recipes[0].public.recipe.name, listed.public.recipe.name);
+}
+
+#[test]
+fn a_category_chosen_by_hand_is_published_and_signed() {
+    let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
+    let a = household(&crypto, A);
+    let key = block_on(ensure_signing_key(&store, &crypto, &a)).unwrap();
+    let meal = Meal { category: Some(Category::Soup), ..recipe_meal() };
+    let listed = block_on(publish_recipe(&store, &crypto, A, &key, &meal, None, None, "WG", PUBLISHED)).unwrap();
+    let keys = keys_of(&store, &crypto, &[A]);
+    let recipe = block_on(list_recipes(&store, &crypto, &keys)).unwrap().recipes[0].public.recipe.clone();
+    assert_eq!(recipe.category, Some(Category::Soup));
+    let mut plan = test_plan();
+    let id = import_recipe(&mut plan, &recipe, false);
+    assert_eq!(plan.meal(&id).unwrap().shown_category(), Category::Soup);
+
+    // Someone else changes the category: the signature no longer fits.
+    let path = recipe_path(A, &listed.public.recipe.recipe_id);
+    let text = read(&store, &path).text;
+    assert!(text.contains("\"soup\""));
+    overwrite(&store, &path, &text.replace("\"soup\"", "\"fish\""));
+    let listing = block_on(list_recipes(&store, &crypto, &keys)).unwrap();
+    assert_eq!((listing.recipes.len(), listing.rejected), (0, 1));
 }

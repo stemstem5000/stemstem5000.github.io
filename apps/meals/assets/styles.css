@@ -458,3 +458,9 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 .account-corner__user { font-size: 0.85rem; }
 .account-corner__settings { display: inline-flex; padding: 7px; border-radius: 999px; color: var(--text-secondary); }
 .account-corner__settings:hover { color: var(--text-primary); background: var(--surface-1); }
+
+/* Filter by category (as in Backen). */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 16px; }
+.chip { border: 1px solid var(--border); background: var(--surface-1); color: var(--text-secondary); padding: 5px 12px; border-radius: 999px; font: inherit; font-size: 0.9rem; cursor: pointer; }
+.chip:hover { color: var(--text-primary); }
+.chip--active { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }

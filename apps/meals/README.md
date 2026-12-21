@@ -21,7 +21,10 @@ erzeugt hat (`core/tests/compat.rs`).
     (gilt für alle Apps) legt man Haushalte selbst an und lädt andere ein.
   - *Datei auf diesem Gerät*: der Plan ist eine JSON-Datei, ohne Konto und ohne Server.
     Jede Speicherung ist eine neue Version in der Datei.
-- **Gerichte**: wie oft, Aufwand, Stichworte, Zutaten, Zubereitung, Foto, Notiz.
+- **Gerichte**: wie oft, Kategorie, Aufwand, Stichworte, Zutaten, Zubereitung, Foto, Notiz.
+  Die Kategorie (Pasta & Nudeln, Reis & Curry, Suppen & Eintöpfe …) ergibt sich aus Name und
+  Stichworten (`core/src/category.rs`); gespeichert wird sie nur, wenn man sie von Hand wählt.
+  Eigene und veröffentlichte Rezepte lassen sich danach filtern.
 - **Plan**: schlägt Gerichte vor, die wieder dran sind. Aufwand pro Wochentag,
   Abstand zwischen Wiederholungen und Stichworte an Nachbartagen werden beachtet.
   Fixieren, neu würfeln, verschieben (ziehen oder antippen), Verlauf der letzten 14 Tage.

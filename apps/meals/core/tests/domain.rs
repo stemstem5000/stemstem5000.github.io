@@ -501,3 +501,18 @@ fn plans_serialize_with_the_field_order_of_the_typescript_app() {
         "lastCooked": null, "note": "", "ingredients": "", "recipe": "", "photoId": null, "source": null, "published": null,
     }).to_string());
 }
+
+#[test]
+fn categories_follow_from_the_name_unless_chosen() {
+    let categories: Vec<Category> = create_example_plan().meals.iter().map(Meal::shown_category).collect();
+    use Category::*;
+    assert_eq!(categories, [Pasta, Rice, Veggie, Pasta, Fish, Handheld, Rice, Handheld, Cheese, Pasta, Meat, Meat]);
+    assert_eq!(guess_category("Omas Spezial", &[]), Other);
+    assert_eq!(guess_category("Omas Spezial", &["vegetarisch".into()]), Veggie);
+
+    let mut plan = create_example_plan();
+    plan.meals[0].category = Some(Meat);
+    let read = validate_meal_plan_value(serde_json::to_value(&plan).unwrap()).unwrap();
+    assert_eq!(read.meals[0].shown_category(), Meat);
+    assert_eq!(read, plan);
+}

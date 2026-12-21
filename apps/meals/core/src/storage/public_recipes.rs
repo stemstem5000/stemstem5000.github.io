@@ -23,6 +23,7 @@ use super::crypto::{Crypto, PublicJwk, decrypt_text, encrypt_text};
 use super::encoding::{base64_to_bytes, bytes_to_base64, hex};
 use super::photos::is_photo_data_url;
 use super::store::{DataStore, EntryType};
+use crate::category::Category;
 use crate::dates::{is_iso_datetime, iso_datetime_millis};
 use crate::model::{Effort, Meal, SharedRecipe};
 use crate::recipe_text::{MAX_INGREDIENTS_LENGTH, split_recipe};
@@ -49,8 +50,11 @@ const KEY_FORMAT: &str = "meal-plan-signing-key";
 const SECRET_FORMAT: &str = "meal-plan-signing-secret";
 const RECIPE_FORMAT: &str = "meal-plan-public-recipe";
 const PHOTO_FORMAT: &str = "meal-plan-public-photo";
-/// 3 adds the household's name (`author`), signed with the rest.
-const RECIPE_FORMAT_VERSION: u64 = 3;
+/// 3 adds the household's name (`author`), signed with the rest; 4 a category
+/// chosen by hand. Recipes without one stay at 3, which older app versions read.
+fn format_version_of(recipe: &SharedRecipe) -> u64 {
+    if recipe.category.is_some() { 4 } else { 3 }
+}
 /// Longest household name, as in the spaces.
 const MAX_AUTHOR: usize = 100;
 
@@ -245,7 +249,7 @@ fn canonical(r: &SharedRecipe, published_at: &str, author: &str, format_version:
             r.recipe,
             r.photo_id
         ])
-    } else {
+    } else if format_version == 3 {
         json!([
             RECIPE_FORMAT,
             3,
@@ -261,20 +265,40 @@ fn canonical(r: &SharedRecipe, published_at: &str, author: &str, format_version:
             r.photo_id,
             author
         ])
+    } else {
+        json!([
+            RECIPE_FORMAT,
+            4,
+            r.household_id,
+            r.recipe_id,
+            r.version,
+            published_at,
+            r.name,
+            r.effort,
+            r.tags,
+            r.ingredients,
+            r.recipe,
+            r.photo_id,
+            author,
+            r.category
+        ])
     };
     value.to_string().into_bytes()
 }
 
 pub async fn sign_recipe<C: Crypto>(crypto: &C, key: &C::SignKey, recipe: &PublicRecipe) -> Result<String, Error> {
     let r = &recipe.recipe;
-    let signature =
-        crypto.sign(key, &canonical(r, &recipe.published_at, &recipe.author, RECIPE_FORMAT_VERSION)).await?;
-    let file = json!({
-        "format": RECIPE_FORMAT, "formatVersion": RECIPE_FORMAT_VERSION, "householdId": r.household_id,
+    let format_version = format_version_of(r);
+    let signature = crypto.sign(key, &canonical(r, &recipe.published_at, &recipe.author, format_version)).await?;
+    let mut file = json!({
+        "format": RECIPE_FORMAT, "formatVersion": format_version, "householdId": r.household_id,
         "recipeId": r.recipe_id, "version": r.version, "publishedAt": recipe.published_at, "name": r.name,
         "effort": r.effort, "tags": r.tags, "ingredients": r.ingredients, "recipe": r.recipe, "photoId": r.photo_id,
         "author": recipe.author, "signature": bytes_to_base64(&signature),
     });
+    if let Some(category) = r.category {
+        file["category"] = json!(category);
+    }
     Ok(format!("{}\n", serde_json::to_string_pretty(&file).expect("values serialize")))
 }
 
@@ -282,7 +306,7 @@ pub async fn sign_recipe<C: Crypto>(crypto: &C, key: &C::SignKey, recipe: &Publi
 fn parse_recipe_file(text: &str) -> Option<(u64, PublicRecipe, Vec<u8>)> {
     let raw: Value = serde_json::from_str(text).ok()?;
     let string = |k: &str| raw.get(k).and_then(Value::as_str);
-    let format_version = raw.get("formatVersion").and_then(Value::as_u64).filter(|v| matches!(v, 1..=3))?;
+    let format_version = raw.get("formatVersion").and_then(Value::as_u64).filter(|v| matches!(v, 1..=4))?;
     let version = raw.get("version").and_then(Value::as_u64).filter(|v| (1..=9_007_199_254_740_991).contains(v))?;
     let published_at = string("publishedAt").filter(|t| is_iso_datetime(t))?;
     let name = string("name").filter(|n| !n.trim().is_empty() && js_length(n.trim()) <= 100)?;
@@ -298,10 +322,13 @@ fn parse_recipe_file(text: &str) -> Option<(u64, PublicRecipe, Vec<u8>)> {
         v => Some(v.as_str().filter(|id| is_hex_id(id))?.to_owned()),
     };
     let author = match (format_version, raw.get("author")) {
-        (3, Some(v)) => v.as_str().filter(|a| js_length(a.trim()) <= MAX_AUTHOR)?.trim().to_owned(),
-        (3, None) => return None,
+        (3 | 4, Some(v)) => v.as_str().filter(|a| js_length(a.trim()) <= MAX_AUTHOR)?.trim().to_owned(),
+        (3 | 4, None) => return None,
         _ => String::new(),
     };
+    // Not signed in older formats, so it does not count there.
+    let category: Option<Category> =
+        if format_version == 4 { Some(serde_json::from_value(raw.get("category")?.clone()).ok()?) } else { None };
     let signature = base64_to_bytes(string("signature").filter(|s| !s.is_empty())?)?;
     let valid = string("format") == Some(RECIPE_FORMAT)
         && string("householdId").is_some_and(is_hex_id)
@@ -319,6 +346,7 @@ fn parse_recipe_file(text: &str) -> Option<(u64, PublicRecipe, Vec<u8>)> {
         // zod trims these.
         name: name.trim().to_owned(),
         effort,
+        category,
         tags: tags.iter().map(|t| t.trim().to_owned()).collect(),
         ingredients: ingredients.unwrap_or_default(),
         recipe: recipe.to_owned(),
@@ -453,6 +481,7 @@ pub async fn publish_recipe<C: Crypto>(
         version: now_ms.max(previous.map_or(0, |p| p.public.recipe.version) + 1),
         name: meal.name.trim().to_owned(),
         effort: meal.effort,
+        category: meal.category,
         tags: meal.tags.clone(),
         ingredients: meal.ingredients.clone(),
         recipe: meal.recipe.clone(),
