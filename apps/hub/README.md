@@ -39,6 +39,12 @@ den richtigen aus dem Verlauf zurück, und Geräte, die ihn schon kannten, warne
 
 Code: `crates/spaces/core/src/tickets.rs` und `web/src/tickets.rs`.
 
+## Neuigkeiten
+
+Unter «Neuigkeiten» (`#neuigkeiten`, auch ohne Konto) steht, was in den Apps neu ist. Die Einträge stehen in
+`core/src/news.rs`, die neusten zuoberst: bei jeder Veröffentlichung mit etwas Sichtbarem einen ergänzen, in
+einfachen Worten. Die Startseite zeigt pro Gerät, wie viele Einträge noch nicht gelesen sind.
+
 ## Aufbau
 
 | Ordner | Inhalt |

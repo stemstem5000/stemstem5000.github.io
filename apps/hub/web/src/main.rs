@@ -3,10 +3,12 @@
 //! username), and at `#admin` personal access links, the accounts and the
 //! spaces of every app.
 //! At `#feedback` people report bugs and wishes (see [`tickets`]).
+//! At `#neuigkeiten` they read what is new (see [`news`]).
 //! At `#anmelden` signing in (or creating the account) without opening an app.
 //! A personal access link (`#access=…`) opened here is kept for every app and
 //! leads to signing in.
 
+mod news;
 mod tickets;
 
 use hub_core::{APPS, FOOTER, INSTALL, INSTALL_INTRO, INSTALL_NOTE, INSTALL_TITLE};
@@ -15,7 +17,7 @@ use spaces_core::links::parse_access;
 use spaces_web::SpaceApp;
 use spaces_web::account::{note_app, signed_in_user};
 use spaces_web::state::fill_space_lists;
-use spaces_web::browser::{app_url, location_hash, replace_url, window};
+use spaces_web::browser::{app_url, location_hash, replace_url, scroll_to_top, window};
 use spaces_web::components::admin::{AccessLinkForm, AccountOverview, AdminGate, SpaceOverview};
 use spaces_web::components::settings::AccountSettings;
 use spaces_web::components::start::{AccountForm, gear_icon, mark_hub_shown};
@@ -45,6 +47,7 @@ enum Page {
     Settings,
     Admin,
     Tickets,
+    News,
 }
 
 fn page() -> Page {
@@ -52,6 +55,7 @@ fn page() -> Page {
         "#admin" => Page::Admin,
         "#einstellungen" => Page::Settings,
         "#anmelden" => Page::SignIn,
+        news::HASH => Page::News,
         hash if hash.starts_with(tickets::HASH) => Page::Tickets,
         _ => Page::Home,
     }
@@ -82,6 +86,7 @@ fn Root() -> impl IntoView {
         } else if current.get_untracked() != page() {
             // The tickets have pages of their own: moving between them keeps what is loaded.
             current.set(page());
+            scroll_to_top();
         }
     });
     on_cleanup(move || listener.remove());
@@ -94,6 +99,7 @@ fn Root() -> impl IntoView {
         Page::Settings => view! { <Settings on_back=leave /> }.into_any(),
         Page::SignIn => view! { <SignIn welcomed on_back=leave /> }.into_any(),
         Page::Tickets => view! { <tickets::TicketsPage on_back=leave /> }.into_any(),
+        Page::News => view! { <news::NewsPage on_back=leave /> }.into_any(),
         Page::Home => view! { <Home /> }.into_any(),
     }
 }
@@ -265,6 +271,16 @@ fn AdminContent() -> impl IntoView {
     }
 }
 
+/// Says that a row leads somewhere.
+fn chevron() -> impl IntoView {
+    view! {
+        <svg class="more__chevron" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none"
+            stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 5l7 7-7 7" />
+        </svg>
+    }
+}
+
 #[component]
 fn Home() -> impl IntoView {
     let user = signed_in_user();
@@ -300,10 +316,25 @@ fn Home() -> impl IntoView {
                     })
                     .collect_view()}
             </nav>
-            <a class="report" href=tickets::HASH>
-                <strong>"Feedback"</strong>
-                <span>"Etwas melden, anregen oder eine neue App wünschen"</span>
-            </a>
+            <nav class="more" aria-label="Neuigkeiten und Feedback">
+                <a class="more__item" href=news::HASH>
+                    <span class="more__icon">{news::icon()}</span>
+                    <span class="more__text">
+                        <strong>"Neuigkeiten"</strong>
+                        <span>"Was in den Apps neu ist"</span>
+                    </span>
+                    {news::unseen_badge()}
+                    {chevron()}
+                </a>
+                <a class="more__item" href=tickets::HASH>
+                    <span class="more__icon">{tickets::icon()}</span>
+                    <span class="more__text">
+                        <strong>"Feedback geben"</strong>
+                        <span>"Fehler melden, Ideen und Wünsche"</span>
+                    </span>
+                    {chevron()}
+                </a>
+            </nav>
             <details class="install">
                 <summary>{INSTALL_TITLE}</summary>
                 <p class="install__intro">{INSTALL_INTRO}</p>

@@ -1,0 +1,143 @@
+//! What is new in the apps, for the people who use them (`#neuigkeiten` in
+//! the hub). Each release with something to notice adds entries at the top.
+
+/// One change, in plain words.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct News {
+    /// The day it was published, `YYYY-MM-DD`.
+    pub date: &'static str,
+    /// The app or apps it is about, as they are called on the home screen.
+    pub app: &'static str,
+    pub title: &'static str,
+    pub text: &'static str,
+}
+
+/// Newest first.
+pub const NEWS: &[News] = &[
+    News {
+        date: "2026-12-21",
+        app: "Home",
+        title: "Neuigkeiten zum Nachlesen",
+        text: "Hier steht ab jetzt, was in den Apps neu ist. Auf der Startseite siehst du, wenn etwas dazugekommen ist.",
+    },
+    News {
+        date: "2026-12-21",
+        app: "Home",
+        title: "Feedback geben",
+        text: "Unter «Feedback» auf der Startseite meldest du Fehler, gibst Anregungen oder wünschst dir neue \
+               Funktionen und Apps. Alle mit einem Konto sehen die Tickets und können kommentieren. Meldest du etwas \
+               privat, sehen es nur die Admins und du.",
+    },
+    News {
+        date: "2026-12-21",
+        app: "Finanzen",
+        title: "Szenarien: Bear, Base und Bull Case",
+        text: "Neben deinem Plan siehst du, was bei tieferen und bei höheren Renditen herauskommt; die \
+               Vermögensentwicklung wischst du von Fall zu Fall. Darunter zeigen Belastungsproben, was eine höhere \
+               Inflation oder ein Börsencrash ausmachen würde.",
+    },
+    News {
+        date: "2026-12-21",
+        app: "Finanzen",
+        title: "Für Pensionierte",
+        text: "Der Finanzplan gilt jetzt auch im Ruhestand: Er zeigt, bis wann das Geld reicht und wie viel du pro \
+               Monat höchstens ausgeben kannst. Ist dein Pensionierungsjahr erreicht, bietet die App das Umstellen an.",
+    },
+    News {
+        date: "2026-12-21",
+        app: "Kochen und Backen",
+        title: "Favoriten mit eigenem Reiter",
+        text: "Mit dem Stern kommt ein Rezept zu deinen Favoriten, auch ein veröffentlichtes von anderen. Es bleibt \
+               mit dem Original verbunden, Verbesserungen kommen also bei dir an. Kochen plant Favoriten wie deine \
+               eigenen Gerichte ein.",
+    },
+    News {
+        date: "2026-12-21",
+        app: "Kochen und Backen",
+        title: "Fotos statt Abtippen",
+        text: "Zutaten und Zubereitung kannst du auch fotografieren, zum Beispiel eine Buchseite: je bis zu 10 Fotos, \
+               die sich im Vollbild vergrössern lassen.",
+    },
+    News {
+        date: "2026-12-21",
+        app: "Kochen und Backen",
+        title: "Kategorien überall",
+        text: "Kochen ordnet Gerichte jetzt automatisch nach Name und Stichworten in Kategorien ein. In Backen haben \
+               auch veröffentlichte Rezepte ihre Kategorie. Eigene und veröffentlichte Rezepte filterst du gleich.",
+    },
+    News {
+        date: "2026-12-21",
+        app: "Alle Apps",
+        title: "Neue Versionen kommen von selbst",
+        text: "Beim Öffnen laden die Apps eine neue Version selbst. Bist du schon am Arbeiten, fragt ein Hinweis zuerst.",
+    },
+    News {
+        date: "2026-12-20",
+        app: "Alle Apps",
+        title: "Rückgängig und Wiederholen",
+        text: "Zwei Pfeile oben neben der Speicher-Anzeige nehmen Änderungen zurück oder stellen sie wieder her. Am \
+               Computer geht es auch mit Cmd+Z oder Ctrl+Z.",
+    },
+    News {
+        date: "2026-12-20",
+        app: "Finanzen",
+        title: "PK-Rente in heutiger Kaufkraft",
+        text: "Der Betrag vom PK-Ausweis gilt für das Jahr deiner Pensionierung. Die App rechnet ihn jetzt mit der \
+               Inflation auf heute um. Die Vorsorgelücke kann dadurch grösser ausfallen als vorher, stimmt aber besser.",
+    },
+    News {
+        date: "2026-12-19",
+        app: "Backen",
+        title: "Neue App: Backen",
+        text: "Eine Sammlung für Backrezepte mit Foto, Kategorien und Notizen, für dich allein oder als gemeinsames \
+               Rezeptbuch. Rezepte kannst du veröffentlichen und die der anderen nutzen.",
+    },
+    News {
+        date: "2026-12-19",
+        app: "Finanzen",
+        title: "AHV und Pensionskasse getrennt",
+        text: "AHV und PK sind zwei eigene Beträge, die 13. AHV-Rente ist eingerechnet. Kennst du sie nicht, schätzt \
+               die App sie aus deinem Lohn.",
+    },
+    News {
+        date: "2026-12-19",
+        app: "Finanzen",
+        title: "Jahr abschliessen",
+        text: "Zum Jahreswechsel fragt die App pro Anlage nach Stand und Einzahlungen und führt den Plan damit ins \
+               neue Jahr.",
+    },
+    News {
+        date: "2026-12-19",
+        app: "Budget",
+        title: "Zuoberst, ob dein Budget aufgeht",
+        text: "Die Übersicht beginnt damit, wie viel noch frei ist oder wie viel fehlt, und zeigt die grössten \
+               Kategorien.",
+    },
+    News {
+        date: "2026-12-19",
+        app: "Alle Apps",
+        title: "Teilen ohne Passphrase",
+        text: "Neue Bereiche brauchen keine Passphrase mehr: Du teilst sie mit einem Einladungslink. Schick ihn nur \
+               über einen verschlüsselten Messenger, denn er enthält den Schlüssel.",
+    },
+    News {
+        date: "2026-12-19",
+        app: "Home",
+        title: "Passwort vergessen? Kein Problem mehr",
+        text: "Dein Konto hat einen Wiederherstellungsschlüssel. Zeig ihn in den Einstellungen (Zahnrad oben rechts) \
+               an und schreib ihn auf. Dort änderst du auch Passwort und Benutzernamen.",
+    },
+    News {
+        date: "2026-12-18",
+        app: "Alle Apps",
+        title: "Auch ohne Internet",
+        text: "Einmal geöffnete Apps starten auch ohne Verbindung. Änderungen werden gesendet, sobald du wieder online \
+               bist.",
+    },
+    News {
+        date: "2026-12-18",
+        app: "Alle Apps",
+        title: "Ein Konto für alles",
+        text: "Mit Benutzername und Passwort hast du auf jedem Gerät alle deine Bereiche in allen Apps.",
+    },
+];

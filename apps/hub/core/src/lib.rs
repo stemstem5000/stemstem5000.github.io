@@ -2,6 +2,8 @@
 //!
 //! Plain data without the browser, so tests can check it with `cargo test`.
 
+pub mod news;
+
 /// One app on the home screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct App {

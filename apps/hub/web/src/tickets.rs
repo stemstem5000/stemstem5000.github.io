@@ -92,6 +92,17 @@ fn view_of(hash: &str) -> View {
     }
 }
 
+/// A speech bubble.
+pub fn icon() -> impl IntoView {
+    view! {
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none"
+            stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-8l-5 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />
+            <path d="M8 9.5h8M8 12.8h5" />
+        </svg>
+    }
+}
+
 fn go(hash: &str) {
     let _ = window().location().set_hash(hash);
 }
