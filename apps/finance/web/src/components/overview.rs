@@ -217,9 +217,6 @@ pub fn AssetSummaryTable(summary: PlanSummary, retirement_year: i32, assets: Vec
     let PlanSummary { wealth, pension, savings, assets: rows } = summary;
     let has_prices = rows.iter().any(|a| a.unit_price_at_retirement.is_some());
     let facts = [
-        ("Investiert (3a + 3b)", wealth.current_invested),
-        ("Ohne Säule 3a", wealth.current_excluding_pillar3a),
-        ("Frei investiert (3b)", wealth.current_free_invested),
         ("Sparrate pro Jahr", savings.annual),
         ("Nettolohn pro Jahr", savings.annual_net_salary),
         ("Rente pro Jahr", pension.total_annual),
@@ -491,7 +488,7 @@ pub fn ReturnsView(performance: Performance) -> impl IntoView {
         view! {
             <p class="banner">
                 "Für die Rendite braucht es mindestens zwei aufeinanderfolgende Jahre in der Historie, z. B. 2024 und 2025: "
-                "der Endstand des Vorjahres ist der Anfangsstand. Erfasse sie unter «Eingaben» → «Historie» "
+                "der Endstand des Vorjahres ist der Anfangsstand. Erfasse sie unten in der Historie "
                 "mit Stand und eingezahltem Betrag."
             </p>
         }

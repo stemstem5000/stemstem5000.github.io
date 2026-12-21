@@ -16,7 +16,7 @@ pub struct PlanDraft {
     pub evaluated: Memo<Evaluated>,
     /// Whether the year-end closing dialog is open.
     pub closing_year: RwSignal<bool>,
-    /// A field to show under «Eingaben», by its validation path.
+    /// A field to lead to, by its validation path.
     pub show_field: RwSignal<Option<String>>,
 }
 

@@ -15,7 +15,7 @@ use leptos::prelude::*;
 
 use super::number_field::NumberField;
 use super::overview::StatusIcon;
-use super::plan_form::{CAREER_GAPS_HINT, CAREER_GAPS_LABEL};
+use super::plan_form::{CAREER_GAPS_HINT, CAREER_GAPS_LABEL, WITHOUT_PENSION_FUND_INFO, WITHOUT_PENSION_FUND_LABEL};
 use super::retirement::DrawdownStatus;
 use crate::browser::{format_amount, format_chf, format_percent, today};
 
@@ -54,6 +54,7 @@ struct Draft {
     ahv_monthly: Option<f64>,
     pension_fund_monthly: Option<f64>,
     career_gaps: bool,
+    without_pension_fund: bool,
     target_replacement_rate: Option<f64>,
     /// Only in retirement.
     monthly_need: Option<f64>,
@@ -80,6 +81,7 @@ impl Draft {
             ahv_monthly: None,
             pension_fund_monthly: None,
             career_gaps: false,
+            without_pension_fund: false,
             target_replacement_rate: Some(DEFAULT_TARGET_REPLACEMENT_RATE),
             monthly_need: None,
             plan_until_age: Some(f64::from(DEFAULT_PLAN_UNTIL_AGE)),
@@ -191,11 +193,20 @@ fn to_answers(d: &Draft) -> Option<WizardAnswers> {
         ahv_monthly: optional_amount(d.ahv_monthly)?,
         pension_fund_monthly: optional_amount(d.pension_fund_monthly)?,
         career_gaps: d.career_gaps,
+        without_pension_fund: d.without_pension_fund,
         target_replacement_rate: amount(d.target_replacement_rate)?,
     })
 }
 
 const STEP_COUNT: usize = 6;
+
+fn age_blocker(d: &Draft, current_year: i32) -> Option<&'static str> {
+    if d.retirement_age.filter(|a| a.fract() == 0.0 && (40.0..=80.0).contains(a)).is_none() {
+        return Some("Bitte gib ein Pensionsalter zwischen 40 und 80 ein.");
+    }
+    let (birth, age) = d.years()?;
+    (retirement_year_of(birth, age) <= current_year).then_some("Die Pensionierung muss in der Zukunft liegen.")
+}
 
 /// Why the step cannot be finished yet, or None if it can.
 fn blocker(step: usize, d: &Draft, current_year: i32) -> Option<&'static str> {
@@ -211,15 +222,7 @@ fn blocker(step: usize, d: &Draft, current_year: i32) -> Option<&'static str> {
             if d.is_retired() {
                 return None;
             }
-            let age = d.retirement_age.filter(|a| a.fract() == 0.0 && (40.0..=80.0).contains(a));
-            if age.is_none() {
-                return Some("Bitte gib ein Pensionsalter zwischen 40 und 80 ein.");
-            }
-            let (birth, age) = d.years()?;
-            if retirement_year_of(birth, age) <= current_year {
-                return Some("Die Pensionierung muss in der Zukunft liegen.");
-            }
-            None
+            age_blocker(d, current_year)
         }
         1 if d.is_retired() => match (d.monthly_need, d.ahv_monthly, d.pension_fund_monthly) {
             (None, _, _) => Some("Bitte gib ein, wie viel du pro Monat brauchst."),
@@ -249,6 +252,9 @@ fn blocker(step: usize, d: &Draft, current_year: i32) -> Option<&'static str> {
                 .then_some("Bitte gib ein Alter bis 120 ein, das über deinem heutigen liegt.")
         }
         5 => {
+            if let Some(problem) = age_blocker(d, current_year) {
+                return Some(problem);
+            }
             let ok = rate(d.withdrawal_rate).is_some()
                 && rate(d.inflation).is_some()
                 && optional_amount(d.ahv_monthly).is_some()
@@ -432,22 +438,37 @@ fn step_retired_assumptions(draft: RwSignal<Draft>) -> impl IntoView {
     }
 }
 
+fn retirement_age_field(draft: RwSignal<Draft>) -> impl IntoView {
+    view! {
+        <NumberField label="Pensionsalter" unit="Jahre" optional=true value=Signal::derive(move || draft.with(|d| d.retirement_age))
+            on_change=move |v| draft.update(|d| d.retirement_age = v)
+            hint="Das ordentliche Rentenalter in der Schweiz ist 65. Gehst du früher, bleibt weniger Zeit zum Sparen und du lebst länger von deinem Vermögen." />
+    }
+}
+
 fn step_person(draft: RwSignal<Draft>, current_year: i32) -> impl IntoView {
     let retired = move || draft.with(|d| d.retired);
-    let note =
-        move || {
-            if retired() != Some(false) {
-                return None;
-            }
-            let (birth, age) = draft.with(Draft::years)?;
-            let retirement_year = retirement_year_of(birth, age);
-            (retirement_year > current_year).then(|| view! {
+    let asks_age = Memo::new(move |_| {
+        draft.with(|d| {
+            d.retired == Some(false)
+                && d.birth_year.is_some_and(|y| {
+                    y >= 1900.0 && retirement_year_of(y as i32, DEFAULT_RETIREMENT_AGE) <= current_year
+                })
+        })
+    });
+    let note = move || {
+        if retired() != Some(false) {
+            return None;
+        }
+        let (birth, age) = draft.with(Draft::years)?;
+        let retirement_year = retirement_year_of(birth, age);
+        (retirement_year > current_year).then(|| view! {
             <p class="wizard-note">
                 "Du gehst im Jahr " <strong>{retirement_year}</strong> " in Pension – bis dahin sind es noch "
-                <strong>{retirement_year - current_year} " Jahre"</strong> ", in denen dein Vermögen wachsen kann."
+                <strong>{retirement_year - current_year} " Jahre"</strong> ", in denen dein Vermögen wachsen kann. Das Pensionsalter kannst du später unter den Annahmen ändern."
             </p>
         })
-        };
+    };
     view! {
         <label class="field">
             <span class="field__label">"Name"</span>
@@ -460,11 +481,8 @@ fn step_person(draft: RwSignal<Draft>, current_year: i32) -> impl IntoView {
         <div class="wizard-fields">
             <NumberField label="Geburtsjahr" optional=true value=Signal::derive(move || draft.with(|d| d.birth_year))
                 on_change=move |v| draft.update(|d| d.birth_year = v) />
-            <Show when=move || retired() != Some(true)>
-                <NumberField label="Pensionsalter" unit="Jahre" optional=true value=Signal::derive(move || draft.with(|d| d.retirement_age))
-                    on_change=move |v| draft.update(|d| d.retirement_age = v)
-                    hint="Das ordentliche Rentenalter in der Schweiz ist 65. Gehst du früher, bleibt weniger Zeit zum Sparen und du lebst länger von deinem Vermögen." />
-            </Show>
+            // The usual age is assumed and can be changed later; here only for someone who has passed it.
+            <Show when=move || asks_age.get()>{retirement_age_field(draft)}</Show>
         </div>
         {note}
     }
@@ -489,6 +507,14 @@ fn step_income(draft: RwSignal<Draft>) -> impl IntoView {
                 <span class="field__hint">"Bekommst du einen 13. Monatslohn, wähle 13."</span>
             </label>
         </div>
+        <div class="setting">
+            <label class="checkbox">
+                <input type="checkbox" prop:checked=move || draft.with(|d| d.without_pension_fund)
+                    on:change=move |ev| draft.update(|d| d.without_pension_fund = event_target_checked(&ev)) />
+                {WITHOUT_PENSION_FUND_LABEL}
+            </label>
+            <span class="field__hint">{WITHOUT_PENSION_FUND_INFO}</span>
+        </div>
     }
 }
 
@@ -508,14 +534,19 @@ fn step_emergency_fund(draft: RwSignal<Draft>) -> impl IntoView {
 fn step_pillar3a(draft: RwSignal<Draft>) -> impl IntoView {
     let has = move || draft.with(|d| d.has_pillar3a);
     let year = today().year;
-    let max = limits_of(year).pillar3a_max;
+    // The income was asked in an earlier step.
+    let (without_fund, max) = draft.with_untracked(|d| {
+        let income = amount(d.monthly_net_salary).unwrap_or(0.0) * d.salary_payments_per_year;
+        (d.without_pension_fund, limits_of(year).pillar3a_max_for(d.without_pension_fund, income))
+    });
+    let who = if without_fund { "Ohne Pensionskasse" } else { "Mit Pensionskasse" };
     view! {
         {choice("Säule 3a vorhanden?", [(true, "Ja, habe ich"), (false, "Nein")], has,
             move |value| draft.update(|d| d.has_pillar3a = Some(value)))}
         <Show when=move || has() == Some(true)>
             {savings_fields(draft, |d| Some(&mut d.pillar3a), "Erwartete Rendite p.a.", SavingsHints {
                 balance: Some("Zusammen über alle deine 3a-Konten und -Depots."),
-                monthly_contribution: Some(format!("Mit Pensionskasse höchstens {} pro Jahr ({year}), also rund {} pro Monat.",
+                monthly_contribution: Some(format!("{who} höchstens {} pro Jahr ({year}), also rund {} pro Monat.",
                     format_amount(max), format_amount((max / 12.0).round())).into()),
                 expected_return: Some("Ein 3a-Konto bringt meist nur einen tiefen Zins, eine Wertschriftenlösung je nach Aktienanteil mehr – mit Schwankungen."),
             })}
@@ -587,12 +618,12 @@ fn step_investments(draft: RwSignal<Draft>) -> impl IntoView {
 
 fn step_assumptions(draft: RwSignal<Draft>) -> impl IntoView {
     type Field = fn(&mut Draft) -> &mut Option<f64>;
-    type Estimate = fn(f64, f64) -> f64;
+    type Estimate = fn(&Draft, f64) -> f64;
     let pension_field = move |label: &'static str, hint: &'static str, select: Field, estimate: Estimate| {
         let placeholder = Signal::derive(move || {
             draft.with(|d| {
                 let salary = d.monthly_net_salary.filter(|v| v.is_finite()).unwrap_or(0.0);
-                let estimate = estimate(salary, d.salary_payments_per_year) * career_share(d.career_gaps);
+                let estimate = estimate(d, salary) * career_share(d.career_gaps);
                 format!("Schätzung {}", format_amount(estimate))
             })
         });
@@ -611,15 +642,17 @@ fn step_assumptions(draft: RwSignal<Draft>) -> impl IntoView {
     };
     view! {
         <div class="wizard-fields">
+            {retirement_age_field(draft)}
             {field("Entnahmerate im Alter", "So viel Prozent deines Vermögens entnimmst du im Alter pro Jahr. 4 % ist eine verbreitete Faustregel.", |d| &mut d.withdrawal_rate)}
             {field("Inflation", "Damit rechne ich alle Beträge in die Kaufkraft von heute um.", |d| &mut d.inflation)}
             {field("Nötige Rente (vom Lohn)", "Wie viel deines heutigen Lohns du im Alter zum Leben brauchst. Oft rechnet man mit 70–80 %.", |d| &mut d.target_replacement_rate)}
             {pension_field("AHV-Rente pro Monat",
                 "Kennst du sie nicht, lass das Feld leer: Ich schätze sie aus deinem Lohn. Genau erfährst du sie mit einer Rentenvorausberechnung deiner Ausgleichskasse. Die 13. AHV-Rente rechne ich dazu.",
-                |d| &mut d.ahv_monthly, |salary, payments| ahv_pension_for_net_salary(salary, payments, today().year))}
+                |d| &mut d.ahv_monthly, |d, salary| ahv_pension_for_net_salary(salary, d.salary_payments_per_year, today().year))}
             {pension_field("Rente der Pensionskasse pro Monat",
                 "Steht auf deinem PK-Ausweis als voraussichtliche Altersrente (pro Jahr, also durch 12 teilen). Leer lassen: Ich rechne mit 25 % deines heutigen Lohns. Beides gilt in Franken des Pensionierungsjahres; ich rechne es mit der Inflation in die Kaufkraft von heute um.",
-                |d| &mut d.pension_fund_monthly, pension_fund_for_net_salary)}
+                |d| &mut d.pension_fund_monthly,
+                |d, salary| if d.without_pension_fund { 0.0 } else { pension_fund_for_net_salary(salary, d.salary_payments_per_year) })}
         </div>
         <Show when=move || draft.with(|d| d.ahv_monthly.is_none() || d.pension_fund_monthly.is_none())>
             <div class="setting">

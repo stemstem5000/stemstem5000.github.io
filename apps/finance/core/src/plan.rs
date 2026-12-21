@@ -182,6 +182,10 @@ pub struct Assumptions {
     pub current_year: f64,
     /// First year in retirement; the projection runs until the year before.
     pub retirement_year: f64,
+    /// Whether `retirement_year` is assumed and follows the birth year; false once someone
+    /// chose a year, and in plans from before the field existed.
+    #[serde(default, skip_serializing_if = "is_no")]
+    pub retirement_year_assumed: bool,
     pub monthly_net_salary: f64,
     /// Number of salary payments per year (13 with a 13th month salary).
     pub salary_payments_per_year: f64,
@@ -200,6 +204,10 @@ pub struct Assumptions {
     /// estimates of both pensions. Not in files where it is off, so those stay as they were.
     #[serde(default, skip_serializing_if = "is_no")]
     pub career_gaps: bool,
+    /// Self-employed without a Pensionskasse: more may go into the pillar 3a, and no PK
+    /// pension is estimated. Only in files where it is on, too.
+    #[serde(default, skip_serializing_if = "is_no")]
+    pub without_pension_fund: bool,
     /// Required retirement income as share of the net salary (averaged over the year), e.g. 0.8.
     pub target_replacement_rate: f64,
     /// Whether cash assets (e.g. the emergency fund) count towards the wealth that
@@ -213,7 +221,7 @@ pub struct Assumptions {
     /// Not in files of people who work, so those stay as they were before the field existed.
     #[serde(default, skip_serializing_if = "Phase::is_working")]
     pub phase: Phase,
-    /// Needed in retirement, for the ages.
+    /// Needed in retirement, for the ages; in working life for the assumed retirement year.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub birth_year: Option<f64>,
     /// In retirement: spending per month in today's money, averaged over the year.
@@ -263,7 +271,9 @@ impl FinancialPlan {
 
     /// Most that may be paid into the pillar 3a in the plan's year.
     pub fn pillar3a_max_yearly(&self) -> f64 {
-        limits_of(self.assumptions.current_year()).pillar3a_max
+        let a = &self.assumptions;
+        limits_of(a.current_year())
+            .pillar3a_max_for(a.without_pension_fund, a.monthly_net_salary * a.salary_payments_per_year)
     }
 
     /// How much the planned pillar 3a payments exceed the yearly maximum, if they do.

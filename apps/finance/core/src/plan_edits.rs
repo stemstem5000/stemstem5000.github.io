@@ -4,6 +4,7 @@
 use crate::drawdown::planned_withdrawals;
 use crate::pensions::{average_monthly_salary, estimated_ahv_monthly, estimated_pension_fund_monthly};
 use crate::plan::{Amounts, Asset, AssetCategory, Assumptions, CalendarDate, FinancialPlan, Phase, YearEndSnapshot};
+use crate::wizard::DEFAULT_RETIREMENT_AGE;
 
 /// Common starting values for the general assumptions; users adjust them.
 pub const DEFAULT_WITHDRAWAL_RATE: f64 = 0.04;
@@ -20,6 +21,7 @@ pub fn create_empty_plan(current_year: i32) -> FinancialPlan {
         assumptions: Assumptions {
             current_year: f64::from(current_year),
             retirement_year: f64::from(current_year + DEFAULT_YEARS_TO_RETIREMENT),
+            retirement_year_assumed: true,
             monthly_net_salary: 0.0,
             salary_payments_per_year: 12.0,
             withdrawal_rate: DEFAULT_WITHDRAWAL_RATE,
@@ -27,6 +29,7 @@ pub fn create_empty_plan(current_year: i32) -> FinancialPlan {
             ahv_monthly: None,
             pension_fund_monthly: None,
             career_gaps: false,
+            without_pension_fund: false,
             cash_counts_for_retirement: false,
             contributions_grow_with_inflation: false,
             target_replacement_rate: DEFAULT_TARGET_REPLACEMENT_RATE,
@@ -37,6 +40,35 @@ pub fn create_empty_plan(current_year: i32) -> FinancialPlan {
         },
         assets: Vec::new(),
         history: Vec::new(),
+    }
+}
+
+/// Sets the birth year; an assumed retirement year follows it.
+pub fn set_birth_year(a: &mut Assumptions, birth_year: Option<f64>) {
+    a.birth_year = birth_year;
+    if a.retirement_year_assumed {
+        assume_retirement_year(a);
+    }
+}
+
+/// Sets a chosen retirement year, or with None goes back to the assumed one.
+pub fn set_retirement_year(a: &mut Assumptions, year: Option<f64>) {
+    a.retirement_year_assumed = year.is_none();
+    match year {
+        Some(year) => a.retirement_year = year,
+        None => assume_retirement_year(a),
+    }
+}
+
+/// Retirement at the usual age. A birth year still being typed changes nothing; without
+/// one the horizon of a new plan applies.
+fn assume_retirement_year(a: &mut Assumptions) {
+    match a.birth_year {
+        Some(year) if year.fract() == 0.0 && (1900.0..=a.current_year).contains(&year) => {
+            a.retirement_year = year + f64::from(DEFAULT_RETIREMENT_AGE);
+        }
+        Some(_) => {}
+        None => a.retirement_year = a.current_year + f64::from(DEFAULT_YEARS_TO_RETIREMENT),
     }
 }
 

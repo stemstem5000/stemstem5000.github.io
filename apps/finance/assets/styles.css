@@ -119,10 +119,10 @@ code { font-size: 0.85em; color: var(--text-secondary); }
 .savebar__status { color: var(--text-secondary); font-size: 0.9rem; margin-right: auto; }
 .savebar__error { color: var(--critical); font-size: 0.9rem; }
 .savebar__note { min-width: 220px; }
-/* Mid widths: the status gets its own line, the note and the buttons share the next. */
+/* Narrower: status and buttons share one line, the note gets the next while there is something to save. */
 @media (max-width: 960px) {
-  .savebar:not(.savebar--sync) .savebar__status { width: 100%; margin-right: 0; }
-  .savebar:not(.savebar--sync) .savebar__note { flex: 1; min-width: 0; }
+  .savebar:not(.savebar--sync) .savebar__status { flex: 1 1 0; min-width: 0; margin-right: 0; }
+  .savebar:not(.savebar--sync) .savebar__note { order: 1; flex: 1 1 100%; min-width: 0; }
 }
 
 input, select { font: inherit; color: var(--text-primary); background: var(--page); border: 1px solid var(--axis); border-radius: 8px; padding: 6px 8px; min-width: 0; }
@@ -199,9 +199,10 @@ input:disabled { opacity: 0.5; }
   .kpis { grid-template-columns: 1fr 1fr; gap: 10px; }
   .kpi__value { font-size: 1.2rem; }
   .kpi__detail { font-size: 0.78rem; }
-  .savebar { padding: 10px; }
-  .savebar__status { width: 100%; }
-  .savebar__note { min-width: 0; flex: 1; }
+  .savebar { padding: 6px 6px 6px 12px; gap: 6px; }
+  .savebar__status { font-size: 0.82rem; line-height: 1.3; }
+  .savebar .button { padding: 5px 10px; font-size: 0.85rem; }
+  .savebar__note { padding: 4px 8px; }
   .asset-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   input, select { font-size: 16px; } /* prevents iOS from zooming into focused fields */
   .table th, .table td { padding: 6px 6px; }

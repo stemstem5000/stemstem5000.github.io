@@ -1,20 +1,20 @@
-//! Inputs: assumptions, assets and the history of past years.
+//! Inputs: assumptions and assets, and the history of past years (shown under «Rendite»).
 //!
 //! Lists are keyed by asset id and year, so typing never re-creates an input
 //! (and the cursor stays where it is).
 
 use finanzapp_core::pensions::{estimated_ahv_monthly, estimated_pension_fund_monthly};
 use finanzapp_core::{
-    AssetCategory, AssumptionField, Assumptions, DEFAULT_PLAN_UNTIL_AGE, FinancialPlan, Risk, add_asset, add_past_year,
-    asset_mut, next_past_year, remove_asset, remove_snapshot, resume_work, set_snapshot_balance,
-    set_snapshot_contribution,
+    AssetCategory, AssumptionField, Assumptions, DEFAULT_PLAN_UNTIL_AGE, DEFAULT_RETIREMENT_AGE, FinancialPlan, Risk,
+    add_asset, add_past_year, asset_mut, next_past_year, remove_asset, remove_snapshot, resume_work, set_birth_year,
+    set_retirement_year, set_snapshot_balance, set_snapshot_contribution,
 };
 use leptos::prelude::*;
 
 use super::info::{Info, More};
 use super::number_field::NumberField;
 use super::retirement::switch_to_retirement;
-use crate::browser::{confirm, format_amount, format_percent};
+use crate::browser::{confirm, format_amount, format_percent, today};
 use crate::draft::PlanDraft;
 
 fn error_at(editor: PlanDraft, path: String) -> Signal<Option<String>> {
@@ -33,20 +33,6 @@ const fn input(field: AssumptionField, unit: Option<&'static str>, percent: bool
     AssumptionInput { field, unit, percent }
 }
 
-const ASSUMPTION_GROUPS: [(&str, &[AssumptionInput]); 2] = [
-    (
-        "Zeitraum",
-        &[input(AssumptionField::CurrentYear, None, false), input(AssumptionField::RetirementYear, None, false)],
-    ),
-    (
-        "Einkommen",
-        &[
-            input(AssumptionField::MonthlyNetSalary, Some("CHF"), false),
-            input(AssumptionField::SalaryPaymentsPerYear, None, false),
-        ],
-    ),
-];
-
 /// Under «Erweitert»: most people keep the usual values.
 const PENSION_INPUTS: [AssumptionInput; 3] = [
     input(AssumptionField::WithdrawalRate, None, true),
@@ -57,6 +43,68 @@ const PENSION_INPUTS: [AssumptionInput; 3] = [
 /// A rate for the line of a folded section; «–» while the input is invalid.
 fn rate_text(rate: f64) -> String {
     if rate.is_finite() { format_percent(rate) } else { "–".to_owned() }
+}
+
+/// The plan's year. «Jahr abschliessen» moves it on, so the input only shows when that
+/// does not help: the year is ahead of the calendar, long over or invalid.
+#[component]
+fn CurrentYearInput(editor: PlanDraft) -> impl IntoView {
+    let needed = Memo::new(move |_| {
+        let now = f64::from(today().year);
+        let year = editor.draft.with(|p| p.assumptions.current_year);
+        year != now && year != now - 1.0
+    });
+    view! {
+        <Show when=move || needed.get()>
+            {assumption_field(editor, &input(AssumptionField::CurrentYear, None, false))}
+        </Show>
+    }
+}
+
+/// The birth year, from which the retirement year is assumed.
+#[component]
+fn BirthYearInput(editor: PlanDraft) -> impl IntoView {
+    let draft = editor.draft;
+    let guessed =
+        Memo::new(move |_| draft.with(|p| p.assumptions.retirement_year_assumed && p.assumptions.birth_year.is_none()));
+    view! {
+        <NumberField label="Geburtsjahr" optional=true path="assumptions.birthYear"
+            info="Daraus nimmt die App die Pensionierung mit 65 an. Ein anderes Jahr trägst du unter «Erweitert» ein."
+            value=Signal::derive(move || draft.with(|p| p.assumptions.birth_year))
+            error=error_at(editor, "assumptions.birthYear".to_owned())
+            on_change=move |v| draft.update(|p| set_birth_year(&mut p.assumptions, v)) />
+        <Show when=move || guessed.get()>
+            <span class="field__hint">
+                "Ohne Geburtsjahr nimmt die App die Pensionierung im Jahr "
+                {move || draft.with(|p| p.assumptions.retirement_year)} " an."
+            </span>
+        </Show>
+    }
+}
+
+/// Empty while the year is assumed; the assumed one shows in the field.
+#[component]
+fn RetirementYearInput(editor: PlanDraft) -> impl IntoView {
+    let draft = editor.draft;
+    let placeholder = Signal::derive(move || {
+        draft.with(|p| {
+            let a = &p.assumptions;
+            if a.birth_year.is_some() {
+                format!("Mit {DEFAULT_RETIREMENT_AGE}: {}", a.retirement_year)
+            } else {
+                format!("Annahme {}", a.retirement_year)
+            }
+        })
+    });
+    view! {
+        <NumberField label=AssumptionField::RetirementYear.label() optional=true placeholder path="assumptions.retirementYear"
+            info="Leer lassen: Pensionierung mit 65. Gehst du früher oder später, trag das Jahr ein. Früher heisst weniger Zeit zum Sparen und länger vom Vermögen leben."
+            value=Signal::derive(move || draft.with(|p| {
+                (!p.assumptions.retirement_year_assumed).then_some(p.assumptions.retirement_year)
+            }))
+            error=error_at(editor, "assumptions.retirementYear".to_owned())
+            on_change=move |v| draft.update(|p| set_retirement_year(&mut p.assumptions, v)) />
+    }
 }
 
 /// 12, 13 or 14 salaries a year; only these are valid.
@@ -79,6 +127,9 @@ fn SalaryPaymentsSelect(editor: PlanDraft) -> impl IntoView {
         </label>
     }
 }
+
+pub(super) const WITHOUT_PENSION_FUND_LABEL: &str = "Ich bin selbständig ohne Pensionskasse";
+pub(super) const WITHOUT_PENSION_FUND_INFO: &str = "Dann darfst du mehr in die Säule 3a einzahlen: 20 % deines Erwerbseinkommens bis zu einem Höchstbetrag. Eine PK-Rente schätzt die App dann nicht. Trag als Nettolohn dein Einkommen nach Abzug der AHV-Beiträge ein. Bist du selbständig und in einer Pensionskasse, lass das Kästchen leer.";
 
 pub(super) const CAREER_GAPS_LABEL: &str = "Ich habe ein paar Lücken oder bis vor Kurzem deutlich weniger verdient";
 pub(super) const CAREER_GAPS_HINT: &str = "Zum Beispiel Jahre im Ausland, Studium ohne AHV-Beiträge, Teilzeit oder ein später Einstieg. Angehakt: Die geschätzten Renten werden 15 % tiefer.";
@@ -207,8 +258,8 @@ fn RetiredAssumptions(editor: PlanDraft) -> impl IntoView {
         <div class="form-groups">
             <fieldset class="form-group">
                 <legend>"Zeitraum"</legend>
-                {assumption_field(editor, &input(AssumptionField::CurrentYear, None, false))}
-                {field("Geburtsjahr", "", "birthYear", "", None, |a| a.birth_year, |a, v| a.birth_year = v)}
+                <CurrentYearInput editor />
+                {field("Geburtsjahr", "", "birthYear", "", None, |a| a.birth_year, set_birth_year)}
                 {field("Planen bis Alter", "Jahre", "planUntilAge",
                     "So lange soll dein Geld reichen. Rechne eher zu lang als zu kurz.",
                     Some(DEFAULT_PLAN_UNTIL_AGE.to_string()), |a| a.plan_until_age, |a, v| a.plan_until_age = v)}
@@ -260,7 +311,8 @@ fn WorkingAssumptions(editor: PlanDraft) -> impl IntoView {
         editor.draft.with(|p| {
             let a = &p.assumptions;
             format!(
-                "Entnahme {}, Inflation {}, nötige Rente {}",
+                "Pensionierung {}, Entnahme {}, Inflation {}, nötige Rente {}",
+                if a.retirement_year.is_finite() { a.retirement_year.to_string() } else { "–".to_owned() },
                 rate_text(a.withdrawal_rate),
                 rate_text(a.inflation),
                 rate_text(a.target_replacement_rate)
@@ -269,23 +321,25 @@ fn WorkingAssumptions(editor: PlanDraft) -> impl IntoView {
     });
     view! {
         <div class="form-groups">
-            {ASSUMPTION_GROUPS.iter().map(|(title, fields)| view! {
-                <fieldset class="form-group">
-                    <legend>{*title}</legend>
-                    {fields.iter().map(|f| {
-                        if f.field == AssumptionField::SalaryPaymentsPerYear {
-                            return view! { <SalaryPaymentsSelect editor /> }.into_any();
-                        }
-                        assumption_field(editor, f).into_any()
-                    }).collect_view()}
-                </fieldset>
-            }).collect_view()}
+            <fieldset class="form-group">
+                <legend>"Zeitraum"</legend>
+                <CurrentYearInput editor />
+                <BirthYearInput editor />
+            </fieldset>
+            <fieldset class="form-group">
+                <legend>"Einkommen"</legend>
+                {assumption_field(editor, &input(AssumptionField::MonthlyNetSalary, Some("CHF"), false))}
+                <SalaryPaymentsSelect editor />
+                {setting(editor, WITHOUT_PENSION_FUND_LABEL, WITHOUT_PENSION_FUND_INFO,
+                    |a| a.without_pension_fund, |a, v| a.without_pension_fund = v)}
+            </fieldset>
             <PensionInputs editor />
         </div>
         <More title="Erweitert" detail open=RwSignal::new(false)>
             <div class="form-groups">
                 <fieldset class="form-group">
                     <legend>"Pension"</legend>
+                    <RetirementYearInput editor />
                     {PENSION_INPUTS.iter().map(|f| assumption_field(editor, f)).collect_view()}
                 </fieldset>
                 <CalculationSettings editor />
@@ -509,7 +563,13 @@ fn AssetsSection(editor: PlanDraft) -> impl IntoView {
             {move || draft.with(|p| p.pillar3a_excess().filter(|_| !p.assumptions.is_retired()).map(|excess| view! {
                 <p class="form-note" role="status">
                     "In die Säule 3a sind " {format_amount(p.pillar3a_yearly_contribution())} " pro Jahr geplant, "
-                    {format_amount(excess)} " mehr als das Maximum mit Pensionskasse von " {format_amount(p.pillar3a_max_yearly())}
+                    {format_amount(excess)}
+                    {if p.assumptions.without_pension_fund {
+                        " mehr als dein Maximum ohne Pensionskasse von "
+                    } else {
+                        " mehr als das Maximum mit Pensionskasse von "
+                    }}
+                    {format_amount(p.pillar3a_max_yearly())}
                     ". Mehr lässt sich nicht einzahlen: Senke die Sparrate oder spare den Rest frei an."
                 </p>
             }))}
@@ -664,14 +724,23 @@ pub fn PlanForm(editor: PlanDraft) -> impl IntoView {
             <AssumptionsSection editor />
             <h3>"Anlagen"</h3>
             <AssetsSection editor />
-            <h3>
+        </section>
+    }
+}
+
+/// The recorded years, below the returns computed from them.
+#[component]
+pub fn HistoryCard(editor: PlanDraft) -> impl IntoView {
+    view! {
+        <section class="card">
+            <h2>
                 "Historie"
                 <Info about="Historie">
                     "Tatsächliche Werte vergangener Jahre: Stand am Jahresende und im Jahr eingezahlter Betrag (Entnahmen "
-                    "negativ). Daraus berechnet der Reiter «Rendite» die erzielte Rendite. «Jahr abschliessen» fragt die "
-                    "Stände am 31.12. und die Einzahlungen ab und wechselt ins Folgejahr."
+                    "negativ). Daraus ergibt sich die erzielte Rendite. «Jahr abschliessen» fragt die Stände am 31.12. und "
+                    "die Einzahlungen ab und wechselt ins Folgejahr."
                 </Info>
-            </h3>
+            </h2>
             <HistorySection editor />
         </section>
     }

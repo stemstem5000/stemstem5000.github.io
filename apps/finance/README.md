@@ -38,14 +38,17 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
   Die PK-Rente gilt wie auf dem PK-Ausweis in Franken des Pensionierungsjahres und wird
   mit der Inflation in heutige Kaufkraft umgerechnet, auch die Schätzung (25 % des heutigen
   Lohns, wie ein PK-Ausweis ohne Lohnerhöhungen); die AHV-Rente gilt in heutiger Kaufkraft.
-  Hinweis, wenn die 3a-Sparrate über dem Maximum mit Pensionskasse liegt. Dieses Maximum und die
+  Hinweis, wenn die 3a-Sparrate über dem Maximum liegt. Selbständige ohne Pensionskasse kreuzen das an:
+  Dann gelten 20 % des Einkommens bis zum hohen Maximum, und es wird keine PK-Rente geschätzt. Die
   AHV-Renten stehen pro Jahr in `core/src/yearly_limits.rs`; neue Beträge kommen dort dazu, bis
   dahin gelten die letzten bekannten.
   Erklärungen öffnen sich über ein Info-Symbol, seltener Gebrauchtes steht unter «Erweitert».
   Einstellbar, ob Liquidität (Notgroschen) zum Altersvermögen zählt und ob die Sparraten
   mit der Inflation steigen.
   Annahmen zu Pensionierung, Lohn, Entnahmerate,
-  Inflation und Renten. Historie vergangener Jahre mit «Jahr abschliessen».
+  Inflation und Renten. Die Historie vergangener Jahre mit «Jahr abschliessen» steht unter «Rendite».
+  Das Pensionierungsjahr folgt aus dem Geburtsjahr (mit 65), bis jemand unter «Erweitert» ein
+  anderes einträgt; Pläne von früher behalten ihres.
 - **Auswertung**: Zuoberst, ob die Vorsorgelücke geschlossen ist: wie viel Prozent des
   Bedarfs gedeckt sind (AHV + PK und eigenes Vermögen als Balken) und, falls nicht, wie viel
   zusätzliches Sparen pro Monat oder Vermögen sie schliessen würde. Dieselbe Angabe steht als

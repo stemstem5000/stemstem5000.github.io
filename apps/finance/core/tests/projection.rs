@@ -8,6 +8,7 @@ fn simple_plan() -> FinancialPlan {
         assumptions: Assumptions {
             current_year: 2026.0,
             retirement_year: 2029.0,
+            retirement_year_assumed: false,
             monthly_net_salary: 5000.0,
             salary_payments_per_year: 12.0,
             withdrawal_rate: 0.04,
@@ -15,6 +16,7 @@ fn simple_plan() -> FinancialPlan {
             ahv_monthly: Some(1500.0),
             pension_fund_monthly: Some(1000.0),
             career_gaps: false,
+            without_pension_fund: false,
             cash_counts_for_retirement: true,
             contributions_grow_with_inflation: false,
             target_replacement_rate: 0.8,
@@ -180,6 +182,8 @@ fn yearly_limits_apply_from_their_year_and_the_last_ones_stay() {
     for limits in YEARLY_LIMITS {
         assert_eq!(limits.pillar3a_max, (limits.ahv_min_monthly * 72.0 * 0.08).round());
     }
+    assert_eq!(limits_of(2026).pillar3a_max_without_pension_fund(0.0), 36_288.0);
+    assert_eq!(limits_of(2027).pillar3a_max_without_pension_fund(500_000.0), 36_864.0);
 }
 
 #[test]
@@ -219,10 +223,19 @@ fn gaps_in_the_career_lower_the_estimates_but_not_entered_pensions() {
 }
 
 #[test]
+fn without_a_pension_fund_no_pk_pension_is_estimated() {
+    let mut plan = simple_plan();
+    plan.assumptions.without_pension_fund = true;
+    assert_eq!(evaluate_plan(&plan, AS_OF).summary.pension.pensions.pension_fund_monthly, 1000.0); // as entered
+    plan.assumptions.pension_fund_monthly = None;
+    assert_eq!(evaluate_plan(&plan, AS_OF).summary.pension.pensions.pension_fund_monthly, 0.0);
+}
+
+#[test]
 fn files_without_gaps_in_the_career_stay_as_they_were() {
     let mut a = simple_plan().assumptions;
     let json = serde_json::to_value(&a).unwrap();
-    assert!(json.get("careerGaps").is_none());
+    assert!(json.get("careerGaps").is_none() && json.get("withoutPensionFund").is_none());
     assert_eq!(serde_json::from_value::<Assumptions>(json).unwrap(), a);
     a.career_gaps = true;
     let json = serde_json::to_value(&a).unwrap();

@@ -9,7 +9,7 @@ use super::close_year::CloseYearDialog;
 use super::overview::{
     AssetSummaryTable, ChecksPanel, KpiTiles, PensionBadge, PensionStatus, ProjectionTable, ReturnsView, ShownIssue,
 };
-use super::plan_form::PlanForm;
+use super::plan_form::{HistoryCard, PlanForm};
 use super::retirement::{
     DrawdownBadge, DrawdownKpis, DrawdownStatus, DrawdownTable, RetiredAssetsTable, RetirementNotice,
 };
@@ -121,14 +121,17 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
         }
         .into_any(),
         PlanView::Returns => view! {
+            <CloseYearDialog plan />
             <ChecksPanel checks issues on_show_issue year_over on_close_year />
             {move || plan.evaluated.with(|(_, e)| view! { <ReturnsView performance=e.performance.clone() /> })}
+            <HistoryCard editor=plan />
+            <FieldFocus plan />
         }
         .into_any(),
     }
 }
 
-/// Under «Eingaben»: scrolls to and focuses the field a notice asked for.
+/// Under «Eingaben» and «Rendite»: scrolls to and focuses the field a notice asked for.
 #[component]
 fn FieldFocus(plan: PlanDraft) -> impl IntoView {
     Effect::new(move |_| {
@@ -145,11 +148,11 @@ fn FieldFocus(plan: PlanDraft) -> impl IntoView {
     });
 }
 
-/// Switches to «Eingaben» whenever a field is to be shown.
-pub fn follow_field_requests(plan: PlanDraft, show_inputs: impl Fn() + 'static) {
+/// Switches to the view with the field whenever one is to be shown: the history is under «Rendite».
+pub fn follow_field_requests(plan: PlanDraft, show: impl Fn(PlanView) + 'static) {
     Effect::new(move |_| {
-        if plan.show_field.with(Option::is_some) {
-            show_inputs();
+        if let Some(path) = plan.show_field.get() {
+            show(if path.starts_with("history.") { PlanView::Returns } else { PlanView::Inputs });
         }
     });
 }
@@ -231,17 +234,21 @@ fn SaveBar(editor: Editor) -> impl IntoView {
     view! {
         <div class="savebar">
             <span class="savebar__status">
-                "Version " {move || editor.latest.with(|l| l.version)} " · " {move || file_status(editor)}
-                {move || editor.is_dirty.get().then_some(" · ungespeicherte Änderungen")}
+                {move || if editor.is_dirty.get() {
+                    "Ungespeicherte Änderungen".to_owned()
+                } else {
+                    format!("Version {} · {}", editor.latest.with(|l| l.version), file_status(editor))
+                }}
             </span>
-            <input class="savebar__note" placeholder="Notiz zur Änderung (optional)" maxlength="200"
-                prop:value=move || note.get()
-                on:input=move |ev| note.set(event_target_value(&ev))
-                disabled=move || !editor.is_dirty.get() />
-            <button type="button" class="button button--ghost" disabled=move || !editor.is_dirty.get() || editor.busy.get()
-                on:click=discard>
-                "Verwerfen"
-            </button>
+            // Only with something to save, so the bar stays small the rest of the time.
+            <Show when=move || editor.is_dirty.get()>
+                <input class="savebar__note" placeholder="Notiz zur Änderung (optional)" maxlength="200"
+                    prop:value=move || note.get()
+                    on:input=move |ev| note.set(event_target_value(&ev)) />
+                <button type="button" class="button button--ghost" disabled=move || editor.busy.get() on:click=discard>
+                    "Verwerfen"
+                </button>
+            </Show>
             <button type="button" class="button button--primary" disabled=move || !can_save() || editor.busy.get() on:click=save>
                 "Speichern"
             </button>
@@ -309,7 +316,7 @@ pub fn DocumentWorkspace(session: Session, #[prop(into)] on_close: Callback<()>)
     };
 
     let plan = editor.plan;
-    follow_field_requests(plan, move || tab.set(Tab::Plan(PlanView::Inputs)));
+    follow_field_requests(plan, move |view| tab.set(Tab::Plan(view)));
     let content = move || match tab.get() {
         Tab::Revisions => view! { <RevisionList editor /> }.into_any(),
         Tab::Plan(view) => plan_view(plan, view),

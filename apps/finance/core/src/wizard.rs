@@ -35,6 +35,8 @@ pub struct WizardAnswers {
     pub pension_fund_monthly: Option<f64>,
     /// Lowers the estimates; see [`Assumptions::career_gaps`].
     pub career_gaps: bool,
+    /// Self-employed without a Pensionskasse; see [`Assumptions::without_pension_fund`].
+    pub without_pension_fund: bool,
     pub target_replacement_rate: f64,
 }
 
@@ -121,6 +123,7 @@ pub fn plan_from_wizard(answers: &WizardAnswers, current_year: i32) -> Financial
         assumptions: Assumptions {
             current_year: f64::from(current_year),
             retirement_year: f64::from(retirement_year_of(answers.birth_year, answers.retirement_age)),
+            retirement_year_assumed: answers.retirement_age == DEFAULT_RETIREMENT_AGE,
             monthly_net_salary: answers.monthly_net_salary,
             salary_payments_per_year: answers.salary_payments_per_year,
             withdrawal_rate: answers.withdrawal_rate,
@@ -128,6 +131,7 @@ pub fn plan_from_wizard(answers: &WizardAnswers, current_year: i32) -> Financial
             ahv_monthly: answers.ahv_monthly,
             pension_fund_monthly: answers.pension_fund_monthly,
             career_gaps: answers.career_gaps,
+            without_pension_fund: answers.without_pension_fund,
             cash_counts_for_retirement: false,
             contributions_grow_with_inflation: false,
             target_replacement_rate: answers.target_replacement_rate,

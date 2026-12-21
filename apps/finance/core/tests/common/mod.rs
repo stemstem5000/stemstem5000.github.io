@@ -31,6 +31,7 @@ pub fn test_plan() -> FinancialPlan {
         assumptions: Assumptions {
             current_year: 2026.0,
             retirement_year: 2056.0,
+            retirement_year_assumed: false,
             monthly_net_salary: 6_000.0,
             salary_payments_per_year: 13.0,
             withdrawal_rate: 0.04,
@@ -38,6 +39,7 @@ pub fn test_plan() -> FinancialPlan {
             ahv_monthly: None,
             pension_fund_monthly: None,
             career_gaps: false,
+            without_pension_fund: false,
             cash_counts_for_retirement: true,
             contributions_grow_with_inflation: false,
             target_replacement_rate: 0.8,

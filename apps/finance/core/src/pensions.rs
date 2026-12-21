@@ -71,8 +71,11 @@ pub fn ahv_pension_for_net_salary(monthly_net_salary: f64, payments: f64, year: 
 }
 
 /// PK pension estimated from today's net salary, in francs of the year of retirement
-/// like the PK-Ausweis.
+/// like the PK-Ausweis. Nothing for the self-employed without a Pensionskasse.
 pub fn estimated_pension_fund_monthly(a: &Assumptions) -> f64 {
+    if a.without_pension_fund {
+        return 0.0;
+    }
     pension_fund_for_net_salary(a.monthly_net_salary, a.salary_payments_per_year) * career_share(a.career_gaps)
 }
 

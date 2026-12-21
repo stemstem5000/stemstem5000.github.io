@@ -18,6 +18,7 @@ fn answers() -> WizardAnswers {
         ahv_monthly: None,
         pension_fund_monthly: Some(1500.0),
         career_gaps: false,
+        without_pension_fund: false,
         target_replacement_rate: DEFAULT_TARGET_REPLACEMENT_RATE,
     }
 }
@@ -30,6 +31,7 @@ fn derives_the_years_and_takes_over_income_and_assumptions() {
         Assumptions {
             current_year: 2026.0,
             retirement_year: 2060.0,
+            retirement_year_assumed: true,
             monthly_net_salary: 6000.0,
             salary_payments_per_year: 13.0,
             withdrawal_rate: 0.04,
@@ -37,6 +39,7 @@ fn derives_the_years_and_takes_over_income_and_assumptions() {
             ahv_monthly: None,
             pension_fund_monthly: Some(1500.0),
             career_gaps: false,
+            without_pension_fund: false,
             target_replacement_rate: 0.8,
             cash_counts_for_retirement: false,
             contributions_grow_with_inflation: false,
@@ -87,6 +90,12 @@ fn leaves_out_an_empty_emergency_fund_and_a_missing_pillar_3a() {
 #[test]
 fn produces_a_plan_the_validator_rejects_when_retirement_is_not_in_the_future() {
     assert!(validate_plan(&plan_from_wizard(&WizardAnswers { birth_year: 1950, ..answers() }, 2026)).is_err());
+}
+
+#[test]
+fn takes_over_being_self_employed_without_a_pension_fund() {
+    let answers = WizardAnswers { without_pension_fund: true, ..answers() };
+    assert!(plan_from_wizard(&answers, 2026).assumptions.without_pension_fund);
 }
 
 #[test]

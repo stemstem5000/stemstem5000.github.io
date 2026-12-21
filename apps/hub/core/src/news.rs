@@ -20,7 +20,22 @@ pub const NEWS: &[News] = &[
         title: "Weniger Text, weniger Felder",
         text: "Erklärungen öffnest du jetzt mit dem kleinen «i», und was du selten brauchst, steht unter «Erweitert». \
                Das 3a-Maximum kennt die App selbst: 7'258 für 2026 und 7'373 für 2027. Ab 2027 schätzt sie auch die \
-               AHV mit den neuen Renten.",
+               AHV mit den neuen Renten. Bist du selbständig ohne Pensionskasse, kreuz es beim Einkommen an, dann gilt \
+               das höhere Maximum.",
+    },
+    News {
+        date: "2026-12-21",
+        app: "Finanzen",
+        title: "Pensionierung mit 65 angenommen",
+        text: "Das Geburtsjahr genügt: Die App nimmt an, dass du mit 65 in Pension gehst. Ein anderes Jahr trägst du \
+               unter «Eingaben» bei «Erweitert» ein. Dein bisheriges Pensionierungsjahr bleibt, wie es ist.",
+    },
+    News {
+        date: "2026-12-21",
+        app: "Finanzen",
+        title: "Historie bei der Rendite",
+        text: "Die Werte vergangener Jahre und «Jahr abschliessen» findest du jetzt unter «Rendite». Das aktuelle Jahr \
+               musst du nicht mehr eingeben, und die Speicherleiste braucht auf dem Handy weniger Platz.",
     },
     News {
         date: "2026-12-21",

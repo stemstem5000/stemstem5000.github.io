@@ -16,6 +16,19 @@ impl YearlyLimits {
     pub fn ahv_max_monthly(&self) -> f64 {
         2.0 * self.ahv_min_monthly
     }
+
+    /// Most a self-employed person without a Pensionskasse may pay into the pillar 3a per
+    /// year: 20 % of the net income, at most 40 % of 72 lowest AHV pensions.
+    /// Without an income only the upper limit is known.
+    pub fn pillar3a_max_without_pension_fund(&self, yearly_net_income: f64) -> f64 {
+        let highest = (0.4 * 72.0 * self.ahv_min_monthly).round();
+        if yearly_net_income > 0.0 { highest.min(0.2 * yearly_net_income) } else { highest }
+    }
+
+    /// Most that may be paid into the pillar 3a per year, by whether there is a Pensionskasse.
+    pub fn pillar3a_max_for(&self, without_pension_fund: bool, yearly_net_income: f64) -> f64 {
+        if without_pension_fund { self.pillar3a_max_without_pension_fund(yearly_net_income) } else { self.pillar3a_max }
+    }
 }
 
 /// Oldest first.

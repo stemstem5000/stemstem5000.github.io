@@ -135,4 +135,35 @@ fn reports_pillar3a_payments_above_the_yearly_maximum() {
     assert_eq!(plan.pillar3a_excess(), Some(8400.0 - 7258.0));
     plan.assumptions.current_year = 2027.0;
     assert_eq!(plan.pillar3a_excess(), Some(8400.0 - 7373.0));
+    // Self-employed without a Pensionskasse: 20 % of the income.
+    plan.assumptions.without_pension_fund = true;
+    assert_eq!(plan.pillar3a_excess(), None);
+    plan.assumptions.monthly_net_salary = 3_000.0;
+    common::assert_close(plan.pillar3a_excess().unwrap(), 8400.0 - 7200.0, 6);
+}
+
+#[test]
+fn an_assumed_retirement_year_follows_the_birth_year() {
+    let mut a = create_empty_plan(2026).assumptions;
+    assert_eq!((a.retirement_year, a.retirement_year_assumed), (2056.0, true));
+    set_birth_year(&mut a, Some(1986.0));
+    assert_eq!(a.retirement_year, 2051.0);
+    // While typing nothing jumps around.
+    set_birth_year(&mut a, Some(198.0));
+    assert_eq!(a.retirement_year, 2051.0);
+    set_birth_year(&mut a, Some(1987.0));
+    assert_eq!(a.retirement_year, 2052.0);
+    // A chosen year stays, until it is cleared.
+    set_retirement_year(&mut a, Some(2048.0));
+    set_birth_year(&mut a, Some(1980.0));
+    assert_eq!((a.retirement_year, a.retirement_year_assumed), (2048.0, false));
+    set_retirement_year(&mut a, None);
+    assert_eq!((a.retirement_year, a.retirement_year_assumed), (2045.0, true));
+}
+
+#[test]
+fn a_plan_from_before_keeps_its_retirement_year() {
+    let mut a = test_plan().assumptions; // no birth year, 2056
+    set_birth_year(&mut a, Some(1986.0));
+    assert_eq!(a.retirement_year, 2056.0);
 }
