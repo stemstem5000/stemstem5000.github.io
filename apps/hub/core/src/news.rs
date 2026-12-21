@@ -27,14 +27,16 @@ pub const NEWS: &[News] = &[
         title: "Projektion mit Diagrammen",
         text: "Unter «Projektion» siehst du, wie viel vom Zuwachs du selbst sparst und wie viel die Rendite bringt. Eine \
                Kurve zeigt, wie viel vom Ziel du jedes Jahr erreicht hast. Die Vermögensentwicklung steht jetzt auch dort \
-               und zeigt beim Antippen das Total in heutiger Kaufkraft.",
+               und zeigt beim Antippen das Total in heutiger Kaufkraft. Die Tabelle öffnest du ganz unten mit «Alle \
+               Zahlen».",
     },
     News {
         date: "2026-12-21",
         app: "Finanzen",
         title: "Notgroschen fest dabei",
         text: "Der Notgroschen gehört jetzt zu jedem Plan und steht bei den Anlagen zuoberst. Hast du keinen, lass den \
-               Stand auf 0. Die Anlagen in der Übersicht passen auf dem Handy ohne Wischen auf den Bildschirm.",
+               Stand auf 0. Führst du ihn schon unter einem anderen Namen, trag den Betrag hier ein und entferne die \
+               andere Anlage, sonst zählt er doppelt. Die Anlagen in der Übersicht passen auf dem Handy ohne Wischen auf den Bildschirm.",
     },
     News {
         date: "2026-12-21",
