@@ -1,6 +1,7 @@
 // Starts the WebAssembly app. A separate file instead of an inline script,
 // so the Content-Security-Policy can forbid inline scripts.
 import init from './backen-web.js';
+import { watchForUpdates } from './update.js';
 
 init();
 
@@ -15,4 +16,5 @@ for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
 const workerHere = location.protocol === 'https:' || location.hostname === '127.0.0.1';
 if ('serviceWorker' in navigator && workerHere) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
+  watchForUpdates();
 }

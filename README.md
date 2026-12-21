@@ -21,7 +21,7 @@ Die Daten liegen nicht hier, sondern verschlüsselt im privaten Repository
 |---|---|
 | `apps/<app>/` | eine App: `core/` (reines Rust, getestet), `web/` (Oberfläche), `assets/`, `index.html`, `Trunk.toml`, eigene README |
 | `crates/spaces/` | gemeinsame, verschlüsselte Bereiche (Speichern, Teilen, Zusammenführen, ohne Verbindung) für Kochen, Backen, Budget und Finanzen |
-| `shared/` | was alle Apps gleich haben: Service Worker (`sw.js`, App ohne Verbindung) und `cache-bust.sh` (Versionsnummern der Dateien) |
+| `shared/` | was alle Apps gleich haben: Service Worker (`sw.js`, App ohne Verbindung), `update.js` (neue Versionen laden sich selbst) und `cache-bust.sh` (Versionsnummern der Dateien) |
 | `scripts/build.sh` | baut die ganze Website nach `dist/`: Home im Hauptordner, jede App in `dist/<ordner>/` |
 
 Ein Cargo-Workspace mit einem `Cargo.lock` für alles. Die Apps hängen über den Pfad von

@@ -98,3 +98,7 @@
   from { visibility: hidden; }
   to { visibility: visible; }
 }
+
+/* A new version of the app is ready (shared/update.js). */
+.update-note { position: fixed; top: calc(10px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 100; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 24px); padding: 8px 8px 8px 16px; border-radius: 14px; background: #222; color: #fff; font-size: 0.9rem; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.15); }
+.update-note button { flex: none; border: 0; border-radius: 999px; padding: 9px 16px; background: #fff; color: #111; font: inherit; font-weight: 600; cursor: pointer; }

@@ -34,7 +34,8 @@ erzeugt hat (`core/tests/compat.rs`).
 - **Ohne Verbindung**: Ein Service Worker (`assets/sw.js`) hält die App auf dem Gerät, sie
   startet auch offline. Haushalte, die das Gerät schon einmal geöffnet hat, öffnen sich aus
   einer verschlüsselten Kopie; Änderungen werden gesendet, sobald wieder Verbindung besteht.
-  Eine neue Version der App erscheint beim übernächsten Öffnen.
+  Eine neue Version lädt sich beim Öffnen selbst; ist man schon am Arbeiten, bietet ein
+  Hinweis das Neuladen an (`shared/update.js`).
 - **Admin** (`#admin`): Zugangslinks für Personen erstellen, auch als Antwort auf eine Anfrage.
 
 ## Aufbau

@@ -2,8 +2,9 @@
 // starts without a connection. The data (GitHub API) is not touched here: the
 // app keeps its own encrypted copy of each space (crate spaces-web).
 //
-// Every request for the page gets the stored page at once, and the stored
-// page is refreshed in the background: a new version shows on the next start.
+// Every request for the page gets the stored page at once, and a new version
+// is fetched in the background. Once it is complete, the open page hears about
+// it and reloads itself or offers to (update.js).
 // The files of a build carry ?v=<build>, so an old page never meets new files.
 // Only the files of the stored page and of the one before are kept.
 
@@ -12,12 +13,53 @@ const pageUrl = scope.href;
 // All apps share one site and so one cache storage: each keeps its own cache.
 const CACHE = `app-files:${scope.pathname}`;
 
+let installStarted = 0;
+
 // At once on the first visit: the page and the files of its build.
 self.addEventListener('install', (event) => {
+  installStarted = Date.now();
   self.skipWaiting();
-  event.waitUntil(storeBuild().catch(() => {}));
+  event.waitUntil(refresh().catch(() => {}));
 });
-self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
+self.addEventListener('activate', (event) => {
+  event.waitUntil(self.clients.claim());
+  // Not part of waitUntil: the reloaded page has to wait for the activation.
+  replaceOldPages().catch(() => {});
+});
+
+// The page asks whether there is a new version.
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'check') {
+    event.waitUntil(
+      refresh().then(
+        (build) => event.source?.postMessage({ type: 'version', build }),
+        () => {}, // no connection
+      ),
+    );
+  }
+});
+
+// Pages from before update.js do not ask. The browser installs this worker
+// right after such a page was opened, so it is reloaded here, but only within
+// the first seconds: later someone may be typing. An address with # may be an
+// invitation the app has already read, so that page is left alone.
+async function replaceOldPages() {
+  for (const client of await self.clients.matchAll({ type: 'window' })) {
+    const old = client.url.startsWith(pageUrl) && !client.url.includes('#') && !(await looksAfterItself(client));
+    if (old && Date.now() - installStarted < 10_000) {
+      client.navigate(client.url).catch(() => {});
+    }
+  }
+}
+
+function looksAfterItself(client) {
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => resolve(true);
+    setTimeout(() => resolve(false), 1500);
+    client.postMessage({ type: 'who' }, [port2]);
+  });
+}
 
 self.addEventListener('fetch', (event) => {
   const request = event.request;
@@ -34,51 +76,53 @@ self.addEventListener('fetch', (event) => {
   }
 });
 
+let running = null;
+
+// Fetches the current version, once at a time; resolves to its build number.
+function refresh() {
+  running ??= storeBuild().finally(() => (running = null));
+  return running;
+}
+
+// All files first, the page last: a stored page always has its files.
 async function storeBuild() {
   const cache = await caches.open(CACHE);
   const response = await fetch(pageUrl, { cache: 'no-cache' });
   if (!response.ok) {
-    return;
+    throw new Error(`page: ${response.status}`);
   }
   const html = await response.clone().text();
   // The page names the stylesheet and boot.js, boot.js the loader, the loader the WebAssembly.
-  const files = [];
   const add = async (text, base, pattern) => {
     for (const match of text.matchAll(pattern)) {
       const url = new URL(match[1], base).href;
-      const file = await fetch(url);
-      if (file.ok) {
-        files.push([url, file.clone()]);
-        if (!new URL(url).pathname.endsWith('.wasm')) {
-          await add(await file.text(), url, /['"](\.?\/?[\w.-]+\?v=\d+)['"]/g);
+      let file = await cache.match(url);
+      if (!file) {
+        file = await fetch(url);
+        if (!file.ok) {
+          throw new Error(`${url}: ${file.status}`);
         }
+        await cache.put(url, file.clone());
+      }
+      if (!new URL(url).pathname.endsWith('.wasm')) {
+        await add(await file.text(), url, /['"](\.?\/?[\w.-]+\?v=\d+)['"]/g);
       }
     }
   };
   await add(html, pageUrl, /(?:href|src)="(\.\/[\w.-]+\?v=\d+)"/g);
-  for (const [url, file] of files) {
-    await cache.put(url, file);
-  }
+  const stored = await cache.match(pageUrl);
+  const previous = stored ? buildOf(await stored.text()) : null;
   await cache.put(pageUrl, response);
+  await prune(cache, [buildOf(html), previous]);
+  return buildOf(html);
 }
 
-// The page: the stored one right away, a fresh one fetched in the background.
+// The page: the stored one right away, a new version fetched in the background.
 async function page(event) {
   const cache = await caches.open(CACHE);
   const stored = await cache.match(pageUrl);
-  const fresh = fetch(pageUrl, { cache: 'no-cache' }).then(async (response) => {
-    if (response.ok) {
-      const previous = stored ? buildOf(await stored.clone().text()) : null;
-      await cache.put(pageUrl, response.clone());
-      await prune(cache, [buildOf(await response.clone().text()), previous]);
-    }
-    return response;
-  });
-  if (stored) {
-    event.waitUntil(fresh.catch(() => {}));
-    return stored;
-  }
-  return fresh;
+  event.waitUntil(refresh().catch(() => {}));
+  return stored ?? fetch(pageUrl, { cache: 'no-cache' });
 }
 
 // Files of a build never change: from the store if there, else from the network (and stored).

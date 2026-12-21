@@ -50,7 +50,8 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
 - **Ohne Verbindung**: Ein Service Worker (`assets/sw.js`) hält die App auf dem Gerät, sie
   startet auch offline. Online-Bereiche, die das Gerät schon einmal geöffnet hat, öffnen sich
   aus einer verschlüsselten Kopie; Änderungen werden gesendet, sobald wieder Verbindung
-  besteht. Eine neue Version der App erscheint beim übernächsten Öffnen. Zum Ausprobieren im
+  besteht. Eine neue Version lädt sich beim Öffnen selbst; ist man schon am Arbeiten, bietet ein
+  Hinweis das Neuladen an (`shared/update.js`). Zum Ausprobieren im
   Entwicklungs-Build: `localStorage.setItem('finanzapp:dev-offline', '1')` lässt den
   Speicher wie ein unerreichbares GitHub antworten; der Service Worker läuft unter
   `127.0.0.1`, nicht unter `localhost`.
