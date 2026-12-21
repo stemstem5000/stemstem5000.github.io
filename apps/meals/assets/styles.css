@@ -73,7 +73,7 @@ code { font-size: 0.85em; color: var(--text-secondary); }
 .tabs { display: flex; gap: 4px; background: var(--surface-1); border: 1px solid var(--border); border-radius: 999px; padding: 4px; }
 .tab { border: 0; background: none; color: var(--text-secondary); padding: 6px 14px; border-radius: 999px; font: inherit; cursor: pointer; }
 .tab:hover { color: var(--text-primary); }
-.tab--active { background: var(--accent); color: var(--accent-ink); }
+.tab--active, .tab--active:hover { background: var(--accent); color: var(--accent-ink); }
 
 .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; min-width: 0; }
 
@@ -207,6 +207,8 @@ input:disabled { opacity: 0.5; }
 .stack { display: flex; flex-direction: column; gap: 16px; }
 .empty { color: var(--text-secondary); padding: 32px 0; text-align: center; margin: 0; }
 .card__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.card__head > h2 { align-self: center; margin: 0; }
+.card__intro { margin-top: 8px; }
 .button--icon { padding: 6px 8px; min-width: 32px; }
 .issues { margin: 0; padding-left: 18px; }
 textarea { font: inherit; color: var(--text-primary); background: var(--page); border: 1px solid var(--axis); border-radius: 8px; padding: 6px 8px; width: 100%; resize: vertical; }
@@ -463,7 +465,7 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 16px; }
 .chip { border: 1px solid var(--border); background: var(--surface-1); color: var(--text-secondary); padding: 5px 12px; border-radius: 999px; font: inherit; font-size: 0.9rem; cursor: pointer; }
 .chip:hover { color: var(--text-primary); }
-.chip--active { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.chip--active, .chip--active:hover { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .badge--favorite { background: #fde68a; color: #78350f; }
 .favorite-toggle { font-size: 1.3rem; line-height: 1; color: var(--text-muted); margin-left: auto; }
 .favorite-toggle--on { color: #d97706; }

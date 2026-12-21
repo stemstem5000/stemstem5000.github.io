@@ -315,10 +315,7 @@ pub fn MealList(
     view! {
         <section class="card">
             <div class="card__head">
-                <div>
-                    <h2>"Gerichte"</h2>
-                    <p class="muted">{intro}</p>
-                </div>
+                <h2>"Gerichte"</h2>
                 <div class="tabs tabs--compact" role="tablist" aria-label="Rezepte">
                     {[(View::Public, "Veröffentlicht"), (View::Own, "Eigene"), (View::Favorites, "★ Favoriten")]
                         .into_iter()
@@ -330,6 +327,8 @@ pub fn MealList(
                         .collect_view()}
                 </div>
             </div>
+            // Below the tabs: its length differs per tab and must not move them.
+            <p class="muted card__intro">{intro}</p>
             {move || if shown.get() == View::Public {
                 view! {
                     <PublicRecipeList on_taken=move |id: String| {
