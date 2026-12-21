@@ -120,6 +120,11 @@ pub fn format_percent(value: f64) -> String {
     apply(&PERCENT, value.into())
 }
 
+/// For figures that are rough anyway: `31%`.
+pub fn format_whole_percent(value: f64) -> String {
+    format_percent((value * 100.0).round() / 100.0)
+}
+
 pub fn format_date_time(iso: &str) -> String {
     apply(&DATE_TIME, Date::new(&iso.into()).into())
 }

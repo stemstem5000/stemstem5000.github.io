@@ -83,8 +83,9 @@ fn creates_assets_in_the_order_3a_investments_emergency_fund() {
 }
 
 #[test]
-fn leaves_out_an_empty_emergency_fund_and_a_missing_pillar_3a() {
-    assert!(plan_from_wizard(&answers(), 2026).assets.is_empty());
+fn leaves_out_a_missing_pillar_3a_but_keeps_an_empty_emergency_fund() {
+    let plan = plan_from_wizard(&answers(), 2026);
+    assert_eq!(plan.assets.iter().map(|a| a.id.as_str()).collect::<Vec<_>>(), ["notgroschen"]);
 }
 
 #[test]

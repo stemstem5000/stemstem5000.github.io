@@ -203,11 +203,11 @@ pub fn RetiredAssetsTable(summary: PlanSummary, assets: Vec<Asset>) -> impl Into
                             </span>
                         </span>
                     </td>
-                    <td class="num">
+                    <td class="num" data-label="Heute">
                         {format_amount(asset.balance)}
                         <span class="cell-detail">{format_percent(row.share_of_current_wealth)}</span>
                     </td>
-                    <td class="num">{format_percent(asset.expected_return)}</td>
+                    <td class="num" data-label="Rendite p.a.">{format_percent(asset.expected_return)}</td>
                 </tr>
             }
         })
@@ -216,7 +216,7 @@ pub fn RetiredAssetsTable(summary: PlanSummary, assets: Vec<Asset>) -> impl Into
         <section class="card">
             <h2>"Anlagen" <Info about="Anlagen">"Beträge in CHF. Darunter der Anteil am Total."</Info></h2>
             <div class="table-scroll">
-                <table class="table">
+                <table class="table asset-table asset-table--two">
                     <thead>
                         <tr>
                             <th>"Anlage"</th>
@@ -228,8 +228,8 @@ pub fn RetiredAssetsTable(summary: PlanSummary, assets: Vec<Asset>) -> impl Into
                     <tfoot>
                         <tr>
                             <td>"Total"</td>
-                            <td class="num">{format_amount(summary.wealth.current)}</td>
-                            <td></td>
+                            <td class="num" data-label="Heute">{format_amount(summary.wealth.current)}</td>
+                            <td class="asset-table__none"></td>
                         </tr>
                     </tfoot>
                 </table>
@@ -271,7 +271,7 @@ pub fn DrawdownTable(drawdown: Drawdown) -> impl IntoView {
         .collect_view();
     view! {
         <section class="card">
-            <h2>"Projektion" <Info about="Projektion">
+            <h2>"Jahr für Jahr" <Info about="Jahr für Jahr">
                 "Beträge in CHF pro Jahr, in Franken des jeweiligen Jahres. Was die Renten nicht decken, kommt zu Beginn des "
                 "Jahres anteilig aus deinen Anlagen. Renten über dem Bedarf gelten als ausgegeben. Vom laufenden Jahr zählen "
                 "nur die Monate, die noch kommen. «real» ist das Vermögen in heutiger Kaufkraft."

@@ -16,6 +16,20 @@ pub struct News {
 pub const NEWS: &[News] = &[
     News {
         date: "2026-12-21",
+        app: "Finanzen",
+        title: "Projektion mit Diagrammen",
+        text: "Unter «Projektion» siehst du, wie viel vom Zuwachs du selbst sparst und wie viel die Rendite bringt. Eine \
+               Kurve zeigt, wie viel vom Ziel du jedes Jahr erreicht hast. Die Vermögensentwicklung steht jetzt auch dort.",
+    },
+    News {
+        date: "2026-12-21",
+        app: "Finanzen",
+        title: "Notgroschen fest dabei",
+        text: "Der Notgroschen gehört jetzt zu jedem Plan und steht bei den Anlagen zuoberst. Hast du keinen, lass den \
+               Stand auf 0. Die Anlagen in der Übersicht passen auf dem Handy ohne Wischen auf den Bildschirm.",
+    },
+    News {
+        date: "2026-12-21",
         app: "Alle Apps",
         title: "«Mehr» aufgeräumt",
         text: "In allen Apps steht unter «Mehr» zuoberst, wer dabei ist, mit dem Einladungslink. Was du selten \

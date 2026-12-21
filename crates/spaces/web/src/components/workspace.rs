@@ -173,7 +173,7 @@ fn access_section() -> impl IntoView {
         Some((_, 0)) => "Läuft heute ab.".to_owned(),
         Some((day, 1)) => format!("Gültig bis {} (noch 1 Tag).", format_day(&day)),
         Some((day, days)) => format!("Gültig bis {} (noch {days} Tage).", format_day(&day)),
-        None => "Ablaufdatum unbekannt: Dein Zugangslink hat keines mitgebracht. Der Admin kennt es.".to_owned(),
+        None => "Dein Zugang ist unbegrenzt gültig.".to_owned(),
     };
     let renew = expiring_access(&today).is_some().then_some(" Bitte den Admin um einen neuen Zugangslink.");
     view! {

@@ -3,10 +3,8 @@
 
 use serde_json::{Map, Value, json};
 
+use crate::emergency_fund::{EMERGENCY_FUND_ID, EMERGENCY_FUND_NAME};
 use crate::pensions::ahv_pension_for_net_salary;
-
-pub const CASH_ASSET_NAME: &str = "Notgroschen";
-const CASH_ASSET_ID: &str = "notgroschen";
 
 fn unique_id(base: &str, assets: &[Value]) -> String {
     let taken = |id: &str| assets.iter().any(|a| a.get("id").and_then(Value::as_str) == Some(id));
@@ -77,9 +75,9 @@ fn move_emergency_fund_to_assets(mut raw: Value) -> Value {
         Some(Value::Array(assets)) => assets.clone(),
         _ => Vec::new(),
     };
-    let id = unique_id(CASH_ASSET_ID, &assets);
+    let id = unique_id(EMERGENCY_FUND_ID, &assets);
     assets.push(json!({
-        "id": id, "name": CASH_ASSET_NAME, "category": "cash",
+        "id": id, "name": EMERGENCY_FUND_NAME, "category": "cash",
         "balance": emergency_fund, "monthlyContribution": 0, "expectedReturn": 0,
     }));
     plan.insert("assets".to_owned(), Value::Array(assets));

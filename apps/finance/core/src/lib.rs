@@ -4,6 +4,7 @@
 pub mod chart;
 pub mod checks;
 pub mod drawdown;
+pub mod emergency_fund;
 pub mod math;
 pub mod merge;
 pub mod pensions;
@@ -21,10 +22,14 @@ pub mod yearly_limits;
 
 pub use checks::{CheckKind, CheckResult, run_checks, run_drawdown_checks};
 pub use drawdown::{Drawdown, DrawdownRow, YearFlows, draw_down};
+pub use emergency_fund::{EMERGENCY_FUND_ID, EMERGENCY_FUND_NAME, emergency_fund_id, is_blank, with_emergency_fund};
 pub use pensions::Pensions;
 pub use plan::*;
 pub use plan_edits::*;
-pub use projection::{Projection, ProjectionRow, RowKind, project_wealth, remaining_contribution_months};
+pub use projection::{
+    Projection, ProjectionRow, RowKind, YearGrowth, project_wealth, remaining_contribution_months, returns_lead_from,
+    yearly_growth,
+};
 pub use returns::{AssetPerformance, Performance, PerformanceSummary, YearResult, average_rate, compute_performance};
 pub use scenarios::{Course, Outcome, Scenario, run_scenario, scenario_course};
 pub use summary::{PlanSummary, summarize_plan};

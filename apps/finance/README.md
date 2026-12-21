@@ -52,9 +52,10 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
 - **Auswertung**: Zuoberst, ob die Vorsorgelücke geschlossen ist: wie viel Prozent des
   Bedarfs gedeckt sind (AHV + PK und eigenes Vermögen als Balken) und, falls nicht, wie viel
   zusätzliches Sparen pro Monat oder Vermögen sie schliessen würde. Dieselbe Angabe steht als
-  Zeile über den Eingaben und ändert sich beim Tippen. Dazu Kennzahlen, gestapeltes Diagramm
-  der Vermögensentwicklung, Jahr-für-Jahr-Projektion und Kennzahlen pro Anlage. Dazu die erzielte Rendite aus
-  der Historie (Modified Dietz).
+  Zeile über den Eingaben und ändert sich beim Tippen. Dazu Kennzahlen und die
+  Anlagen. Unter «Projektion» der Weg dorthin: Vermögensentwicklung, Zuwachs pro Jahr (Sparen und
+  Rendite), Weg zum Ziel als Kurve und die Zahlen Jahr für Jahr; im Ruhestand, wer den Bedarf deckt.
+  Unter «Rendite» die erzielte Rendite aus der Historie (Modified Dietz).
 - **Ruhestand**: Unter «Eingaben» steht, ob man arbeitet oder pensioniert ist; derselbe Plan
   gilt für beides. Ist das Pensionierungsjahr erreicht, bietet die App das Umstellen an. Im
   Ruhestand zählen Geburtsjahr, Bedarf pro Monat, die ausbezahlten Renten und das Alter, bis zu
@@ -63,6 +64,8 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
   PK-Rente nicht. Entnommen wird anteilig aus allen Anlagen zu Beginn des Jahres; ein Überschuss
   der Renten wird nicht gespart. Nicht gerechnet: Paare, Steuern, einmalige Ausgaben, eine
   AHV-Rente, die erst später beginnt.
+- **Notgroschen** (`core/src/emergency_fund.rs`): Fester Teil jedes Plans, ohne Umbenennen oder
+  Entfernen. Pläne ohne einen bekommen beim Laden einen mit Stand 0; ein umbenannter heisst wieder so.
 - **Szenarien** (`core/src/scenarios.rs`): Die eingegebene Rendite ist der Base Case. Die Übersicht
   stellt ihm einen Bear und einen Bull Case gegenüber, mit jedes Jahr tieferen oder höheren
   Renditen, je nach «Schwankung» der Anlage: Konto ±0,5 Prozentpunkte, gemischt ±1,5, Aktien ±2,

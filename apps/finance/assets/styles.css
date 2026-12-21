@@ -208,6 +208,7 @@ input:disabled { opacity: 0.5; }
   .table th, .table td { padding: 6px 6px; }
 }
 
+.history-add { margin: 12px 0; }
 .history-table td { min-width: 260px; vertical-align: top; }
 .history-cell { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .history-table .history-table__year,
@@ -477,6 +478,7 @@ p.pension__next { padding: 10px 14px; }
 .more__detail { font-size: 0.82rem; color: var(--text-secondary); }
 .more[open] .more__detail { display: none; }
 .more__content { padding-bottom: 6px; }
+.asset-row__fixed { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; margin: 0; font-size: 0.95rem; }
 .asset-row .more { grid-column: 1 / -1; margin-top: 0; }
 .asset-row .more__content { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-items: start; }
 @media (prefers-reduced-motion: reduce) { .more__title::before { transition: none; } }
@@ -501,3 +503,30 @@ p.pension__next { padding: 10px 14px; }
 .kpi--pair { grid-template-rows: auto auto 1fr; }
 .kpi--pair .kpi__figure { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 0; }
 .kpi--pair .kpi__label { align-self: end; }
+
+/* Charts per year under «Projektion» */
+.chart__bar { stroke: var(--surface-1); stroke-width: 1; }
+.chart__goal-area { fill: var(--accent); fill-opacity: 0.12; }
+.chart__goal-line { fill: none; stroke: var(--accent); stroke-width: 2; }
+.chart__goal-point { fill: var(--accent); stroke: var(--surface-1); stroke-width: 2; }
+.chart__goal-label { fill: var(--text-primary); font-size: 13px; font-weight: 600; paint-order: stroke; stroke: var(--surface-1); stroke-width: 3; }
+
+/* On a phone every asset is a block with labelled amounts instead of a wide row. */
+@media (max-width: 600px) {
+  .asset-table thead { display: none; }
+  .asset-table, .asset-table tbody, .asset-table tfoot { display: block; }
+  .asset-table tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 10px; padding: 12px 0; border-bottom: 1px solid var(--grid); }
+  .asset-table--two tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .asset-table td, .asset-table tfoot td { display: block; padding: 0; border: 0; white-space: normal; }
+  .asset-table td:first-child { grid-column: 1 / -1; font-weight: 600; }
+  .asset-table td .cell-detail { font-weight: 400; }
+  .asset-table .num { text-align: left; }
+  .asset-table td[data-label]::before { content: attr(data-label); display: block; font-size: 0.78rem; font-weight: 400; color: var(--text-secondary); }
+  .asset-table .asset-table__none { display: none; }
+  .asset-table tbody tr:hover { background: none; }
+  .asset-table tfoot tr { border-bottom: 0; padding-bottom: 0; }
+
+/* The row itself shows the kind: past years are grey, the current one is highlighted. */
+  .projection-table .sticky-col .tag { display: none; }
+  .projection-table .progress__bar { display: none; }
+}

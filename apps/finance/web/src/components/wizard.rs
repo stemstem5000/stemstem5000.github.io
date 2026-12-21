@@ -713,21 +713,16 @@ fn plan_summary(plan: &FinancialPlan) -> impl IntoView {
     let summary = evaluation.summary;
     let a = &plan.assumptions;
     let retired = a.is_retired();
-    let assets = if plan.assets.is_empty() {
-        view! { <p class="muted">"Keine Anlagen erfasst."</p> }.into_any()
-    } else {
-        view! {
-            <ul class="wizard-assets">
-                {plan.assets.iter().map(|x| view! {
-                    <li>
-                        <strong>{x.name.clone()}</strong> ": " {format_chf(x.balance)} ", "
-                        {(!retired).then(|| format!("{} / Monat, ", format_chf(x.monthly_contribution)))}
-                        {format_percent(x.expected_return)} " p.a."
-                    </li>
-                }).collect_view()}
-            </ul>
-        }
-        .into_any()
+    let assets = view! {
+        <ul class="wizard-assets">
+            {plan.assets.iter().map(|x| view! {
+                <li>
+                    <strong>{x.name.clone()}</strong> ": " {format_chf(x.balance)} ", "
+                    {(!retired).then(|| format!("{} / Monat, ", format_chf(x.monthly_contribution)))}
+                    {format_percent(x.expected_return)} " p.a."
+                </li>
+            }).collect_view()}
+        </ul>
     };
     let result = match evaluation.drawdown {
         Some(drawdown) => view! { <DrawdownStatus drawdown wealth=summary.wealth.current /> }.into_any(),

@@ -225,3 +225,49 @@ pub(crate) fn project_wealth_with(plan: &FinancialPlan, as_of: CalendarDate, cra
 
     Projection { rows, target_wealth }
 }
+
+/// Where the change of the wealth in a year comes from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct YearGrowth {
+    pub year: i32,
+    pub kind: RowKind,
+    /// Paid in: as recorded for past years, as planned from the current year on.
+    pub savings: f64,
+    /// The rest of the change: what the assets earned or lost.
+    pub returns: f64,
+}
+
+impl YearGrowth {
+    /// The savings as a share of the growth; None in a year without growth or with a loss.
+    pub fn savings_share(&self) -> Option<f64> {
+        let change = self.savings + self.returns;
+        (change > 0.0 && self.returns >= 0.0).then(|| self.savings / change)
+    }
+}
+
+/// The growth of every projected year whose previous year is known.
+pub fn yearly_growth(plan: &FinancialPlan, projection: &Projection) -> Vec<YearGrowth> {
+    let recorded = |year: i32| {
+        let snapshot = plan.history.iter().find(|s| s.year == year);
+        sum(plan.assets.iter().map(|a| snapshot.and_then(|s| s.contributions.get(&a.id)).copied().unwrap_or(0.0)))
+    };
+    let planned = total_annual_contribution(&plan.assets);
+    projection
+        .rows
+        .windows(2)
+        .filter(|pair| pair[1].year == pair[0].year + 1)
+        .map(|pair| {
+            let row = &pair[1];
+            let savings = match row.kind {
+                RowKind::Actual => recorded(row.year),
+                RowKind::Estimate | RowKind::Forecast => planned * contribution_indexation(plan, row.year),
+            };
+            YearGrowth { year: row.year, kind: row.kind, savings, returns: row.total_change - savings }
+        })
+        .collect()
+}
+
+/// The first forecast year from which on the returns always bring more than the savings.
+pub fn returns_lead_from(growth: &[YearGrowth]) -> Option<i32> {
+    growth.iter().rev().take_while(|g| g.kind == RowKind::Forecast && g.returns > g.savings).last().map(|g| g.year)
+}

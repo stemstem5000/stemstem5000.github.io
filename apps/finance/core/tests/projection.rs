@@ -285,3 +285,43 @@ fn contributions_can_rise_with_inflation() {
     assert_close(indexed.projection.rows[2].total - flat.rows[2].total, second, 9);
     assert!(indexed.checks.iter().all(|c| c.kind != CheckKind::Integrity || c.passed));
 }
+
+#[test]
+fn growth_is_split_into_savings_and_returns() {
+    let mut plan = simple_plan();
+    plan.history = vec![
+        snapshot(2024, &[("a", 500.0), ("cash", 1000.0)], &[("a", 300.0)]),
+        snapshot(2025, &[("a", 700.0), ("cash", 1000.0)], &[("a", 250.0)]),
+    ];
+    let projection = evaluate_plan(&plan, AS_OF).projection;
+    let growth = yearly_growth(&plan, &projection);
+    // 2024 has no year before it.
+    assert_eq!(growth.iter().map(|g| g.year).collect::<Vec<_>>(), vec![2025, 2026, 2027, 2028]);
+    // A past year takes what was really paid in: +200, of which 250 paid in.
+    assert_close(growth[0].savings, 250.0, 6);
+    assert_close(growth[0].returns, -50.0, 6);
+    assert_eq!(growth[0].savings_share(), None);
+    // A forecast year: 10 % on asset a at the end of 2026 (1100).
+    assert_close(growth[2].savings, 1200.0, 6);
+    assert_close(growth[2].returns, 110.0, 6);
+    assert_close(growth[2].savings_share().unwrap(), 1200.0 / 1310.0, 6);
+    for (g, row) in growth.iter().zip(&projection.rows[1..]) {
+        assert_close(g.savings + g.returns, row.total_change, 6);
+    }
+}
+
+#[test]
+fn growth_needs_the_year_before() {
+    let mut plan = simple_plan();
+    plan.history = vec![snapshot(2023, &[("a", 500.0)], &[])];
+    let growth = yearly_growth(&plan, &evaluate_plan(&plan, AS_OF).projection);
+    assert_eq!(growth.iter().map(|g| g.year).collect::<Vec<_>>(), vec![2027, 2028]);
+}
+
+#[test]
+fn returns_lead_only_from_the_year_they_stay_ahead() {
+    let year = |year, savings, returns| YearGrowth { year, kind: RowKind::Forecast, savings, returns };
+    assert_eq!(returns_lead_from(&[year(2027, 10.0, 5.0), year(2028, 10.0, 11.0), year(2029, 10.0, 12.0)]), Some(2028));
+    assert_eq!(returns_lead_from(&[year(2027, 10.0, 11.0), year(2028, 10.0, 9.0)]), None);
+    assert_eq!(returns_lead_from(&[]), None);
+}

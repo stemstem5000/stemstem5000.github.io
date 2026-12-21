@@ -1,7 +1,7 @@
 //! Everything for one client's file: overview, inputs, projection, returns and versions.
 
 use finanzapp_core::storage::{Revision, latest_revision};
-use finanzapp_core::{describe_path, year_is_over};
+use finanzapp_core::{describe_path, year_is_over, yearly_growth};
 use leptos::prelude::*;
 use spaces_web::history::{History, history_buttons, keep_mine};
 
@@ -15,6 +15,7 @@ use super::retirement::{
 };
 use super::scenarios::ScenariosCard;
 use super::wealth_chart::WealthChart;
+use super::yearly_charts::{GoalCard, GrowthCard, NeedCard};
 use crate::browser::{confirm, focus_field, format_date_time, today};
 use crate::draft::PlanDraft;
 use crate::editor::{Editor, SaveProblem, Session};
@@ -70,6 +71,7 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
     let year_over =
         Signal::derive(move || plan.draft.with(|p| year_is_over(p, today()).then(|| p.assumptions.current_year())));
     let on_close_year = Callback::new(move |()| plan.closing_year.set(true));
+    let details_open = RwSignal::new(false);
     match view {
         PlanView::Overview => view! {
             <CloseYearDialog plan />
@@ -86,7 +88,6 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
                 }.into_any(),
             }}
             <ScenariosCard evaluated=plan.evaluated />
-            <WealthChart evaluated=plan.evaluated />
             {move || if drawdown.with(Option::is_some) {
                 view! { <RetiredAssetsTable summary=summary.get() assets=assets.get() /> }.into_any()
             } else {
@@ -113,10 +114,23 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
         }
         .into_any(),
         PlanView::Projection => view! {
+            <CloseYearDialog plan />
             <ChecksPanel checks issues on_show_issue year_over on_close_year />
+            <WealthChart evaluated=plan.evaluated />
             {move || match drawdown.get() {
-                Some(drawdown) => view! { <DrawdownTable drawdown /> }.into_any(),
-                None => view! { <ProjectionTable projection=projection.get() assets=assets.get() /> }.into_any(),
+                Some(drawdown) => view! {
+                    <NeedCard drawdown=drawdown.clone() />
+                    <DrawdownTable drawdown />
+                }.into_any(),
+                None => {
+                    let projection = projection.get();
+                    let growth = plan.evaluated.with(|(p, _)| yearly_growth(p, &projection));
+                    view! {
+                        <GrowthCard growth=growth.clone() />
+                        <GoalCard projection=projection.clone() retirement_year=retirement_year() />
+                        <ProjectionTable projection growth assets=assets.get() details_open />
+                    }.into_any()
+                }
             }}
         }
         .into_any(),

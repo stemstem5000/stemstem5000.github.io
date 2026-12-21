@@ -9,6 +9,7 @@ use std::collections::HashSet;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
+use crate::emergency_fund::with_emergency_fund;
 use crate::plan::{AssumptionField, FinancialPlan};
 
 const MIN_YEAR: f64 = 1900.0;
@@ -138,11 +139,12 @@ fn join(prefix: &str, path: &str) -> String {
     }
 }
 
-/// Checks `plan` with all paths below `prefix`; returns the normalized plan.
+/// Checks `plan` with all paths below `prefix`; returns the normalized plan, which
+/// always has its emergency fund.
 pub(crate) fn check_plan(plan: &FinancialPlan, prefix: &str, issues: &mut Issues) -> FinancialPlan {
     let at = |path: &str| join(prefix, path);
     let before = issues.0.len();
-    let mut normalized = plan.clone();
+    let mut normalized = with_emergency_fund(plan.clone());
 
     let a = &plan.assumptions;
     issues.number(at("assumptions.currentYear"), a.current_year, &YEAR);
@@ -179,7 +181,8 @@ pub(crate) fn check_plan(plan: &FinancialPlan, prefix: &str, issues: &mut Issues
     for (i, (asset, out)) in plan.assets.iter().zip(normalized.assets.iter_mut()).enumerate() {
         let at = |field: &str| at(&format!("assets.{i}.{field}"));
         out.id = issues.text(at("id"), &asset.id, 64);
-        out.name = issues.text(at("name"), &asset.name, 100);
+        // The emergency fund already has its fixed name here.
+        out.name = issues.text(at("name"), &out.name, 100);
         issues.number(at("balance"), asset.balance, &CHF);
         issues.number(at("monthlyContribution"), asset.monthly_contribution, &CHF);
         issues.number(at("expectedReturn"), asset.expected_return, &RATE);

@@ -1,4 +1,4 @@
-//! Geometry for the wealth chart: axis ticks and smooth curves.
+//! Geometry for the charts: axis ticks and smooth curves.
 //! Pure functions, so they are tested here and only drawn by the web crate.
 
 /// Round tick values from 0 to at least `max`, about `count` of them (e.g. 0, 50k, 100k, …).
@@ -15,6 +15,15 @@ pub fn nice_ticks(max: f64, count: usize) -> Vec<f64> {
         .unwrap_or(10.0 * magnitude);
     let steps = (max / step).ceil() as usize;
     (0..=steps).map(|i| i as f64 * step).collect()
+}
+
+/// Like [`nice_ticks`], continued below 0 with the same step until `min` is covered.
+pub fn signed_ticks(min: f64, max: f64, count: usize) -> Vec<f64> {
+    let largest = max.max(-min);
+    let step = nice_ticks(largest, count)[1];
+    let steps = |reach: f64| if reach > 0.0 { (reach / step).ceil() as i32 } else { 0 };
+    let up = if largest > 0.0 { steps(max) } else { 1 };
+    (-steps(-min)..=up).map(|i| f64::from(i) * step).collect()
 }
 
 fn sign(x: f64) -> f64 {
@@ -84,6 +93,14 @@ mod tests {
         assert_eq!(nice_ticks(1_234_567.0, 5), vec![0.0, 250_000.0, 500_000.0, 750_000.0, 1_000_000.0, 1_250_000.0]);
         assert_eq!(nice_ticks(90.0, 5), vec![0.0, 20.0, 40.0, 60.0, 80.0, 100.0]);
         assert_eq!(nice_ticks(0.0, 5), vec![0.0, 1.0]);
+    }
+
+    #[test]
+    fn signed_ticks_reach_below_zero_only_if_needed() {
+        assert_eq!(signed_ticks(0.0, 90.0, 5), nice_ticks(90.0, 5));
+        assert_eq!(signed_ticks(-30.0, 90.0, 5), vec![-40.0, -20.0, 0.0, 20.0, 40.0, 60.0, 80.0, 100.0]);
+        assert_eq!(signed_ticks(-90.0, 0.0, 5).last(), Some(&0.0));
+        assert_eq!(signed_ticks(0.0, 0.0, 5), vec![0.0, 1.0]);
     }
 
     #[test]

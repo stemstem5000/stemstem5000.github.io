@@ -192,7 +192,7 @@ fn files_of_working_people_stay_as_they_were() {
     for key in ["phase", "birthYear", "monthlyNeed", "planUntilAge"] {
         assert!(json["assumptions"].get(key).is_none(), "{key}");
     }
-    let plan = retired(1.0, 0.0, 0.0, 95.0);
+    let plan = with_emergency_fund(retired(1.0, 0.0, 0.0, 95.0));
     assert_eq!(validate_plan_value(serde_json::to_value(&plan).unwrap()).unwrap(), plan);
 }
 

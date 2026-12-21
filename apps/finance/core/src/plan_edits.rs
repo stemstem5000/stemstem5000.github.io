@@ -2,6 +2,7 @@
 //! (e.g. removing an asset also removes it from all snapshots).
 
 use crate::drawdown::planned_withdrawals;
+use crate::emergency_fund::{emergency_fund_id, with_emergency_fund};
 use crate::pensions::{average_monthly_salary, estimated_ahv_monthly, estimated_pension_fund_monthly};
 use crate::plan::{Amounts, Asset, AssetCategory, Assumptions, CalendarDate, FinancialPlan, Phase, YearEndSnapshot};
 use crate::wizard::DEFAULT_RETIREMENT_AGE;
@@ -14,10 +15,10 @@ pub const DEFAULT_TARGET_REPLACEMENT_RATE: f64 = 0.8;
 /// Default horizon for a new plan until the user enters a retirement year.
 const DEFAULT_YEARS_TO_RETIREMENT: i32 = 30;
 
-/// A new plan without any personal data: no assets, no history, all amounts zero.
+/// A new plan without any personal data: only an empty emergency fund, no history, all amounts zero.
 /// Only general assumptions (rates, salary count) carry common default values.
 pub fn create_empty_plan(current_year: i32) -> FinancialPlan {
-    FinancialPlan {
+    with_emergency_fund(FinancialPlan {
         assumptions: Assumptions {
             current_year: f64::from(current_year),
             retirement_year: f64::from(current_year + DEFAULT_YEARS_TO_RETIREMENT),
@@ -40,7 +41,7 @@ pub fn create_empty_plan(current_year: i32) -> FinancialPlan {
         },
         assets: Vec::new(),
         history: Vec::new(),
-    }
+    })
 }
 
 /// Sets the birth year; an assumed retirement year follows it.
@@ -140,7 +141,11 @@ pub fn add_asset(plan: &mut FinancialPlan) {
     });
 }
 
+/// Removes an asset with its recorded values; the emergency fund always stays.
 pub fn remove_asset(plan: &mut FinancialPlan, id: &str) {
+    if emergency_fund_id(plan) == Some(id) {
+        return;
+    }
     plan.assets.retain(|asset| asset.id != id);
     for snapshot in &mut plan.history {
         snapshot.balances.shift_remove(id);

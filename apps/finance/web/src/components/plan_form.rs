@@ -5,9 +5,9 @@
 
 use finanzapp_core::pensions::{estimated_ahv_monthly, estimated_pension_fund_monthly};
 use finanzapp_core::{
-    AssetCategory, AssumptionField, Assumptions, DEFAULT_PLAN_UNTIL_AGE, DEFAULT_RETIREMENT_AGE, FinancialPlan, Risk,
-    add_asset, add_past_year, asset_mut, next_past_year, remove_asset, remove_snapshot, resume_work, set_birth_year,
-    set_retirement_year, set_snapshot_balance, set_snapshot_contribution,
+    AssetCategory, AssumptionField, Assumptions, DEFAULT_PLAN_UNTIL_AGE, DEFAULT_RETIREMENT_AGE, EMERGENCY_FUND_NAME,
+    FinancialPlan, Risk, add_asset, add_past_year, asset_mut, emergency_fund_id, next_past_year, remove_asset,
+    remove_snapshot, resume_work, set_birth_year, set_retirement_year, set_snapshot_balance, set_snapshot_contribution,
 };
 use leptos::prelude::*;
 
@@ -481,8 +481,20 @@ fn AssetRow(editor: PlanDraft, id: String) -> impl IntoView {
         }
     };
 
-    view! {
-        <fieldset class="asset-row">
+    // The emergency fund is a fixed part of the plan: no name, category, price or removing.
+    let fixed = draft.with_untracked(|p| emergency_fund_id(p) == Some(id.as_str()));
+    let identity = if fixed {
+        view! {
+            <h4 class="asset-row__fixed">
+                {EMERGENCY_FUND_NAME}
+                <Info about=EMERGENCY_FUND_NAME>
+                    "Deine Reserve für Unvorhergesehenes, zum Beispiel auf einem Sparkonto. Er gehört zu jedem Plan. Hast du "
+                    "keinen, lass den Stand auf 0. Weiteres Geld auf Konten erfasst du als eigene Anlage mit der Kategorie «Liquidität»."
+                </Info>
+            </h4>
+        }.into_any()
+    } else {
+        view! {
             <label class="field" class:field--invalid=move || err("name").get().is_some()>
                 <span class="field__label">"Name"</span>
                 <input
@@ -507,11 +519,18 @@ fn AssetRow(editor: PlanDraft, id: String) -> impl IntoView {
                     }).collect_view()}
                 </select>
             </label>
+        }
+        .into_any()
+    };
+    view! {
+        <fieldset class="asset-row">
+            {identity}
             <NumberField label="Stand heute" unit="CHF" value=read(|a| Some(a.balance)) error=err("balance") path=path("balance")
                 on_change=write(|a, v| a.balance = v.unwrap_or(f64::NAN)) />
             {saving}
             <NumberField label="Rendite p.a." percent=true info=RETURN_INFO value=read(|a| Some(a.expected_return)) error=err("expectedReturn") path=path("expectedReturn")
                 on_change=write(|a, v| a.expected_return = v.unwrap_or(f64::NAN)) />
+            {(!fixed).then(|| view! {
             <More title="Erweitert" detail open=RwSignal::new(false)>
                 <label class="field">
                     <span class="field__label">"Schwankung"</span>
@@ -546,6 +565,7 @@ fn AssetRow(editor: PlanDraft, id: String) -> impl IntoView {
             >
                 "Entfernen"
             </button>
+            })}
         </fieldset>
     }
 }
@@ -556,7 +576,13 @@ fn AssetsSection(editor: PlanDraft) -> impl IntoView {
     view! {
         <div class="asset-list">
             <For
-                each=move || draft.with(|p| p.assets.iter().map(|a| a.id.clone()).collect::<Vec<_>>())
+                each=move || draft.with(|p| {
+                    // The emergency fund first, as in the wizard.
+                    let mut ids: Vec<_> = p.assets.iter().map(|a| a.id.clone()).collect();
+                    let fund = emergency_fund_id(p);
+                    ids.sort_by_key(|id| Some(id.as_str()) != fund);
+                    ids
+                })
                 key=|id| id.clone()
                 children=move |id| view! { <AssetRow editor id /> }
             />
@@ -666,6 +692,12 @@ fn HistorySection(editor: PlanDraft) -> impl IntoView {
 
     view! {
         <div>
+            // The years ascend: an earlier one appears right below its button, the closed one above the other.
+            <div class="button-row history-add">
+                <button type="button" class="button" on:click=move |_| draft.update(add_past_year)>
+                    "+ Jahr " {past_year} " hinzufügen"
+                </button>
+            </div>
             <div class="table-scroll">
                 <table class="table history-table">
                     <thead>
@@ -704,9 +736,6 @@ fn HistorySection(editor: PlanDraft) -> impl IntoView {
                 </table>
             </div>
             <div class="button-row">
-                <button type="button" class="button" on:click=move |_| draft.update(add_past_year)>
-                    "+ Jahr " {past_year} " hinzufügen"
-                </button>
                 <button type="button" class="button" on:click=move |_| editor.closing_year.set(true)>
                     "Jahr " {current_year} " abschliessen …"
                 </button>

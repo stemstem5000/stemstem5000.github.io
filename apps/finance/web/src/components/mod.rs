@@ -11,3 +11,4 @@ pub mod start_screen;
 pub mod wealth_chart;
 pub mod wizard;
 pub mod workspace;
+pub mod yearly_charts;

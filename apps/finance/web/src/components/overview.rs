@@ -2,13 +2,14 @@
 //! projection table and returns.
 
 use finanzapp_core::{
-    Asset, CheckKind, CheckResult, Performance, PerformanceSummary, PlanSummary, Projection, RowKind, YearResult,
+    Asset, CheckKind, CheckResult, Performance, PerformanceSummary, PlanSummary, Projection, RowKind, YearGrowth,
+    YearResult,
 };
 use leptos::prelude::*;
 
-use super::info::Info;
+use super::info::{Info, More};
 use super::wealth_chart::asset_color;
-use crate::browser::{format_amount, format_chf, format_percent, format_signed_amount};
+use crate::browser::{format_amount, format_chf, format_percent, format_signed_amount, format_whole_percent};
 
 /// How the parts of the pension compare with the need: a bar with AHV + PK and the
 /// pension from own wealth, a marker at the need and, if short, the gap hatched.
@@ -216,9 +217,9 @@ pub fn KpiTiles(summary: PlanSummary, retirement_year: i32) -> impl IntoView {
 }
 
 /// An amount with a share below it, as in the per-asset table.
-fn amount_cell(amount: f64, share: Option<f64>) -> impl IntoView {
+fn amount_cell(label: impl Into<String>, amount: f64, share: Option<f64>) -> impl IntoView {
     view! {
-        <td class="num">
+        <td class="num" data-label=label.into()>
             {format_amount(amount)}
             {share.map(|s| view! { <span class="cell-detail">{format_percent(s)}</span> })}
         </td>
@@ -227,7 +228,8 @@ fn amount_cell(amount: f64, share: Option<f64>) -> impl IntoView {
 
 #[component]
 pub fn AssetSummaryTable(summary: PlanSummary, retirement_year: i32, assets: Vec<Asset>) -> impl IntoView {
-    let last_year = retirement_year - 1;
+    let end_label = format!("Ende {}", retirement_year - 1);
+    let price_label = format!("Kurs {retirement_year}");
     let PlanSummary { wealth, savings, assets: rows, .. } = summary;
     let has_prices = rows.iter().any(|a| a.unit_price_at_retirement.is_some());
     let category_of = |id: &str| assets.iter().find(|a| a.id == id).map(|a| a.category.label()).unwrap_or_default();
@@ -235,14 +237,14 @@ pub fn AssetSummaryTable(summary: PlanSummary, retirement_year: i32, assets: Vec
         <section class="card">
             <h2>"Anlagen" <Info about="Anlagen">"Beträge in CHF. Darunter der Anteil am Total."</Info></h2>
             <div class="table-scroll">
-                <table class="table">
+                <table class="table asset-table">
                     <thead>
                         <tr>
                             <th>"Anlage"</th>
                             <th class="num">"Heute"</th>
                             <th class="num">"Sparen / Monat"</th>
-                            <th class="num">"Ende " {last_year}</th>
-                            {has_prices.then(|| view! { <th class="num">"Kurs " {retirement_year}</th> })}
+                            <th class="num">{end_label.clone()}</th>
+                            {has_prices.then(|| view! { <th class="num">{price_label.clone()}</th> })}
                         </tr>
                     </thead>
                     <tbody>
@@ -262,11 +264,13 @@ pub fn AssetSummaryTable(summary: PlanSummary, retirement_year: i32, assets: Vec
                                                 </span>
                                             </span>
                                         </td>
-                                        {amount_cell(a.current_balance, Some(a.share_of_current_wealth))}
-                                        {amount_cell(a.annual_contribution / 12.0, Some(a.share_of_contributions))}
-                                        {amount_cell(a.value_at_retirement, Some(a.share_at_retirement))}
+                                        {amount_cell("Heute", a.current_balance, Some(a.share_of_current_wealth))}
+                                        {amount_cell("Sparen / Monat", a.annual_contribution / 12.0, Some(a.share_of_contributions))}
+                                        {amount_cell(end_label.clone(), a.value_at_retirement, Some(a.share_at_retirement))}
                                         {has_prices.then(|| view! {
-                                            <td class="num">{a.unit_price_at_retirement.map_or("–".to_owned(), format_amount)}</td>
+                                            <td class="num" class:asset-table__none=a.unit_price_at_retirement.is_none() data-label=price_label.clone()>
+                                                {a.unit_price_at_retirement.map_or("–".to_owned(), format_amount)}
+                                            </td>
                                         })}
                                     </tr>
                                 }
@@ -276,10 +280,10 @@ pub fn AssetSummaryTable(summary: PlanSummary, retirement_year: i32, assets: Vec
                     <tfoot>
                         <tr>
                             <td>"Total"</td>
-                            <td class="num">{format_amount(wealth.current)}</td>
-                            <td class="num">{format_amount(savings.monthly)}</td>
-                            <td class="num">{format_amount(wealth.at_retirement_nominal)}</td>
-                            {has_prices.then(|| view! { <td></td> })}
+                            <td class="num" data-label="Heute">{format_amount(wealth.current)}</td>
+                            <td class="num" data-label="Sparen / Monat">{format_amount(savings.monthly)}</td>
+                            <td class="num" data-label=end_label.clone()>{format_amount(wealth.at_retirement_nominal)}</td>
+                            {has_prices.then(|| view! { <td class="asset-table__none"></td> })}
                         </tr>
                     </tfoot>
                 </table>
@@ -384,62 +388,64 @@ pub fn ChecksPanel(
     }
 }
 
+/// A year with its kind, unless it is a forecast like most.
+fn year_cell(year: i32, kind: RowKind) -> impl IntoView {
+    view! {
+        <td class="sticky-col">
+            {year}
+            {(kind != RowKind::Forecast).then(|| view! {
+                <span class=format!("tag tag--{}", kind.key())>{kind.label()}</span>
+            })}
+        </td>
+    }
+}
+
+/// The figures behind the charts, year by year; the balance per asset is folded.
 #[component]
-pub fn ProjectionTable(projection: Projection, assets: Vec<Asset>) -> impl IntoView {
-    let header_assets = assets.clone();
-    let asset_count = assets.len();
+pub fn ProjectionTable(
+    projection: Projection,
+    growth: Vec<YearGrowth>,
+    assets: Vec<Asset>,
+    details_open: RwSignal<bool>,
+) -> impl IntoView {
+    let details = projection.rows.clone();
+    let names = assets.clone();
     view! {
         <section class="card">
-            <h2>"Projektion" <Info about="Projektion">
-                "Beträge in CHF, Bestand jeweils Ende Jahr. «Wert bei Pension» = Bestand des Jahres, ohne weitere "
-                "Einzahlungen bis zur Pensionierung verzinst; «erreicht» zeigt, wie viel des Vermögens bei der "
-                "Pensionierung damit schon angespart ist."
+            <h2>"Jahr für Jahr" <Info about="Jahr für Jahr">
+                "Beträge in CHF, Vermögen jeweils Ende Jahr. «Sparen» ist der Anteil des Zuwachses, den du selbst einzahlst; "
+                "der Rest ist Rendite. «Ziel» ist der Anteil am Vermögen bei der Pensionierung, den du auch ohne weitere "
+                "Einzahlungen erreichst."
             </Info></h2>
             <div class="table-scroll">
                 <table class="table projection-table">
                     <thead>
-                        <tr class="table__groups">
-                            <th class="sticky-col"></th>
-                            <th colspan=asset_count + 1 class="group">"Bestand"</th>
-                            <th colspan="2" class="group">"Veränderung"</th>
-                            <th colspan="3" class="group">"Wert bei Pension"</th>
-                        </tr>
                         <tr>
                             <th class="sticky-col">"Jahr"</th>
-                            {header_assets.into_iter().map(|a| view! { <th class="num">{a.name}</th> }).collect_view()}
-                            <th class="num group-end">"Total"</th>
+                            <th class="num">"Vermögen"</th>
                             <th class="num">"Zuwachs"</th>
-                            <th class="num group-end">"davon Sparen"</th>
-                            <th class="num">"nominal"</th>
-                            <th class="num">"real"</th>
-                            <th class="num">"erreicht"</th>
+                            <th class="num">"Sparen"</th>
+                            <th class="num">"Ziel"</th>
                         </tr>
                     </thead>
                     <tbody>
                         {projection.rows.into_iter().map(|row| {
-                            let cells = assets.iter().map(|a| {
-                                let balance = row.balances.get(&a.id).copied().unwrap_or(0.0);
-                                view! { <td class="num">{format_amount(balance)}</td> }
-                            }).collect_view();
                             let progress = format!("{:.1}%", (row.goal_progress * 100.0).clamp(0.0, 100.0));
-                            let kind = row.kind;
+                            // The first year has none before it to grow from.
+                            let growth = growth.iter().find(|g| g.year == row.year);
+                            let change = growth.map(|_| row.total_change);
+                            let share = growth.and_then(YearGrowth::savings_share);
                             view! {
-                                <tr class=format!("row--{}", kind.key())>
-                                    <td class="sticky-col">
-                                        {row.year}
-                                        {(kind != RowKind::Forecast).then(|| view! {
-                                            <span class=format!("tag tag--{}", kind.key())>{kind.label()}</span>
-                                        })}
+                                <tr class=format!("row--{}", row.kind.key())>
+                                    {year_cell(row.year, row.kind)}
+                                    <td class="num strong">{format_amount(row.total)}</td>
+                                    <td class="num" class:negative=change.is_some_and(|c| c < 0.0)>
+                                        {change.map_or("–".to_owned(), format_signed_amount)}
                                     </td>
-                                    {cells}
-                                    <td class="num strong group-end">{format_amount(row.total)}</td>
-                                    <td class="num" class:negative=row.total_change < 0.0>{format_signed_amount(row.total_change)}</td>
-                                    <td class="num group-end">{format_percent(row.contribution_share_of_change)}</td>
-                                    <td class="num">{format_amount(row.value_at_retirement_nominal)}</td>
-                                    <td class="num">{format_amount(row.value_at_retirement_real)}</td>
-                                    <td class="num" title=format!("Beitrag dieses Jahres: +{}", format_percent(row.goal_share.max(0.0)))>
+                                    <td class="num">{share.map_or("–".to_owned(), format_whole_percent)}</td>
+                                    <td class="num">
                                         <span class="progress">
-                                            {format_percent(row.goal_progress)}
+                                            {format_whole_percent(row.goal_progress)}
                                             <span class="progress__bar"><span style:width=progress></span></span>
                                         </span>
                                     </td>
@@ -449,6 +455,37 @@ pub fn ProjectionTable(projection: Projection, assets: Vec<Asset>) -> impl IntoV
                     </tbody>
                 </table>
             </div>
+            <More title="Pro Anlage" detail="Bestand jeder Anlage und Wert bei der Pensionierung" open=details_open>
+                <p class="muted">
+                    "«Bei Pension» ist, was der Bestand des Jahres bis zur Pensionierung wert wird, ohne weitere Einzahlungen; "
+                    "«real» in heutiger Kaufkraft."
+                </p>
+                <div class="table-scroll">
+                    <table class="table projection-table">
+                        <thead>
+                            <tr>
+                                <th class="sticky-col">"Jahr"</th>
+                                {names.into_iter().map(|a| view! { <th class="num">{a.name}</th> }).collect_view()}
+                                <th class="num">"Bei Pension"</th>
+                                <th class="num">"real"</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {details.into_iter().map(|row| view! {
+                                <tr class=format!("row--{}", row.kind.key())>
+                                    {year_cell(row.year, row.kind)}
+                                    {assets.iter().map(|a| {
+                                        let balance = row.balances.get(&a.id).copied().unwrap_or(0.0);
+                                        view! { <td class="num">{format_amount(balance)}</td> }
+                                    }).collect_view()}
+                                    <td class="num">{format_amount(row.value_at_retirement_nominal)}</td>
+                                    <td class="num">{format_amount(row.value_at_retirement_real)}</td>
+                                </tr>
+                            }).collect_view()}
+                        </tbody>
+                    </table>
+                </div>
+            </More>
         </section>
     }
 }

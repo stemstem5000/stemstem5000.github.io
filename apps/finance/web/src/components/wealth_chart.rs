@@ -17,11 +17,11 @@ const SERIES_VARS: [&str; 8] =
     ["--series-1", "--series-2", "--series-3", "--series-4", "--series-5", "--series-6", "--series-7", "--series-8"];
 
 const HEIGHT: f64 = 340.0;
-const TOP: f64 = 8.0;
-const BOTTOM: f64 = 28.0;
-const LEFT: f64 = 64.0;
+pub(super) const TOP: f64 = 8.0;
+pub(super) const BOTTOM: f64 = 28.0;
+pub(super) const LEFT: f64 = 64.0;
 /// Room for half a year label, which the edge of a slide would cut off.
-const RIGHT: f64 = 18.0;
+pub(super) const RIGHT: f64 = 18.0;
 
 /// Position of the base case in [`Scenario::CASES`]: the chart shown first.
 const BASE: usize = 1;
@@ -52,7 +52,7 @@ pub fn asset_color(assets: &[Asset], id: &str) -> String {
 }
 
 /// Width of the chart container, kept up to date with a ResizeObserver.
-fn observe_width(container: NodeRef<Div>) -> RwSignal<f64> {
+pub(super) fn observe_width(container: NodeRef<Div>) -> RwSignal<f64> {
     let width = RwSignal::new(720.0);
     let observer = StoredValue::new_local(None::<(ResizeObserver, Closure<dyn Fn(js_sys::Array)>)>);
     Effect::new(move |_| {
@@ -76,6 +76,22 @@ fn observe_width(container: NodeRef<Div>) -> RwSignal<f64> {
         });
     });
     width
+}
+
+/// Every how many years there is room for a label.
+pub(super) fn label_step(plot_width: f64, years: usize) -> usize {
+    if years > 1 { (56.0 / (plot_width / (years - 1) as f64)).ceil().max(1.0) as usize } else { 1 }
+}
+
+/// Keeps the tooltip inside the chart: beside the cursor on the side with more room, on a
+/// phone at the edge of that side.
+pub(super) fn tooltip_position(x: f64, width: f64) -> String {
+    match (x > width / 2.0, width < 480.0) {
+        (true, true) => "left: 0".to_owned(),
+        (false, true) => "right: 0".to_owned(),
+        (true, false) => format!("right: {}px", width - x + 12.0),
+        (false, false) => format!("left: {}px", x + 12.0),
+    }
 }
 
 /// The balances at the end of a year.
@@ -216,7 +232,7 @@ pub fn WealthChart(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluatio
                 })
                 .collect_view();
 
-            let step = if n > 1 { (56.0 / (plot_width / (n - 1) as f64)).ceil().max(1.0) as usize } else { 1 };
+            let step = label_step(plot_width, n);
             let x_labels = rows
                 .iter()
                 .enumerate()
@@ -284,10 +300,8 @@ pub fn WealthChart(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluatio
                 .collect();
             items.sort_by(|a, b| b.1.total_cmp(&a.1));
             let x = LEFT + if n > 1 { (width - LEFT - RIGHT) * index as f64 / (n - 1) as f64 } else { 0.0 };
-            // Keep the box inside the chart: show it left of the cursor in the right half.
-            let (side, offset) = if x > width / 2.0 { ("right", width - x + 12.0) } else { ("left", x + 12.0) };
             Some(view! {
-                <div class="chart__tooltip" style=format!("{side}: {offset}px")>
+                <div class="chart__tooltip" style=tooltip_position(x, width)>
                     <p class="chart__tooltip-title">"Ende " {row.year}</p>
                     {items.into_iter().map(|(s, value)| view! {
                         <p class="chart__tooltip-item">

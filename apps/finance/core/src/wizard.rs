@@ -1,6 +1,7 @@
 //! Answers of the guided setup for a new client, turned into a plan.
 //! The current year comes from the clock; the retirement year from birth year and age.
 
+use crate::emergency_fund::{EMERGENCY_FUND_ID, EMERGENCY_FUND_NAME};
 use crate::plan::{Asset, AssetCategory, Assumptions, FinancialPlan, Phase};
 use crate::plan_edits::create_empty_plan;
 
@@ -61,10 +62,6 @@ pub fn retirement_year_of(birth_year: i32, retirement_age: i32) -> i32 {
     birth_year + retirement_age
 }
 
-fn has_money(savings: &SavingsAnswer) -> bool {
-    savings.balance > 0.0 || savings.monthly_contribution > 0.0
-}
-
 fn asset(id: String, name: &str, category: AssetCategory, savings: &SavingsAnswer) -> Asset {
     Asset {
         id,
@@ -90,9 +87,8 @@ fn assets_from(
     for (index, investment) in investments.iter().enumerate() {
         assets.push(asset(format!("anlage-{}", index + 1), &investment.name, AssetCategory::Free, &investment.savings));
     }
-    if has_money(emergency_fund) {
-        assets.push(asset("notgroschen".to_owned(), "Notgroschen", AssetCategory::Cash, emergency_fund));
-    }
+    // Part of every plan, also if there is none yet.
+    assets.push(asset(EMERGENCY_FUND_ID.to_owned(), EMERGENCY_FUND_NAME, AssetCategory::Cash, emergency_fund));
     assets
 }
 

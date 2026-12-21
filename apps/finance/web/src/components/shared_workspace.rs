@@ -2,7 +2,7 @@
 //! invitation, name, wizard, file copy and import, logout and versions.
 //! Saving, versions and invitations come from `spaces-web`.
 
-use finanzapp_core::FinancialPlan;
+use finanzapp_core::{FinancialPlan, is_blank};
 use finanzapp_core::storage::{create_document, file_name_for, latest_revision, parse_document, serialize_document};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -100,9 +100,7 @@ pub fn SharedWorkspace(
     let editor = opened.editor();
     let access = StoredValue::new(DeviceAccess { space_id: opened.space.id.clone(), token: opened.store.token() });
     let plan = PlanDraft::new(editor.draft, opened.synced.document.clone());
-    let is_empty = move || editor.draft.with(|p| {
-            p.assets.is_empty() && p.assumptions.monthly_net_salary == 0.0 && !p.assumptions.is_retired()
-        });
+    let is_empty = move || editor.draft.with(is_blank);
     let tab = RwSignal::new(Tab::Plan(if is_empty() { PlanView::Inputs } else { PlanView::Overview }));
     follow_field_requests(plan, move |view| tab.set(Tab::Plan(view)));
     let wizard = RwSignal::new(false);

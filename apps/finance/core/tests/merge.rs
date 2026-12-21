@@ -5,6 +5,7 @@ use finanzapp_core::{FinancialPlan, add_asset, create_empty_plan, validate_plan}
 
 fn base() -> FinancialPlan {
     let mut plan = create_empty_plan(2026);
+    plan.assets.clear();
     add_asset(&mut plan);
     plan.assets[0].name = "Säule 3a".into();
     plan.history.push(finanzapp_core::YearEndSnapshot {

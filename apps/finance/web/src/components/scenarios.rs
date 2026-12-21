@@ -102,7 +102,7 @@ pub fn ScenariosCard(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluat
         evaluated.with(|(plan, evaluation)| {
             let comparable = match &evaluation.drawdown {
                 Some(d) => d.need_monthly > 0.0 && d.available > 0.0,
-                None => evaluation.summary.pension.required_monthly > 0.0 && !plan.assets.is_empty(),
+                None => evaluation.summary.pension.required_monthly > 0.0 && evaluation.summary.wealth.at_retirement_nominal > 0.0,
             };
             if !comparable {
                 return None;
