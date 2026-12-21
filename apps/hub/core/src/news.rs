@@ -17,6 +17,14 @@ pub const NEWS: &[News] = &[
     News {
         date: "2026-12-21",
         app: "Finanzen",
+        title: "Wann hast du die erste Million?",
+        text: "Die Vermögensentwicklung steht jetzt unter «Projektion». Sie markiert, in welchem Jahr du nach Plan \
+               100'000, 250'000, 500'000, eine Million und mehr erreichst, und zeigt beim Antippen das Total in \
+               heutiger Kaufkraft.",
+    },
+    News {
+        date: "2026-12-21",
+        app: "Finanzen",
         title: "Anlagen auf einen Blick",
         text: "In der Übersicht zeigen farbige Balken, wie sich dein Vermögen auf die Anlagen verteilt, heute und bei \
                der Pensionierung. Darunter hat jede Anlage eine Zeile, die auf dem Handy ohne Wischen Platz hat.",
@@ -33,10 +41,9 @@ pub const NEWS: &[News] = &[
         app: "Finanzen",
         title: "Projektion mit Diagrammen",
         text: "Unter «Projektion» siehst du, wie viel vom Zuwachs du selbst sparst und wie viel die Rendite bringt. Eine \
-               Kurve zeigt, wie viel vom Ziel du jedes Jahr erreicht hast und ab wann es 80 % sind. Die \
-               Vermögensentwicklung steht jetzt auch dort und zeigt beim Antippen das Total in heutiger Kaufkraft. \
-               Ganz unten öffnest du mit «Alle Zahlen» die Tabelle: Sparen und Rendite stehen dort in Franken, ein \
-               Verlust in Rot.",
+               Kurve zeigt, wie viel vom Ziel du jedes Jahr erreicht hast, wie viel es nach der Hälfte der \
+               Zeit ist und ab wann 80 %. Ganz unten öffnest du mit «Alle Zahlen» die Tabelle: Sparen und Rendite \
+               stehen dort in Franken, ein Verlust in Rot.",
     },
     News {
         date: "2026-12-21",

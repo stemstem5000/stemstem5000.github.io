@@ -27,8 +27,8 @@ pub use pensions::Pensions;
 pub use plan::*;
 pub use plan_edits::*;
 pub use projection::{
-    Projection, ProjectionRow, RowKind, YearGrowth, goal_reached_in, project_wealth, remaining_contribution_months,
-    returns_lead_from, yearly_growth,
+    Projection, ProjectionRow, RowKind, YearGrowth, goal_reached_in, halfway_year, project_wealth,
+    remaining_contribution_months, returns_lead_from, wealth_milestones, yearly_growth,
 };
 pub use returns::{AssetPerformance, Performance, PerformanceSummary, YearResult, average_rate, compute_performance};
 pub use scenarios::{Course, Outcome, Scenario, run_scenario, scenario_course};

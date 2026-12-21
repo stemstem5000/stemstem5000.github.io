@@ -334,3 +334,23 @@ fn the_year_a_share_of_the_goal_is_reached() {
     assert_eq!(goal_reached_in(&projection, progress[1] + 0.001), Some(2028));
     assert_eq!(goal_reached_in(&projection, 1.1), None);
 }
+
+#[test]
+fn halfway_lies_between_this_year_and_the_last_before_retirement() {
+    let mut projection = evaluate_plan(&simple_plan(), AS_OF).projection;
+    let last = projection.rows.last().unwrap().year;
+    assert_eq!(halfway_year(&projection), Some(2026 + (last - 2026) / 2));
+    projection.rows.retain(|r| r.year <= 2028);
+    assert_eq!(halfway_year(&projection), Some(2027));
+    projection.rows.retain(|r| r.year <= 2027);
+    assert_eq!(halfway_year(&projection), None);
+}
+
+#[test]
+fn milestones_name_the_first_year_of_each_round_sum() {
+    let totals = [120_000.0, 240_000.0, 260_000.0, 240_000.0, 1_000_000.0, 2_400_000.0, 5_100_000.0];
+    let expected = vec![(250_000.0, 2), (500_000.0, 4), (1_000_000.0, 4), (2_500_000.0, 6), (5_000_000.0, 6)];
+    assert_eq!(wealth_milestones(&totals), expected);
+    assert_eq!(wealth_milestones(&[80_000.0, 90_000.0]), vec![]);
+    assert_eq!(wealth_milestones(&[]), vec![]);
+}

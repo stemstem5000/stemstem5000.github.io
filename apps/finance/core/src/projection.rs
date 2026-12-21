@@ -273,3 +273,23 @@ pub fn returns_lead_from(growth: &[YearGrowth]) -> Option<i32> {
 pub fn goal_reached_in(projection: &Projection, share: f64) -> Option<i32> {
     projection.rows.iter().find(|r| r.kind != RowKind::Actual && r.goal_progress >= share).map(|r| r.year)
 }
+
+/// The year halfway between the current one and the last before retirement, if there is one between them.
+pub fn halfway_year(projection: &Projection) -> Option<i32> {
+    let now = projection.rows.iter().find(|r| r.kind == RowKind::Estimate)?.year;
+    let last = projection.rows.last()?.year;
+    (last - now >= 2).then(|| now + (last - now) / 2)
+}
+
+/// The round sums on the way up and the position of the first total to reach each: 100'000,
+/// 250'000, 500'000, 1 million and so on. What the first total already holds has no known year.
+pub fn wealth_milestones(totals: &[f64]) -> Vec<(f64, usize)> {
+    let Some(&first) = totals.first() else { return Vec::new() };
+    let highest = totals.iter().copied().fold(first, f64::max);
+    (5..12)
+        .flat_map(|power| [1.0, 2.5, 5.0].map(|m| m * 10f64.powi(power)))
+        .take_while(|sum| *sum <= highest)
+        .filter(|sum| *sum > first)
+        .filter_map(|sum| Some((sum, totals.iter().position(|t| *t >= sum)?)))
+        .collect()
+}

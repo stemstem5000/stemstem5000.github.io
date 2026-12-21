@@ -2,7 +2,7 @@
 //! much earned, how the share of the goal develops, and in retirement who pays for the need.
 
 use finanzapp_core::chart::{monotone_path, signed_ticks};
-use finanzapp_core::{Drawdown, Projection, RowKind, YearGrowth, goal_reached_in, returns_lead_from};
+use finanzapp_core::{Drawdown, Projection, RowKind, YearGrowth, goal_reached_in, halfway_year, returns_lead_from};
 use leptos::html::Div;
 use leptos::prelude::*;
 
@@ -277,6 +277,7 @@ const MILESTONE: f64 = 0.8;
 #[component]
 pub fn GoalCard(projection: Projection, retirement_year: i32) -> impl IntoView {
     let milestone_year = goal_reached_in(&projection, MILESTONE);
+    let half_year = halfway_year(&projection);
     let Projection { rows, target_wealth } = projection;
     if target_wealth <= 0.0 || rows.len() < 2 {
         return None;
@@ -289,10 +290,23 @@ pub fn GoalCard(projection: Projection, retirement_year: i32) -> impl IntoView {
     let points: Vec<f64> = rows.iter().map(|r| r.goal_progress.max(0.0)).collect();
     // Reached this year or before, the sentence says so and the curve needs no second mark.
     let milestone = rows.iter().position(|r| Some(r.year) == milestone_year).filter(|i| *i > now);
-    let milestone_text = match milestone_year {
-        Some(y) if y > year => format!(" Zahlst du bis Ende {y} ein, sind es {}.", format_whole_percent(MILESTONE)),
-        _ => String::new(),
-    };
+    let half = rows.iter().position(|r| Some(r.year) == half_year);
+    let half_text = half.map(|i| {
+        let share = format_whole_percent(rows[i].goal_progress);
+        format!(" Zahlst du die Hälfte der Zeit ein, bis Ende {}, sind es {share}.", rows[i].year)
+    });
+    let milestone_text = milestone.map(|i| {
+        let share = format_whole_percent(MILESTONE);
+        if half.is_none() {
+            format!(" Zahlst du bis Ende {} ein, sind es {share}.", rows[i].year)
+        } else if half != milestone {
+            format!(" Die {share} erreichst du Ende {}.", rows[i].year)
+        } else if format_whole_percent(rows[i].goal_progress) != share {
+            format!(" Die {share} erreichst du im selben Jahr.")
+        } else {
+            String::new()
+        }
+    });
     let rows = StoredValue::new(rows);
 
     let draw = move |scale: Scale| {
@@ -317,6 +331,25 @@ pub fn GoalCard(projection: Projection, retirement_year: i32) -> impl IntoView {
                     <text class="chart__goal-label" x=x + dx y=y + dy text-anchor=anchor>
                         {format!("{year}: {}", format_whole_percent(MILESTONE))}
                     </text>
+                }
+            })}
+            // Without room between this year and halfway the labels would overlap; the sentence says it anyway.
+            {half.map(|i| (i, curve[i])).filter(|(_, (half_x, _))| half_x - x > 90.0).map(|(i, (x, y))| {
+                // The mark of the milestone is above the curve, so this one is below. If that one had to go
+                // below too, this one goes above.
+                let below = milestone.is_none_or(|m| curve[m].0 > LEFT + 100.0);
+                let (anchor, dx, dy) = if below { ("start", 10.0, 20.0) } else { ("end", -10.0, -8.0) };
+                // In the year of the milestone its label already names the year.
+                let value = (milestone != Some(i)).then(|| format!("{}: {}", half_year.unwrap_or_default(), format_whole_percent(points[i])));
+                let name_y = if value.is_some() && below { y + dy + 16.0 } else { y + dy };
+                view! {
+                    <circle class="chart__goal-point" cx=x cy=y r="5"></circle>
+                    {(below || value.is_none()).then(|| view! {
+                        <text class="chart__goal-label" x=x + dx y=name_y text-anchor=anchor>"Halbzeit"</text>
+                    })}
+                    {value.map(|value| view! {
+                        <text class="chart__goal-label" x=x + dx y=y + dy text-anchor=anchor>{value}</text>
+                    })}
                 }
             })}
             <circle class="chart__goal-point" cx=x cy=y r="5"></circle>
@@ -350,7 +383,7 @@ pub fn GoalCard(projection: Projection, retirement_year: i32) -> impl IntoView {
             </Info></h2>
             <p class="chart-case">
                 "Zahlst du nach " {year} " nichts mehr ein, erreichst du bis zur Pensionierung " {retirement_year} " trotzdem "
-                <strong>{format_whole_percent(progress)}</strong> " deines Ziels von " {format_chf(target_wealth)} "." {milestone_text}
+                <strong>{format_whole_percent(progress)}</strong> " deines Ziels von " {format_chf(target_wealth)} "." {half_text} {milestone_text}
             </p>
             <YearFrame label="Anteil am Ziel pro Jahr" years ticks format_tick=format_percent slots=false draw tooltip />
         </section>

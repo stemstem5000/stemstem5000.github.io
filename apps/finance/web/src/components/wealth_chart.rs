@@ -5,6 +5,7 @@ use finanzapp_core::chart::{monotone_path, nice_ticks};
 use finanzapp_core::math::growth_factor;
 use finanzapp_core::{
     Amounts, Asset, AssetCategory, Course, FinancialPlan, PlanEvaluation, RowKind, Scenario, scenario_course,
+    wealth_milestones,
 };
 use leptos::html::Div;
 use leptos::prelude::*;
@@ -113,11 +114,14 @@ struct ChartCase {
     years: Vec<ChartYear>,
     /// The year the money runs out, marked in the chart.
     runs_out: Option<i32>,
+    /// Round sums on the way to retirement, with the position of the year that reaches them.
+    milestones: Vec<(f64, usize)>,
 }
 
 fn chart_case(plan: &FinancialPlan, scenario: Scenario) -> ChartCase {
     match scenario_course(plan, scenario, today()) {
         Course::Working(p) => ChartCase {
+            milestones: wealth_milestones(&p.rows.iter().map(|r| r.total).collect::<Vec<_>>()),
             years: p
                 .rows
                 .into_iter()
@@ -140,6 +144,7 @@ fn chart_case(plan: &FinancialPlan, scenario: Scenario) -> ChartCase {
                 })
                 .collect(),
             runs_out: d.runs_out,
+            milestones: Vec::new(),
         },
     }
 }
@@ -204,7 +209,7 @@ pub fn WealthChart(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluatio
         let series = series.get();
         let ticks = ticks.get();
         cases.with(|cases| {
-            let ChartCase { years: rows, runs_out } = &cases[index];
+            let ChartCase { years: rows, runs_out, milestones } = &cases[index];
             let n = rows.len();
             let plot_width = width - LEFT - RIGHT;
             let plot_height = HEIGHT - TOP - BOTTOM;
@@ -266,6 +271,34 @@ pub fn WealthChart(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluatio
                 }
             });
 
+            // From the highest down, so that where the labels get too close the larger sum keeps its own.
+            // The list below the chart has them all.
+            // Left edge and height of the label placed last.
+            let mut placed = (f64::INFINITY, f64::NEG_INFINITY);
+            let milestone_marks = milestones
+                .iter()
+                .rev()
+                .map(|(sum, i)| {
+                    let (px, py) = (x(*i), y(rows[*i].total));
+                    let room = px - 8.0 - LEFT;
+                    let text = match room {
+                        r if r > 100.0 => Some((format!("{}: {}", rows[*i].year, format_compact(*sum)), 100.0)),
+                        r if r > 34.0 => Some((rows[*i].year.to_string(), 34.0)),
+                        _ => None,
+                    };
+                    let label = text.filter(|_| px - 8.0 < placed.0 || py - placed.1 >= 16.0).map(|(text, width)| {
+                        placed = (px - 8.0 - width, py);
+                        text
+                    });
+                    view! {
+                        <circle class="chart__sum-point" cx=px cy=py r="4"></circle>
+                        {label.map(|text| view! {
+                            <text class="chart__sum-label" x=px - 8.0 y=py - 5.0 text-anchor="end">{text}</text>
+                        })}
+                    }
+                })
+                .collect_view();
+
             let pick = move |ev: leptos::ev::MouseEvent| {
                 if n == 0 {
                     return;
@@ -291,6 +324,7 @@ pub fn WealthChart(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluatio
                     {x_labels}
                     {marker}
                     {cursor}
+                    {milestone_marks}
                 </svg>
             }
         })
@@ -368,6 +402,17 @@ pub fn WealthChart(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluatio
                 </div>
                 {tooltip}
             </div>
+            {move || cases.with(|cases| {
+                let case = &cases[active.get()];
+                (!case.milestones.is_empty()).then(|| view! {
+                    <h3>"Meilensteine"</h3>
+                    <ul class="milestones">
+                        {case.milestones.iter().map(|(sum, i)| view! {
+                            <li><span>{format_compact(*sum)}</span><strong>{case.years[*i].year}</strong></li>
+                        }).collect_view()}
+                    </ul>
+                })
+            })}
         </section>
     }
 }
