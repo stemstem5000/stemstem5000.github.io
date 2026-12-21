@@ -30,20 +30,30 @@
 .syncpill:disabled .syncpill__icon { visibility: hidden; }
 .header__title > .button { white-space: nowrap; }
 .header__title h1 { min-width: 0; }
+.header__title h1:not(.header__switcher) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Phones: the main tabs sit at the bottom of the screen and stay there, in
-   reach of the thumb. Hidden while typing, so they do not ride on top of the
-   keyboard. Dialogs are in the top layer and cover them.
+/* The main tabs have two places only: at the right of the header, or at the
+   bottom of the screen where the header is too narrow for both. They never
+   wrap onto a second line; a long name is cut off instead. */
+.header:has(> .tabs) { flex-wrap: nowrap; }
+.header:has(> .tabs) > .header__title { min-width: 0; }
+.header > .tabs, .header__status { flex: none; }
+
+/* Phones, tablets and narrow windows: the main tabs sit at the bottom of the
+   screen and stay there, in reach of the thumb. On touch screens they are hidden
+   while typing, so they do not ride on top of the keyboard. Dialogs are in the
+   top layer and cover them.
    The bar is frosted glass one step lighter than the cards, with a clear edge
    and shadow, and the content fades out into the page before it reaches the
    bar, so cards and tables never run visibly through or below it. */
-@media (max-width: 600px) {
+@media (max-width: 900px) {
+  .header:has(> .tabs) > .header__title { width: 100%; }
   .header > .tabs {
     --tabbar-bg: rgba(252, 252, 251, 0.78);
     --tabbar-edge: rgba(11, 11, 11, 0.14);
     position: fixed; z-index: 20; left: 8px; right: 8px;
     bottom: calc(8px + env(safe-area-inset-bottom));
-    width: auto;
+    width: max-content; margin-inline: auto;
     background: var(--tabbar-bg);
     -webkit-backdrop-filter: blur(20px) saturate(180%);
     backdrop-filter: blur(20px) saturate(180%);
@@ -60,10 +70,15 @@
     background: linear-gradient(to bottom, transparent, var(--page) 56px);
     pointer-events: none;
   }
+}
+@media (max-width: 600px) {
+  .header > .tabs { width: auto; }
+}
+@media (max-width: 900px) and (pointer: coarse) {
   body:has(input:focus, textarea:focus, select:focus) .header > .tabs,
   body:has(input:focus, textarea:focus, select:focus) .app::after { display: none; }
 }
-@media (max-width: 600px) and (prefers-color-scheme: dark) {
+@media (max-width: 900px) and (prefers-color-scheme: dark) {
   .header > .tabs {
     --tabbar-bg: rgba(46, 46, 44, 0.78);
     --tabbar-edge: rgba(255, 255, 255, 0.16);
