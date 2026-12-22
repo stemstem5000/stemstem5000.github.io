@@ -3,14 +3,16 @@
 
 use finanzapp_core::chart::{monotone_path, signed_ticks};
 use finanzapp_core::{
-    Drawdown, Projection, RowKind, Scenario, YearGrowth, goal_reached_in, halfway_year, returns_lead_from,
+    Drawdown, Projection, RowKind, Scenario, YearGrowth, halfway_year, quarter_years, returns_lead_from,
 };
 use leptos::html::Div;
 use leptos::prelude::*;
 
 use super::info::Info;
 use super::scenarios::name;
-use super::wealth_chart::{BOTTOM, CaseTabs, follow_case, LEFT, RIGHT, TOP, label_step, observe_width, tooltip_position};
+use super::wealth_chart::{
+    BOTTOM, CaseTabs, LEFT, RIGHT, TOP, follow_case, label_step, observe_width, tooltip_position,
+};
 use crate::browser::{format_chf, format_compact, format_percent, format_whole_percent};
 
 const HEIGHT: f64 = 240.0;
@@ -290,9 +292,6 @@ fn growth_chart(growth: &[YearGrowth]) -> AnyView {
     .into_any()
 }
 
-/// The share of the goal marked in the curve: from there on the most is done.
-const MILESTONE: f64 = 0.8;
-
 /// How much of the wealth at retirement would be reached without paying in any more, year by year;
 /// one per case, each measured against its own wealth at retirement.
 #[component]
@@ -320,9 +319,8 @@ pub fn GoalCard(cases: [Projection; 3], retirement_year: i32, active: RwSignal<u
 
 /// The sentence, curve and table of [`GoalCard`] for one case.
 fn goal_chart(projection: Projection, retirement_year: i32, scenario: Scenario) -> Option<AnyView> {
-    // Shares are shown as whole percents: 79.5% reads as 80% and counts as such.
-    let milestone_year = goal_reached_in(&projection, MILESTONE - 0.005);
     let half_year = halfway_year(&projection);
+    let quarter_years = quarter_years(&projection);
     let Projection { rows, target_wealth } = projection;
     if target_wealth <= 0.0 || rows.len() < 2 {
         return None;
@@ -333,20 +331,18 @@ fn goal_chart(projection: Projection, retirement_year: i32, scenario: Scenario) 
     let highest = rows.iter().map(|r| r.goal_progress).fold(1.0, f64::max);
     let ticks = signed_ticks(0.0, highest, 4);
     let points: Vec<f64> = rows.iter().map(|r| r.goal_progress.max(0.0)).collect();
-    // Reached this year or before, the milestone needs no mark of its own.
-    let milestone = rows.iter().position(|r| Some(r.year) == milestone_year).filter(|i| *i > now);
-    let half = rows.iter().position(|r| Some(r.year) == half_year);
+    let position = |year: Option<i32>| rows.iter().position(|r| Some(r.year) == year);
+    let half = position(half_year);
+    let quarters: Vec<usize> = quarter_years
+        .map_or(Vec::new(), |(q, tq)| [position(Some(q)), position(Some(tq))].into_iter().flatten().collect());
     let last = rows.len() - 1;
     // The years to stop paying in that are worth a line below the curve, with what they stand for.
     let mut stops = vec![(now, "dieses Jahr".to_owned())];
-    stops.extend(half.map(|i| (i, "Halbzeit".to_owned())));
-    match milestone {
-        Some(i) if half == milestone => {
-            stops[1] = (i, format!("Halbzeit, {} geschafft", format_whole_percent(MILESTONE)))
-        }
-        Some(i) if i < last => stops.push((i, format!("{} geschafft", format_whole_percent(MILESTONE)))),
-        _ => {}
+    if let Some((q, tq)) = quarter_years {
+        stops.extend(position(Some(q)).map(|i| (i, "nach einem Viertel der Zeit".to_owned())));
+        stops.extend(position(Some(tq)).map(|i| (i, "nach drei Vierteln der Zeit".to_owned())));
     }
+    stops.extend(half.map(|i| (i, "Halbzeit".to_owned())));
     if last > now {
         stops.push((last, "bis zur Pensionierung".to_owned()));
     }
@@ -384,6 +380,11 @@ fn goal_chart(projection: Projection, retirement_year: i32, scenario: Scenario) 
                 </text>
             }
         });
+        // The quarters of the time, marked without a name: the table below names them.
+        let quarter_points = quarters
+            .iter()
+            .map(|i| view! { <circle class="chart__goal-quarter" cx=curve[*i].0 cy=curve[*i].1 r="3.5"></circle> })
+            .collect_view();
         // Below the curve, which rises to the right, but above the axis; left of the point if there is no room.
         let (anchor, dx) = if x > scale.width * 0.7 { ("end", -4.0) } else { ("start", 12.0) };
         let dy = (zero - y - 5.0).min(20.0);
@@ -396,6 +397,7 @@ fn goal_chart(projection: Projection, retirement_year: i32, scenario: Scenario) 
             </text>
             <path d=area class="chart__goal-area"></path>
             <path d=line class="chart__goal-line"></path>
+            {quarter_points}
             {halfway}
             <circle class="chart__goal-point" cx=x cy=y r="5"></circle>
             <text class="chart__goal-label" x=x + dx y=y + dy text-anchor=anchor>

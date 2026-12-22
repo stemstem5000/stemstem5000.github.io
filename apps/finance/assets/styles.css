@@ -541,6 +541,7 @@ p.pension__next { padding: 10px 14px; }
 .goal-stops th:last-child, .goal-stops td:last-child { padding-right: 0; }
 .goal-stops tr:last-child td { border-bottom: 0; }
 .chart__goal-point { fill: var(--accent); stroke: var(--surface-1); stroke-width: 2; }
+.chart__goal-quarter { fill: var(--surface-1); stroke: var(--accent); stroke-width: 2; }
 .chart__goal-label { fill: var(--text-primary); font-size: 13px; font-weight: 600; paint-order: stroke; stroke: var(--surface-1); stroke-width: 3; }
 .chart__goal-name { fill: var(--text-muted); font-size: 12px; font-weight: 600; paint-order: stroke; stroke: var(--surface-1); stroke-width: 3; }
 .chart__goal-half { stroke: var(--text-muted); stroke-width: 1; stroke-dasharray: 4 4; }
