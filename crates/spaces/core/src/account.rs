@@ -19,10 +19,14 @@
 //!
 //! `login` lets a new browser sign in with username and password alone. A
 //! workflow in the data repository publishes it (and nothing else of the file)
-//! on the website, under a name derived from the username (see
-//! [`login_file_name`]). Anyone can download it and try passwords against it,
-//! so a new password must be hard to guess (see [`new_password_problem`]).
-//! Accounts whose password is weaker get no `login` until they choose a new one.
+//! on the website, under a name derived slowly from username and password
+//! (see [`login_name`]); the website lists no files. So nobody finds the file
+//! without the password, and nothing can be tried offline: every guess of
+//! name and password is a request to the website. Who has a token could read
+//! the account files all along; for them a new password must be hard to guess
+//! too (see [`new_password_problem`]). Accounts whose password is weaker get
+//! no `login` until they choose a new one. Logins of the first days had no
+//! name (not published): entering the password once gives them one.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -96,7 +100,7 @@ pub struct AccountFile {
     pub recovery: Option<RecoveryWrap>,
     /// The token and its expiry ([`LoginSecret`]), encrypted with the password's key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub login: Option<Wrapped>,
+    pub login: Option<Login>,
     /// The keyring: encrypted with the account's key (version 1: with the password's).
     pub cipher: Cipher,
     pub data: String,
@@ -224,7 +228,24 @@ pub struct Account<K> {
     pub wrapped_key: Option<Wrapped>,
     pub recovery: Option<RecoveryWrap>,
     /// See [`AccountFile::login`]; None while the password is too weak to publish it.
-    pub login: Option<Wrapped>,
+    pub login: Option<Login>,
+}
+
+/// The encrypted token and the name it is published under.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Login {
+    /// See [`login_name`]; empty in logins of the first days, which are not published.
+    #[serde(default)]
+    pub name: String,
+    pub iv: String,
+    pub data: String,
+}
+
+impl Login {
+    /// Whether the website publishes it.
+    pub fn is_published(&self) -> bool {
+        self.name.len() == 64 && self.name.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    }
 }
 
 /// What `login` holds: the token a new browser takes over, and when it expires.
@@ -275,18 +296,38 @@ fn login_context(username: &str) -> String {
     format!("{LOGIN_FORMAT}:v1:{username}")
 }
 
-/// The name of the published login of `username`: it does not show the name.
-pub async fn login_file_name(crypto: &impl Crypto, username: &str) -> Result<String, Error> {
-    Ok(format!("{}.json", hex(&crypto.sha256(format!("{LOGIN_FORMAT}:{username}").as_bytes()).await?)))
+/// The name the login of `username` is published under: PBKDF2 of the
+/// password, with a salt from the username, as many rounds as the password's
+/// key ([`crate::crypto::DEFAULT_ITERATIONS`] in the apps), so it is no faster
+/// to guess the password through the name. 64 hex digits.
+pub async fn login_name(crypto: &impl Crypto, username: &str, password: &str, iterations: u32) -> Result<String, Error> {
+    let salt = crypto.sha256(format!("{LOGIN_FORMAT}-name:{username}").as_bytes()).await?;
+    let kdf = KdfParams {
+        name: "PBKDF2".into(),
+        hash: "SHA-256".into(),
+        iterations,
+        salt: bytes_to_base64(&salt),
+        random: false,
+    };
+    Ok(hex(&crypto.derive_bits(password, &kdf).await?))
 }
 
-async fn wrap_login<C: Crypto>(crypto: &C, key: &C::Key, username: &str, secret: &LoginSecret) -> Result<Wrapped, Error> {
+/// The encrypted token, published under the name from username and password.
+async fn make_login<C: Crypto>(
+    crypto: &C,
+    key: &C::Key,
+    username: &str,
+    password: &str,
+    secret: &LoginSecret,
+    iterations: u32,
+) -> Result<Login, Error> {
     let plain = serde_json::to_string(secret).expect("secrets serialize");
     let encrypted = encrypt_text(crypto, key, &plain, &login_context(username)).await?;
-    Ok(Wrapped { iv: encrypted.iv, data: encrypted.data })
+    let name = login_name(crypto, username, password, iterations).await?;
+    Ok(Login { name, iv: encrypted.iv, data: encrypted.data })
 }
 
-async fn unwrap_login<C: Crypto>(crypto: &C, key: &C::Key, username: &str, login: &Wrapped) -> Result<LoginSecret, Error> {
+async fn unwrap_login<C: Crypto>(crypto: &C, key: &C::Key, username: &str, login: &Login) -> Result<LoginSecret, Error> {
     let text = decrypt_text(crypto, key, &login.iv, &login.data, &login_context(username)).await?;
     let secret: LoginSecret = serde_json::from_str(&text).map_err(|_| invalid_file())?;
     if secret.token.is_empty() { Err(invalid_file()) } else { Ok(secret) }
@@ -311,20 +352,22 @@ pub async fn open_published_login(
         return Err(wrong_password());
     }
     let key = crypto.derive_key(password, &published.kdf).await?;
-    let login = Wrapped { iv: published.iv, data: published.data };
+    let login = Login { name: String::new(), iv: published.iv, data: published.data };
     unwrap_login(crypto, &key, &username, &login).await.map_err(|_| wrong_password())
 }
 
-/// The published form of an account file's login, as the workflow builds it; None without one.
-pub fn published_login(file: &AccountFile) -> Option<PublishedLogin> {
-    let login = file.login.as_ref()?;
-    Some(PublishedLogin {
+/// What the workflow publishes for an account file: the name and the file's
+/// text. None without a login, or for one of the first days without a name.
+pub fn published_login(file: &AccountFile) -> Option<(String, PublishedLogin)> {
+    let login = file.login.as_ref().filter(|l| l.is_published())?;
+    let published = PublishedLogin {
         format: LOGIN_FORMAT.into(),
         format_version: 1,
         kdf: file.kdf.clone(),
         iv: login.iv.clone(),
         data: login.data.clone(),
-    })
+    };
+    Some((login.name.clone(), published))
 }
 const RECOVERY_WRAP: &str = "spaces-account:recovery";
 
@@ -343,7 +386,9 @@ pub fn parse_account_file(text: &str, username: &str) -> Result<AccountFile, Err
         1 => file.wrapped_key.is_none() && file.recovery.is_none() && file.login.is_none(),
         2 => file.wrapped_key.as_ref().is_some_and(|w| is_base64(&w.iv) && is_base64(&w.data))
             && file.recovery.as_ref().is_none_or(|r| kdf_ok(&r.kdf) && is_base64(&r.iv) && is_base64(&r.data))
-            && file.login.as_ref().is_none_or(|l| is_base64(&l.iv) && is_base64(&l.data)),
+            && file.login.as_ref().is_none_or(|l| {
+                is_base64(&l.iv) && is_base64(&l.data) && (l.name.is_empty() || l.is_published())
+            }),
         _ => false,
     };
     let valid = file.format == ACCOUNT_FORMAT
@@ -582,7 +627,7 @@ async fn set_password<C: Crypto>(
     account.wrapped_key = Some(wrap_key(crypto, &key, raw, PASSWORD_WRAP).await?);
     account.kdf = kdf;
     account.login = match login {
-        Some(secret) => Some(wrap_login(crypto, &key, &account.username, secret).await?),
+        Some(secret) => Some(make_login(crypto, &key, &account.username, password, secret, iterations).await?),
         None => None,
     };
     Ok(())
@@ -739,10 +784,16 @@ pub async fn sign_in_with<C: Crypto>(
         account.tokens.push(fingerprint);
     }
     // A new token (the old one expired) goes into the login; so does the first
-    // one once the password is strong enough.
-    let new_login = (new_token || account.login.is_none()) && new_password_problem(password, &account.username).is_none();
+    // one once the password is strong enough, and a name to one without.
+    let unnamed = account.login.as_ref().is_none_or(|l| !l.is_published());
+    let new_login = (new_token || unnamed) && new_password_problem(password, &account.username).is_none();
     if new_login {
-        account.login = Some(wrap_login(crypto, &password_key, &account.username, &login).await?);
+        let secret = match (&account.login, new_token) {
+            (Some(old), false) => unwrap_login(crypto, &password_key, &account.username, old).await.unwrap_or(login),
+            _ => login,
+        };
+        let made = make_login(crypto, &password_key, &account.username, password, &secret, iterations).await?;
+        account.login = Some(made);
     }
     if upgraded {
         let message = format!("Konto {} mit Wiederherstellungsschlüssel", account.username);
@@ -1003,7 +1054,9 @@ pub async fn change_username<C: Crypto>(
     };
     account.username = new_username;
     account.login = match login {
-        Some(secret) => Some(wrap_login(crypto, &password_key, &account.username, &secret).await?),
+        Some(secret) => {
+            Some(make_login(crypto, &password_key, &account.username, password, &secret, iterations).await?)
+        }
         None => None,
     };
     let text = account_text_with(crypto, &account).await?;
@@ -1035,7 +1088,7 @@ pub async fn enable_login<C: Crypto>(
     let token = token.into();
     for _ in 0..ATTEMPTS {
         let (mut account, _, password_key) = open_with_password(store, crypto, username, password, iterations).await?;
-        if account.login.is_some() {
+        if account.login.as_ref().is_some_and(Login::is_published) {
             return Ok(account);
         }
         if new_password_problem(password, &account.username).is_some() {
@@ -1043,7 +1096,13 @@ pub async fn enable_login<C: Crypto>(
                 "Dein Passwort ist zu leicht zu erraten, um es dafür zu verwenden. Wähle ein neues.".into(),
             ));
         }
-        account.login = Some(wrap_login(crypto, &password_key, &account.username, &token).await?);
+        // A login of the first days keeps its token and gets a name.
+        let secret = match &account.login {
+            Some(old) => unwrap_login(crypto, &password_key, &account.username, old).await.unwrap_or(token.clone()),
+            None => token.clone(),
+        };
+        let made = make_login(crypto, &password_key, &account.username, password, &secret, iterations).await?;
+        account.login = Some(made);
         let message = format!("Konto {} aktualisiert", account.username);
         match write_account(store, crypto, &mut account, &message).await {
             Err(Error::Conflict) => continue,

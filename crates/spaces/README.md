@@ -37,8 +37,11 @@ kommen damit an den Kontoschlüssel und bleiben angemeldet.
   dafür das Feld `login`: der Token und sein Ablaufdatum, verschlüsselt mit dem Schlüssel aus
   dem Passwort. Ein Workflow in `app-data` (`.github/workflows/login.yml`) veröffentlicht bei
   jedem Push auf `users/` nur diese Felder auf GitHub Pages, unter
-  `/app-data/login/<sha256("spaces-login:" + benutzername)>.json`. Der Browser lädt die Datei,
-  entschlüsselt den Token und meldet sich wie mit dem Zugangslink an. Wer die Datei hat, kann
+  `/app-data/login/<login.name>.json`. Der Name ist PBKDF2 (600 000 Runden) aus dem Passwort,
+  Salz aus dem Benutzernamen (`login_name`); Pages listet keine Dateien. Ohne Passwort findet
+  also niemand die Datei, und offline lässt sich nichts durchprobieren: Jeder Versuch ist eine
+  Anfrage an die Website. Der Browser lädt die Datei, entschlüsselt den Token und meldet sich
+  wie mit dem Zugangslink an. Wer einen Token hat, kann die Kontodateien lesen und dort
   Passwörter offline durchprobieren; darum muss ein neues Passwort schwer zu erraten sein
   (`new_password_problem`: 16 Zeichen, oder 12 mit drei Zeichenarten, gezählt ohne bekannte
   Wörter, Benutzername, Jahreszahlen, Wiederholungen und Folgen). Ältere Konten mit

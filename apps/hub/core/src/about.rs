@@ -134,6 +134,58 @@ pub const TOPICS: &[Topic] = &[
         ],
     },
     Topic {
+        title: "Sicherheit im Detail",
+        hint: "Für alle, die genau wissen wollen, wie die Apps deine Daten schützen",
+        blocks: &[
+            text(
+                "Der Grundsatz",
+                "Verschlüsselt und entschlüsselt wird nur in deinem Browser. Bei GitHub liegen ausschliesslich \
+                 verschlüsselte Dateien, in einem privaten Repository. Die Apps haben keinen eigenen Server, keine \
+                 Werbung und kein Tracking, und sie laden keinen Code von fremden Seiten.",
+            ),
+            text(
+                "Die Verfahren",
+                "Alles ist mit AES-GCM und 256-Bit-Schlüsseln verschlüsselt, mit einem zufälligen Startwert für jede \
+                 Verschlüsselung. AES-GCM bemerkt auch, wenn jemand die verschlüsselten Daten verändert. Aus Passwörtern \
+                 entstehen Schlüssel mit PBKDF2-SHA-256 und 600 000 Durchgängen, damit Raten langsam und teuer ist. \
+                 Gerechnet wird mit der eingebauten Kryptografie des Browsers (Web Crypto).",
+            ),
+            text(
+                "Budgets, Pläne, Rezeptbücher",
+                "Jedes hat einen eigenen, zufälligen Schlüssel. Er liegt nur in den Konten derer, die dabei sind. \
+                 Ein Einladungslink trägt ihn im Teil nach dem «#»: Diesen Teil schickt der Browser nie an einen \
+                 Server. Mit «Schlüssel erneuern» wird alles mit einem neuen Schlüssel verschlüsselt, und wer den \
+                 alten hatte, ist draussen.",
+            ),
+            text(
+                "Dein Konto",
+                "Dein Konto ist ein verschlüsselter Schlüsselbund mit den Schlüsseln all deiner Bereiche. Er ist mit \
+                 einem zufälligen Kontoschlüssel verschlüsselt. Diesen Kontoschlüssel gibt es zweimal verpackt: \
+                 einmal mit deinem Passwort und einmal mit deinem Wiederherstellungsschlüssel (160 zufällige Bits). \
+                 Dein Passwort wird nirgends gespeichert und nie gesendet. Dein Gerät behält den Kontoschlüssel so, \
+                 dass er sich benutzen, aber nicht auslesen lässt.",
+            ),
+            text(
+                "Der Zugang",
+                "Dein Zugangslink enthält einen persönlichen GitHub-Token, der nur das Daten-Repository öffnet und \
+                 abläuft. Im Konto steht von ihm nur ein Fingerabdruck. Für die Anmeldung ohne Link liegt er \
+                 zusätzlich mit deinem Passwort verschlüsselt auf der Website. Den Namen dieser Datei errechnet die \
+                 App aus Benutzername und Passwort, und die Website zeigt keine Liste ihrer Dateien. Ohne dein \
+                 Passwort findet sie also niemand, und jeder Rateversuch ist eine Anfrage an die Website.",
+            ),
+            text(
+                "Wo die Grenzen sind",
+                "Wer einen Zugang hat, sieht Benutzernamen, die Namen der Bereiche und wer wann etwas geändert hat. \
+                 Mit einem Zugang lassen sich Dateien auch löschen, ihr Verlauf bleibt aber bei GitHub. Und die \
+                 Kontodateien lassen sich damit lesen, um darin Passwörter durchzuprobieren. Darum verlangt die App ein Passwort, das schwer zu erraten ist. Wer \
+                 dein entsperrtes Gerät in der Hand hat, kommt an deine Daten: Abmelden löscht die Schlüssel vom \
+                 Gerät. Und die Verschlüsselung schützt dich vor GitHub und vor anderen Nutzern, nicht vor dem Code \
+                 selbst: Wer die Apps ändern kann, könnte eine Version ausliefern, die Schlüssel abgreift. Da \
+                 vertraust du dem Admin.",
+            ),
+        ],
+    },
+    Topic {
         title: "Gemeinsam nutzen",
         hint: "Budget, Essensplan oder Rezeptbuch teilen",
         blocks: &[

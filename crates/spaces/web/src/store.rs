@@ -20,26 +20,32 @@ use crate::browser::{load_setting, now_iso, now_millis, setting_keys, store_sett
 use crate::config::{SpaceApp, app};
 use crate::device::load_person;
 
-/// The published login with this file name (see `spaces_core::account::login_file_name`),
-/// from the website; None if there is none (yet). In development the
-/// development store stands in for the website.
-pub async fn fetch_published_login(file_name: &str, username: &str) -> Result<Option<String>, Error> {
-    use spaces_core::account::{LOGIN_PATH, account_path, parse_account_file, published_login};
+/// The login published under this name (see `spaces_core::account::login_name`),
+/// from the website; None if there is none. In development the development
+/// store stands in for the website.
+pub async fn fetch_published_login(name: &str) -> Result<Option<String>, Error> {
+    use spaces_core::account::{LOGIN_PATH, parse_account_file, published_login};
     // A new query each time: neither the browser nor GitHub's servers answer with an old copy.
-    let url = format!("{LOGIN_PATH}/{}?t={}", encode(file_name), now_millis() as u64);
+    let url = format!("{LOGIN_PATH}/{}.json?t={}", encode(name), now_millis() as u64);
     let init = RequestInit::new();
     init.set_cache(RequestCache::NoStore);
     let response = JsFuture::from(window().fetch_with_str_and_init(&url, &init)).await.map_err(|_| Error::Offline)?;
     let response: Response = response.unchecked_into();
     if response.status() == 404 {
         if cfg!(debug_assertions) {
-            // The accounts' development store, as `root_of` names it.
-            let key = format!("spaces:dev-repo:{}", account_path(username));
-            let versions: Vec<StoredVersion> =
-                load_setting(&key).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-            let file = live(&versions);
-            let login = file.and_then(|f| published_login(&parse_account_file(&f.text, username).ok()?));
-            return Ok(login.map(|l| serde_json::to_string(&l).expect("logins serialize")));
+            // The accounts in the development store (as `root_of` names it), like the workflow sees them.
+            let prefix = "spaces:dev-repo:users/";
+            for key in setting_keys(prefix) {
+                let Some(username) = key[prefix.len()..].strip_suffix(".json") else { continue };
+                let versions: Vec<StoredVersion> =
+                    load_setting(&key).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+                let Some(file) = live(&versions) else { continue };
+                let Ok(parsed) = parse_account_file(&file.text, username) else { continue };
+                if let Some((_, login)) = published_login(&parsed).filter(|(n, _)| n == name) {
+                    return Ok(Some(serde_json::to_string(&login).expect("logins serialize")));
+                }
+            }
+            return Ok(None);
         }
         return Ok(None);
     }

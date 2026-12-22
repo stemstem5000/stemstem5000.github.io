@@ -13,7 +13,7 @@ use std::rc::Rc;
 use spaces_core::Error;
 use spaces_core::account::{
     Account, Keyring, LoginSecret, change_password, change_username, create_account, enable_login, entry_key,
-    find_account, keyring_entry, load_account, login_file_name, normalize_username, open_published_login,
+    find_account, keyring_entry, load_account, login_name, normalize_username, open_published_login,
     recover_account, renew_recovery_key, save_account, show_recovery_key, sign_in,
 };
 use spaces_core::links::AccessGrant;
@@ -120,12 +120,13 @@ pub async fn sign_in_with(username: &str, password: &str) -> Result<String, Erro
 pub async fn sign_in_by_name(username: &str, password: &str) -> Result<String, Error> {
     let wrong = || Error::Other("Benutzername oder Passwort stimmt nicht.".into());
     let name = normalize_username(username).map_err(|_| wrong())?;
-    let file = login_file_name(&WebCrypto, &name).await?;
-    let Some(text) = fetch_published_login(&file, &name).await? else {
+    let file = login_name(&WebCrypto, &name, password, DEFAULT_ITERATIONS).await?;
+    // Without the right password there is no file: the website cannot tell which was wrong.
+    let Some(text) = fetch_published_login(&file).await? else {
         return Err(Error::Other(
-            "Zu diesem Benutzernamen gibt es noch keine Anmeldung ohne Link. Ein neues Konto ist nach ein paar \
-             Minuten so weit. Bei einem älteren Konto öffnest du einmal deinen Zugangslink und richtest es auf der \
-             Startseite unter «Einstellungen» ein."
+            "Benutzername oder Passwort stimmt nicht. Oder dein Konto ist noch nicht so weit: Ein neues ist es nach \
+             ein paar Minuten. Bei einem älteren öffnest du einmal deinen Zugangslink und richtest unter \
+             «Einstellungen» «Anmelden ohne Link» ein."
                 .into(),
         ));
     };
@@ -160,7 +161,7 @@ pub async fn recover_with(username: &str, recovery_key: &str, new_password: &str
 
 /// Whether new browsers can sign in to this account by name (None if unknown, e.g. offline).
 pub async fn has_login(app: &'static SpaceApp) -> Option<bool> {
-    Some(current_in(app).await.ok()??.login.is_some())
+    Some(current_in(app).await.ok()??.login.as_ref().is_some_and(spaces_core::account::Login::is_published))
 }
 
 /// Lets new browsers sign in to this account with username and password.

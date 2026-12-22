@@ -17,6 +17,16 @@ pub const NEWS: &[News] = &[
     News {
         date: "2026-12-22",
         app: "Alle Apps",
+        title: "Anmelden ohne Link, besser geschützt",
+        text: "Die Datei für die Anmeldung ohne Link hat jetzt einen Namen, den die App aus Benutzername und Passwort \
+               errechnet. Ohne dein Passwort findet sie niemand, und Raten geht nur noch Versuch für Versuch über \
+               die Website. Hast du «Anmelden ohne Link» schon gestern eingerichtet, gib unter «Einstellungen» \
+               einmal dein Passwort ein. Wie die Apps deine Daten schützen, steht neu unter «Über die Apps» bei \
+               «Sicherheit im Detail».",
+    },
+    News {
+        date: "2026-12-22",
+        app: "Alle Apps",
         title: "Anmelden ohne Link",
         text: "Auf einem neuen Gerät genügen jetzt Benutzername und Passwort: Tippe oben rechts auf «Anmelden», \
                einen Zugangslink brauchst du dafür nicht mehr. Hast du dein Konto schon länger, richte es einmal \

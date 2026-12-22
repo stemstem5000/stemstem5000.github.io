@@ -1,7 +1,7 @@
 //! Accounts: username, password and the keyring of a person's spaces.
 
 use spaces_core::account::{
-    Keyring, LoginSecret, change_password, enable_login, login_file_name, new_password_problem, open_published_login,
+    Keyring, LoginSecret, change_password, enable_login, login_name, new_password_problem, open_published_login,
     parse_account_file, published_login, change_username, normalize_recovery_key, recover_account, renew_recovery_key,
     show_recovery_key, sign_in_with, account_path, create_account, entry_key, find_account, keyring_entry, list_accounts, load_account,
     merge_keyrings, normalize_username, save_account, sign_in, token_fingerprint,
@@ -302,10 +302,15 @@ fn a_first_version_account_gets_its_own_key_when_signing_in() {
     assert!(reloaded.keyring.get("budget", ID).is_some());
 }
 
-fn published(store: &MemoryStore, crypto: &TestCrypto, username: &str) -> Option<String> {
+/// The published login of the account, if any: (name, text).
+fn published_as(store: &MemoryStore, username: &str) -> Option<(String, String)> {
     let text = block_on(store.read(&account_path(username))).unwrap()?.text;
     let file = parse_account_file(&text, username).unwrap();
-    published_login(&file).map(|p| serde_json::to_string(&p).unwrap())
+    published_login(&file).map(|(name, p)| (name, serde_json::to_string(&p).unwrap()))
+}
+
+fn published(store: &MemoryStore, _crypto: &TestCrypto, username: &str) -> Option<String> {
+    published_as(store, username).map(|(_, text)| text)
 }
 
 #[test]
@@ -332,8 +337,12 @@ fn a_new_browser_signs_in_with_the_published_login() {
     assert_eq!(wrong.to_string(), "Benutzername oder Passwort stimmt nicht.");
     // Another account's file does not open under this name.
     assert!(block_on(open_published_login(&crypto, "bert", PASSWORD, &text)).is_err());
-    let name = block_on(login_file_name(&crypto, "anna")).unwrap();
-    assert!(name.ends_with(".json") && !name.contains("anna"));
+    // Published under a name only the password leads to.
+    let (name, _) = published_as(&store, "anna").unwrap();
+    assert_eq!(name, block_on(login_name(&crypto, "anna", PASSWORD, 1000)).unwrap());
+    assert_eq!(name.len(), 64);
+    assert_ne!(name, block_on(login_name(&crypto, "anna", "falsches passwort", 1000)).unwrap());
+    assert_ne!(name, block_on(login_name(&crypto, "bert", PASSWORD, 1000)).unwrap());
 }
 
 #[test]
@@ -350,9 +359,12 @@ fn the_login_follows_new_tokens_passwords_and_names() {
     // An older device signing in again changes nothing.
     block_on(sign_in(&store, &crypto, "anna", PASSWORD, "github_pat_anna")).unwrap();
     assert_eq!(token("anna", PASSWORD), "github_pat_neu");
-    // A new password keeps the token.
+    // A new password keeps the token, under a new name.
+    let (before, _) = published_as(&store, "anna").unwrap();
     block_on(change_password(&store, &crypto, "anna", PASSWORD, "tisch lampe regen vogel", "github_pat_anna", 1000)).unwrap();
     assert_eq!(token("anna", "tisch lampe regen vogel"), "github_pat_neu");
+    assert_eq!(published_as(&store, "anna").unwrap().0, block_on(login_name(&crypto, "anna", "tisch lampe regen vogel", 1000)).unwrap());
+    assert_ne!(published_as(&store, "anna").unwrap().0, before);
     block_on(change_username(&store, &crypto, "anna", "tisch lampe regen vogel", "anna.b", 1000)).unwrap();
     assert_eq!(token("anna.b", "tisch lampe regen vogel"), "github_pat_neu");
     // The recovery key cannot read the old login: this device's token replaces it.
@@ -384,4 +396,21 @@ fn a_strong_password_can_turn_the_login_on_later() {
     assert!(published(&store, &crypto, "anna").is_none());
     block_on(enable_login(&store, &crypto, "anna", PASSWORD, "github_pat_anna", 1000)).unwrap();
     assert!(published(&store, &crypto, "anna").is_some());
+}
+
+#[test]
+fn a_login_of_the_first_days_gets_a_name() {
+    let (store, crypto) = (MemoryStore::new(), TestCrypto::new());
+    anna(&store, &crypto);
+    // As written before logins had names: not published.
+    let path = account_path("anna");
+    let current = block_on(store.read(&path)).unwrap().unwrap();
+    let mut raw: serde_json::Value = serde_json::from_str(&current.text).unwrap();
+    raw["login"].as_object_mut().unwrap().remove("name");
+    block_on(store.write(&path, &raw.to_string(), Some(&current.sha), "alt")).unwrap();
+    assert!(published(&store, &crypto, "anna").is_none());
+    // Entering the password once (settings, or signing in) names it and keeps the token.
+    block_on(enable_login(&store, &crypto, "anna", PASSWORD, "github_pat_anderes", 1000)).unwrap();
+    let text = published(&store, &crypto, "anna").unwrap();
+    assert_eq!(block_on(open_published_login(&crypto, "anna", PASSWORD, &text)).unwrap().token, "github_pat_anna");
 }
