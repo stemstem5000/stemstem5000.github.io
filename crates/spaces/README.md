@@ -33,15 +33,26 @@ der Version 1 (Schlüsselbund direkt mit dem Passwort verschlüsselt) werden bei
 Anmelden oder in den Einstellungen umgestellt; Geräte, die noch den Passwort-Schlüssel halten,
 kommen damit an den Kontoschlüssel und bleiben angemeldet.
 
-- **Neues Gerät**: denselben Zugangslink noch einmal öffnen (der Admin kann ihn wieder
-  schicken); der Fingerabdruck findet das Konto, es braucht nur das Passwort. Alle Bereiche
-  aller Apps sind da und öffnen sich ohne Passphrase.
+- **Neues Gerät** (seit 2026-12-22): Benutzername und Passwort genügen. Die Kontodatei hat
+  dafür das Feld `login`: der Token und sein Ablaufdatum, verschlüsselt mit dem Schlüssel aus
+  dem Passwort. Ein Workflow in `app-data` (`.github/workflows/login.yml`) veröffentlicht bei
+  jedem Push auf `users/` nur diese Felder auf GitHub Pages, unter
+  `/app-data/login/<sha256("spaces-login:" + benutzername)>.json`. Der Browser lädt die Datei,
+  entschlüsselt den Token und meldet sich wie mit dem Zugangslink an. Wer die Datei hat, kann
+  Passwörter offline durchprobieren; darum muss ein neues Passwort schwer zu erraten sein
+  (`new_password_problem`: 16 Zeichen, oder 12 mit drei Zeichenarten, gezählt ohne bekannte
+  Wörter, Benutzername, Jahreszahlen, Wiederholungen und Folgen). Ältere Konten mit
+  schwächerem Passwort bekommen kein `login`, bis sie ein neues wählen; mit starkem Passwort
+  kommt es beim nächsten Anmelden oder unter «Einstellungen» → «Anmelden ohne Link». Ein
+  neuer Token (neuer Zugangslink), ein neues Passwort, der Wiederherstellungsschlüssel und ein
+  neuer Benutzername schreiben `login` neu. Den Zugangslink braucht es nur noch beim ersten Mal
+  und wenn der Token abgelaufen ist; er geht weiterhin auch auf einem neuen Gerät.
 - **Neuer Token** (abgelaufen): mit Benutzername und Passwort anmelden, der neue Fingerabdruck
   kommt dazu. Ein Token gehört zu höchstens einem Konto.
 - **Teilen**: Ein Einladungslink enthält den Bereich und seinen Schlüssel, keinen Token. Wer
   eingeladen ist, braucht ein eigenes Konto; danach liegt der Schlüssel in seinem Konto.
-- **Anmelden im Hub** (`#anmelden`, Knopf oben rechts): Zugangslink einfügen, falls das Gerät
-  noch keinen hat, dann Konto anlegen oder anmelden. Ein im Hub geöffneter Zugangslink führt
+- **Anmelden im Hub** (`#anmelden`, Knopf oben rechts) und auf den Startseiten der Apps:
+  mit Benutzername und Passwort, oder Zugangslink einfügen, dann Konto anlegen oder anmelden. Ein im Hub geöffneter Zugangslink führt
   direkt dorthin.
 - **Einstellungen** (Hub, `#einstellungen`; das Zahnrad oben rechts im Hub und auf den
   Startseiten der Apps): Wiederherstellungsschlüssel anzeigen oder neu

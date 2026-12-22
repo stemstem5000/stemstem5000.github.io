@@ -12,9 +12,11 @@ use std::rc::Rc;
 
 use spaces_core::Error;
 use spaces_core::account::{
-    Account, Keyring, change_password, change_username, create_account, entry_key, find_account, keyring_entry,
-    load_account, recover_account, renew_recovery_key, save_account, show_recovery_key, sign_in,
+    Account, Keyring, LoginSecret, change_password, change_username, create_account, enable_login, entry_key,
+    find_account, keyring_entry, load_account, login_file_name, normalize_username, open_published_login,
+    recover_account, renew_recovery_key, save_account, show_recovery_key, sign_in,
 };
+use spaces_core::links::AccessGrant;
 use spaces_core::crypto::{Crypto, DEFAULT_ITERATIONS, KdfParams};
 use spaces_core::encoding::base64_to_bytes;
 use spaces_core::space::Member;
@@ -24,9 +26,11 @@ use web_sys::CryptoKey;
 
 use crate::browser::{load_setting, now_iso, remove_setting, setting_keys, store_setting};
 use crate::config::{SpaceApp, app};
-use crate::device::{StoredKey, load_own_access, load_spaces, store_key};
+use crate::device::{
+    StoredKey, clear_own_access, load_own_access, load_spaces, store_grant, store_key, token_expiry,
+};
 use crate::idb::KeyValueDb;
-use crate::store::{Store, open_account_store};
+use crate::store::{Store, fetch_published_login, open_account_store};
 use crate::web_crypto::WebCrypto;
 
 const USER_KEY: &str = "spaces:user";
@@ -93,27 +97,78 @@ pub async fn token_owner() -> Result<Option<String>, Error> {
     find_account(&*store()?, &WebCrypto, &token).await
 }
 
+/// This device's own token and its expiry, for the account's login.
+fn own_login() -> Result<LoginSecret, Error> {
+    let token = load_own_access().ok_or(Error::Access)?;
+    Ok(LoginSecret { expires: token_expiry(&token), token })
+}
+
 /// Creates the person's account and signs this device in. The username.
 pub async fn create(username: &str, password: &str) -> Result<String, Error> {
-    let token = load_own_access().ok_or(Error::Access)?;
-    let account = create_account(&*store()?, &WebCrypto, username, password, &token, DEFAULT_ITERATIONS).await?;
+    let account = create_account(&*store()?, &WebCrypto, username, password, own_login()?, DEFAULT_ITERATIONS).await?;
     Ok(remember(account).await)
 }
 
 /// Signs this device in. The username.
 pub async fn sign_in_with(username: &str, password: &str) -> Result<String, Error> {
-    let token = load_own_access().ok_or(Error::Access)?;
-    let account = sign_in(&*store()?, &WebCrypto, username, password, &token).await?;
+    let account = sign_in(&*store()?, &WebCrypto, username, password, own_login()?).await?;
     Ok(remember(account).await)
+}
+
+/// Signs in a browser that has no access link: the account's published login
+/// gives the token (see `spaces_core::account`). The username.
+pub async fn sign_in_by_name(username: &str, password: &str) -> Result<String, Error> {
+    let wrong = || Error::Other("Benutzername oder Passwort stimmt nicht.".into());
+    let name = normalize_username(username).map_err(|_| wrong())?;
+    let file = login_file_name(&WebCrypto, &name).await?;
+    let Some(text) = fetch_published_login(&file, &name).await? else {
+        return Err(Error::Other(
+            "Zu diesem Benutzernamen gibt es noch keine Anmeldung ohne Link. Ein neues Konto ist nach ein paar \
+             Minuten so weit. Bei einem älteren Konto öffnest du einmal deinen Zugangslink und richtest es auf der \
+             Startseite unter «Einstellungen» ein."
+                .into(),
+        ));
+    };
+    let secret = open_published_login(&WebCrypto, &name, password, &text).await?;
+    store_grant(&AccessGrant { token: secret.token.clone(), expires: secret.expires.clone(), name: None });
+    let result = sign_in_with(&name, password).await;
+    match result {
+        Ok(user) => Ok(user),
+        Err(error) => {
+            clear_own_access();
+            Err(match error {
+                Error::Access => Error::Other(
+                    "Dein Zugang ist abgelaufen. Bitte den Admin um einen neuen Zugangslink und öffne ihn; danach \
+                     geht es wieder mit Benutzername und Passwort."
+                        .into(),
+                ),
+                // Published before a new password: the old one opens the login, not the account.
+                other => other,
+            })
+        }
+    }
 }
 
 /// Signs this device in with the recovery key and sets a new password. The username.
 pub async fn recover_with(username: &str, recovery_key: &str, new_password: &str) -> Result<String, Error> {
-    let token = load_own_access().ok_or(Error::Access)?;
     let store = store()?;
     let account =
-        recover_account(&*store, &WebCrypto, username, recovery_key, new_password, &token, DEFAULT_ITERATIONS).await?;
+        recover_account(&*store, &WebCrypto, username, recovery_key, new_password, own_login()?, DEFAULT_ITERATIONS)
+            .await?;
     Ok(remember(account).await)
+}
+
+/// Whether new browsers can sign in to this account by name (None if unknown, e.g. offline).
+pub async fn has_login(app: &'static SpaceApp) -> Option<bool> {
+    Some(current_in(app).await.ok()??.login.is_some())
+}
+
+/// Lets new browsers sign in to this account with username and password.
+pub async fn turn_on_login(app: &'static SpaceApp, password: &str) -> Result<(), Error> {
+    let username = signed_in_or_fail()?;
+    let account = enable_login(&*store_of(app)?, &WebCrypto, &username, password, own_login()?, DEFAULT_ITERATIONS).await?;
+    remember(account).await;
+    Ok(())
 }
 
 // Settings (in the hub). Each needs the password and works on the newest
@@ -144,7 +199,8 @@ pub async fn new_recovery_key(app: &'static SpaceApp, password: &str) -> Result<
 /// A new password; the person's other devices stay signed in.
 pub async fn set_new_password(app: &'static SpaceApp, old: &str, new: &str) -> Result<(), Error> {
     let username = signed_in_or_fail()?;
-    let account = change_password(&*store_of(app)?, &WebCrypto, &username, old, new, DEFAULT_ITERATIONS).await?;
+    let login = own_login()?;
+    let account = change_password(&*store_of(app)?, &WebCrypto, &username, old, new, login, DEFAULT_ITERATIONS).await?;
     remember(account).await;
     Ok(())
 }

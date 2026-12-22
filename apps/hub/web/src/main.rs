@@ -24,7 +24,7 @@ use spaces_web::state::fill_space_lists;
 use spaces_web::browser::{app_url, location_hash, replace_url, scroll_to_top, window};
 use spaces_web::components::admin::{AccessLinkForm, AccountOverview, AdminGate, SpaceOverview};
 use spaces_web::components::settings::AccountSettings;
-use spaces_web::components::start::{AccountForm, RequestCard, gear_icon, mark_hub_shown};
+use spaces_web::components::start::{AccountForm, NameSignIn, RequestCard, gear_icon, mark_hub_shown};
 use spaces_web::device::{load_own_access, store_grant};
 
 /// The apps with shared spaces. The first one (Budget) also opens the admin area, so it stays first.
@@ -165,12 +165,13 @@ fn SignIn(welcomed: RwSignal<bool>, #[prop(into)] on_back: Callback<()>) -> impl
                     .into_any()
                 } else {
                     view! {
+                        <NameSignIn on_signed_in=done />
                         <form class="card stack" on:submit=paste>
                             <h2>"Zugangslink einfügen"</h2>
                             <p class="muted">
-                                "Zum Anmelden brauchst du deinen persönlichen Zugangslink, den du vom Admin bekommen hast. "
-                                "Öffne ihn auf diesem Gerät oder füge ihn hier ein. Danach meldest du dich mit "
-                                "Benutzername und Passwort an, oder legst beim ersten Mal dein Konto an."
+                                "Beim ersten Mal brauchst du deinen persönlichen Zugangslink, den du vom Admin bekommen "
+                                "hast: Öffne ihn auf diesem Gerät oder füge ihn hier ein, dann legst du dein Konto an. "
+                                "Auch mit einem neuen Link, weil der alte abgelaufen ist, geht es hier weiter."
                             </p>
                             <label class="field" class:field--invalid=move || bad.get()>
                                 <span class="field__label">"Zugangslink"</span>

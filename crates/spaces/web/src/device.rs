@@ -73,6 +73,11 @@ pub fn store_access(token: &str) {
     store_setting(ACCESS_KEY, token.trim());
 }
 
+/// Forgets the person's own token, e.g. one a failed sign-in by name just stored.
+pub fn clear_own_access() {
+    remove_setting(OWN_TOKEN_KEY);
+}
+
 pub fn clear_access() {
     remove_setting(ACCESS_KEY);
     remove_setting(OWN_TOKEN_KEY);

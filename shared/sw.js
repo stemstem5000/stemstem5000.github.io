@@ -67,6 +67,9 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET' || url.origin !== scope.origin || !url.href.startsWith(pageUrl)) {
     return; // GitHub and everything outside the app: straight to the network
   }
+  if (url.pathname.startsWith('/app-data/')) {
+    return; // the published logins (another site): always fresh, never stored
+  }
   if (request.mode === 'navigate') {
     event.respondWith(page(event));
   } else if (url.searchParams.has('v')) {

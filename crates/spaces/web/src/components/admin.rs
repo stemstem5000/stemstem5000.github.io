@@ -394,7 +394,7 @@ pub fn AccessLinkForm(
             <p class="muted">
                 "Jede Person bekommt ihren eigenen Token als persönlichen Zugangslink. Damit legt sie einmal ihr Konto "
                 "an (Benutzername und Passwort) und danach eigene Bereiche, in allen Apps. Lesen kann sie nur Bereiche, "
-                "zu denen sie eingeladen ist. Braucht sie ihn auf einem neuen Gerät, schickst du denselben Link noch einmal."
+                "zu denen sie eingeladen ist. Auf neuen Geräten meldet sie sich danach mit Benutzername und Passwort an, ohne Link."
             </p>
             <ol class="steps">
                 <li>

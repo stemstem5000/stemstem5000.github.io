@@ -5,11 +5,13 @@
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use spaces_core::account::{MAX_USERNAME, MIN_PASSWORD};
+use spaces_core::account::{MAX_USERNAME, new_password_problem};
 
 use crate::account::{
-    new_recovery_key, reveal_recovery_key, set_new_password, set_new_username, sign_out, signed_in_user,
+    has_login, new_recovery_key, reveal_recovery_key, set_new_password, set_new_username, sign_out, signed_in_user,
+    turn_on_login,
 };
+use crate::components::start::password_hint;
 use crate::browser::{confirm, copy_to_clipboard, window};
 use crate::config::SpaceApp;
 
@@ -123,7 +125,8 @@ fn password_card(app: &'static SpaceApp) -> impl IntoView {
     let busy = RwSignal::new(false);
     let error = RwSignal::new(None::<String>);
     let success = RwSignal::new(None::<String>);
-    let too_short = move || new.with(|p| p.chars().count() < MIN_PASSWORD);
+    let problem = move || new.with(|p| new_password_problem(p, &signed_in_user().unwrap_or_default()));
+    let too_short = move || problem().is_some();
     let mismatch = move || repeat.with(|r| !r.is_empty() && *r != new.get());
     let ready = move || !current.with(String::is_empty) && !too_short() && new.get() == repeat.get();
     let submit = move |ev: leptos::ev::SubmitEvent| {
@@ -159,9 +162,13 @@ fn password_card(app: &'static SpaceApp) -> impl IntoView {
             <h2>"Passwort ändern"</h2>
             {password_input(current, "Aktuelles Passwort", "current-password")}
             <label class="field" class:field--invalid=move || !new.with(String::is_empty) && too_short()>
-                <span class="field__label">"Neues Passwort (mindestens " {MIN_PASSWORD} " Zeichen, z. B. vier Wörter)"</span>
+                <span class="field__label">"Neues Passwort"</span>
                 <input type="password" autocomplete="new-password"
                     prop:value=move || new.get() on:input=move |ev| new.set(event_target_value(&ev)) />
+                {move || match problem() {
+                    Some(p) if !new.with(String::is_empty) => view! { <span class="field__error">{p}</span> }.into_any(),
+                    _ => view! { <span class="field__hint">{password_hint()}</span> }.into_any(),
+                }}
             </label>
             <label class="field" class:field--invalid=mismatch>
                 <span class="field__label">"Neues Passwort wiederholen"</span>
@@ -176,6 +183,67 @@ fn password_card(app: &'static SpaceApp) -> impl IntoView {
             </div>
             {messages(error, success)}
         </form>
+    }
+}
+
+/// For accounts from before: lets new browsers sign in with username and
+/// password. Shows nothing once that works.
+fn login_card(app: &'static SpaceApp) -> impl IntoView {
+    let enabled = RwSignal::new(None::<bool>);
+    spawn_local(async move {
+        enabled.try_set(has_login(app).await);
+    });
+    let password = RwSignal::new(String::new());
+    let busy = RwSignal::new(false);
+    let error = RwSignal::new(None::<String>);
+    let success = RwSignal::new(None::<String>);
+    let submit = move |ev: leptos::ev::SubmitEvent| {
+        ev.prevent_default();
+        if busy.get_untracked() || password.with_untracked(String::is_empty) {
+            return;
+        }
+        busy.set(true);
+        error.set(None);
+        let secret = password.get_untracked();
+        spawn_local(async move {
+            let result = turn_on_login(app, &secret).await;
+            busy.try_set(false);
+            match result {
+                Ok(()) => {
+                    password.try_set(String::new());
+                    success.try_set(Some(
+                        "Eingerichtet. In ein paar Minuten meldest du dich auf neuen Geräten mit Benutzername und \
+                         Passwort an."
+                            .into(),
+                    ));
+                }
+                Err(e) => {
+                    error.try_set(Some(e.to_string()));
+                }
+            }
+        });
+    };
+    move || {
+        (enabled.get() == Some(false)).then(|| {
+            view! {
+                <form class="card stack" on:submit=submit>
+                    <h2>"Anmelden ohne Link"</h2>
+                    <p class="muted">
+                        "Auf neuen Geräten meldest du dich mit Benutzername und Passwort an, ohne Zugangslink. "
+                        "Dafür liegt dein Zugang, mit deinem Passwort verschlüsselt, öffentlich auf der Website: Wer "
+                        "dein Passwort errät, kommt in dein Konto. Darum geht das nur mit einem Passwort, das schwer zu "
+                        "erraten ist – sonst wähle unten zuerst ein neues."
+                    </p>
+                    {password_input(password, "Dein Passwort", "current-password")}
+                    <div>
+                        <button type="submit" class="button" disabled=move || busy.get() || password.with(String::is_empty)>
+                            {move || if busy.get() { "Einen Moment …" } else { "Einrichten" }}
+                        </button>
+                    </div>
+                    {messages(error, success)}
+                </form>
+            }
+        })
     }
 }
 
@@ -251,7 +319,7 @@ pub fn AccountSettings(app: &'static SpaceApp) -> impl IntoView {
     let leave = move |_| {
         if !confirm(
             "Auf diesem Gerät abmelden? Es vergisst deinen Zugang und die Schlüssel deiner Bereiche, in allen Apps. \
-             Zum Anmelden brauchst du wieder deinen Zugangslink und dein Passwort.",
+             Zum Anmelden brauchst du wieder Benutzername und Passwort.",
         ) {
             return;
         }
@@ -268,6 +336,7 @@ pub fn AccountSettings(app: &'static SpaceApp) -> impl IntoView {
                 <button type="button" class="button button--ghost" on:click=leave>"Auf diesem Gerät abmelden"</button>
             </div>
         </section>
+        {login_card(app)}
         {recovery_card(app)}
         {password_card(app)}
         {username_card(app, user)}

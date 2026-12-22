@@ -5,7 +5,7 @@
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use spaces_core::account::{MAX_USERNAME, MIN_PASSWORD};
+use spaces_core::account::{MAX_USERNAME, new_password_problem};
 use spaces_core::crypto::{new_random_key, random_key_params};
 use spaces_core::device::KnownSpace;
 use spaces_core::links::{
@@ -18,8 +18,8 @@ use wasm_bindgen::JsCast;
 use super::gate::Starter;
 use super::switcher::space_name;
 use crate::account::{
-    add_space, cached_member, create as create_account, recover_with, sign_in_with, signed_in_user,
-    token_owner,
+    add_space, cached_member, create as create_account, recover_with, sign_in_by_name, sign_in_with,
+    signed_in_user, token_owner,
 };
 use crate::browser::{app_url, can_share, copy_to_clipboard, now_iso, share, window};
 use crate::config::app;
@@ -206,7 +206,9 @@ fn account_form(on_signed_in: Callback<String>) -> impl IntoView {
             }
         }
     });
-    let too_short = move || password.with(|p| p.chars().count() < MIN_PASSWORD);
+    // What is wrong with a new password; None once it is hard enough to guess.
+    let problem = move || password.with(|p| new_password_problem(p, &username.get()));
+    let too_short = move || problem().is_some();
     let mismatch = move || repeat.with(|r| !r.is_empty() && *r != password.get());
     let ready = move || match mode.get() {
         Mode::Checking => false,
@@ -259,8 +261,8 @@ fn account_form(on_signed_in: Callback<String>) -> impl IntoView {
     let intro = move || match mode.get() {
         Mode::Checking => "Lade …".to_owned(),
         Mode::Create => "Einmal Benutzername und Passwort wählen. Dein Konto merkt sich die Schlüssel all deiner \
-            Bereiche, in allen Apps: Auf einem neuen Gerät öffnest du deinen Zugangslink und gibst nur noch das \
-            Passwort ein. Niemand sonst kann das Konto lesen, auch der Admin nicht."
+            Bereiche, in allen Apps: Auf einem neuen Gerät meldest du dich nur noch mit Benutzername und Passwort \
+            an, ohne Link. Niemand sonst kann das Konto lesen, auch der Admin nicht."
             .to_owned(),
         Mode::Recover => "Passwort vergessen? Mit deinem Wiederherstellungsschlüssel setzt du ein neues. Du findest \
             ihn dort, wo du ihn aufgeschrieben hast (angezeigt wird er auf der Startseite unter «Einstellungen»)."
@@ -301,13 +303,15 @@ fn account_form(on_signed_in: Callback<String>) -> impl IntoView {
             </Show>
             <label class="field" hidden=checking
                 class:field--invalid=move || new_password() && !password.with(String::is_empty) && too_short()>
-                <span class="field__label">{move || if new_password() {
-                    format!("{} (mindestens {MIN_PASSWORD} Zeichen, z. B. vier Wörter)", if recovering() { "Neues Passwort" } else { "Passwort" })
-                } else {
-                    "Passwort".to_owned()
-                }}</span>
+                <span class="field__label">{move || if recovering() { "Neues Passwort" } else { "Passwort" }}</span>
                 <input type="password" autocomplete=move || if new_password() { "new-password" } else { "current-password" }
                     prop:value=move || password.get() on:input=move |ev| password.set(event_target_value(&ev)) />
+                <Show when=new_password>
+                    {move || match problem() {
+                        Some(p) if !password.with(String::is_empty) => view! { <span class="field__error">{p}</span> }.into_any(),
+                        _ => view! { <span class="field__hint">{password_hint()}</span> }.into_any(),
+                    }}
+                </Show>
             </label>
             <Show when=new_password>
                 <label class="field" class:field--invalid=mismatch>
@@ -319,9 +323,9 @@ fn account_form(on_signed_in: Callback<String>) -> impl IntoView {
             </Show>
             <Show when=creating>
                 <p class="muted">
-                    "Lege das Passwort im Passwortmanager ab. Für den Fall, dass du es vergisst, bekommt dein Konto "
-                    "einen Wiederherstellungsschlüssel: Auf der Startseite unter «Einstellungen» kannst du ihn anzeigen "
-                    "und aufschreiben. Ohne Passwort und ohne ihn kommt niemand mehr an deine Bereiche."
+                    "Für den Fall, dass du das Passwort vergisst, bekommt dein Konto einen Wiederherstellungsschlüssel: "
+                    "Auf der Startseite unter «Einstellungen» kannst du ihn anzeigen und aufschreiben. Ohne Passwort und "
+                    "ohne ihn kommt niemand mehr an deine Bereiche."
                 </p>
             </Show>
             <button type="submit" class="button button--primary" hidden=checking disabled=move || busy.get() || !ready()>
@@ -345,6 +349,68 @@ fn account_form(on_signed_in: Callback<String>) -> impl IntoView {
                     {move || if creating() { "Ich habe schon ein Konto" } else { "Ich habe noch kein Konto" }}
                 </button>
             </Show>
+            {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
+        </form>
+    }
+}
+
+/// Under a field for a new password.
+pub fn password_hint() -> &'static str {
+    "Am besten lässt du deinen Passwortmanager (z. B. den des Browsers oder des Handys) ein Passwort erzeugen und \
+     speichern. Sonst: mindestens 16 Zeichen, z. B. vier zufällige Wörter. Weil man sich damit auf jedem Gerät \
+     anmeldet, prüft die App, dass es schwer zu erraten ist."
+}
+
+/// Signing in on a browser without access link, with username and password
+/// alone. `on_signed_in` gets the username.
+#[component]
+pub fn NameSignIn(#[prop(into)] on_signed_in: Callback<String>) -> impl IntoView {
+    let username = RwSignal::new(String::new());
+    let password = RwSignal::new(String::new());
+    let busy = RwSignal::new(false);
+    let error = RwSignal::new(None::<String>);
+    let ready = move || !username.with(|u| u.trim().is_empty()) && !password.with(String::is_empty);
+    let submit = move |ev: leptos::ev::SubmitEvent| {
+        ev.prevent_default();
+        if !ready() || busy.get_untracked() {
+            return;
+        }
+        busy.set(true);
+        error.set(None);
+        let (name, secret) = (username.get_untracked(), password.get_untracked());
+        spawn_local(async move {
+            let result = sign_in_by_name(&name, &secret).await;
+            busy.try_set(false);
+            match result {
+                Ok(user) => on_signed_in.run(user),
+                Err(e) => {
+                    error.try_set(Some(e.to_string()));
+                }
+            }
+        });
+    };
+    view! {
+        <form class="card start-card setup" on:submit=submit>
+            <h2>"Anmelden"</h2>
+            <p class="muted">"Mit Benutzername und Passwort deines Kontos, für alle Apps."</p>
+            <label class="field">
+                <span class="field__label">"Benutzername"</span>
+                <input autocomplete="username" autocapitalize="none" spellcheck="false"
+                    maxlength=MAX_USERNAME.to_string() placeholder="z. B. anna"
+                    prop:value=move || username.get() on:input=move |ev| username.set(event_target_value(&ev)) />
+            </label>
+            <label class="field">
+                <span class="field__label">"Passwort"</span>
+                <input type="password" autocomplete="current-password"
+                    prop:value=move || password.get() on:input=move |ev| password.set(event_target_value(&ev)) />
+            </label>
+            <button type="submit" class="button button--primary" disabled=move || busy.get() || !ready()>
+                {move || if busy.get() { "Einen Moment …" } else { "Anmelden" }}
+            </button>
+            <p class="muted">
+                "Noch kein Konto? Dafür brauchst du einmal deinen persönlichen Zugangslink vom Admin. "
+                "Passwort vergessen? Öffne deinen Zugangslink, dort geht es mit dem Wiederherstellungsschlüssel."
+            </p>
             {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
         </form>
     }
@@ -549,6 +615,10 @@ pub fn online_cards<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callba
         .into_any(),
         (true, None) => account_card(spaces).into_any(),
         (false, _) => view! {
+            <NameSignIn on_signed_in=move |user: String| {
+                has_access.set(true);
+                spaces.signed_in(user);
+            } />
             {paste_card(spaces, false, on_access, on_open)}
             <RequestCard subject=app().title />
         }
