@@ -16,6 +16,14 @@ pub struct News {
 pub const NEWS: &[News] = &[
     News {
         date: "2026-12-22",
+        app: "Finanzen",
+        title: "Weg zum Ziel in Vierteln",
+        text: "Unter «Projektion» zeigt «Weg zum Ziel» jetzt neben der Halbzeit auch, wie viel vom Ziel du nach \
+               einem Viertel und nach drei Vierteln der Zeit bis zur Pensionierung erreichst, wenn du dann mit \
+               Einzahlen aufhörst. Die Zeile «80 % geschafft» gibt es nicht mehr.",
+    },
+    News {
+        date: "2026-12-22",
         app: "Alle Apps",
         title: "Anmelden ohne Link, besser geschützt",
         text: "Die Datei für die Anmeldung ohne Link hat jetzt einen Namen, den die App aus Benutzername und Passwort \

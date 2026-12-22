@@ -333,8 +333,15 @@ fn goal_chart(projection: Projection, retirement_year: i32, scenario: Scenario) 
     let points: Vec<f64> = rows.iter().map(|r| r.goal_progress.max(0.0)).collect();
     let position = |year: Option<i32>| rows.iter().position(|r| Some(r.year) == year);
     let half = position(half_year);
-    let quarters: Vec<usize> = quarter_years
-        .map_or(Vec::new(), |(q, tq)| [position(Some(q)), position(Some(tq))].into_iter().flatten().collect());
+    // The points named in the curve, the most telling first: it keeps its name when two are too close.
+    let marks: Vec<(usize, &'static str)> = [
+        (half, "Halbzeit"),
+        (quarter_years.and_then(|(q, _)| position(Some(q))), "¼ der Zeit"),
+        (quarter_years.and_then(|(_, tq)| position(Some(tq))), "¾ der Zeit"),
+    ]
+    .into_iter()
+    .filter_map(|(i, name)| Some((i?, name)))
+    .collect();
     let last = rows.len() - 1;
     // The years to stop paying in that are worth a line below the curve, with what they stand for.
     let mut stops = vec![(now, "dieses Jahr".to_owned())];
@@ -367,23 +374,27 @@ fn goal_chart(projection: Projection, retirement_year: i32, scenario: Scenario) 
         let zero = scale.y(0.0);
         let area = format!("{line}L{:.2},{zero:.2}L{:.2},{zero:.2}Z", curve[curve.len() - 1].0, curve[0].0);
         let (x, y) = curve[now];
-        // The halfway year, not too close to this year's point: named on its left above the curve,
-        // without room there on its right below.
-        let halfway = half.filter(|i| curve[*i].0 - x > 90.0).map(|i| {
-            let (x, y) = curve[i];
-            let (anchor, dx, dy) = if x > LEFT + 90.0 { ("end", -10.0, -8.0) } else { ("start", 10.0, 36.0) };
-            view! {
-                <circle class="chart__goal-point" cx=x cy=y r="5"></circle>
-                <text class="chart__goal-name" x=x + dx y=y + dy - 16.0 text-anchor=anchor>"Halbzeit"</text>
-                <text class="chart__goal-label" x=x + dx y=y + dy text-anchor=anchor>
-                    {format!("{}: {}", chart_years[i], format_whole_percent(points[i]))}
-                </text>
-            }
-        });
-        // The quarters of the time, marked without a name: the table below names them.
-        let quarter_points = quarters
+        // Each mark is named on its left above the curve, without room there on its right below. A mark
+        // too close to this year's point or to one named before keeps only a small point.
+        let mut named = vec![x];
+        let mark_views = marks
             .iter()
-            .map(|i| view! { <circle class="chart__goal-quarter" cx=curve[*i].0 cy=curve[*i].1 r="3.5"></circle> })
+            .map(|&(i, name)| {
+                let (x, y) = curve[i];
+                if named.iter().any(|n| (x - n).abs() <= 90.0) {
+                    return view! { <circle class="chart__goal-quarter" cx=x cy=y r="3.5"></circle> }.into_any();
+                }
+                named.push(x);
+                let (anchor, dx, dy) = if x > LEFT + 90.0 { ("end", -10.0, -8.0) } else { ("start", 10.0, 36.0) };
+                view! {
+                    <circle class="chart__goal-point" cx=x cy=y r="5"></circle>
+                    <text class="chart__goal-name" x=x + dx y=y + dy - 16.0 text-anchor=anchor>{name}</text>
+                    <text class="chart__goal-label" x=x + dx y=y + dy text-anchor=anchor>
+                        {format!("{}: {}", chart_years[i], format_whole_percent(points[i]))}
+                    </text>
+                }
+                .into_any()
+            })
             .collect_view();
         // Below the curve, which rises to the right, but above the axis; left of the point if there is no room.
         let (anchor, dx) = if x > scale.width * 0.7 { ("end", -4.0) } else { ("start", 12.0) };
@@ -397,8 +408,7 @@ fn goal_chart(projection: Projection, retirement_year: i32, scenario: Scenario) 
             </text>
             <path d=area class="chart__goal-area"></path>
             <path d=line class="chart__goal-line"></path>
-            {quarter_points}
-            {halfway}
+            {mark_views}
             <circle class="chart__goal-point" cx=x cy=y r="5"></circle>
             <text class="chart__goal-label" x=x + dx y=y + dy text-anchor=anchor>
                 {format!("{year}: {}", format_whole_percent(progress))}
