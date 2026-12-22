@@ -32,6 +32,11 @@
 .header__title h1 { min-width: 0; }
 .header__title h1:not(.header__switcher) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* Safari on the iPhone lays a grey highlight over a tapped tab. The marker
+   (tabs.rs) slides there only afterwards, so the highlight looked like the
+   marker jumping to the new tab first and then back. */
+.tab { -webkit-tap-highlight-color: transparent; }
+
 /* The main tabs have two places only: at the right of the header, or at the
    bottom of the screen where the header is too narrow for both. They never
    wrap onto a second line; a long name is cut off instead. */
