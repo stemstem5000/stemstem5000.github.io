@@ -12,8 +12,8 @@ use crate::account::{
     turn_on_login,
 };
 use crate::components::start::password_hint;
-use crate::browser::{confirm, copy_to_clipboard, window};
-use crate::config::SpaceApp;
+use crate::browser::{confirm, copy_to_clipboard, load_setting, now_millis, store_setting, window};
+use crate::config::{SpaceApp, app};
 
 fn password_input(value: RwSignal<String>, label: &'static str, autocomplete: &'static str) -> impl IntoView {
     view! {
@@ -241,6 +241,103 @@ fn login_card(app: &'static SpaceApp) -> impl IntoView {
                         </button>
                     </div>
                     {messages(error, success)}
+                </form>
+            }
+        })
+    }
+}
+
+/// «Später» hides the reminder for this long.
+const REMINDER_PAUSE_DAYS: f64 = 14.0;
+
+fn reminder_key(user: &str) -> String {
+    format!("spaces:login-reminder-later:{user}")
+}
+
+/// For the start pages: while the signed-in account cannot sign in without a
+/// link yet, offers to set that up right here (it needs the password once).
+/// «Später» hides it for two weeks.
+#[component]
+pub fn LoginReminder() -> impl IntoView {
+    let user = signed_in_user();
+    let paused = user.as_deref().is_some_and(|u| {
+        let later = load_setting(&reminder_key(u)).and_then(|t| t.parse::<f64>().ok());
+        later.is_some_and(|at| now_millis() - at < REMINDER_PAUSE_DAYS * 86_400_000.0)
+    });
+    let missing = RwSignal::new(false);
+    if user.is_some() && !paused {
+        spawn_local(async move {
+            missing.try_set(has_login(app()).await == Some(false));
+        });
+    }
+    let password = RwSignal::new(String::new());
+    let busy = RwSignal::new(false);
+    let error = RwSignal::new(None::<String>);
+    let done = RwSignal::new(false);
+    let submit = move |ev: leptos::ev::SubmitEvent| {
+        ev.prevent_default();
+        if busy.get_untracked() || password.with_untracked(String::is_empty) {
+            return;
+        }
+        busy.set(true);
+        error.set(None);
+        let secret = password.get_untracked();
+        spawn_local(async move {
+            let result = turn_on_login(app(), &secret).await;
+            busy.try_set(false);
+            match result {
+                Ok(()) => {
+                    password.try_set(String::new());
+                    done.try_set(true);
+                }
+                Err(e) => {
+                    error.try_set(Some(e.to_string()));
+                }
+            }
+        });
+    };
+    let later = move |_| {
+        if let Some(user) = signed_in_user() {
+            store_setting(&reminder_key(&user), &now_millis().to_string());
+        }
+        missing.set(false);
+    };
+    move || {
+        missing.get().then(|| {
+            view! {
+                <form class="card start-card setup login-reminder" on:submit=submit>
+                    <h2>"Anmelden ohne Link"</h2>
+                    {move || if done.get() {
+                        view! {
+                            <p class="banner" role="status">
+                                "Eingerichtet. In ein paar Minuten meldest du dich auf neuen Geräten nur mit "
+                                "Benutzername und Passwort an."
+                            </p>
+                            <button type="button" class="button" on:click=move |_| missing.set(false)>"Schliessen"</button>
+                        }
+                        .into_any()
+                    } else {
+                        view! {
+                            <p class="muted">
+                                "Auf neuen Geräten genügen jetzt Benutzername und Passwort, ohne Zugangslink. Für dein "
+                                "Konto ist das noch nicht eingerichtet: Gib einmal dein Passwort ein."
+                            </p>
+                            {password_input(password, "Dein Passwort", "current-password")}
+                            <div class="button-row">
+                                <button type="submit" class="button button--primary"
+                                    disabled=move || busy.get() || password.with(String::is_empty)>
+                                    {move || if busy.get() { "Einen Moment …" } else { "Einrichten" }}
+                                </button>
+                                <button type="button" class="button button--ghost" on:click=later>"Später"</button>
+                            </div>
+                            <p class="muted">
+                                "Ist dein Passwort zu leicht zu erraten, wähl zuerst unter "
+                                <a href="/#einstellungen">"Einstellungen"</a> " ein neues."
+                            </p>
+                            {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
+                        }
+                        .into_any()
+                    }}
                 </form>
             }
         })

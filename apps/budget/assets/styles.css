@@ -76,20 +76,16 @@ code { font-size: 0.85em; color: var(--text-secondary); }
 .tab { border: 0; background: none; color: var(--text-secondary); padding: 6px 14px; border-radius: 999px; font: inherit; cursor: pointer; }
 .tab:hover { color: var(--text-primary); }
 .tab--active { background: var(--accent); color: var(--accent-ink); }
-/* Once placed, a marker slides to the chosen tab instead of each tab getting a background. */
+/* Once placed, a marker (tabs.rs) slides to the chosen tab instead of each tab getting a background. */
 .tabs { position: relative; }
 .tab { position: relative; z-index: 1; transition: color 0.25s; }
-.tabs--marked::before {
-  content: ""; position: absolute; left: 0; top: 0; width: var(--marker-w); height: var(--marker-h);
-  transform: translate(var(--marker-x), var(--marker-y)); background: var(--accent); border-radius: 999px;
-  transition: transform 0.3s cubic-bezier(0.3, 0.7, 0.2, 1), width 0.3s cubic-bezier(0.3, 0.7, 0.2, 1);
-}
+.tab-marker { position: absolute; left: 0; top: 0; background: var(--accent); border-radius: 999px; pointer-events: none; }
 .tabs--marked .tab--active { background: none; }
 /* Spaced like the page around it, which it stands in for. */
 .tab-panel { display: flex; flex-direction: column; gap: inherit; animation: tab-in 0.22s ease-out; }
 @keyframes tab-in { from { opacity: 0; transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) {
-  .tabs--marked::before, .tab { transition: none; }
+  .tab { transition: none; }
   .tab-panel { animation: none; }
 }
 

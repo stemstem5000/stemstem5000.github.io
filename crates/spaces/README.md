@@ -55,8 +55,11 @@ kommen damit an den Kontoschlüssel und bleiben angemeldet.
 - **Teilen**: Ein Einladungslink enthält den Bereich und seinen Schlüssel, keinen Token. Wer
   eingeladen ist, braucht ein eigenes Konto; danach liegt der Schlüssel in seinem Konto.
 - **Anmelden im Hub** (`#anmelden`, Knopf oben rechts) und auf den Startseiten der Apps:
-  mit Benutzername und Passwort, oder Zugangslink einfügen, dann Konto anlegen oder anmelden. Ein im Hub geöffneter Zugangslink führt
-  direkt dorthin.
+  mit Benutzername und Passwort. Einen Zugangslink fügt man nicht ein, man öffnet ihn (seit
+  2026-12-22 gibt es kein Feld mehr dafür); er führt direkt zu «Konto anlegen» oder «Anmelden».
+  Wer die App auf dem iPhone-Home-Bildschirm hat (eigener Speicher), legt das Konto im Browser
+  an und meldet sich danach in der App mit Benutzername und Passwort an. Ein neuer Zugangslink
+  nach Ablauf lässt sich in der App weiterhin ins Feld «Einladung einfügen» geben.
 - **Einstellungen** (Hub, `#einstellungen`; das Zahnrad oben rechts im Hub und auf den
   Startseiten der Apps): Wiederherstellungsschlüssel anzeigen oder neu
   erzeugen, Passwort ändern, Benutzername ändern. Alles fragt nach dem Passwort. Ein neues
@@ -121,7 +124,7 @@ liest keine App mehr.
   denen anderer Geräte zusammengeführt), sobald die Verbindung wieder da ist.
 - **Oberfläche** (`spaces-web`): automatisch speichernder Editor, Entsperren, Einrichten,
   Reparieren, Einladen, Umbenennen, aus dem Konto entfernen, Löschen, Umschalter, Startkarten
-  (Konto anlegen, Anmelden, Bereiche, neu anlegen, Link einfügen, Zugang anfragen),
+  (Konto anlegen, Anmelden, Bereiche, neu anlegen, Einladung einfügen, Zugang anfragen),
   Admin-Bereich (Zugangslinks, Konten).
 
 ## Aufbau

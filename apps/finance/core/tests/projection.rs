@@ -347,6 +347,22 @@ fn halfway_lies_between_this_year_and_the_last_before_retirement() {
 }
 
 #[test]
+fn quarters_lie_apart_from_this_year_the_halfway_year_and_the_last() {
+    let mut plan = simple_plan();
+    plan.assumptions.retirement_year = 2041.0;
+    let mut projection = evaluate_plan(&plan, AS_OF).projection;
+    assert_eq!(projection.rows.last().unwrap().year, 2040);
+    for last in [2040, 2033, 2032, 2031, 2030] {
+        projection.rows.retain(|r| r.year <= last);
+        let (quarter, three_quarters) = quarter_years(&projection).unwrap();
+        let half = halfway_year(&projection).unwrap();
+        assert!(2026 < quarter && quarter < half && half < three_quarters && three_quarters < last, "{last}");
+    }
+    projection.rows.retain(|r| r.year <= 2029);
+    assert_eq!(quarter_years(&projection), None);
+}
+
+#[test]
 fn milestones_name_the_first_year_of_each_round_sum() {
     let totals = [120_000.0, 240_000.0, 260_000.0, 240_000.0, 1_000_000.0, 2_400_000.0, 5_100_000.0];
     let expected = vec![(250_000.0, 2), (500_000.0, 4), (1_000_000.0, 4), (2_500_000.0, 6), (5_000_000.0, 6)];

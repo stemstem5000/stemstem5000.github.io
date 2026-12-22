@@ -408,7 +408,8 @@ pub fn NameSignIn(#[prop(into)] on_signed_in: Callback<String>) -> impl IntoView
                 {move || if busy.get() { "Einen Moment …" } else { "Anmelden" }}
             </button>
             <p class="muted">
-                "Noch kein Konto? Dafür brauchst du einmal deinen persönlichen Zugangslink vom Admin. "
+                "Noch kein Konto? Öffne den persönlichen Zugangslink, den du vom Admin bekommen hast. Hast du die App "
+                "auf dem Home-Bildschirm, lege das Konto im Browser an und melde dich ein paar Minuten später hier an. "
                 "Passwort vergessen? Öffne deinen Zugangslink, dort geht es mit dem Wiederherstellungsschlüssel."
             </p>
             {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
@@ -479,8 +480,11 @@ pub fn gear_icon() -> impl IntoView {
     }
 }
 
-/// Paste a link: an invitation to a space, or an access link.
-fn paste_card(spaces: Spaces, has_access: bool, on_access: Callback<()>, on_open: Callback<String>) -> impl IntoView {
+/// Paste an invitation to a space, e.g. in the app on the home screen, which
+/// a tapped link does not reach on the iPhone. A new access link (the old one
+/// expired) is taken too; without access there is no such card: an access
+/// link is opened, and signing in needs only username and password.
+fn paste_card(spaces: Spaces, on_access: Callback<()>, on_open: Callback<String>) -> impl IntoView {
     let text = RwSignal::new(String::new());
     let error = RwSignal::new(None::<String>);
     let submit = move |ev: leptos::ev::SubmitEvent| {
@@ -499,20 +503,10 @@ fn paste_card(spaces: Spaces, has_access: bool, on_access: Callback<()>, on_open
             error.set(Some("Das ist kein gültiger Link.".into()));
         }
     };
-    let words = app().words;
-    let (title, intro) = if has_access {
-        ("Einladung einfügen", format!("Hat dich jemand zu {} eingeladen? ", words.a_space))
-    } else {
-        let earlier =
-            if load_access().is_some() { " (neu gibt es Konten: auch wer schon dabei war, braucht ihn)" } else { "" };
-        (
-            "Zugang",
-            format!("Für {} online brauchst du deinen persönlichen Zugangslink vom Admin{earlier}. ", words.spaces),
-        )
-    };
+    let intro = format!("Hat dich jemand zu {} eingeladen? ", app().words.a_space);
     view! {
         <form class="card start-card" on:submit=submit>
-            <h2>{title}</h2>
+            <h2>"Einladung einfügen"</h2>
             <p class="muted">
                 {intro}
                 "Öffne den Link, den du bekommen hast, oder füge ihn hier ein – z. B. in der App auf dem Home-Bildschirm."
@@ -605,11 +599,12 @@ pub fn online_cards<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callba
             // Two stacks, not four grid cells: the cards differ a lot in
             // height, and in a grid row the short ones leave holes.
             <div class="start-stack">
+                <super::settings::LoginReminder />
                 {move || spaces_card(spaces.list.with(|l| l.spaces.clone()), on_open)}
                 {create_card(spaces, starter, on_open)}
             </div>
             <div class="start-stack">
-                {paste_card(spaces, true, on_access, on_open)}
+                {paste_card(spaces, on_access, on_open)}
             </div>
         }
         .into_any(),
@@ -619,7 +614,6 @@ pub fn online_cards<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callba
                 has_access.set(true);
                 spaces.signed_in(user);
             } />
-            {paste_card(spaces, false, on_access, on_open)}
             <RequestCard subject=app().title />
         }
         .into_any(),

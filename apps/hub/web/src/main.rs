@@ -23,7 +23,7 @@ use spaces_web::account::{note_app, signed_in_user};
 use spaces_web::state::fill_space_lists;
 use spaces_web::browser::{app_url, location_hash, replace_url, scroll_to_top, window};
 use spaces_web::components::admin::{AccessLinkForm, AccountOverview, AdminGate, SpaceOverview};
-use spaces_web::components::settings::AccountSettings;
+use spaces_web::components::settings::{AccountSettings, LoginReminder};
 use spaces_web::components::start::{AccountForm, NameSignIn, RequestCard, gear_icon, mark_hub_shown};
 use spaces_web::device::{load_own_access, store_grant};
 
@@ -116,27 +116,12 @@ fn Root() -> impl IntoView {
     }
 }
 
-/// Signing in (or creating the account) with this device's access link; without
-/// one, pasting it first.
+/// Signing in with username and password; with an access link just opened,
+/// creating the account (or signing in with the link's token).
 #[component]
 fn SignIn(welcomed: RwSignal<bool>, #[prop(into)] on_back: Callback<()>) -> impl IntoView {
     let back = move |_| on_back.run(());
-    let has_access = RwSignal::new(load_own_access().is_some());
-    let pasted = RwSignal::new(String::new());
-    let bad = RwSignal::new(false);
-    let paste = move |ev: leptos::ev::SubmitEvent| {
-        ev.prevent_default();
-        match parse_access(pasted.get_untracked().trim()) {
-            Some(grant) => {
-                store_grant(&grant);
-                pasted.set(String::new());
-                bad.set(false);
-                welcomed.set(true);
-                has_access.set(true);
-            }
-            None => bad.set(true),
-        }
-    };
+    let has_access = move || welcomed.get() || load_own_access().is_some();
     let done = Callback::new(|_user: String| {
         leptos::task::spawn_local(async {
             fill_space_lists().await;
@@ -155,7 +140,7 @@ fn SignIn(welcomed: RwSignal<bool>, #[prop(into)] on_back: Callback<()>) -> impl
                         <p class="banner">"Du bist schon angemeldet als " <strong>{signed_in_user()}</strong> "."</p>
                     }
                     .into_any()
-                } else if has_access.get() {
+                } else if has_access() {
                     view! {
                         <Show when=move || welcomed.get()>
                             <p class="banner" role="status">"Dein Zugang ist gespeichert, für alle Apps."</p>
@@ -166,35 +151,6 @@ fn SignIn(welcomed: RwSignal<bool>, #[prop(into)] on_back: Callback<()>) -> impl
                 } else {
                     view! {
                         <NameSignIn on_signed_in=done />
-                        <form class="card stack" on:submit=paste>
-                            <h2>"Zugangslink einfügen"</h2>
-                            <p class="muted">
-                                "Beim ersten Mal brauchst du deinen persönlichen Zugangslink, den du vom Admin bekommen "
-                                "hast: Öffne ihn auf diesem Gerät oder füge ihn hier ein, dann legst du dein Konto an. "
-                                "Auch mit einem neuen Link, weil der alte abgelaufen ist, geht es hier weiter."
-                            </p>
-                            <label class="field" class:field--invalid=move || bad.get()>
-                                <span class="field__label">"Zugangslink"</span>
-                                <input
-                                    type="text"
-                                    autocomplete="off"
-                                    spellcheck="false"
-                                    prop:value=move || pasted.get()
-                                    on:input=move |ev| {
-                                        pasted.set(event_target_value(&ev));
-                                        bad.set(false);
-                                    }
-                                />
-                                <Show when=move || bad.get()>
-                                    <span class="field__error">"Das ist kein Zugangslink."</span>
-                                </Show>
-                            </label>
-                            <div>
-                                <button type="submit" class="button" disabled=move || pasted.with(|p| p.trim().is_empty())>
-                                    "Weiter"
-                                </button>
-                            </div>
-                        </form>
                         // For those who have no link yet.
                         <RequestCard subject="alle Apps" />
                     }
@@ -336,6 +292,9 @@ fn Home() -> impl IntoView {
                     .into_any(),
                 }}
             </header>
+            <Show when=move || signed_in_user().is_some()>
+                <div class="admin login-hint"><LoginReminder /></div>
+            </Show>
             <nav class="apps" aria-label="Applikationen">
                 {APPS
                     .iter()

@@ -281,6 +281,14 @@ pub fn halfway_year(projection: &Projection) -> Option<i32> {
     (last - now >= 2).then(|| now + (last - now) / 2)
 }
 
+/// The years after a quarter and after three quarters of the time between the current year and the
+/// last before retirement, if each lies apart from those two and from [`halfway_year`].
+pub fn quarter_years(projection: &Projection) -> Option<(i32, i32)> {
+    let now = projection.rows.iter().find(|r| r.kind == RowKind::Estimate)?.year;
+    let last = projection.rows.last()?.year;
+    (last - now >= 4).then(|| (now + (last - now) / 4, now + (last - now) * 3 / 4))
+}
+
 /// The round sums on the way up and the position of the first total to reach each: 100'000,
 /// 250'000, 500'000, 1 million and so on. What the first total already holds has no known year.
 pub fn wealth_milestones(totals: &[f64]) -> Vec<(f64, usize)> {
