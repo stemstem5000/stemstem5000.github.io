@@ -15,6 +15,17 @@ pub struct News {
 /// Newest first.
 pub const NEWS: &[News] = &[
     News {
+        date: "2026-12-22",
+        app: "Alle Apps",
+        title: "Anmelden ohne Link",
+        text: "Auf einem neuen Gerät genügen jetzt Benutzername und Passwort: Tippe oben rechts auf «Anmelden», \
+               einen Zugangslink brauchst du dafür nicht mehr. Hast du dein Konto schon länger, richte es einmal \
+               ein: Melde dich neu an, oder geh zu «Einstellungen» (Zahnrad oben rechts) und dann zu «Anmelden ohne \
+               Link». Weil das mit dem Passwort allein geht, muss es schwer zu erraten sein. Ist deines zu schwach, \
+               wähl in den Einstellungen zuerst ein neues. Am einfachsten lässt du deinen Passwortmanager eines \
+               erzeugen. Den Zugangslink brauchst du nur noch beim ersten Mal und wenn er abgelaufen ist.",
+    },
+    News {
         date: "2026-12-21",
         app: "Alle Apps",
         title: "Sanfte Übergänge",

@@ -66,8 +66,8 @@ pub const TOPICS: &[Topic] = &[
             ),
             text(
                 "Nach dem Installieren abgemeldet?",
-                "Das kann vorkommen, vor allem auf dem iPhone. Tippe oben rechts auf «Anmelden», füge deinen \
-                 Zugangslink ein und melde dich mit deinem Passwort an.",
+                "Das kann vorkommen, vor allem auf dem iPhone. Tippe oben rechts auf «Anmelden» und melde dich \
+                 mit Benutzername und Passwort an.",
             ),
         ],
     },
@@ -81,15 +81,17 @@ pub const TOPICS: &[Topic] = &[
                     "Tippe auf der Startseite auf «Anmelden» und dann auf «Zugang anfragen». Schick die Anfrage der \
                      Person, die dir die Apps gezeigt hat.",
                     "Du bekommst deinen persönlichen Zugangslink zurück. Er gilt für alle Apps.",
-                    "Öffne ihn und lege dein Konto an, mit Benutzername und Passwort.",
+                    "Öffne ihn und lege dein Konto an, mit Benutzername und Passwort. Lass das Passwort am besten \
+                     von deinem Passwortmanager erzeugen: Damit meldest du dich auf jedem Gerät an.",
                     "Zeig in den Einstellungen (Zahnrad oben rechts) deinen Wiederherstellungsschlüssel an und \
                      bewahre ihn sicher auf.",
                 ],
             ),
             text(
                 "Neues Gerät",
-                "Öffne dort denselben Zugangslink und gib dein Passwort ein. Alles, was in deinem Konto ist, ist \
-                 wieder da, in allen Apps. Hast du den Link nicht mehr, bitte den Admin darum.",
+                "Tippe auf «Anmelden» und gib Benutzername und Passwort ein. Alles, was in deinem Konto ist, ist \
+                 wieder da, in allen Apps. Klappt das noch nicht, weil dein Konto älter ist, öffne dort einmal \
+                 deinen Zugangslink und richte unter «Einstellungen» «Anmelden ohne Link» ein.",
             ),
             text(
                 "Passwort vergessen",
