@@ -1,18 +1,22 @@
 //! The list itself: adding, ticking off by department, and the cart.
 
 use einkaufen_core::quantity::{format_quantity, parse_entry};
-use einkaufen_core::{Group, add_entries, finish_shopping, frequent, groups, open_by_department, set_done, suggest};
+use einkaufen_core::{
+    Group, add_entries, frequent, groups, open_by_department, running_out, set_done, still_enough, suggest,
+};
 use leptos::html;
 use leptos::prelude::*;
 use spaces_web::account::signed_in_user;
 
 use super::item_dialog::ItemDialog;
+use super::parts::ShopChoice;
 use super::take_dialog::{Take, TakeDialog, Waiting};
-use crate::browser::{clear_after_a_moment, random_id};
+use crate::browser::{clear_after_a_moment, local_today, random_id};
 use crate::list_ctx::use_list;
 
 const SUGGESTIONS: usize = 6;
 const FREQUENT: usize = 8;
+const RUNNING_OUT: usize = 6;
 
 /// What was typed before the last comma, and the entry being typed after it.
 fn last_entry(typed: &str) -> (&str, &str) {
@@ -65,7 +69,11 @@ fn AddForm() -> impl IntoView {
         let often = text.trim().is_empty();
         let names = ctx.list.with(|list| {
             if often {
-                frequent(list, FREQUENT)
+                let due = running_out(list, &local_today(), usize::MAX);
+                let mut names = frequent(list, FREQUENT + due.len());
+                names.retain(|name| !due.contains(name));
+                names.truncate(FREQUENT);
+                names
             } else {
                 suggest(list, &parse_entry(last_entry(&text).1).1, SUGGESTIONS)
             }
@@ -92,6 +100,31 @@ fn AddForm() -> impl IntoView {
             }
         })
     };
+    // What is probably empty soon: put it on the list, or say that there is enough.
+    let due = move || {
+        let names = ctx.list.with(|list| running_out(list, &local_today(), RUNNING_OUT));
+        (!names.is_empty() && typed.with(|t| t.trim().is_empty())).then(|| {
+            let chips = names
+                .into_iter()
+                .map(|name| {
+                    let (label, enough, to_add) = (name.clone(), name.clone(), name.clone());
+                    view! {
+                        <span class="due">
+                            <button type="button" class="due__add" on:click=move |_| add(to_add.clone())>"+ " {label}</button>
+                            <button type="button" class="known__forget" title="Hat noch" aria-label=format!("{name}: hat noch")
+                                on:click=move |_| ctx.edit_step(|list| still_enough(list, &enough, &local_today()))>"✕"</button>
+                        </span>
+                    }
+                })
+                .collect_view();
+            view! {
+                <div class="chips" aria-label="Wohl bald leer" role="group">
+                    <span class="chips__label">"Wohl bald leer"</span>
+                    {chips}
+                </div>
+            }
+        })
+    };
     view! {
         <section class="card add">
             <form class="add__row" on:submit=submit>
@@ -102,6 +135,7 @@ fn AddForm() -> impl IntoView {
                     "Hinzufügen"
                 </button>
             </form>
+            {due}
             {chips}
             <p class="add__notice" role="status">{move || notice.get()}</p>
         </section>
@@ -143,7 +177,10 @@ pub fn ListView() -> impl IntoView {
     let waiting = expect_context::<Waiting>();
     let on_edit = Callback::new(move |group| editing.set(Some(group)));
     // Only what changes the view draws it again, not every edit.
-    let open = Memo::new(move |_| ctx.list.with(open_by_department));
+    let open = Memo::new(move |_| {
+        let shop = ctx.shop();
+        ctx.list.with(|list| open_by_department(list, shop.as_deref()))
+    });
     let cart = Memo::new(move |_| ctx.list.with(|list| groups(list, true)));
     let rows = move |groups: Vec<Group>| {
         view! { <ul class="items">{groups.into_iter().map(|group| view! { <Row group on_edit /> }).collect_view()}</ul> }
@@ -158,6 +195,7 @@ pub fn ListView() -> impl IntoView {
                     "Aus Kochen und Backen übernehmen"
                 </button>
             })}
+            <ShopChoice />
             {move || {
                 let open = open.get();
                 if open.is_empty() {
@@ -178,7 +216,7 @@ pub fn ListView() -> impl IntoView {
                     <section class="card department department--cart">
                         <div class="card__head">
                             <h2>{format!("Im Wagen ({})", cart.len())}</h2>
-                            <button type="button" class="button" on:click=move |_| ctx.edit_step(finish_shopping)>"Einkauf fertig"</button>
+                            <button type="button" class="button" on:click=move |_| ctx.finish_shopping()>"Einkauf fertig"</button>
                         </div>
                         {rows(cart)}
                     </section>

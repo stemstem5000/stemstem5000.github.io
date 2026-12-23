@@ -74,7 +74,7 @@ fn ticking_off_and_finishing() {
     add_as(&mut list, "b", "Zwiebeln");
     assert_eq!(shown(&list, false), ["Brot", "Zwiebeln"]);
 
-    finish_shopping(&mut list);
+    finish_shopping(&mut list, "2026-12-23");
     assert_eq!(shown(&list, true), Vec::<String>::new());
     assert_eq!(shown(&list, false), ["Brot", "Zwiebeln"]);
     assert_eq!(list.article("zwiebel").unwrap().bought, 1);
@@ -130,12 +130,12 @@ fn departments_come_from_the_catalog_until_somebody_moves_an_article() {
 fn the_list_follows_the_order_of_the_shop() {
     let mut list = list_with("Bier, Brot, Äpfel, Birnen");
     let order = |list: &ShoppingList| {
-        open_by_department(list).into_iter().map(|(d, g)| format!("{} {}", d.id, g.len())).collect::<Vec<_>>()
+        open_by_department(list, None).into_iter().map(|(d, g)| format!("{} {}", d.id, g.len())).collect::<Vec<_>>()
     };
     assert_eq!(order(&list), ["produce 2", "bread 1", "drinks 1"]);
-    move_department(&mut list, "bread", -1);
+    move_department(&mut list, None, "bread", -1);
     assert_eq!(order(&list), ["bread 1", "produce 2", "drinks 1"]);
-    move_department(&mut list, "bread", -1);
+    move_department(&mut list, None, "bread", -1);
     assert_eq!(order(&list), ["bread 1", "produce 2", "drinks 1"]);
     add_department(&mut list, "Metzger", "x".into());
     assert_eq!(department_ids(&list).iter().rev().take(2).collect::<Vec<_>>(), [&OTHER, &"x"]);
@@ -149,7 +149,7 @@ fn suggestions_prefer_what_is_bought_often() {
     for _ in 0..2 {
         add_as(&mut list, "a", "Milchreis");
         set_done(&mut list, "milchreis", true);
-        finish_shopping(&mut list);
+        finish_shopping(&mut list, "2026-12-23");
     }
     assert_eq!(suggest(&list, "MIL", 5)[..2], ["Milchreis", "Milch"]);
     assert_eq!(frequent(&list, 5), ["Milchreis"]);
@@ -180,7 +180,7 @@ fn finishing_keeps_what_others_added_meanwhile() {
     let mut base = list_with("Milch, Brot");
     set_done(&mut base, "milch", true);
     let (mut shop, mut home) = (base.clone(), base.clone());
-    finish_shopping(&mut shop);
+    finish_shopping(&mut shop, "2026-12-23");
     add_as(&mut home, "h", "Butter");
     set_done(&mut home, "brot", true);
     let merged = merge_lists(&base, &shop, &home);
@@ -193,7 +193,7 @@ fn finishing_keeps_what_others_added_meanwhile() {
 fn both_orders_of_departments_survive_a_merge() {
     let base = create_empty_list();
     let (mut mine, mut theirs) = (base.clone(), base.clone());
-    move_department(&mut mine, "bread", -1);
+    move_department(&mut mine, None, "bread", -1);
     rename_department(&mut theirs, "bread", "Bäckerei");
     for merged in [merge_lists(&base, &mine, &theirs), merge_lists(&base, &theirs, &mine)] {
         assert_eq!(merged.departments[0].name, "Bäckerei");
@@ -205,8 +205,8 @@ fn both_remember_the_same_article() {
     let mut base = list_with("Quinoa");
     set_done(&mut base, "quinoa", true);
     let (mut mine, mut theirs) = (base.clone(), base.clone());
-    finish_shopping(&mut mine);
-    finish_shopping(&mut theirs);
+    finish_shopping(&mut mine, "2026-12-23");
+    finish_shopping(&mut theirs, "2026-12-23");
     let merged = merge_lists(&base, &mine, &theirs);
     assert_eq!(merged.articles.len(), 1);
     assert_eq!(merged.article("Quinoa").unwrap().bought, 1);

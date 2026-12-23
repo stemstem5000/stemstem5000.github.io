@@ -165,7 +165,7 @@ fn everything_planned_is_taken_over_once() {
     assert!(!list.is_taken(&planned_dishes(&plan, "aa", TODAY)[0]));
 
     // Survives finishing the shopping, but not the day itself.
-    finish_shopping(&mut list);
+    finish_shopping(&mut list, "2026-12-23");
     assert_eq!(list.taken.len(), 2);
     take_over(&mut list, &[], &[], "2026-12-24", ids("u"));
     assert_eq!(list.taken.len(), 1);

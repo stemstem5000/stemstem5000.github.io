@@ -5,7 +5,9 @@ use std::time::Duration;
 
 use einkaufen_core::ShoppingList;
 use leptos::prelude::*;
+use mahlzeiten_core::MealPlan;
 use spaces_web::components::gate::Opened;
+use spaces_web::components::invitations::invite_card;
 use spaces_web::components::workspace::{fold, more_tab, sync_notices, sync_status};
 use spaces_web::editor::Notice;
 
@@ -39,7 +41,8 @@ pub fn SharedWorkspace(
     #[prop(into)] on_home: Callback<()>,
 ) -> impl IntoView {
     let editor = opened.editor();
-    let ctx = ListCtx::new(editor.draft, editor.validation, Some(Callback::new(move |()| editor.step_done())));
+    let id = editor.space.with_value(|s| s.id.clone());
+    let ctx = ListCtx::new(editor.draft, editor.validation, Some(Callback::new(move |()| editor.step_done())), &id);
 
     let look = move || {
         if is_visible() {
@@ -61,7 +64,10 @@ pub fn SharedWorkspace(
     view! {
         <ListEditor title mode_label="Online" switcher=true ctx
             invalid_note="Gespeichert wird erst, wenn alle Eingaben gültig sind:" on_close=on_home
-            bar=move || sync_notices(editor) status=move || sync_status(editor)
+            bar=move || view! {
+                {sync_notices(editor)}
+                {invite_card::<_, MealPlan>(editor, &mahlzeiten_core::SPACE_APP, "Wer kauft mit ein?", "Kochen")}
+            } status=move || sync_status(editor)
             more=move || view! {
                 {more_tab(editor, on_leave, view! { <BackupCopy name=editor.name list=editor.draft /> })}
             } />

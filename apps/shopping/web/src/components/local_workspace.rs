@@ -170,7 +170,7 @@ pub fn LocalWorkspace(session: Session, #[prop(into)] on_close: Callback<()>) ->
     let editor = DocEditor::new(session);
     let history = History::new(editor.draft, keep_mine);
     // Each tick and each «Einkauf fertig» can be taken back on its own.
-    let ctx = ListCtx::new(editor.draft, editor.validation, Some(Callback::new(move |()| history.seal())));
+    let ctx = ListCtx::new(editor.draft, editor.validation, Some(Callback::new(move |()| history.seal())), "local");
 
     let close = move || {
         let message = "Es gibt Änderungen, die noch nicht in der Datei gespeichert sind. Trotzdem schliessen? \

@@ -1,6 +1,6 @@
 # Konzept: Einkaufen
 
-Stand 23. Dezember 2026. Etappen 1 und 2 sind gebaut (`apps/shopping`), Etappe 3 ist offen.
+Stand 23. Dezember 2026. Alle drei Etappen sind gebaut (`apps/shopping`).
 
 ## Worum es geht
 
@@ -74,8 +74,10 @@ arbeitet die App lokal mit einer Datei.
 
 - `items`: Position mit `id`, Artikel, Menge, Einheit, Herkunft, `done`. Eine Position pro Herkunft; erst die
   Anzeige fasst gleiche Artikel zusammen.
-- `articles`: bekannte Artikel mit Abteilung, «Immer im Haus» und wie oft gekauft (für die Vorschläge).
-- `departments`: Abteilungen in ihrer Reihenfolge.
+- `articles`: bekannte Artikel mit Abteilung, «Immer im Haus» und wie oft gekauft (für die Vorschläge);
+  dazu die letzten Kaufdaten, aus denen der Abstand zwischen zwei Käufen kommt.
+- `departments`: Abteilungen in ihrer üblichen Reihenfolge.
+- `shops`: Läden mit eigener Reihenfolge der Abteilungen. Welcher gerade gilt, merkt sich jedes Gerät für sich.
 - `taken`: übernommene Plan-Einträge (Datum und Mahlzeit); vergangene fallen weg.
 
 **Gleichzeitig ändern.** Weil jede Position für sich steht, reicht `merge_keyed` mit `pick_fields`: Hakt
@@ -108,8 +110,10 @@ wohl ein bis zwei Dutzend kleine.
 
 - **Zerlegen der Zutaten.** Der heikelste Teil. Geprüft an den veröffentlichten Rezepten: 59 von 60 Zutatenzeilen richtig
   zerlegt, eine mit zwei Varianten bleibt absichtlich stehen. Die nicht veröffentlichten sind verschlüsselt und ungeprüft.
-- **Einladen.** Bereiche gelten pro App: Wer im Haushalt ist, muss in die Liste nochmals eingeladen werden, bis
-  Etappe 3 das abnimmt.
+- **Einladen.** Bereiche gelten pro App: Wer im Haushalt ist, braucht für die Liste nochmals eine Einladung. Die App
+  schlägt die Leute aus Kochen vor, annehmen muss jede Person selbst.
+- **Regelmässiges.** Die Kaufdaten sammeln sich erst ab dieser Version. Bis zum dritten Kauf schlägt die Liste nur vor,
+  was von Hand eingestellt und seither einmal gekauft ist.
 
 ## Offen
 

@@ -76,6 +76,12 @@ impl ShoppingList {
         names
     }
 
+    /// Whether it is on the list, open or in the cart.
+    pub fn has(&self, name: &str) -> bool {
+        let key = article_key(name);
+        self.items.iter().any(|i| i.key() == key)
+    }
+
     pub fn is_open(&self, name: &str) -> bool {
         let key = article_key(name);
         self.items.iter().any(|i| !i.done && i.key() == key)
@@ -104,13 +110,34 @@ pub fn groups(list: &ShoppingList, done: bool) -> Vec<Group> {
     found.into_iter().map(|(group, quantities)| Group { quantity: sum_quantities(&quantities), ..group }).collect()
 }
 
+/// The departments as they are passed in this shop; without one (or if it is gone) in the usual order.
+pub fn departments_in(list: &ShoppingList, shop: Option<&str>) -> Vec<Department> {
+    let Some(shop) = shop.and_then(|id| list.shops.iter().find(|s| s.id == id)) else {
+        return list.departments.clone();
+    };
+    let mut ordered: Vec<Department> =
+        shop.order.iter().filter_map(|id| list.departments.iter().find(|d| d.id == *id).cloned()).collect();
+    // One the shop does not know yet comes after the one it usually follows.
+    for (i, department) in list.departments.iter().enumerate() {
+        if !ordered.iter().any(|d| d.id == department.id) {
+            let before = i.checked_sub(1).map(|i| &list.departments[i].id);
+            let at = before.and_then(|id| ordered.iter().position(|d| d.id == *id)).map_or(0, |at| at + 1);
+            ordered.insert(at, department.clone());
+        }
+    }
+    ordered
+}
+
 /// The open lines by department, in the order of the shop; empty departments are left out.
-pub fn open_by_department(list: &ShoppingList) -> Vec<(Department, Vec<Group>)> {
+pub fn open_by_department(list: &ShoppingList, shop: Option<&str>) -> Vec<(Department, Vec<Group>)> {
     let open: Vec<(String, Group)> =
         groups(list, false).into_iter().map(|g| (list.department_id(&g.name).to_owned(), g)).collect();
-    list.departments
-        .iter()
-        .map(|d| (d.clone(), open.iter().filter(|(id, _)| *id == d.id).map(|(_, g)| g.clone()).collect::<Vec<_>>()))
+    departments_in(list, shop)
+        .into_iter()
+        .map(|d| {
+            let groups: Vec<_> = open.iter().filter(|(id, _)| *id == d.id).map(|(_, g)| g.clone()).collect();
+            (d, groups)
+        })
         .filter(|(_, groups)| !groups.is_empty())
         .collect()
 }

@@ -18,6 +18,7 @@ pub const MAX_NOTE_LENGTH: usize = 200;
 pub const MAX_LINE_LENGTH: usize = 200;
 pub const MAX_TAKEN: usize = 1_000;
 pub const MAX_DEPARTMENTS: usize = 50;
+pub const MAX_SHOPS: usize = 30;
 
 pub use spaces_core::{ValidationIssue, js_length};
 
@@ -96,6 +97,7 @@ pub(crate) fn check_list(list: &ShoppingList, prefix: &str, issues: &mut Issues)
         // Two devices may finish a shopping trip at the same time.
         ("articles", list.articles.len(), 2 * MAX_ARTICLES),
         ("departments", list.departments.len(), MAX_DEPARTMENTS),
+        ("shops", list.shops.len(), MAX_SHOPS),
     ] {
         if length > max {
             issues.add(join(prefix, field), format!("Höchstens {max} Einträge"));
@@ -123,6 +125,11 @@ pub(crate) fn check_list(list: &ShoppingList, prefix: &str, issues: &mut Issues)
     for (i, article) in list.articles.iter_mut().enumerate() {
         let path = join(prefix, &format!("articles.{i}.name"));
         article.name = issues.text(path, &article.name, "Name fehlt", MAX_NAME_LENGTH);
+        // Only for reminders: what is wrong is left out, not an error.
+        article.dates.retain(|d| is_iso_date(d));
+        article.dates.sort();
+        article.dates.dedup();
+        article.later = article.later.take().filter(|d| is_iso_date(d));
     }
     // No error: a newer catalog may take two names for the same article.
     list.articles.retain(|a| keys.insert(article_key(&a.name)));
@@ -138,6 +145,18 @@ pub(crate) fn check_list(list: &ShoppingList, prefix: &str, issues: &mut Issues)
             issues.add(path("id"), format!("Doppelte ID \"{}\"", department.id));
         }
         department.name = issues.text(path("name"), &department.name, "Name fehlt", MAX_NAME_LENGTH);
+    }
+    let mut shop_ids = HashSet::new();
+    for (i, shop) in list.shops.iter_mut().enumerate() {
+        let path = |field: &str| join(prefix, &format!("shops.{i}.{field}"));
+        shop.id = issues.text(path("id"), &shop.id, "ID fehlt", 64);
+        if !shop_ids.insert(shop.id.clone()) {
+            issues.add(path("id"), format!("Doppelte ID \"{}\"", shop.id));
+        }
+        shop.name = issues.text(path("name"), &shop.name, "Name fehlt", MAX_NAME_LENGTH);
+        // Somebody may have removed a department meanwhile.
+        let mut seen = HashSet::new();
+        shop.order.retain(|id| ids.contains(id) && seen.insert(id.clone()));
     }
     if !ids.contains(OTHER) {
         issues.add(join(prefix, "departments"), "Die Abteilung für alles Übrige fehlt");

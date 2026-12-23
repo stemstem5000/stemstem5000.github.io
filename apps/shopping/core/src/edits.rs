@@ -1,9 +1,10 @@
 //! Edit operations on a shopping list.
 
 use crate::catalog::article_key;
-use crate::model::{Article, Department, Item, OTHER, ShoppingList};
+use crate::model::{Article, Department, Item, OTHER, Shop, ShoppingList};
 use crate::quantity::{parse_entry, parse_quantity};
 use crate::validation::{MAX_ARTICLES, MAX_NAME_LENGTH, MAX_NOTE_LENGTH, MAX_UNIT_LENGTH};
+use crate::view::departments_in;
 
 pub(crate) fn shortened(text: &str, max: usize) -> String {
     text.chars().take(max).collect::<String>().trim().to_owned()
@@ -107,10 +108,10 @@ pub fn edit_group(list: &mut ShoppingList, key: &str, done: bool, name: &str, qu
     }
 }
 
-fn article_mut<'a>(list: &'a mut ShoppingList, name: &str) -> &'a mut Article {
+pub(crate) fn article_mut<'a>(list: &'a mut ShoppingList, name: &str) -> &'a mut Article {
     let key = article_key(name);
     let index = list.articles.iter().position(|a| article_key(&a.name) == key).unwrap_or_else(|| {
-        list.articles.push(Article { name: name.trim().to_owned(), department: None, bought: 0, staple: None });
+        list.articles.push(Article { name: name.trim().to_owned(), ..Article::default() });
         list.articles.len() - 1
     });
     &mut list.articles[index]
@@ -135,15 +136,15 @@ pub fn forget_article(list: &mut ShoppingList, name: &str) {
     list.articles.retain(|a| article_key(&a.name) != key);
 }
 
-/// The shopping is done: clears the cart and remembers what was bought.
-pub fn finish_shopping(list: &mut ShoppingList) {
+/// The shopping is done: clears the cart and remembers what was bought today.
+pub fn finish_shopping(list: &mut ShoppingList, today: &str) {
     for group in crate::view::groups(list, true) {
-        article_mut(list, &group.name).bought += 1;
+        article_mut(list, &group.name).bought_on(today);
     }
     list.items.retain(|i| !i.done);
     // Far beyond what a household buys; the rarest go first.
     if list.articles.len() > MAX_ARTICLES {
-        list.articles.sort_by_key(|a| std::cmp::Reverse((a.department.is_some() || a.staple.is_some(), a.bought)));
+        list.articles.sort_by_key(|a| std::cmp::Reverse((a.is_chosen(), a.bought)));
         list.articles.truncate(MAX_ARTICLES);
     }
 }
@@ -165,12 +166,35 @@ pub fn rename_department(list: &mut ShoppingList, id: &str, name: &str) {
     }
 }
 
-/// Moves a department one place up (-1) or down (1).
-pub fn move_department(list: &mut ShoppingList, id: &str, by: isize) {
-    let Some(from) = list.departments.iter().position(|d| d.id == id) else { return };
-    if let Some(to) = from.checked_add_signed(by).filter(|to| *to < list.departments.len()) {
-        list.departments.swap(from, to);
+/// Moves a department one place up (-1) or down (1): in this shop, or in the usual order.
+pub fn move_department(list: &mut ShoppingList, shop: Option<&str>, id: &str, by: isize) {
+    let mut order: Vec<String> = departments_in(list, shop).into_iter().map(|d| d.id).collect();
+    let Some(from) = order.iter().position(|d| d == id) else { return };
+    let Some(to) = from.checked_add_signed(by).filter(|to| *to < order.len()) else { return };
+    order.swap(from, to);
+    match shop.and_then(|shop| list.shops.iter_mut().find(|s| s.id == shop)) {
+        Some(shop) => shop.order = order,
+        None => list.departments.swap(from, to),
     }
+}
+
+/// Adds a shop; it starts with the usual order.
+pub fn add_shop(list: &mut ShoppingList, name: &str, id: String) {
+    let name = shortened(name, MAX_NAME_LENGTH);
+    if !name.is_empty() {
+        let order = list.departments.iter().map(|d| d.id.clone()).collect();
+        list.shops.push(Shop { id, name, order });
+    }
+}
+
+pub fn rename_shop(list: &mut ShoppingList, id: &str, name: &str) {
+    if let Some(shop) = list.shops.iter_mut().find(|s| s.id == id) {
+        shop.name = name.to_owned();
+    }
+}
+
+pub fn remove_shop(list: &mut ShoppingList, id: &str) {
+    list.shops.retain(|s| s.id != id);
 }
 
 /// Removes a department; its articles go where the catalog has them, or to «Sonstiges», which stays.
@@ -179,6 +203,9 @@ pub fn remove_department(list: &mut ShoppingList, id: &str) {
         return;
     }
     list.departments.retain(|d| d.id != id);
+    for shop in &mut list.shops {
+        shop.order.retain(|d| d != id);
+    }
     for article in &mut list.articles {
         if article.department.as_deref() == Some(id) {
             article.department = None;

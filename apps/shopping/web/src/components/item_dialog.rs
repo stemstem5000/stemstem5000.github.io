@@ -1,6 +1,8 @@
-//! Changing one line of the list: name, quantity, department.
+//! Changing one line of the list: name, quantity, department, how often it is bought.
 
-use einkaufen_core::{Group, edit_group, remove_group, set_department, set_note, set_staple};
+use einkaufen_core::{
+    Group, NEVER, RHYTHMS, edit_group, remove_group, rhythm_text, set_department, set_note, set_rhythm, set_staple,
+};
 use leptos::prelude::*;
 
 use super::parts::{CloseButton, Modal};
@@ -22,6 +24,28 @@ pub fn ItemDialog(group: Group, #[prop(into)] on_close: Callback<()>) -> impl In
     // Until somebody changes it, it follows the name, like the department.
     let staple = RwSignal::new(None::<bool>);
     let is_staple = move || staple.get().unwrap_or_else(|| ctx.list.with(|list| name.with(|n| list.is_staple(n))));
+    // The same for how often it is bought; what is chosen is None for working it out.
+    let every = RwSignal::new(None::<Option<u32>>);
+    let rhythms = move || {
+        let (set, found) = ctx.list.with(|list| {
+            let article = name.with(|n| list.article(n).cloned()).unwrap_or_default();
+            (article.every, article.found_rhythm())
+        });
+        let current = every.get().unwrap_or(set);
+        let by_itself = match found {
+            Some(days) => format!("Von selbst: {}", rhythm_text(days)),
+            None => "Von selbst erkennen".to_owned(),
+        };
+        let fixed = RHYTHMS.iter().map(|days| (Some(*days), rhythm_text(i64::from(*days))));
+        [(None, by_itself), (Some(NEVER), "Nicht erinnern".to_owned())]
+            .into_iter()
+            .chain(fixed)
+            .map(|(value, text)| {
+                let key = value.map(|v| v.to_string()).unwrap_or_default();
+                view! { <option value=key selected=value == current>{text}</option> }
+            })
+            .collect_view()
+    };
     let origins = group
         .origins
         .iter()
@@ -50,6 +74,9 @@ pub fn ItemDialog(group: Group, #[prop(into)] on_close: Callback<()>) -> impl In
             }
             if let Some(staple) = staple.get_untracked() {
                 set_staple(list, &name, staple);
+            }
+            if let Some(every) = every.get_untracked() {
+                set_rhythm(list, &name, every);
             }
         });
         on_close.run(());
@@ -90,6 +117,11 @@ pub fn ItemDialog(group: Group, #[prop(into)] on_close: Callback<()>) -> impl In
                     <span class="field__label">"Abteilung"</span>
                     <select on:change=move |ev| chosen.set(Some(event_target_value(&ev)))>{options}</select>
                     <span class="field__hint">"Die Liste merkt sich die Abteilung für das nächste Mal."</span>
+                </label>
+                <label class="field">
+                    <span class="field__label">"Wie oft gekauft"</span>
+                    <select on:change=move |ev| every.set(Some(event_target_value(&ev).parse().ok()))>{rhythms}</select>
+                    <span class="field__hint">"Ist es wohl bald leer, schlägt die Liste es vor."</span>
                 </label>
                 <label class="checkbox">
                     <input type="checkbox" prop:checked=is_staple on:change=move |ev| staple.set(Some(event_target_checked(&ev))) />

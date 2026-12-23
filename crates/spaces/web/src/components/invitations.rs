@@ -3,15 +3,18 @@
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use spaces_core::SpaceDocument;
 use spaces_core::account::MAX_USERNAME;
 use spaces_core::crypto::PublicJwk;
 use spaces_core::invites::Trust;
 use spaces_core::links::{DeviceAccess, INVITATIONS_HASH};
-use spaces_core::space::{Invited, Member};
+use spaces_core::space::{Invited, Member, is_alone};
 
 use super::workspace::fold;
-use crate::account::{add_space, cached_member, signed_in_user};
-use crate::browser::{app_url, can_share, confirm, copy_to_clipboard, format_date_time, share};
+use crate::account::{add_space, cached_member, read_spaces_of, signed_in_user};
+use crate::browser::{
+    app_url, can_share, confirm, copy_to_clipboard, format_date_time, load_setting, share, store_setting,
+};
 use crate::config::{SpaceApp, app};
 use crate::device::load_own_access;
 use crate::editor::{Doc, SpaceEditor};
@@ -432,6 +435,184 @@ fn invited_list<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
     }
 }
 
+/// Invites someone by username; asks first if their key is not the one known
+/// from before (`known` from another space, or the last invitation). Returns
+/// their name, or None if the answer was no.
+async fn invite_by_name<D: Doc>(
+    editor: SpaceEditor<D>,
+    name: &str,
+    known: Option<&PublicJwk>,
+) -> Result<Option<String>, spaces_core::Error> {
+    let person = find_person(name).await?;
+    let changed = person.trust == Trust::Changed || known.is_some_and(|key| *key != person.key);
+    if changed
+        && !confirm(&format!(
+            "Der Schlüssel von «{}» ist nicht mehr derselbe wie beim letzten Mal. Vielleicht hat ihn jemand \
+             ausgetauscht, um mitzulesen; vielleicht wurde auch das Konto neu angelegt. Frag im Zweifel \
+             zuerst nach. Trotzdem einladen?",
+            person.name
+        ))
+    {
+        return Ok(None);
+    }
+    invite(editor, &person).await?;
+    Ok(Some(person.name))
+}
+
+/// The people of one space of another app, to invite them here too.
+#[derive(Clone)]
+struct Group {
+    space: String,
+    people: Vec<(Member, RwSignal<bool>)>,
+}
+
+#[derive(Clone)]
+enum InviteCard {
+    Hidden,
+    Offer(Vec<Group>),
+    Done { invited: Vec<String>, failed: Vec<String> },
+}
+
+/// As long as nobody else is in the space: offers to invite the people from
+/// this person's spaces in another app `O`, e.g. the household in Kochen.
+/// Nothing is shown if there are none, or after «Nicht jetzt» on this device.
+pub fn invite_card<D: Doc, O: SpaceDocument + 'static>(
+    editor: SpaceEditor<D>,
+    other: &'static SpaceApp,
+    title: &'static str,
+    other_title: &'static str,
+) -> impl IntoView {
+    let key = StoredValue::new(format!(
+        "{}:no-invite-card:{}",
+        app().storage_prefix,
+        editor.space.with_value(|s| s.id.clone())
+    ));
+    let state = RwSignal::new(InviteCard::Hidden);
+    let busy = RwSignal::new(false);
+    let alone = Memo::new(move |_| {
+        editor.synced.with(|s| s.invited.is_empty() && is_alone(&s.members, cached_member().as_ref()))
+    });
+    let asked = StoredValue::new(false);
+    Effect::new(move |_| {
+        let is_off = key.with_value(|key| load_setting(key)).is_some();
+        if !alone.get() || asked.get_value() || is_off || signed_in_user().is_none() {
+            return;
+        }
+        asked.set_value(true);
+        spawn_local(async move {
+            // Only an offer: without a connection there is none.
+            let (Ok(spaces), Some(me)) = (read_spaces_of::<O>(other, None).await, cached_member()) else { return };
+            let mut seen = vec![me.id];
+            let mut groups: Vec<Group> = vec![];
+            for space in spaces {
+                let people: Vec<Member> = space.members.into_iter().filter(|m| !seen.contains(&m.id)).collect();
+                seen.extend(people.iter().map(|m| m.id.clone()));
+                if !people.is_empty() {
+                    let people = people.into_iter().map(|m| (m, RwSignal::new(false))).collect();
+                    groups.push(Group { space: space.name, people });
+                }
+            }
+            // With several households nobody is chosen: it is not clear which one this is for.
+            if let [group] = &groups[..] {
+                group.people.iter().for_each(|(_, chosen)| chosen.set(true));
+            }
+            if !groups.is_empty() && alone.try_get_untracked() == Some(true) {
+                state.try_set(InviteCard::Offer(groups));
+            }
+        });
+    });
+    let close = move || {
+        key.with_value(|key| store_setting(key, "1"));
+        state.set(InviteCard::Hidden);
+    };
+    let send = move |groups: &[Group]| {
+        if busy.get_untracked() {
+            return;
+        }
+        let chosen: Vec<Member> = groups
+            .iter()
+            .flat_map(|g| &g.people)
+            .filter(|(_, on)| on.get_untracked())
+            .map(|(m, _)| m.clone())
+            .collect();
+        busy.set(true);
+        spawn_local(async move {
+            let (mut invited, mut failed) = (vec![], vec![]);
+            // One after the other: each is noted in the space.
+            for person in chosen {
+                match invite_by_name(editor, &person.name, person.key.as_ref()).await {
+                    Ok(Some(name)) => invited.push(name),
+                    Ok(None) => {}
+                    Err(e) => failed.push(format!("{}: {e}", person.name)),
+                }
+            }
+            busy.try_set(false);
+            state.try_set(InviteCard::Done { invited, failed });
+        });
+    };
+    let offer = move |groups: Vec<Group>| {
+        let rows = groups
+            .iter()
+            .map(|group| {
+                let boxes = group
+                    .people
+                    .iter()
+                    .map(|(person, chosen)| {
+                        let chosen = *chosen;
+                        view! {
+                            <label class="checkbox">
+                                <input type="checkbox" prop:checked=move || chosen.get()
+                                    on:change=move |ev| chosen.set(event_target_checked(&ev)) />
+                                {person.name.clone()}
+                            </label>
+                        }
+                    })
+                    .collect_view();
+                view! {
+                    <p class="muted">{format!("Aus «{}» in {other_title}:", group.space)}</p>
+                    <div class="invite-card__people">{boxes}</div>
+                }
+            })
+            .collect_view();
+        let nobody = {
+            let chosen: Vec<_> = groups.iter().flat_map(|g| g.people.iter().map(|(_, on)| *on)).collect();
+            move || !chosen.iter().any(|on| on.get())
+        };
+        view! {
+            {rows}
+            <div class="button-row">
+                <button type="button" class="button button--primary" disabled=move || busy.get() || nobody()
+                    on:click=move |_| send(&groups)>{move || if busy.get() { "Lade ein …" } else { "Einladen" }}</button>
+                <button type="button" class="button button--ghost" disabled=move || busy.get()
+                    on:click=move |_| close()>"Nicht jetzt"</button>
+            </div>
+        }
+    };
+    move || {
+        let content = match state.get() {
+            InviteCard::Hidden => return None,
+            InviteCard::Offer(groups) => offer(groups).into_any(),
+            InviteCard::Done { invited, failed } => view! {
+                {(!invited.is_empty()).then(|| view! {
+                    <p role="status">"Eingeladen. Die Einladung steht auf der Startseite und in der App."</p>
+                    <ul class="people-list">
+                        {invited.into_iter().map(|name| view! { <li><span>{name.clone()}</span>{tell_button(name)}</li> }).collect_view()}
+                    </ul>
+                })}
+                {(!failed.is_empty()).then(|| view! {
+                    <div class="banner banner--error" role="alert">
+                        {failed.into_iter().map(|text| view! { <p>{text}</p> }).collect_view()}
+                    </div>
+                })}
+                <p class="muted">"Weitere lädst du unter «Mehr» ein."</p>
+                <button type="button" class="button" on:click=move |_| close()>"Fertig"</button>
+            }
+            .into_any(),
+        };
+        Some(view! { <section class="card invite-card"><h2>{title}</h2>{content}</section> })
+    }
+}
+
 /// Invite someone by their username.
 fn invite_form<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
     let name = RwSignal::new(String::new());
@@ -447,22 +628,7 @@ fn invite_form<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
         error.set(None);
         sent.set(None);
         spawn_local(async move {
-            let result = async {
-                let person = find_person(&name.get_untracked()).await?;
-                if person.trust == Trust::Changed
-                    && !confirm(&format!(
-                        "Der Schlüssel von «{}» ist nicht mehr derselbe wie beim letzten Mal. Vielleicht hat ihn jemand \
-                         ausgetauscht, um mitzulesen; vielleicht wurde auch das Konto neu angelegt. Frag im Zweifel \
-                         zuerst nach. Trotzdem einladen?",
-                        person.name
-                    ))
-                {
-                    return Ok(None);
-                }
-                invite(editor, &person).await?;
-                Ok::<_, spaces_core::Error>(Some(person.name))
-            }
-            .await;
+            let result = invite_by_name(editor, &name.get_untracked(), None).await;
             match result {
                 Ok(Some(person)) => {
                     name.try_set(String::new());

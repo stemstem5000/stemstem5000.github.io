@@ -1,16 +1,18 @@
-//! The departments in the order of the shop, and what the list remembers.
+//! The departments in the order of the shop, the shops, and what the list remembers.
 
 use einkaufen_core::{
-    OTHER, add_department, forget_article, move_department, remove_department, rename_department, set_staple,
+    NEVER, OTHER, add_department, add_shop, departments_in, forget_article, move_department, regulars,
+    remove_department, remove_shop, rename_department, rename_shop, rhythm_text, set_rhythm, set_staple, short_day,
 };
 use leptos::prelude::*;
 use spaces_web::components::workspace::fold;
 
+use super::parts::ShopChoice;
 use crate::browser::random_id;
 use crate::list_ctx::use_list;
 
 #[component]
-fn DepartmentRow(id: String) -> impl IntoView {
+fn DepartmentRow(id: String, order: Memo<Vec<String>>) -> impl IntoView {
     let ctx = use_list();
     let id = StoredValue::new(id);
     let name = Memo::new(move |_| {
@@ -19,12 +21,15 @@ fn DepartmentRow(id: String) -> impl IntoView {
             .unwrap_or_default()
     });
     let is_at = move |last: bool| {
-        ctx.list.with(|l| {
-            let end = if last { l.departments.last() } else { l.departments.first() };
-            end.is_some_and(|d| id.with_value(|id| d.id == *id))
+        order.with(|ids| {
+            let end = if last { ids.last() } else { ids.first() };
+            end.is_some_and(|end| id.with_value(|id| end == id))
         })
     };
-    let step = move |by: isize| ctx.edit_step(|list| id.with_value(|id| move_department(list, id, by)));
+    let step = move |by: isize| {
+        let shop = untrack(|| ctx.shop());
+        ctx.edit_step(|list| id.with_value(|id| move_department(list, shop.as_deref(), id, by)));
+    };
     let removable = id.with_value(|id| id != OTHER);
     view! {
         <li class="department-row">
@@ -78,6 +83,102 @@ fn KnownArticles() -> impl IntoView {
     )
 }
 
+/// What is bought regularly, and how often.
+#[component]
+fn Regulars() -> impl IntoView {
+    let ctx = use_list();
+    let found = Memo::new(move |_| ctx.list.with(regulars));
+    let count = Signal::derive(move || match found.with(Vec::len) {
+        0 => "noch nichts".to_owned(),
+        n => n.to_string(),
+    });
+    let rows = move || {
+        found
+            .get()
+            .into_iter()
+            .map(|regular| {
+                let label = format!("Nicht mehr an {} erinnern", regular.name);
+                let last =
+                    regular.last.as_deref().map(|day| format!(", zuletzt {}", short_day(day))).unwrap_or_default();
+                let detail = format!("{}{last}", rhythm_text(regular.days));
+                let name = regular.name.clone();
+                view! {
+                    <li class="regular">
+                        <span>{regular.name} " " <span class="muted">{detail}</span></span>
+                        <button type="button" class="known__forget" aria-label=label
+                            on:click=move |_| ctx.edit_step(|list| set_rhythm(list, &name, Some(NEVER)))>"✕"</button>
+                    </li>
+                }
+            })
+            .collect_view()
+    };
+    fold(
+        "Regelmässig",
+        count,
+        view! {
+            <p class="muted">
+                "Was ihr dreimal in ähnlichem Abstand gekauft habt, steht hier von selbst. Ist es wohl bald leer, schlägt "
+                "die Liste es vor. Wie oft, kannst du beim Artikel unter «⋯» auch selbst einstellen."
+            </p>
+            <ul class="regulars">{rows}</ul>
+        },
+    )
+}
+
+#[component]
+fn ShopRow(id: String) -> impl IntoView {
+    let ctx = use_list();
+    let id = StoredValue::new(id);
+    let name = Memo::new(move |_| {
+        ctx.list
+            .with(|l| l.shops.iter().find(|s| id.with_value(|id| s.id == *id)).map(|s| s.name.clone()))
+            .unwrap_or_default()
+    });
+    view! {
+        <li class="department-row">
+            <input aria-label="Name des Ladens" maxlength="100" prop:value=move || name.get()
+                on:input=move |ev| ctx.edit(|list| id.with_value(|id| rename_shop(list, id, &event_target_value(&ev))))
+                on:change=move |_| ctx.step_done() />
+            <button type="button" class="button button--icon button--ghost button--danger"
+                aria-label=move || format!("{} entfernen", name.get())
+                on:click=move |_| ctx.edit_step(|list| id.with_value(|id| remove_shop(list, id)))>"✕"</button>
+        </li>
+    }
+}
+
+/// The shops with an order of their own.
+#[component]
+fn Shops() -> impl IntoView {
+    let ctx = use_list();
+    let ids = Memo::new(move |_| ctx.list.with(|l| l.shops.iter().map(|s| s.id.clone()).collect::<Vec<_>>()));
+    let new_name = RwSignal::new(String::new());
+    let add = move |ev: leptos::ev::SubmitEvent| {
+        ev.prevent_default();
+        let name = new_name.get_untracked();
+        if !name.trim().is_empty() {
+            let id = random_id();
+            ctx.edit_step(|list| add_shop(list, &name, id.clone()));
+            // To put its departments in order right away.
+            ctx.choose_shop(Some(id));
+            new_name.set(String::new());
+        }
+    };
+    view! {
+        <section class="card">
+            <h2>"Läden"</h2>
+            <p class="muted">"Für Läden, in denen die Abteilungen anders liegen. Auf der Liste wählst du, wo du gerade bist."</p>
+            <ul class="department-rows">
+                <For each=move || ids.get() key=|id| id.clone() children=|id| view! { <ShopRow id /> } />
+            </ul>
+            <form class="add__row" on:submit=add>
+                <input aria-label="Neuer Laden" placeholder="Neuer Laden, z. B. Coop" maxlength="100"
+                    prop:value=move || new_name.get() on:input=move |ev| new_name.set(event_target_value(&ev)) />
+                <button type="submit" class="button" disabled=move || new_name.with(|n| n.trim().is_empty())>"Hinzufügen"</button>
+            </form>
+        </section>
+    }
+}
+
 /// What is not taken over from recipes.
 #[component]
 fn Staples() -> impl IntoView {
@@ -128,7 +229,10 @@ fn Staples() -> impl IntoView {
 #[component]
 pub fn Departments() -> impl IntoView {
     let ctx = use_list();
-    let ids = Memo::new(move |_| ctx.list.with(|l| l.departments.iter().map(|d| d.id.clone()).collect::<Vec<_>>()));
+    let ids = Memo::new(move |_| {
+        let shop = ctx.shop();
+        ctx.list.with(|l| departments_in(l, shop.as_deref()).into_iter().map(|d| d.id).collect::<Vec<_>>())
+    });
     let new_name = RwSignal::new(String::new());
     let is_empty = move || new_name.with(|n| n.trim().is_empty());
     let add = move |ev: leptos::ev::SubmitEvent| {
@@ -144,8 +248,9 @@ pub fn Departments() -> impl IntoView {
             <section class="card">
                 <h2>"Abteilungen"</h2>
                 <p class="muted">"In der Reihenfolge, in der ihr durch den Laden geht. In welche Abteilung ein Artikel gehört, änderst du auf der Liste unter «⋯»."</p>
+                <ShopChoice />
                 <ul class="department-rows">
-                    <For each=move || ids.get() key=|id| id.clone() children=|id| view! { <DepartmentRow id /> } />
+                    <For each=move || ids.get() key=|id| id.clone() children=move |id| view! { <DepartmentRow id order=ids /> } />
                 </ul>
                 <form class="add__row" on:submit=add>
                     <input aria-label="Neue Abteilung" placeholder="Neue Abteilung" maxlength="100"
@@ -153,6 +258,8 @@ pub fn Departments() -> impl IntoView {
                     <button type="submit" class="button" disabled=is_empty>"Hinzufügen"</button>
                 </form>
             </section>
+            <Shops />
+            <Regulars />
             <Staples />
             <KnownArticles />
         </div>

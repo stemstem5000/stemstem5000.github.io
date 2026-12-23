@@ -30,6 +30,7 @@ fn describe_issue(issue: &ValidationIssue) -> String {
     let position: usize = index.and_then(|i| i.parse().ok()).unwrap_or(0);
     match section {
         Some("departments") => format!("Abteilungen › {}. Zeile: {}", position + 1, issue.message),
+        Some("shops") => format!("Abteilungen › {}. Laden: {}", position + 1, issue.message),
         Some("items") => format!("Liste › {}. Artikel: {}", position + 1, issue.message),
         _ => issue.message.clone(),
     }

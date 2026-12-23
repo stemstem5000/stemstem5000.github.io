@@ -501,6 +501,8 @@ pub async fn account_spaces() -> Result<Vec<(String, String)>, Error> {
 pub struct ForeignSpace<D> {
     pub id: String,
     pub name: String,
+    /// Who is in it; empty if it could not be read.
+    pub members: Vec<Member>,
     pub content: Result<D, Error>,
 }
 
@@ -526,12 +528,12 @@ pub async fn read_spaces_of<D: SpaceDocument>(
                 let seen = load_seen_revision_of(other, &entry.id, &entry.salt);
                 load_space::<_, D>(&*store, &WebCrypto, &space, seen).await?.ok_or(Error::MissingSpace)
             };
-            let (name, content) = match read.await {
-                Ok(synced) if !synced.name.is_empty() => (synced.name, Ok(synced.document)),
-                Ok(synced) => (entry.name.clone(), Ok(synced.document)),
-                Err(error) => (entry.name.clone(), Err(error)),
+            let (name, members, content) = match read.await {
+                Ok(synced) if !synced.name.is_empty() => (synced.name, synced.members, Ok(synced.document)),
+                Ok(synced) => (entry.name.clone(), synced.members, Ok(synced.document)),
+                Err(error) => (entry.name.clone(), vec![], Err(error)),
             };
-            ForeignSpace { id: entry.id.clone(), name, content }
+            ForeignSpace { id: entry.id.clone(), name, members, content }
         }
     });
     Ok(futures_util::future::join_all(reads).await)

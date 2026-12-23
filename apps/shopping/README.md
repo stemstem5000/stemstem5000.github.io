@@ -1,7 +1,7 @@
 # Einkaufen
 
-Die gemeinsame Einkaufsliste, in Rust als WebAssembly im Browser. Was noch kommt (Reihenfolge
-pro Laden), steht in [`PLAN-einkaufen.md`](../../PLAN-einkaufen.md).
+Die gemeinsame Einkaufsliste, in Rust als WebAssembly im Browser. Das Konzept steht in
+[`PLAN-einkaufen.md`](../../PLAN-einkaufen.md).
 
 **Website:** https://stemstem5000.github.io/shopping/
 
@@ -24,6 +24,13 @@ pro Laden), steht in [`PLAN-einkaufen.md`](../../PLAN-einkaufen.md).
 - **Kommentar** zu jedem Artikel («die grosse Packung»), unter «⋯».
 - **Abteilungen** in der Reihenfolge des Ladens, umbenennbar und verschiebbar. Wer einen Artikel in
   eine andere Abteilung nimmt, tut es für alle und dauerhaft.
+- **Läden** mit eigener Reihenfolge der Abteilungen (unter «Abteilungen»). Auf der Liste wählt man, wo man
+  gerade ist; das gilt nur für dieses Gerät, die andere Person kann in einem anderen Laden sein.
+- **Regelmässig**: Aus den letzten acht Kaufdaten erkennt die Liste ab dem dritten Kauf, wie oft ein Artikel gekauft wird,
+  und schlägt ihn unter «Wohl bald leer» vor. ✕ heisst «hat noch» und verschiebt den Vorschlag um etwa einen
+  Drittel des Abstands. Der Abstand lässt sich beim Artikel auch selbst einstellen oder ausschalten.
+- **Haushalt einladen**: Wer in einer Online-Liste noch allein ist, bekommt die Leute aus seinen Haushalten in Kochen
+  vorgeschlagen. Eingeladen wird erst auf Knopfdruck.
 - **Abhaken**: Was im Wagen ist, rutscht nach unten; «Einkauf fertig» räumt es weg und merkt sich,
   was gekauft wurde.
 - **Zu zweit und ohne Empfang**: Die offene App schaut alle 10 Sekunden nach Neuem (die anderen Apps alle
@@ -35,7 +42,7 @@ pro Laden), steht in [`PLAN-einkaufen.md`](../../PLAN-einkaufen.md).
 
 | Ordner | Inhalt |
 |---|---|
-| `core/` | Datenmodell, Mengen (`quantity.rs`), Verzeichnis der Artikel (`catalog.rs`), Zutatenzeilen (`ingredients.rs`), Gerichte und Übernehmen (`dishes.rs`, `take.rs`), Anzeige und Vorschläge (`view.rs`), Zusammenführen, Dateiformat. Reines Rust, Tests in `core/tests/`. |
+| `core/` | Datenmodell, Mengen (`quantity.rs`), Verzeichnis der Artikel (`catalog.rs`), Zutatenzeilen (`ingredients.rs`), Gerichte und Übernehmen (`dishes.rs`, `take.rs`), Anzeige und Vorschläge (`view.rs`), Regelmässiges (`regular.rs`), Zusammenführen, Dateiformat. Reines Rust, Tests in `core/tests/`. |
 | `web/` | Oberfläche mit [Leptos](https://leptos.dev) (CSR). Entsperren, Speichern, Einladen, Umschalter und Admin kommen aus `spaces-web`. |
 | `assets/` | Stylesheet, Icons, Manifest und `boot.js`. Die SVG-Quelle des Icons liegt in `apps/hub/assets/icons/src/einkaufen.svg`. |
 

@@ -54,7 +54,7 @@ pub struct Taken {
 }
 
 /// What the list remembers about an article, for the suggestions and the departments.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Article {
     pub name: String,
@@ -68,12 +68,26 @@ pub struct Article {
     /// chose it; otherwise [`crate::catalog::STAPLES`] decides.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub staple: Option<bool>,
+    /// The last days it was bought, oldest first; see [`crate::regular`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dates: Vec<String>,
+    /// Bought every so many days, set by hand; 0 for «do not remind». None works it out from the days.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub every: Option<u32>,
+    /// There was still enough: do not remind before this day.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub later: Option<String>,
 }
 
 impl Article {
+    /// Whether somebody decided something about it.
+    pub fn is_chosen(&self) -> bool {
+        self.department.is_some() || self.staple.is_some() || self.every.is_some()
+    }
+
     /// Whether there is anything to remember about it.
     pub fn says_something(&self) -> bool {
-        self.bought > 0 || self.department.is_some() || self.staple.is_some()
+        self.bought > 0 || self.is_chosen()
     }
 }
 
@@ -84,13 +98,26 @@ pub struct Department {
     pub name: String,
 }
 
+/// A shop with its own order of the departments.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Shop {
+    pub id: String,
+    pub name: String,
+    /// The ids of the departments as they are passed there. One added later
+    /// is missing here; [`crate::departments_in`] puts it in its usual place.
+    #[serde(default)]
+    pub order: Vec<String>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ShoppingList {
     pub items: Vec<Item>,
     #[serde(default)]
     pub articles: Vec<Article>,
-    /// In the order they are passed in the shop.
+    /// In the usual order; a shop can have another one.
     pub departments: Vec<Department>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shops: Vec<Shop>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub taken: Vec<Taken>,
 }
@@ -116,6 +143,7 @@ pub fn create_empty_list() -> ShoppingList {
             .iter()
             .map(|(id, name)| Department { id: (*id).into(), name: (*name).into() })
             .collect(),
+        shops: vec![],
         taken: vec![],
     }
 }

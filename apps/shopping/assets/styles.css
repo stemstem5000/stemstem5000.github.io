@@ -411,3 +411,14 @@ label.pick { cursor: pointer; }
 .pick__side { text-align: right; color: var(--text-secondary); font-size: 0.9rem; font-variant-numeric: tabular-nums; }
 .origins { list-style: none; margin: 0; padding: 0; font-size: 0.9rem; display: flex; flex-direction: column; gap: 2px; }
 .origins strong { font-weight: 600; }
+
+/* Shops, and what is bought regularly */
+.shop-choice { margin: 0; align-items: center; }
+.card .shop-choice { margin: 0 0 14px; }
+.shop-choice .chip { min-height: 36px; }
+.due { display: inline-flex; align-items: center; border: 1px solid var(--accent); border-radius: 999px; background: var(--surface-1); font-size: 0.9rem; }
+.due__add { border: 0; background: none; color: var(--text-primary); font: inherit; min-height: 32px; padding: 0 2px 0 12px; cursor: pointer; }
+.regulars { list-style: none; margin: 0; padding: 0; }
+.regular { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.invite-card { width: 100%; max-width: 680px; margin: 0 auto; }
+.invite-card__people { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 8px 0 14px; }

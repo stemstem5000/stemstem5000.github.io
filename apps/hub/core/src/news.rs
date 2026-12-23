@@ -16,6 +16,26 @@ pub struct News {
 pub const NEWS: &[News] = &[
     News {
         date: "2026-12-23",
+        app: "Einkaufen",
+        title: "Jeder Laden mit eigener Reihenfolge",
+        text: "Liegen die Abteilungen im Coop anders als in der Migros? Unter «Abteilungen» legst du Läden an und ordnest sie. \
+               Auf der Liste tippst du an, wo du gerade bist.",
+    },
+    News {
+        date: "2026-12-23",
+        app: "Einkaufen",
+        title: "Die Liste denkt mit",
+        text: "Was ihr regelmässig kauft, schlägt die Liste vor, wenn es wohl bald leer ist. Sie merkt es nach drei Einkäufen \
+               selbst, oder du stellst beim Artikel unter «⋯» ein, wie oft.",
+    },
+    News {
+        date: "2026-12-23",
+        app: "Einkaufen",
+        title: "Den Haushalt mit einem Tipp einladen",
+        text: "Bist du in einer Liste noch allein, schlägt die App die Leute aus deinem Haushalt in Kochen vor.",
+    },
+    News {
+        date: "2026-12-23",
         app: "Kochen und Backen",
         title: "Auch veröffentlichte Rezepte auf die Einkaufsliste",
         text: "«Auf die Einkaufsliste» steht jetzt auch bei den Rezepten, die andere veröffentlicht haben. Du musst sie \
