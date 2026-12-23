@@ -45,6 +45,7 @@ fn main() {
     console_error_panic_hook::set_once();
     // The apps opened from here lead to each other, also when the hub is installed.
     mark_hub_shown();
+    window_event_listener_untyped("pageshow", |_| mark_hub_shown());
     // Signing in here works like in Budget: same accounts, same data repository.
     spaces_web::configure(SPACE_APPS[0]);
     for app in SPACE_APPS {

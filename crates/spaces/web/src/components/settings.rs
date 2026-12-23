@@ -272,7 +272,7 @@ pub fn SignOutCard() -> impl IntoView {
         }
         spawn_local(async move {
             sign_out().await;
-            let _ = window().location().assign(&path_only());
+            let _ = window().location().replace(&path_only());
         });
     };
     signed_in_user().is_some().then(|| {

@@ -92,7 +92,8 @@ kommen damit an den Kontoschlüssel und bleiben angemeldet.
   ein Ablaufdatum gibt. Wer einen Zugang ohne Ablauf hat, sieht nichts davon.
 - **Menü** (`components/app_menu.rs`): Das App-Symbol oben links wechselt zwischen den Bereichen, führt zur
   Startseite der App, zu den Einstellungen und zu den anderen Apps. Einzeln installiert fehlen die anderen Apps
-  (`launch.rs`: als App gestartet und in diesem Tab nie im Hub gewesen).
+  (`launch.rs`: als App gestartet und in diesem Tab nie im Hub gewesen). «Alle Apps» geht im Verlauf zum Hub
+  zurück oder ersetzt die App durch ihn, eine andere App ersetzt die offene: «Zurück» führt danach nicht wieder hinein.
 - **Einstellungen** (`#einstellungen`, im Hub und in jeder App selbst, `components/account_pages.rs`; ebenso
   `#anmelden` und `#zugang`): Wiederherstellungsschlüssel anzeigen oder neu
   erzeugen, Passwort ändern, Benutzername ändern. Alles fragt nach dem Passwort. Ein neues

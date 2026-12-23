@@ -72,7 +72,7 @@ pub fn SignInPage(
         let next = next.clone();
         spawn_local(async move {
             fill_space_lists().await;
-            let _ = window().location().assign(&next);
+            let _ = window().location().replace(&next);
         });
     });
     view! {
@@ -134,6 +134,8 @@ pub fn AppShell(children: Children) -> impl IntoView {
     let current = RwSignal::new(page());
     let scrolled = StoredValue::new(0.0);
     let started = StoredValue::new(basis());
+    // Opened from the app itself: closing goes back, so no second entry of the app stays behind.
+    let opened_here = StoredValue::new(false);
     let show = move |next: Option<Page>| {
         let before = current.get_untracked();
         if before == next {
@@ -149,9 +151,15 @@ pub fn AppShell(children: Children) -> impl IntoView {
         current.set(next);
         window().scroll_to_with_x_and_y(0.0, if next.is_none() { scrolled.get_value() } else { 0.0 });
     };
-    let listener = window_event_listener_untyped("hashchange", move |_| show(page()));
+    let listener = window_event_listener_untyped("hashchange", move |_| {
+        opened_here.set_value(current.get_untracked().is_none() && page().is_some());
+        show(page());
+    });
     on_cleanup(move || listener.remove());
     let leave = Callback::new(move |()| {
+        if opened_here.get_value() && window().history().is_ok_and(|h| h.back().is_ok()) {
+            return;
+        }
         replace_url(&path_only());
         show(None);
     });

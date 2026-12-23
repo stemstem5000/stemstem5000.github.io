@@ -8,8 +8,13 @@ use spaces_core::app::ALL_APPS;
 use super::start::gear_icon;
 use super::switcher::{SpaceNav, space_name};
 use crate::config::app;
-use crate::launch::is_alone;
+use crate::launch::{go_to_hub, is_alone, switch_to};
 use crate::mode::{SETTINGS_HASH, is_online};
+
+/// Whether a click asks for a new tab or window; the browser handles that.
+fn opens_elsewhere(ev: &leptos::ev::MouseEvent) -> bool {
+    ev.meta_key() || ev.ctrl_key() || ev.shift_key() || ev.alt_key()
+}
 
 /// `title` is what is open, by default the name of the open space. `on_start`
 /// leads to the start page and is missing there; `start_label` says what for.
@@ -69,17 +74,31 @@ pub fn AppMenu(
                 .iter()
                 .filter(|other| other.dir != app().data_dir)
                 .map(|other| {
+                    let open_other = move |ev: leptos::ev::MouseEvent| {
+                        if !opens_elsewhere(&ev) {
+                            ev.prevent_default();
+                            open.set(false);
+                            switch_to(&other.href());
+                        }
+                    };
                     view! {
-                        <a class="app-menu__app" href=other.href()>
+                        <a class="app-menu__app" href=other.href() on:click=open_other>
                             <img src=other.icon() alt="" width="40" height="40" />
                             <span>{other.title}</span>
                         </a>
                     }
                 })
                 .collect_view();
+            let to_hub = move |ev: leptos::ev::MouseEvent| {
+                if !opens_elsewhere(&ev) {
+                    ev.prevent_default();
+                    open.set(false);
+                    go_to_hub();
+                }
+            };
             view! {
                 <div class="app-menu__apps">{links}</div>
-                <a class="app-menu__item" href="/">
+                <a class="app-menu__item" href="/" on:click=to_hub>
                     <span class="app-menu__mark" aria-hidden="true">"←"</span>
                     <span class="app-menu__text">"Alle Apps"</span>
                 </a>
