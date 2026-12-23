@@ -1,5 +1,5 @@
 //! Stacked area charts of the year-end balance per asset, drawn as SVG: one each for the
-//! bear, base and bull case, side by side to swipe through.
+//! cases (not investing, bear, base and bull), side by side to swipe through.
 
 use finanzapp_core::chart::{monotone_path, nice_ticks};
 use finanzapp_core::math::growth_factor;
@@ -29,7 +29,7 @@ pub(super) const LEFT: f64 = 64.0;
 pub(super) const RIGHT: f64 = 18.0;
 
 /// Position of the base case in [`Scenario::CASES`]: the chart shown first.
-pub const BASE: usize = 1;
+pub const BASE: usize = 2;
 
 #[derive(Clone, PartialEq)]
 struct Series {
@@ -164,7 +164,7 @@ pub fn WealthChart(
     let container = NodeRef::<Div>::new();
     let slides = NodeRef::<Div>::new();
     let width = observe_width(container);
-    // The year pointed at, the same in all three charts.
+    // The year pointed at, the same in the charts of all cases.
     let hover = RwSignal::new(None::<usize>);
     let series = Memo::new(move |_| evaluated.with(|(plan, _)| series_of(&plan.assets)));
     let cases = Memo::new(move |_| evaluated.with(|(plan, _)| Scenario::CASES.map(|s| chart_case(plan, s))));
@@ -436,7 +436,7 @@ pub fn follow_case(active: RwSignal<usize>, slides: NodeRef<Div>, width: Signal<
     on_scroll
 }
 
-/// Bear, base and bull to choose from, once above the charts of the projection: the choice holds for all.
+/// The cases to choose from, once above the charts of the projection: the choice holds for all.
 #[component]
 pub fn CaseTabs(active: RwSignal<usize>) -> impl IntoView {
     let row = NodeRef::<Div>::new();

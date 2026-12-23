@@ -16,6 +16,13 @@ pub struct News {
 pub const NEWS: &[News] = &[
     News {
         date: "2026-12-23",
+        app: "Finanzen",
+        title: "Was bringt das Anlegen?",
+        text: "Neben Bear, Base und Bull gibt es jetzt «Nur sparen»: So viel hättest du, wenn du nichts anlegst und alles auf \
+               dem Konto lässt. Du findest es bei den Szenarien und in den Diagrammen unter «Projektion».",
+    },
+    News {
+        date: "2026-12-23",
         app: "Finanzen und Budget und Kochen",
         title: "Klarere Namen für die Reiter",
         text: "In Finanzen und Budget heisst «Eingaben» jetzt «Plan», in Kochen heisst «Einstellungen» jetzt «Vorgaben». \

@@ -68,15 +68,16 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
 - **Notgroschen** (`core/src/emergency_fund.rs`): Fester Teil jedes Plans, ohne Umbenennen oder
   Entfernen. Pläne ohne einen bekommen beim Laden einen mit Stand 0; ein umbenannter heisst wieder so.
 - **Szenarien** (`core/src/scenarios.rs`): Die eingegebene Rendite ist der Base Case. Die Übersicht
-  stellt ihm einen Bear und einen Bull Case gegenüber, mit jedes Jahr tieferen oder höheren
+  stellt ihm «Nur sparen» (nichts angelegt: Konten behalten ihren Zins, alles andere bringt 0 %)
+  sowie einen Bear und einen Bull Case gegenüber, mit jedes Jahr tieferen oder höheren
   Renditen, je nach «Schwankung» der Anlage: Konto ±0,5 Prozentpunkte, gemischt ±1,5, Aktien ±2,
   Krypto und Einzeltitel ±5 (nie unter 0 %). Dazu zwei Belastungsproben: Inflation 1,5 Punkte
   höher und ein Börsencrash im ungünstigsten Moment (im letzten Jahr vor der Pensionierung, im
   Ruhestand im ersten vollen Jahr), danach die normale Rendite ohne Aufholen. Verlust im Crash:
   Konto 0 %, gemischt 20 %, Aktien 40 %, Krypto und Einzeltitel 70 %. Ohne Auswahl wird die
   Schwankung aus Kategorie und Rendite geschätzt. Das Diagramm der Vermögensentwicklung zeigt
-  zuerst den Base Case; Wischen oder die Knöpfe darüber führen zum Bear und zum Bull Case, alle
-  drei mit derselben Skala.
+  zuerst den Base Case; Wischen oder die Knöpfe darüber führen zu «Nur sparen», zum Bear und zum
+  Bull Case, jeder Fall mit eigener Skala.
 - **Ohne Verbindung**: Ein Service Worker (`assets/sw.js`) hält die App auf dem Gerät, sie
   startet auch offline. Online-Bereiche, die das Gerät schon einmal geöffnet hat, öffnen sich
   aus einer verschlüsselten Kopie; Änderungen werden gesendet, sobald wieder Verbindung

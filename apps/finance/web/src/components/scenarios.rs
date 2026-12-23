@@ -1,4 +1,4 @@
-//! «Szenarien»: the plan as bear, base and bull case, and two stress tests.
+//! «Szenarien»: the plan as bear, base and bull case and without investing, and two stress tests.
 
 use finanzapp_core::scenarios::HIGHER_INFLATION;
 use finanzapp_core::{Asset, FinancialPlan, Outcome, PlanEvaluation, Scenario, run_scenario};
@@ -10,6 +10,7 @@ use crate::browser::{format_chf, format_percent, today};
 
 pub fn name(scenario: Scenario) -> &'static str {
     match scenario {
+        Scenario::SavingOnly => "Nur sparen",
         Scenario::Bear => "Bear Case",
         Scenario::Base => "Base Case",
         Scenario::Bull => "Bull Case",
@@ -20,6 +21,7 @@ pub fn name(scenario: Scenario) -> &'static str {
 
 pub fn description(scenario: Scenario, retired: bool) -> String {
     match scenario {
+        Scenario::SavingOnly => "alles auf dem Konto, nichts angelegt".to_owned(),
         Scenario::Bear => "es läuft schlechter: tiefere Renditen".to_owned(),
         Scenario::Base => "dein Plan, wie eingegeben".to_owned(),
         Scenario::Bull => "es läuft besser: höhere Renditen".to_owned(),
@@ -135,7 +137,7 @@ pub fn ScenariosCard(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluat
             Some(view! {
                 <section class="card">
                     <h2>"Szenarien" <Info about="Szenarien">
-                        "Was, wenn deine Anlagen über all die Jahre schlechter oder besser laufen als erwartet? "
+                        "Was, wenn deine Anlagen über all die Jahre schlechter oder besser laufen als erwartet? Und was, wenn du gar nicht anlegst? "
                         "Beträge in heutiger Kaufkraft. Das sind Beispiele, keine Vorhersagen."
                     </Info></h2>
                     {list(&Scenario::CASES)}
@@ -146,6 +148,7 @@ pub fn ScenariosCard(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluat
                     <More title="Womit gerechnet wird" detail="Rendite und Crash pro Anlage" open=assumptions_open>
                     {assumptions}
                     <p class="muted scenarios__note">
+                        "Bei «Nur sparen» behalten Konten ihren Zins, alles andere bringt 0 %. "
                         "Je stärker eine Anlage schwankt, desto weiter liegen Bear und Bull Case auseinander. Rendite und "
                         "Schwankung änderst du unter «Plan». "
                         {if retired {

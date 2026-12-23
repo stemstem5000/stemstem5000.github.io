@@ -112,13 +112,13 @@ fn the_cases_move_the_return_by_the_risk_of_the_asset() {
         a.risk = risk;
         Scenario::CASES.map(|s| (s.expected_return(&a) * 10_000.0).round() / 100.0)
     };
-    assert_eq!(returns(0.05, None), [3.0, 5.0, 7.0]);
-    assert_eq!(returns(0.03, None), [1.5, 3.0, 4.5]);
-    assert_eq!(returns(0.01, None), [0.5, 1.0, 1.5]);
-    assert_eq!(returns(0.08, Some(Risk::Speculative)), [3.0, 8.0, 13.0]);
+    assert_eq!(returns(0.05, None), [0.0, 3.0, 5.0, 7.0]);
+    assert_eq!(returns(0.03, None), [0.0, 1.5, 3.0, 4.5]);
+    assert_eq!(returns(0.01, None), [1.0, 0.5, 1.0, 1.5]);
+    assert_eq!(returns(0.08, Some(Risk::Speculative)), [0.0, 3.0, 8.0, 13.0]);
     // Not below zero, but a loss that is planned stays.
-    assert_eq!(returns(0.03, Some(Risk::Speculative)), [0.0, 3.0, 8.0]);
-    assert_eq!(returns(-0.01, Some(Risk::Stocks)), [-1.0, -1.0, 1.0]);
+    assert_eq!(returns(0.03, Some(Risk::Speculative)), [0.0, 0.0, 3.0, 8.0]);
+    assert_eq!(returns(-0.01, Some(Risk::Stocks)), [0.0, -1.0, -1.0, 1.0]);
 }
 
 #[test]
@@ -126,6 +126,21 @@ fn the_bear_case_calculates_with_the_lower_return() {
     // 2027 and 2028 grow by 3 % instead of 5 %.
     let own = 300_000.0 * 1.03 * 1.03 * 0.04 / 12.0;
     assert_close(surplus(&worker(2029.0), Scenario::Bear), own - 1_000.0, 6);
+}
+
+#[test]
+fn without_investing_only_accounts_bring_interest() {
+    // 300'000 stay as they are, an account with 100'000 grows by 1 % in 2027 and 2028.
+    let mut plan = worker(2029.0);
+    plan.assets.push(asset("konto", "Konto", AssetCategory::Free, 100_000.0, 0.0, 0.01));
+    let own = (300_000.0 + 100_000.0 * 1.01 * 1.01) * 0.04 / 12.0;
+    assert_close(surplus(&plan, Scenario::SavingOnly), own - 1_000.0, 6);
+    assert!(surplus(&plan, Scenario::SavingOnly) < surplus(&plan, Scenario::Bear));
+
+    // In retirement without return or inflation: 120'000 last exactly ten years of 12'000.
+    let pensioner = retired(120_000.0, 0.05, 79.0);
+    assert!(run_scenario(&pensioner, Scenario::SavingOnly, JANUARY).is_enough());
+    assert_close(max(&pensioner, Scenario::SavingOnly), 1_000.0, 0);
 }
 
 #[test]

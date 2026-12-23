@@ -76,7 +76,7 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
         Signal::derive(move || plan.draft.with(|p| year_is_over(p, today()).then(|| p.assumptions.current_year())));
     let on_close_year = Callback::new(move |()| plan.closing_year.set(true));
     let table_open = RwSignal::new(false);
-    // Bear, base or bull, the same in all charts of the projection.
+    // The case shown, the same in all charts of the projection.
     let case = RwSignal::new(BASE);
     match view {
         PlanView::Overview => view! {

@@ -238,7 +238,7 @@ fn CaseName(active: RwSignal<usize>) -> impl IntoView {
 
 /// How the wealth grows each year: what is paid in and what the returns bring; one per case.
 #[component]
-pub fn GrowthCard(cases: [Vec<YearGrowth>; 3], active: RwSignal<usize>) -> impl IntoView {
+pub fn GrowthCard(cases: [Vec<YearGrowth>; Scenario::CASES.len()], active: RwSignal<usize>) -> impl IntoView {
     // Without money there is nothing to grow.
     let any = cases.iter().flatten().any(|g| g.savings != 0.0 || g.returns != 0.0);
     let cases = StoredValue::new(cases);
@@ -262,7 +262,9 @@ pub fn GrowthCard(cases: [Vec<YearGrowth>; 3], active: RwSignal<usize>) -> impl 
 fn growth_chart(growth: &[YearGrowth]) -> AnyView {
     let forecast: Vec<&YearGrowth> = growth.iter().filter(|g| g.kind == RowKind::Forecast).collect();
     let sentence = forecast.first().map(|first| {
-        if forecast.iter().all(|g| g.savings <= 0.0) {
+        if forecast.iter().all(|g| g.savings == 0.0 && g.returns == 0.0) {
+            "Du zahlst nichts mehr ein, und ohne Rendite wächst dein Vermögen nicht.".to_owned()
+        } else if forecast.iter().all(|g| g.savings <= 0.0) {
             "Du zahlst nichts mehr ein: Der Zuwachs kommt allein aus der Rendite.".to_owned()
         } else {
             match returns_lead_from(growth) {
@@ -299,7 +301,7 @@ fn growth_chart(growth: &[YearGrowth]) -> AnyView {
 /// How much of the wealth at retirement would be reached without paying in any more, year by year;
 /// one per case, each measured against its own wealth at retirement.
 #[component]
-pub fn GoalCard(cases: [Projection; 3], retirement_year: i32, active: RwSignal<usize>) -> impl IntoView {
+pub fn GoalCard(cases: [Projection; Scenario::CASES.len()], retirement_year: i32, active: RwSignal<usize>) -> impl IntoView {
     let shown = cases.iter().any(|p| p.target_wealth > 0.0 && p.rows.len() >= 2);
     let cases = StoredValue::new(cases);
     shown.then(|| {
@@ -309,7 +311,7 @@ pub fn GoalCard(cases: [Projection; 3], retirement_year: i32, active: RwSignal<u
                     <h2>"Weg zum Ziel" <Info about="Weg zum Ziel">
                         "Das Ziel ist dein Vermögen bei der Pensionierung nach Plan. Die Kurve zeigt für jedes Jahr, wie viel davon du "
                         "auch erreichst, wenn du danach nichts mehr einzahlst: Was schon da ist, bringt bis dahin weiter Rendite. "
-                        "Darum zählt früh Gespartes mehr. Im Bear und Bull Case ist das Ziel, was du dort bei der Pensionierung hast."
+                        "Darum zählt früh Gespartes mehr. In den anderen Szenarien ist das Ziel, was du dort bei der Pensionierung hast."
                     </Info></h2>
                     <CaseName active />
                 </div>
@@ -479,6 +481,7 @@ fn goal_chart(projection: Projection, retirement_year: i32, scenario: Scenario) 
     };
     let opening = match scenario {
         Scenario::Base => "Dein Ziel sind ".to_owned(),
+        Scenario::SavingOnly => "Ohne anzulegen sind dein Ziel ".to_owned(),
         _ => format!("Im {} sind dein Ziel ", name(scenario)),
     };
     Some(view! {

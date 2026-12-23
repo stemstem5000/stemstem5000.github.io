@@ -2,7 +2,7 @@
 //! assumption changed at a time. Nothing of it is stored, and the plan stays as entered.
 
 use crate::drawdown::{Drawdown, draw_down_with};
-use crate::plan::{Asset, CalendarDate, FinancialPlan};
+use crate::plan::{Asset, CalendarDate, FinancialPlan, Risk};
 use crate::projection::{Projection, project_wealth_with};
 use crate::summary::summarize_plan;
 
@@ -11,6 +11,8 @@ pub const HIGHER_INFLATION: f64 = 0.015;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scenario {
+    /// Saved but not invested: accounts keep their interest, everything else brings nothing.
+    SavingOnly,
     /// Returns below the expected ones, year after year.
     Bear,
     /// The plan as entered.
@@ -24,8 +26,8 @@ pub enum Scenario {
 }
 
 impl Scenario {
-    /// How the returns turn out over the years.
-    pub const CASES: [Scenario; 3] = [Self::Bear, Self::Base, Self::Bull];
+    /// How the returns turn out over the years, compared with not investing at all.
+    pub const CASES: [Scenario; 4] = [Self::SavingOnly, Self::Bear, Self::Base, Self::Bull];
     /// Single things going wrong, with the expected returns otherwise.
     pub const STRESS_TESTS: [Scenario; 2] = [Self::HigherInflation, Self::Crash];
 
@@ -34,6 +36,7 @@ impl Scenario {
         let base = asset.expected_return;
         let spread = asset.risk().return_spread();
         match self {
+            Scenario::SavingOnly if asset.risk() != Risk::Account => 0.0,
             // An account does not go below zero; a loss that is planned stays.
             Scenario::Bear if base > 0.0 => (base - spread).max(0.0),
             Scenario::Bull => base + spread,
