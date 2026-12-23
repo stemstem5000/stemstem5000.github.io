@@ -20,6 +20,7 @@ use spaces_web::browser::{location_hash, replace_url};
 use spaces_web::components::admin::AdminView;
 use spaces_web::components::gate::Starter;
 use spaces_web::components::switcher::{SpaceNav, provide_space_nav};
+use spaces_web::components::login_gate::LoginGate;
 use spaces_web::mode::is_online;
 use spaces_web::state::{Spaces, active_space, path_only, take_link_from_url};
 
@@ -173,5 +174,5 @@ fn main() {
     console_error_panic_hook::set_once();
     spaces_web::configure(&budget_core::SPACE_APP);
     browser::install_unload_warning();
-    leptos::mount::mount_to_body(App);
+    leptos::mount::mount_to_body(|| view! { <App /><LoginGate only_online=true /> });
 }

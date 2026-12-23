@@ -621,7 +621,6 @@ pub fn online_cards<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callba
             <div class="start-stack">
                 {old_link_note(spaces)}
                 {own_waiting_cards(spaces, false, on_open)}
-                <super::settings::LoginReminder />
                 {move || spaces_card(spaces.list.with(|l| l.spaces.clone()), on_open)}
                 {create_card(spaces, starter, on_open)}
             </div>

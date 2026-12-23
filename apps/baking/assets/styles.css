@@ -574,3 +574,14 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 .people-list .button-row { gap: 4px 16px; }
 .safety-code { display: grid; grid-template-columns: repeat(4, 2.75rem); margin: 0; font-size: 1.75rem; line-height: 1.6; }
 .invitation { border-color: var(--accent); }
+
+/* Over the page until the account can sign in with its password (spaces-web, login_gate.rs) */
+.login-gate { width: min(440px, calc(100vw - 24px)); max-width: none; max-height: calc(100dvh - 24px); overflow-y: auto; margin: auto; padding: 22px; border: 0; border-radius: 16px; background: var(--surface-1); color: var(--text-primary); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3); }
+.login-gate::backdrop { background: rgba(0, 0, 0, 0.55); }
+.login-gate h2 { margin: 0 0 10px; font-size: 1.2rem; }
+.login-gate p { margin: 0 0 14px; }
+.login-gate__form { display: flex; flex-direction: column; gap: 14px; }
+.login-gate__form p { margin: 0; }
+.login-gate input { width: 100%; }
+.login-gate input[readonly] { opacity: 0.7; }
+.login-gate__skip { font: inherit; padding: 0; border: 0; background: none; color: inherit; text-decoration: underline; cursor: pointer; }

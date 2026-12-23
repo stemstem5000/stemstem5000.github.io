@@ -17,6 +17,14 @@ pub const NEWS: &[News] = &[
     News {
         date: "2026-12-23",
         app: "Alle Apps",
+        title: "Anmelden mit Passwort für alle",
+        text: "Angemeldet wird jetzt überall mit Benutzername und Passwort. Ist dein Konto noch nicht umgestellt, fragt \
+               dich die App beim Öffnen einmal nach deinem Passwort. Ist es zu leicht zu erraten, wählst du dort gleich \
+               ein neues.",
+    },
+    News {
+        date: "2026-12-23",
+        app: "Alle Apps",
         title: "Ohne Konto einfach lokal",
         text: "Bist du nicht angemeldet, arbeitet jede App mit einer Datei auf deinem Gerät, ohne dass du etwas \
                umstellst. Oben steht, wie du dich anmeldest oder einen Zugang anfragst. Mit Konto schaltest du in den \
@@ -111,8 +119,8 @@ pub const NEWS: &[News] = &[
         title: "Anmelden ohne Link, besser geschützt",
         text: "Die Datei für die Anmeldung ohne Link hat jetzt einen Namen, den die App aus Benutzername und Passwort \
                errechnet. Ohne dein Passwort findet sie niemand, und Raten geht nur noch Versuch für Versuch über \
-               die Website. Hast du «Anmelden ohne Link» schon gestern eingerichtet, gib unter «Einstellungen» \
-               einmal dein Passwort ein. Wie die Apps deine Daten schützen, steht neu unter «Über die Apps» bei \
+               die Website. Hast du «Anmelden ohne Link» schon gestern eingerichtet, fragt dich \
+               die App einmal nach deinem Passwort. Wie die Apps deine Daten schützen, steht neu unter «Über die Apps» bei \
                «Sicherheit im Detail».",
     },
     News {
@@ -120,9 +128,8 @@ pub const NEWS: &[News] = &[
         app: "Alle Apps",
         title: "Anmelden ohne Link",
         text: "Auf einem neuen Gerät genügen jetzt Benutzername und Passwort: Tippe oben rechts auf «Anmelden», \
-               einen Zugangslink brauchst du dafür nicht mehr. Hast du dein Konto schon länger, richte es einmal \
-               ein: Melde dich neu an, oder geh zu «Einstellungen» (Zahnrad oben rechts) und dann zu «Anmelden ohne \
-               Link». Weil das mit dem Passwort allein geht, muss es schwer zu erraten sein. Ist deines zu schwach, \
+               einen Zugangslink brauchst du dafür nicht mehr. Weil das mit dem Passwort allein geht, muss es \
+               schwer zu erraten sein. Ist deines zu schwach, \
                wähl in den Einstellungen zuerst ein neues. Am einfachsten lässt du deinen Passwortmanager eines \
                erzeugen. Den Zugangslink brauchst du nur noch beim ersten Mal und wenn er abgelaufen ist.",
     },

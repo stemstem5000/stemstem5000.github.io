@@ -91,7 +91,7 @@ pub const TOPICS: &[Topic] = &[
                 "Neues Gerät",
                 "Tippe auf «Anmelden» und gib Benutzername und Passwort ein. Alles, was in deinem Konto ist, ist \
                  wieder da, in allen Apps. Klappt das noch nicht, weil dein Konto älter ist, öffne dort einmal \
-                 deinen Zugangslink und richte unter «Einstellungen» «Anmelden ohne Link» ein.",
+                 deinen Zugangslink, melde dich an und bestätige dein Passwort.",
             ),
             text(
                 "Passwort vergessen",

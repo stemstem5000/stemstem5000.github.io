@@ -25,7 +25,8 @@ use spaces_web::state::fill_space_lists;
 use spaces_web::browser::{app_url, location_hash, replace_url, scroll_to_top, window};
 use spaces_web::components::admin::{AccessLinkForm, AccountOverview, AdminGate, SpaceOverview};
 use spaces_web::components::invitations::{load_waiting, waiting_cards};
-use spaces_web::components::settings::{AccountSettings, LoginReminder, SignOutCard};
+use spaces_web::components::login_gate::LoginGate;
+use spaces_web::components::settings::{AccountSettings, SignOutCard};
 use spaces_web::components::start::{AccountForm, NameSignIn, RequestCard, gear_icon, mark_hub_shown};
 use spaces_web::device::{load_own_access, store_grant};
 
@@ -42,7 +43,7 @@ fn main() {
     for app in SPACE_APPS {
         note_app(app);
     }
-    mount_to_body(Root);
+    mount_to_body(|| view! { <Root /><LoginGate /> });
 }
 
 /// Which page the address shows.
@@ -354,7 +355,7 @@ fn Home() -> impl IntoView {
                 }}
             </header>
             <Show when=move || signed_in_user().is_some()>
-                <div class="admin login-hint">{invitations()}<LoginReminder /></div>
+                <div class="admin login-hint">{invitations()}</div>
             </Show>
             <nav class="apps" aria-label="Applikationen">
                 {APPS

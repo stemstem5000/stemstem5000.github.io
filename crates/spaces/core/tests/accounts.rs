@@ -1,7 +1,7 @@
 //! Accounts: username, password and the keyring of a person's spaces.
 
 use spaces_core::account::{
-    Keyring, LoginSecret, change_password, enable_login, login_name, new_password_problem, open_published_login,
+    Keyring, LoginSecret, WEAK_PASSWORD, change_password, enable_login, login_name, new_password_problem, open_published_login,
     parse_account_file, published_login, change_username, normalize_recovery_key, recover_account, renew_recovery_key,
     show_recovery_key, sign_in_with, account_path, create_account, entry_key, find_account, keyring_entry, list_accounts, load_account,
     merge_keyrings, normalize_username, save_account, sign_in, token_fingerprint,
@@ -381,7 +381,10 @@ fn a_weak_old_password_publishes_nothing() {
     block_on(sign_in_with(&store, &crypto, "anna", weak, "github_pat_anna", 1000)).unwrap();
     assert!(published(&store, &crypto, "anna").is_none());
     let refused = block_on(enable_login(&store, &crypto, "anna", weak, "github_pat_anna", 1000)).unwrap_err();
-    assert!(refused.to_string().contains("Wähle ein neues"));
+    assert_eq!(refused.to_string(), WEAK_PASSWORD);
+    // A wrong password is not called weak.
+    let wrong = block_on(enable_login(&store, &crypto, "anna", "falsch", "github_pat_anna", 1000)).unwrap_err();
+    assert_eq!(wrong.to_string(), "Benutzername oder Passwort stimmt nicht.");
     // A new, strong password brings it, with this device's token.
     block_on(change_password(&store, &crypto, "anna", weak, PASSWORD, "github_pat_anna", 1000)).unwrap();
     let text = published(&store, &crypto, "anna").unwrap();

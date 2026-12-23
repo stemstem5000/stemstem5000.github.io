@@ -1079,6 +1079,9 @@ pub async fn change_username<C: Crypto>(
     Ok(account)
 }
 
+/// The error of [`enable_login`] for the right password when it is too weak.
+pub const WEAK_PASSWORD: &str = "Dein Passwort ist zu leicht zu erraten. Wähl ein neues.";
+
 /// Gives an account without login one, with `token` (this device's), so new
 /// browsers can sign in with username and password. Fails if the password is
 /// too weak to be published: then a new password brings the login.
@@ -1097,9 +1100,7 @@ pub async fn enable_login<C: Crypto>(
             return Ok(account);
         }
         if new_password_problem(password, &account.username).is_some() {
-            return Err(Error::Other(
-                "Dein Passwort ist zu leicht zu erraten, um es dafür zu verwenden. Wähle ein neues.".into(),
-            ));
+            return Err(Error::Other(WEAK_PASSWORD.into()));
         }
         // A login of the first days keeps its token and gets a name.
         let secret = match &account.login {

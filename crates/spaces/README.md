@@ -70,7 +70,9 @@ kommen damit an den Kontoschlüssel und bleiben angemeldet.
   (`new_password_problem`: 16 Zeichen, oder 12 mit drei Zeichenarten, gezählt ohne bekannte
   Wörter, Benutzername, Jahreszahlen, Wiederholungen und Folgen). Ältere Konten mit
   schwächerem Passwort bekommen kein `login`, bis sie ein neues wählen; mit starkem Passwort
-  kommt es beim nächsten Anmelden oder unter «Einstellungen» → «Anmelden ohne Link». Ein
+  kommt es beim nächsten Anmelden. Die Umstellung ist seit 2026-12-23 Pflicht: Wer angemeldet ist und
+  noch kein `login` hat, bestätigt beim Öffnen sein Passwort oder wählt ein neues, in einem Dialog über der
+  Seite (`components/login_gate.rs`; nicht in lokal gestellten Apps und nicht ohne Verbindung). Ein
   neuer Token (neuer Zugangslink), ein neues Passwort, der Wiederherstellungsschlüssel und ein
   neuer Benutzername schreiben `login` neu. Den Zugangslink braucht es nur noch beim ersten Mal
   und wenn der Token abgelaufen ist; er geht weiterhin auch auf einem neuen Gerät.

@@ -125,8 +125,8 @@ pub async fn sign_in_by_name(username: &str, password: &str) -> Result<String, E
     let Some(text) = fetch_published_login(&file).await? else {
         return Err(Error::Other(
             "Benutzername oder Passwort stimmt nicht. Oder dein Konto ist noch nicht so weit: Ein neues ist es nach \
-             ein paar Minuten. Bei einem älteren öffnest du einmal deinen Zugangslink und richtest unter \
-             «Einstellungen» «Anmelden ohne Link» ein."
+             ein paar Minuten. Bei einem älteren öffnest du einmal deinen Zugangslink, meldest dich an und \
+             bestätigst dort dein Passwort."
                 .into(),
         ));
     };
