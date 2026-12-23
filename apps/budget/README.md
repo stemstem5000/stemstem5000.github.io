@@ -34,10 +34,10 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
   Am Schluss zeigt er, ob das Budget aufgeht.
 - **13. und 14. Monatslohn**: Der Assistent fragt für jeden einzeln, ob er auf 12 Monate verteilt
   oder schon reserviert ist, z. B. für Steuern. Reservierte Löhne zählen nicht zum Monat; sie stehen
-  mit Betrag pro Jahr und Zweck unter «Eingaben» (`reserved` in der Datei, fehlt ohne Einträge).
+  mit Betrag pro Jahr und Zweck unter «Plan» (`reserved` in der Datei, fehlt ohne Einträge).
 - **Monat oder Jahr**: Die Übersicht zeigt beides. Das Jahr ist zwölfmal der Monat plus die
   reservierten Löhne, als Einkommen und in der Kategorie «Reserviert» (`core/src/yearly.rs`).
-- **Eingaben**: beliebig viele Einkommen und Kategorien. Eine Kategorie hat entweder einen
+- **Plan**: beliebig viele Einkommen und Kategorien. Eine Kategorie hat entweder einen
   eigenen Betrag oder setzt sich aus Positionen zusammen. Alles lässt sich umsortieren.
 - **Auswertung**: Zuoberst, ob das Budget aufgeht: wie viel des Einkommens verteilt ist (als
   Balken mit den Kategorien), was noch frei ist oder fehlt, und bei einem Fehlbetrag die grössten

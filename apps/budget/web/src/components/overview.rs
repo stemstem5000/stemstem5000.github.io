@@ -138,7 +138,7 @@ pub fn BudgetStatus(
                         <span class="budget-status__icon" aria-hidden="true">"?"</span>
                         <div class="budget-status__text">
                             <h2 class="budget-status__title">"Noch kein Einkommen erfasst"</h2>
-                            <p class="budget-status__sub">"Trag unter «Eingaben» ein, was pro Monat hereinkommt."</p>
+                            <p class="budget-status__sub">"Trag unter «Plan» ein, was pro Monat hereinkommt."</p>
                         </div>
                     </div>
                 </section>

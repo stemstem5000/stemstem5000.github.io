@@ -36,7 +36,7 @@ pub enum PlanView {
 
 pub const PLAN_TABS: [(PlanView, &str); 4] = [
     (PlanView::Overview, "Übersicht"),
-    (PlanView::Inputs, "Eingaben"),
+    (PlanView::Inputs, "Plan"),
     (PlanView::Projection, "Projektion"),
     (PlanView::Returns, "Rendite"),
 ];
@@ -164,7 +164,7 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
     }
 }
 
-/// Under «Eingaben» and «Rendite»: scrolls to and focuses the field a notice asked for.
+/// Under «Plan» and «Rendite»: scrolls to and focuses the field a notice asked for.
 #[component]
 fn FieldFocus(plan: PlanDraft) -> impl IntoView {
     Effect::new(move |_| {

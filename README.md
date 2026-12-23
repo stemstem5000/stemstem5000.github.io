@@ -33,6 +33,16 @@ Ein Cargo-Workspace mit einem `Cargo.lock` für alles. Die Apps hängen über de
 Die Historie der früheren Repositories `meals`, `budget`, `finance` und `spaces` ist hier
 enthalten (je ein Merge-Commit «… mit Historie übernommen»).
 
+## Reiter
+
+In allen Apps gelten dieselben Regeln, eigene Reiter gibt es, wo sie sinnvoll sind:
+
+- Ein Reiter heisst nach dem, was drin ist, nicht nach dem, was man dort tut. Eingaben sind überall erlaubt.
+- Rechnet eine App etwas aus, steht «Übersicht» vorne, sonst die Sache selbst («Gerichte», «Rezepte», «Liste»).
+- «Plan» ist, was man sich vornimmt: Beträge in Budget und Finanzen, die Gerichte der Woche in Kochen.
+- «Mehr» steht am Schluss, bei lokalen Dateien in Budget und Finanzen «Versionen».
+- «Einstellungen» heissen nur die beim Konto. Was zum Inhalt einer App gehört, bekommt einen eigenen Namen («Vorgaben», «Läden»).
+
 ## Entwickeln
 
 ```bash

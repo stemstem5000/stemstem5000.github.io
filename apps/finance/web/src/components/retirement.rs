@@ -31,7 +31,7 @@ pub fn DrawdownStatus(drawdown: Drawdown, wealth: f64) -> impl IntoView {
             <section class="card pension" aria-label="Ruhestand">
                 <h2 class="pension__title">"Noch keine Aussage zum Ruhestand"</h2>
                 <p class="pension__sub">
-                    "Trag unter «Eingaben» ein, wie viel du pro Monat zum Leben brauchst. "
+                    "Trag unter «Plan» ein, wie viel du pro Monat zum Leben brauchst. "
                     "Dann siehst du, wie lange dein Geld reicht."
                 </p>
             </section>
@@ -330,7 +330,7 @@ pub fn RetirementNotice(plan: PlanDraft) -> impl IntoView {
                         "reicht und wie viel du pro Monat ausgeben kannst. Anlagen und Historie bleiben erhalten; Bedarf und "
                         "Renten übernimmt die App als Vorschlag."
                     </p>
-                    <p class="muted">"Arbeitest du noch? Dann trag unter «Eingaben» → «Erweitert» ein späteres Pensionierungsjahr ein."</p>
+                    <p class="muted">"Arbeitest du noch? Dann trag unter «Plan» → «Erweitert» ein späteres Pensionierungsjahr ein."</p>
                     <div class="button-row">
                         <button type="button" class="button button--primary" on:click=move |_| switch_to_retirement(plan)>
                             "Auf Ruhestand umstellen"

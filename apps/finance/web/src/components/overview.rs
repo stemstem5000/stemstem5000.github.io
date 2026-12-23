@@ -49,7 +49,7 @@ pub fn PensionStatus(summary: PlanSummary, retirement_year: i32, target_replacem
             <section class="card pension" aria-label="Vorsorge">
                 <h2 class="pension__title">"Noch keine Aussage zur Vorsorge"</h2>
                 <p class="pension__sub">
-                    "Trag unter «Eingaben» deinen Nettolohn ein. Daraus ergibt sich, wie viel du im Alter brauchst, "
+                    "Trag unter «Plan» deinen Nettolohn ein. Daraus ergibt sich, wie viel du im Alter brauchst, "
                     "und ob AHV, Pensionskasse und dein Vermögen dafür reichen."
                 </p>
             </section>
@@ -66,7 +66,7 @@ pub fn PensionStatus(summary: PlanSummary, retirement_year: i32, target_replacem
             {(pensions.pension_fund_at_retirement.round() != pensions.pension_fund_monthly.round()).then(|| format!(
                 " ({} in Franken von {retirement_year})", format_chf(pensions.pension_fund_at_retirement)))}
             ". Alle Beträge in der Kaufkraft von heute."
-            {pensions.any_estimated().then_some(" Genauere Werte kannst du unter «Eingaben» eintragen.")}
+            {pensions.any_estimated().then_some(" Genauere Werte kannst du unter «Plan» eintragen.")}
         </Info>
     };
     let closed = p.gap_closed;
@@ -99,7 +99,7 @@ pub fn PensionStatus(summary: PlanSummary, retirement_year: i32, target_replacem
                         "oder " <strong>{format_chf(p.missing_capital_real)}</strong>
                         " mehr Vermögen bei der Pensionierung (heutige Kaufkraft)"
                     </li>
-                    <li class="muted">"oder später in Pension gehen, mehr Rendite annehmen oder den Bedarf senken (unter «Eingaben»)"</li>
+                    <li class="muted">"oder später in Pension gehen, mehr Rendite annehmen oder den Bedarf senken (unter «Plan»)"</li>
                 </ul>
             </div>
         }

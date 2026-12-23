@@ -87,7 +87,7 @@ pub fn BudgetChart(#[prop(into)] figures: Signal<Figures>, #[prop(into)] period:
             </div>
             <div class="tab-panel">{move || if is_empty() {
                 view! {
-                    <p class="empty">"Trage unter «Eingaben» ein Einkommen und Kategorien ein, dann erscheint hier das Diagramm."</p>
+                    <p class="empty">"Trage unter «Plan» ein Einkommen und Kategorien ein, dann erscheint hier das Diagramm."</p>
                 }.into_any()
             } else if view_id.get() == ChartView::Flow {
                 view! { <FlowChart flow /> }.into_any()

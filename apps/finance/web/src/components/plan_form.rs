@@ -763,7 +763,7 @@ fn HistorySection(editor: PlanDraft) -> impl IntoView {
 pub fn PlanForm(editor: PlanDraft) -> impl IntoView {
     view! {
         <section class="card">
-            <h2>"Eingaben"</h2>
+            <h2>"Plan"</h2>
             <h3>"Annahmen"</h3>
             <AssumptionsSection editor />
             <h3>"Anlagen"</h3>

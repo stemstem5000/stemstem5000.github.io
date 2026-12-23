@@ -30,7 +30,7 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
 - **Assistent**: Ein Assistent fragt Schritt für Schritt
   Person, Einkommen, Notgroschen, Säule 3a, weitere Anlagen und Annahmen ab und
   zeigt am Schluss, ob die Vorsorgelücke geschlossen ist.
-- **Eingaben**: Anlagen (Säule 3a, frei investiert, Liquidität) mit Stand, Sparrate,
+- **Plan**: Anlagen (Säule 3a, frei investiert, Liquidität) mit Stand, Sparrate,
   Rendite und optional einem Kurs. AHV- und PK-Rente pro Monat; leer geschätzt aus dem
   Lohn (AHV-Rentenformel mit den Werten des Planjahrs, PK 25 % des Lohns), die 13. AHV-Rente eingerechnet.
   Standardmässig vorsichtig: Beide Schätzungen nehmen Lücken an und sind 15 % tiefer, eine Faustregel;
@@ -57,7 +57,7 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
   Anlagen. Unter «Projektion» der Weg dorthin: Vermögensentwicklung, Zuwachs pro Jahr (Sparen und
   Rendite), Weg zum Ziel als Kurve und alle Zahlen als zugeklappte Tabelle; im Ruhestand, wer den Bedarf deckt.
   Unter «Rendite» die erzielte Rendite aus der Historie (Modified Dietz).
-- **Ruhestand**: Unter «Eingaben» steht, ob man arbeitet oder pensioniert ist; derselbe Plan
+- **Ruhestand**: Unter «Plan» steht, ob man arbeitet oder pensioniert ist; derselbe Plan
   gilt für beides. Ist das Pensionierungsjahr erreicht, bietet die App das Umstellen an. Im
   Ruhestand zählen Geburtsjahr, Bedarf pro Monat, die ausbezahlten Renten und das Alter, bis zu
   dem das Geld reichen soll (vorgegeben 95). Die App zeigt, bis wann es reicht und wie viel man

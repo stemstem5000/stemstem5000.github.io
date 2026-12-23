@@ -26,7 +26,7 @@ enum Tab {
     More,
 }
 
-const TABS: [(Tab, &str); 3] = [(Tab::Overview, "Übersicht"), (Tab::Inputs, "Eingaben"), (Tab::More, "Mehr")];
+const TABS: [(Tab, &str); 3] = [(Tab::Overview, "Übersicht"), (Tab::Inputs, "Plan"), (Tab::More, "Mehr")];
 
 /// The current state as a budget file, like the ones the local mode opens and saves.
 fn download_copy(name: String, budget: Budget) {

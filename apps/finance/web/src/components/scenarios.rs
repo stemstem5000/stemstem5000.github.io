@@ -147,7 +147,7 @@ pub fn ScenariosCard(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluat
                     {assumptions}
                     <p class="muted scenarios__note">
                         "Je stärker eine Anlage schwankt, desto weiter liegen Bear und Bull Case auseinander. Rendite und "
-                        "Schwankung änderst du unter «Eingaben». "
+                        "Schwankung änderst du unter «Plan». "
                         {if retired {
                             "Nach dem Crash gilt wieder deine Rendite, ohne dass der Verlust aufgeholt wird. "
                         } else {

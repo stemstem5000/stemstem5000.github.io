@@ -23,7 +23,7 @@ enum Tab {
     Revisions,
 }
 
-const TABS: [(Tab, &str); 3] = [(Tab::Overview, "Übersicht"), (Tab::Inputs, "Eingaben"), (Tab::Revisions, "Versionen")];
+const TABS: [(Tab, &str); 3] = [(Tab::Overview, "Übersicht"), (Tab::Inputs, "Plan"), (Tab::Revisions, "Versionen")];
 
 fn file_status(editor: Editor) -> String {
     let name = editor.file_name.get();

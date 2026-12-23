@@ -16,6 +16,13 @@ pub struct News {
 pub const NEWS: &[News] = &[
     News {
         date: "2026-12-23",
+        app: "Finanzen und Budget und Kochen",
+        title: "Klarere Namen für die Reiter",
+        text: "In Finanzen und Budget heisst «Eingaben» jetzt «Plan», in Kochen heisst «Einstellungen» jetzt «Vorgaben». \
+               Der Inhalt ist derselbe. Einstellungen gibt es damit nur noch an einem Ort: bei deinem Konto.",
+    },
+    News {
+        date: "2026-12-23",
         app: "Alle Apps",
         title: "Ein Menü oben links",
         text: "Das Symbol der App oben links öffnet jetzt ein Menü: Dort wechselst du zwischen deinen Listen und Plänen und \
@@ -169,7 +176,7 @@ pub const NEWS: &[News] = &[
         title: "13. oder 14. Monatslohn schon reserviert?",
         text: "Der Assistent für neue Budgets fragt jetzt für den 13. und den 14. Monatslohn einzeln, ob er schon für \
                etwas reserviert ist. Dann zählt er nicht zu deinem monatlichen Einkommen. In einem bestehenden \
-               Budget trägst du ihn unter «Eingaben» bei «Reservierte Löhne» ein.",
+               Budget trägst du ihn unter «Plan» bei «Reservierte Löhne» ein.",
     },
     News {
         date: "2026-12-23",
@@ -222,7 +229,7 @@ pub const NEWS: &[News] = &[
         title: "Renten vorsichtiger geschätzt",
         text: "Hast du AHV- oder PK-Rente nicht eingetragen, rechnet die App jetzt standardmässig mit Lücken: Die \
                Schätzung ist 15 % tiefer als eine volle Rente. Deine Vorsorgelücke kann darum etwas grösser ausfallen. \
-               Die Renten-Felder und das Kästchen für Lücken stehen unter «Eingaben» bei «Erweitert». Entnahmerate, Inflation und nötige Rente darfst du leer \
+               Die Renten-Felder und das Kästchen für Lücken stehen unter «Plan» bei «Erweitert». Entnahmerate, Inflation und nötige Rente darfst du leer \
                lassen, dann gilt der übliche Wert. Der Assistent fragt nach alldem nicht mehr.",
     },
     News {
@@ -329,7 +336,7 @@ pub const NEWS: &[News] = &[
         app: "Finanzen",
         title: "Pensionierung mit 65 angenommen",
         text: "Das Geburtsjahr genügt: Die App nimmt an, dass du mit 65 in Pension gehst. Ein anderes Jahr trägst du \
-               unter «Eingaben» bei «Erweitert» ein. Dein bisheriges Pensionierungsjahr bleibt, wie es ist.",
+               unter «Plan» bei «Erweitert» ein. Dein bisheriges Pensionierungsjahr bleibt, wie es ist.",
     },
     News {
         date: "2026-12-21",

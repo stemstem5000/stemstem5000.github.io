@@ -288,7 +288,7 @@ fn intro(step: usize, retired: bool) -> &'static str {
               Pensionskasse. Für jede Anlage brauche ich den aktuellen Wert und welche Rendite du erwartest. Hast du nichts \
               weiter, geh einfach auf «Weiter»."
         }
-        5 => "Fast geschafft! Für die Inflation nehme ich übliche 2 %; ändern kannst du sie später unter «Eingaben».",
+        5 => "Fast geschafft! Für die Inflation nehme ich übliche 2 %; ändern kannst du sie später unter «Plan».",
         1 => {
             "Dein Nettolohn ist die Grundlage für vieles: Daraus berechne ich deine Sparquote, schätze deine Renten aus AHV \
               und Pensionskasse und wie viel du im Alter zum Leben brauchst."
@@ -309,7 +309,7 @@ fn intro(step: usize, retired: bool) -> &'static str {
         }
         _ => {
             "Das ist das Ergebnis aus deinen Angaben. Mit «Plan erstellen» übernimmst du alles; danach kannst du jede Zahl \
-              unter «Eingaben» anpassen und den Plan als Datei speichern."
+              unter «Plan» anpassen und den Plan als Datei speichern."
         }
     }
 }
@@ -544,7 +544,7 @@ fn step_pillar3a(draft: RwSignal<Draft>) -> impl IntoView {
             })}
         </Show>
         <Show when=move || has() == Some(false)>
-            <p class="wizard-note">"Kein Problem – du kannst eine Säule 3a später jederzeit unter «Eingaben» ergänzen."</p>
+            <p class="wizard-note">"Kein Problem – du kannst eine Säule 3a später jederzeit unter «Plan» ergänzen."</p>
         </Show>
     }
 }

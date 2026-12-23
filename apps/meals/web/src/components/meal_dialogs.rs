@@ -333,7 +333,7 @@ pub fn MealEditor(
         }).collect_view();
         view! {
             <label class="field">
-                <span class="field__label">"Aufwand" <Info about="Aufwand">"An welchen Tagen das passt, legst du in den Einstellungen fest."</Info></span>
+                <span class="field__label">"Aufwand" <Info about="Aufwand">"An welchen Tagen das passt, legst du unter «Vorgaben» fest."</Info></span>
                 <select aria-label="Aufwand" on:change=move |ev| {
                     if let Some(effort) = Effort::from_key(&event_target_value(&ev)) { up(Box::new(move |m| m.effort = effort)); }
                 }>{options}</select>

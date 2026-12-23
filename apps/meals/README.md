@@ -29,7 +29,7 @@ erzeugt hat (`core/tests/compat.rs`).
 - **Favoriten**: der Stern, bei eigenen Gerichten und bei veröffentlichten von anderen, mit eigenem
   Reiter neben «Veröffentlicht» und «Eigene». Ein fremdes Rezept bleibt mit dem Original verbunden
   (neue Versionen kommen von selbst) und wird wie die eigenen eingeplant. Ohne Stern verschwindet es
-  aus Listen und Vorschlägen; Plan, Verlauf und Einstellungen dazu bleiben. Der Stern selbst wird
+  aus Listen und Vorschlägen; Plan, Verlauf und Vorgaben dazu bleiben. Der Stern selbst wird
   nicht veröffentlicht.
 - **Plan**: schlägt Gerichte vor, die wieder dran sind. Aufwand pro Wochentag,
   Abstand zwischen Wiederholungen und Stichworte an Nachbartagen werden beachtet.

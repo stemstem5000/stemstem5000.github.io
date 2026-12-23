@@ -271,7 +271,7 @@ fn intro(step: usize, draft: RwSignal<Draft>) -> AnyView {
             }
         })
         .into_any(),
-        _ => "Mit «Budget erstellen» übernimmst du alles. Danach kannst du jeden Betrag unter «Eingaben» anpassen, \
+        _ => "Mit «Budget erstellen» übernimmst du alles. Danach kannst du jeden Betrag unter «Plan» anpassen, \
               Positionen ergänzen und das Budget als Datei speichern."
             .into_any(),
     }

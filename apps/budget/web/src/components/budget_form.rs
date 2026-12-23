@@ -352,8 +352,8 @@ pub fn BudgetForm(editor: BudgetDraft) -> impl IntoView {
     view! {
         <section class="card">
             <h2>
-                "Eingaben pro Monat"
-                <Info about="Eingaben">
+                "Plan pro Monat"
+                <Info about="Plan">
                     "Alle Beträge gelten pro Monat, ausser bei den reservierten Löhnen. Eine Kategorie hat entweder einen eigenen Betrag oder setzt sich aus Positionen zusammen."
                 </Info>
             </h2>

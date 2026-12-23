@@ -28,7 +28,7 @@ enum Tab {
 }
 
 const TABS: [(Tab, &str); 4] =
-    [(Tab::Meals, "Gerichte"), (Tab::Plan, "Plan"), (Tab::Settings, "Einstellungen"), (Tab::More, "Mehr")];
+    [(Tab::Meals, "Gerichte"), (Tab::Plan, "Plan"), (Tab::Settings, "Vorgaben"), (Tab::More, "Mehr")];
 
 /// Turns «meals.3.name» into «Gerichte › Lasagne › Name» so issues can be found.
 fn describe_issue(plan: &MealPlan, issue: &ValidationIssue) -> String {
@@ -46,7 +46,7 @@ fn describe_issue(plan: &MealPlan, issue: &ValidationIssue) -> String {
             let field = field.map(|f| format!(" › {}", if f == "name" { "Name" } else { f })).unwrap_or_default();
             format!("Gerichte › {name}{field}: {}", issue.message)
         }
-        Some("settings") => format!("Einstellungen: {}", issue.message),
+        Some("settings") => format!("Vorgaben: {}", issue.message),
         Some("entries") => format!("Plan: {}", issue.message),
         _ => issue.message.clone(),
     }
