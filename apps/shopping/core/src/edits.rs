@@ -178,12 +178,59 @@ pub fn move_department(list: &mut ShoppingList, shop: Option<&str>, id: &str, by
     }
 }
 
+/// Supermarkets and the like, by the start of a word: a new shop with such a name has everything.
+const SUPERMARKETS: [&str; 16] = [
+    "coop",
+    "migros",
+    "aldi",
+    "lidl",
+    "denner",
+    "volg",
+    "spar",
+    "landi",
+    "manor",
+    "globus",
+    "edeka",
+    "rewe",
+    "kaufland",
+    "supermarkt",
+    "alnatura",
+    "dorfladen",
+];
+
+/// Common shops, to add with one tap.
+const COMMON_SHOPS: [&str; 12] = [
+    "Migros",
+    "Coop",
+    "Apotheke",
+    "Bäckerei",
+    "Metzgerei",
+    "Drogerie",
+    "Baumarkt",
+    "Getränkemarkt",
+    "Käserei",
+    "Wochenmarkt",
+    "Gärtnerei",
+    "Tierhandlung",
+];
+
+/// The common shops the list does not have yet; «Coop Bahnhof» is a Coop.
+pub fn suggested_shops(list: &ShoppingList) -> Vec<&'static str> {
+    let has = |name: &str| list.shops.iter().any(|s| s.name.to_lowercase().starts_with(&name.to_lowercase()));
+    COMMON_SHOPS.into_iter().filter(|name| !has(name)).collect()
+}
+
+fn is_supermarket(name: &str) -> bool {
+    let name = name.to_lowercase();
+    name.split_whitespace().any(|word| SUPERMARKETS.iter().any(|s| word.starts_with(s)))
+}
+
 /// Adds a shop; it starts with the usual order.
 pub fn add_shop(list: &mut ShoppingList, name: &str, id: String) {
     let name = shortened(name, MAX_NAME_LENGTH);
     if !name.is_empty() {
         let order = list.departments.iter().map(|d| d.id.clone()).collect();
-        list.shops.push(Shop { id, name, order });
+        list.shops.push(Shop { special: !is_supermarket(&name), id, name, order });
     }
 }
 
@@ -193,8 +240,53 @@ pub fn rename_shop(list: &mut ShoppingList, id: &str, name: &str) {
     }
 }
 
+/// Whether a shop has only what is assigned to it.
+pub fn set_special(list: &mut ShoppingList, id: &str, special: bool) {
+    if let Some(shop) = list.shops.iter_mut().find(|s| s.id == id) {
+        shop.special = special;
+    }
+}
+
+/// Removes a shop; its articles are bought with everything else again.
 pub fn remove_shop(list: &mut ShoppingList, id: &str) {
     list.shops.retain(|s| s.id != id);
+    for article in &mut list.articles {
+        if article.shop.as_deref() == Some(id) {
+            article.shop = None;
+        }
+    }
+    list.articles.retain(Article::says_something);
+}
+
+/// Where an article is bought, from now on; None for no shop in particular.
+pub fn set_shop(list: &mut ShoppingList, name: &str, shop: Option<&str>) {
+    if list.shop_of(name).map(|s| s.id.as_str()) != shop {
+        article_mut(list, name).shop = shop.map(str::to_owned);
+    }
+}
+
+/// Adds what was typed while a shop is chosen (see [`add_entries`]). In a
+/// pharmacy or bakery it is meant for there, unless it has another shop.
+pub fn add_entries_in(
+    list: &mut ShoppingList,
+    shop: Option<&str>,
+    text: &str,
+    new_id: impl FnMut() -> String,
+) -> Vec<String> {
+    let already = add_entries(list, text, new_id);
+    if let Some(id) = shop.filter(|id| list.shops.iter().any(|s| s.id == *id && s.special)) {
+        for name in entry_names(text) {
+            if list.shop_of(&name).is_none() {
+                set_shop(list, &name, Some(id));
+            }
+        }
+    }
+    already
+}
+
+/// The names of the articles in what was typed.
+pub fn entry_names(text: &str) -> Vec<String> {
+    split_entries(text).iter().map(|entry| shortened(&parse_entry(entry).1, MAX_NAME_LENGTH)).collect()
 }
 
 /// Removes a department; its articles go where the catalog has them, or to «Sonstiges», which stays.

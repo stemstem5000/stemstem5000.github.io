@@ -41,6 +41,12 @@ impl ListCtx {
         self.shop.get().filter(|id| list.with(|l| l.shops.iter().any(|s| s.id == *id)))
     }
 
+    /// The same, but only a supermarket: it has an order of the departments.
+    pub fn supermarket(&self) -> Option<String> {
+        let list = self.list;
+        self.shop().filter(|id| list.with(|l| l.shops.iter().any(|s| s.id == *id && !s.special)))
+    }
+
     pub fn choose_shop(&self, id: Option<String>) {
         self.shop_key.with_value(|key| store_setting(key, id.as_deref().unwrap_or_default()));
         self.shop.set(id);

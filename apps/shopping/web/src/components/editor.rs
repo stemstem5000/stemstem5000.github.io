@@ -21,16 +21,16 @@ enum Tab {
     More,
 }
 
-const TABS: [(Tab, &str); 3] = [(Tab::List, "Liste"), (Tab::Departments, "Abteilungen"), (Tab::More, "Mehr")];
+const TABS: [(Tab, &str); 3] = [(Tab::List, "Liste"), (Tab::Departments, "Läden"), (Tab::More, "Mehr")];
 
-/// Turns «departments.3.name» into «Abteilungen › 4. Zeile» so issues can be found.
+/// Turns «departments.3.name» into «Läden › 4. Abteilung» so issues can be found.
 fn describe_issue(issue: &ValidationIssue) -> String {
     let mut parts = issue.path.split('.');
     let (section, index) = (parts.next(), parts.next());
     let position: usize = index.and_then(|i| i.parse().ok()).unwrap_or(0);
     match section {
-        Some("departments") => format!("Abteilungen › {}. Zeile: {}", position + 1, issue.message),
-        Some("shops") => format!("Abteilungen › {}. Laden: {}", position + 1, issue.message),
+        Some("departments") => format!("Läden › {}. Abteilung: {}", position + 1, issue.message),
+        Some("shops") => format!("Läden › {}. Laden: {}", position + 1, issue.message),
         Some("items") => format!("Liste › {}. Artikel: {}", position + 1, issue.message),
         _ => issue.message.clone(),
     }

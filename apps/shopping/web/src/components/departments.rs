@@ -2,7 +2,8 @@
 
 use einkaufen_core::{
     NEVER, OTHER, add_department, add_shop, departments_in, forget_article, move_department, regulars,
-    remove_department, remove_shop, rename_department, rename_shop, rhythm_text, set_rhythm, set_staple, short_day,
+    remove_department, remove_shop, rename_department, rename_shop, rhythm_text, set_rhythm, set_special, set_staple,
+    short_day, suggested_shops,
 };
 use leptos::prelude::*;
 use spaces_web::components::workspace::fold;
@@ -27,7 +28,7 @@ fn DepartmentRow(id: String, order: Memo<Vec<String>>) -> impl IntoView {
         })
     };
     let step = move |by: isize| {
-        let shop = untrack(|| ctx.shop());
+        let shop = untrack(|| ctx.supermarket());
         ctx.edit_step(|list| id.with_value(|id| move_department(list, shop.as_deref(), id, by)));
     };
     let removable = id.with_value(|id| id != OTHER);
@@ -134,19 +135,27 @@ fn ShopRow(id: String) -> impl IntoView {
             .with(|l| l.shops.iter().find(|s| id.with_value(|id| s.id == *id)).map(|s| s.name.clone()))
             .unwrap_or_default()
     });
+    let is_general = move || ctx.list.with(|l| l.shops.iter().any(|s| id.with_value(|id| s.id == *id) && !s.special));
     view! {
-        <li class="department-row">
+        <li class="department-row shop-row">
             <input aria-label="Name des Ladens" maxlength="100" prop:value=move || name.get()
                 on:input=move |ev| ctx.edit(|list| id.with_value(|id| rename_shop(list, id, &event_target_value(&ev))))
                 on:change=move |_| ctx.step_done() />
             <button type="button" class="button button--icon button--ghost button--danger"
                 aria-label=move || format!("{} entfernen", name.get())
                 on:click=move |_| ctx.edit_step(|list| id.with_value(|id| remove_shop(list, id)))>"✕"</button>
+            <label class="checkbox">
+                <input type="checkbox" prop:checked=is_general on:change=move |ev| {
+                    let special = !event_target_checked(&ev);
+                    ctx.edit_step(|list| id.with_value(|id| set_special(list, id, special)));
+                } />
+                "Supermarkt, hier gibt es alles"
+            </label>
         </li>
     }
 }
 
-/// The shops with an order of their own.
+/// The shops: supermarkets with an order of their own, and special ones.
 #[component]
 fn Shops() -> impl IntoView {
     let ctx = use_list();
@@ -157,24 +166,37 @@ fn Shops() -> impl IntoView {
         let name = new_name.get_untracked();
         if !name.trim().is_empty() {
             let id = random_id();
-            ctx.edit_step(|list| add_shop(list, &name, id.clone()));
-            // To put its departments in order right away.
-            ctx.choose_shop(Some(id));
+            ctx.edit_step(|list| add_shop(list, &name, id));
             new_name.set(String::new());
         }
+    };
+    let suggested = Memo::new(move |_| ctx.list.with(suggested_shops));
+    let suggestions = move || {
+        let chips = suggested.get().into_iter().map(|name| {
+            view! {
+                <button type="button" class="chip" on:click=move |_| ctx.edit_step(|list| add_shop(list, name, random_id()))>
+                    "+ " {name}
+                </button>
+            }
+        });
+        view! { <div class="chips shop-suggestions" role="group" aria-label="Gängige Läden">{chips.collect_view()}</div> }
     };
     view! {
         <section class="card">
             <h2>"Läden"</h2>
-            <p class="muted">"Für Läden, in denen die Abteilungen anders liegen. Auf der Liste wählst du, wo du gerade bist."</p>
+            <p class="muted">
+                "Wo ihr einkauft, zum Beispiel Migros, Apotheke und Bäckerei. Was nicht aus dem Supermarkt kommt, steht auf "
+                "der Liste bei seinem Laden. Den Laden wählst du beim Artikel unter «⋯»."
+            </p>
             <ul class="department-rows">
                 <For each=move || ids.get() key=|id| id.clone() children=|id| view! { <ShopRow id /> } />
             </ul>
             <form class="add__row" on:submit=add>
-                <input aria-label="Neuer Laden" placeholder="Neuer Laden, z. B. Coop" maxlength="100"
+                <input aria-label="Neuer Laden" placeholder="Neuer Laden, z. B. Apotheke" maxlength="100"
                     prop:value=move || new_name.get() on:input=move |ev| new_name.set(event_target_value(&ev)) />
                 <button type="submit" class="button" disabled=move || new_name.with(|n| n.trim().is_empty())>"Hinzufügen"</button>
             </form>
+            {suggestions}
         </section>
     }
 }
@@ -230,7 +252,8 @@ fn Staples() -> impl IntoView {
 pub fn Departments() -> impl IntoView {
     let ctx = use_list();
     let ids = Memo::new(move |_| {
-        let shop = ctx.shop();
+        // A special shop has no order: then the usual one.
+        let shop = ctx.supermarket();
         ctx.list.with(|l| departments_in(l, shop.as_deref()).into_iter().map(|d| d.id).collect::<Vec<_>>())
     });
     let new_name = RwSignal::new(String::new());
@@ -245,10 +268,11 @@ pub fn Departments() -> impl IntoView {
     };
     view! {
         <div class="stack shopping">
+            <Shops />
             <section class="card">
                 <h2>"Abteilungen"</h2>
-                <p class="muted">"In der Reihenfolge, in der ihr durch den Laden geht. In welche Abteilung ein Artikel gehört, änderst du auf der Liste unter «⋯»."</p>
-                <ShopChoice />
+                <p class="muted">"In der Reihenfolge, in der ihr durch den Supermarkt geht. In welche Abteilung ein Artikel gehört, änderst du auf der Liste unter «⋯»."</p>
+                <ShopChoice all="Üblich" with_special=false />
                 <ul class="department-rows">
                     <For each=move || ids.get() key=|id| id.clone() children=move |id| view! { <DepartmentRow id order=ids /> } />
                 </ul>
@@ -258,7 +282,6 @@ pub fn Departments() -> impl IntoView {
                     <button type="submit" class="button" disabled=is_empty>"Hinzufügen"</button>
                 </form>
             </section>
-            <Shops />
             <Regulars />
             <Staples />
             <KnownArticles />

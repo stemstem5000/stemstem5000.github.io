@@ -2,7 +2,8 @@
 
 use einkaufen_core::quantity::{format_quantity, parse_entry};
 use einkaufen_core::{
-    Group, add_entries, frequent, groups, open_by_department, running_out, set_done, still_enough, suggest,
+    Group, add_entries_in, entry_names, frequent, groups, open_by_department, open_elsewhere, running_out, set_done,
+    still_enough, suggest,
 };
 use leptos::html;
 use leptos::prelude::*;
@@ -47,12 +48,22 @@ fn AddForm() -> impl IntoView {
 
     let add = move |text: String| {
         let mut already = vec![];
-        ctx.edit_step(|list| already = add_entries(list, &text, random_id));
+        let shop = untrack(|| ctx.shop());
+        ctx.edit_step(|list| already = add_entries_in(list, shop.as_deref(), &text, random_id));
         typed.set(String::new());
-        notice.set((!already.is_empty()).then(|| {
+        // What belongs to another shop is not in sight.
+        let elsewhere = ctx.list.with_untracked(|list| {
+            let names = entry_names(&text).into_iter().filter(|n| !list.is_sold_in(n, shop.as_deref()));
+            names.filter_map(|n| Some(format!("«{n}» steht bei «{}».", list.shop_of(&n)?.name))).collect::<Vec<_>>()
+        });
+        notice.set(if !elsewhere.is_empty() {
+            Some(elsewhere.join(" "))
+        } else if !already.is_empty() {
             let verb = if already.len() == 1 { "steht" } else { "stehen" };
-            format!("«{}» {verb} schon auf der Liste.", already.join("», «"))
-        }));
+            Some(format!("«{}» {verb} schon auf der Liste.", already.join("», «")))
+        } else {
+            None
+        });
     };
     let submit = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
@@ -67,11 +78,12 @@ fn AddForm() -> impl IntoView {
     let chips = move || {
         let text = typed.get();
         let often = text.trim().is_empty();
+        let shop = ctx.shop();
         let names = ctx.list.with(|list| {
             if often {
                 let due = running_out(list, &local_today(), usize::MAX);
-                let mut names = frequent(list, FREQUENT + due.len());
-                names.retain(|name| !due.contains(name));
+                let mut names = frequent(list, usize::MAX);
+                names.retain(|name| !due.contains(name) && list.is_sold_in(name, shop.as_deref()));
                 names.truncate(FREQUENT);
                 names
             } else {
@@ -102,7 +114,13 @@ fn AddForm() -> impl IntoView {
     };
     // What is probably empty soon: put it on the list, or say that there is enough.
     let due = move || {
-        let names = ctx.list.with(|list| running_out(list, &local_today(), RUNNING_OUT));
+        let shop = ctx.shop();
+        let names = ctx.list.with(|list| {
+            let mut names = running_out(list, &local_today(), usize::MAX);
+            names.retain(|name| list.is_sold_in(name, shop.as_deref()));
+            names.truncate(RUNNING_OUT);
+            names
+        });
         (!names.is_empty() && typed.with(|t| t.trim().is_empty())).then(|| {
             let chips = names
                 .into_iter()
@@ -156,13 +174,14 @@ fn Row(group: Group, on_edit: Callback<Group>) -> impl IntoView {
             dishes.push(origin.dish.clone());
         }
     }
+    let shop = group.shop.clone().map(|shop| view! { <span class="item__shop">{shop}</span> });
     let dishes = (!dishes.is_empty()).then(|| view! { <span class="item__origin">{dishes.join(" · ")}</span> });
     view! {
         <li class="item" class:item--done=done>
             <button type="button" class="item__check" role="checkbox" aria-checked=done.to_string()
                 on:click=move |_| ctx.edit_step(|list| set_done(list, &key, !done))>
                 <span class="item__box" aria-hidden="true">{done.then_some("✓")}</span>
-                <span class="item__name"><span class="item__title">{name}</span>{note}{dishes}</span>
+                <span class="item__name"><span class="item__title">{name}{shop}</span>{note}{dishes}</span>
                 <span class="item__quantity">{quantity}</span>
             </button>
             <button type="button" class="item__edit" aria-label=edit_label on:click=move |_| on_edit.run(group.clone())>"⋯"</button>
@@ -181,6 +200,10 @@ pub fn ListView() -> impl IntoView {
         let shop = ctx.shop();
         ctx.list.with(|list| open_by_department(list, shop.as_deref()))
     });
+    let elsewhere = Memo::new(move |_| {
+        let shop = ctx.shop();
+        ctx.list.with(|list| open_elsewhere(list, shop.as_deref()))
+    });
     let cart = Memo::new(move |_| ctx.list.with(|list| groups(list, true)));
     let rows = move |groups: Vec<Group>| {
         view! { <ul class="items">{groups.into_iter().map(|group| view! { <Row group on_edit /> }).collect_view()}</ul> }
@@ -195,11 +218,17 @@ pub fn ListView() -> impl IntoView {
                     "Aus Kochen und Backen übernehmen"
                 </button>
             })}
-            <ShopChoice />
+            <ShopChoice all="Alles" with_special=true />
             {move || {
                 let open = open.get();
                 if open.is_empty() {
-                    let text = if cart.with(Vec::is_empty) { "Die Liste ist leer." } else { "Alles im Wagen." };
+                    let text = if elsewhere.get() > 0 {
+                        "Hier braucht ihr nichts."
+                    } else if cart.with(Vec::is_empty) {
+                        "Die Liste ist leer."
+                    } else {
+                        "Alles im Wagen."
+                    };
                     view! { <p class="empty">{text}</p> }.into_any()
                 } else {
                     open.into_iter().map(|(department, groups)| view! {
@@ -210,6 +239,14 @@ pub fn ListView() -> impl IntoView {
                     }).collect_view().into_any()
                 }
             }}
+            {move || (elsewhere.get() > 0).then(|| view! {
+                <button type="button" class="button button--ghost" on:click=move |_| ctx.choose_shop(None)>
+                    {move || match elsewhere.get() {
+                        1 => "1 Artikel für andere Läden".to_owned(),
+                        n => format!("{n} Artikel für andere Läden"),
+                    }}
+                </button>
+            })}
             {move || {
                 let cart = cart.get();
                 (!cart.is_empty()).then(|| view! {

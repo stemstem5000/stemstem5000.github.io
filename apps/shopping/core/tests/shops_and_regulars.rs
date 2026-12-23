@@ -80,6 +80,97 @@ fn two_people_change_different_shops() {
     }
 }
 
+/// «Vorrat: Kaffee, Tee»
+fn sections(list: &ShoppingList, shop: Option<&str>) -> Vec<String> {
+    let names = |groups: Vec<Group>| groups.into_iter().map(|g| g.name).collect::<Vec<_>>().join(", ");
+    open_by_department(list, shop).into_iter().map(|(d, groups)| format!("{}: {}", d.name, names(groups))).collect()
+}
+
+fn with_shops() -> ShoppingList {
+    let mut list = create_empty_list();
+    for (name, id) in [("Coop City", "c"), ("Migros", "m"), ("Apotheke", "a"), ("Bäckerei", "b")] {
+        add_shop(&mut list, name, id.into());
+    }
+    list
+}
+
+#[test]
+fn special_shops_have_only_their_own_articles() {
+    let mut list = with_shops();
+    assert_eq!(list.shops.iter().map(|s| s.special).collect::<Vec<_>>(), [false, false, true, true]);
+    add(&mut list, "Milch, Pflaster, Gipfeli, Rahm");
+    set_shop(&mut list, "Pflaster", Some("a"));
+    set_shop(&mut list, "Gipfeli", Some("b"));
+    set_shop(&mut list, "Rahm", Some("m"));
+    let dairy = "Milch, Käse & Eier";
+    assert_eq!(
+        sections(&list, None),
+        [format!("{dairy}: Milch, Rahm"), "Apotheke: Pflaster".into(), "Bäckerei: Gipfeli".into()]
+    );
+    assert_eq!(sections(&list, Some("a")), ["Apotheke: Pflaster"]);
+    assert_eq!(sections(&list, Some("m")), [format!("{dairy}: Milch, Rahm")]);
+    assert_eq!(sections(&list, Some("c")), [format!("{dairy}: Milch")]);
+    assert_eq!([None, Some("a"), Some("m"), Some("c")].map(|shop| open_elsewhere(&list, shop)), [0, 3, 2, 3]);
+    // Where the section does not say it, the line does.
+    let shops =
+        |shop| -> Vec<_> { open_by_department(&list, shop).into_iter().flat_map(|(_, g)| g).map(|g| g.shop).collect() };
+    assert_eq!(shops(None), [None, Some("Migros".to_owned()), None, None]);
+    assert_eq!(shops(Some("m")), [None, None]);
+    assert_eq!(validate_list(&list).unwrap(), list);
+}
+
+#[test]
+fn common_shops_are_suggested_until_they_are_there() {
+    let names = suggested_shops(&with_shops());
+    assert!(names.contains(&"Metzgerei") && names.contains(&"Baumarkt"));
+    assert!(["Coop", "Migros", "Apotheke", "Bäckerei"].iter().all(|name| !names.contains(name)));
+    let mut list = create_empty_list();
+    for name in suggested_shops(&list) {
+        add_shop(&mut list, name, name.into());
+    }
+    let general: Vec<_> = list.shops.iter().filter(|s| !s.special).map(|s| s.name.as_str()).collect();
+    assert_eq!(general, ["Migros", "Coop"]);
+    assert!(suggested_shops(&list).is_empty());
+}
+
+#[test]
+fn what_is_typed_in_a_special_shop_belongs_there() {
+    let mut list = with_shops();
+    set_shop(&mut list, "Gipfeli", Some("b"));
+    add(&mut list, "Aspirin");
+    let mut n = 0;
+    let already = add_entries_in(&mut list, Some("a"), "2 Pflaster, Gipfeli, Aspirin", || {
+        n += 1;
+        format!("x{n}")
+    });
+    assert_eq!(already, ["Aspirin"]);
+    let shop = |name| list.shop_of(name).map(|s| s.id.as_str());
+    assert_eq!([shop("Pflaster"), shop("Gipfeli"), shop("Aspirin")], [Some("a"), Some("b"), Some("a")]);
+    // A supermarket is only one of several places.
+    add_entries_in(&mut list, Some("c"), "Milch", || "y".into());
+    assert!(list.shop_of("Milch").is_none());
+}
+
+#[test]
+fn without_its_shop_an_article_is_bought_with_the_rest() {
+    let mut list = with_shops();
+    add(&mut list, "Pflaster");
+    set_shop(&mut list, "Pflaster", Some("a"));
+    let (mut mine, theirs) = (list.clone(), list.clone());
+    remove_shop(&mut mine, "a");
+    assert!(mine.articles.is_empty());
+    assert_eq!(sections(&mine, None).len(), 1);
+    // Assigned on one device while the shop is removed on the other.
+    let mut broken = theirs;
+    broken.shops.retain(|s| s.id != "a");
+    assert_eq!(broken.shop_of("Pflaster"), None);
+    assert_eq!(validate_list(&broken).unwrap().articles[0].shop, None);
+    set_special(&mut list, "a", false);
+    assert!(list.is_sold_in("Milch", Some("a")));
+    set_shop(&mut list, "Pflaster", None);
+    assert!(list.shop_of("Pflaster").is_none());
+}
+
 #[test]
 fn lists_from_before_stay_readable() {
     let old = json!({

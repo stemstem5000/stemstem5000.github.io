@@ -19,13 +19,15 @@ Die gemeinsame Einkaufsliste, in Rust als WebAssembly im Browser. Das Konzept st
   aller Gerichte und Rezepte; ein Knopf nimmt alles Geplante. In Kochen (beim Plan und beim Gericht) und in
   Backen (beim Rezept), auch bei veröffentlichten Rezepten, führt «Auf die Einkaufsliste» hierher. Danach kommt die Übersicht aller Zutaten:
   Menge pro Gericht ½× bis 2×, abwählen, was da ist. Was «Immer im Haus» ist (Salz, Öl, Pfeffer, Wasser;
-  änderbar unter «Abteilungen»), ist schon abgewählt. Übernommene Gerichte sind markiert. Braucht ein Konto
+  änderbar unter «Läden»), ist schon abgewählt. Übernommene Gerichte sind markiert. Braucht ein Konto
   und Verbindung; Einkaufen liest nur und speichert in Kochen und Backen nichts.
 - **Kommentar** zu jedem Artikel («die grosse Packung»), unter «⋯».
 - **Abteilungen** in der Reihenfolge des Ladens, umbenennbar und verschiebbar. Wer einen Artikel in
   eine andere Abteilung nimmt, tut es für alle und dauerhaft.
-- **Läden** mit eigener Reihenfolge der Abteilungen (unter «Abteilungen»). Auf der Liste wählt man, wo man
-  gerade ist; das gilt nur für dieses Gerät, die andere Person kann in einem anderen Laden sein.
+- **Läden** (Migros, Apotheke, Bäckerei, Baumarkt …), angelegt im Tab «Läden». Ein *Supermarkt* hat alles, mit eigener
+  Reihenfolge der Abteilungen; jeder andere Laden nur die Artikel, die ihm unter «⋯» zugeteilt sind. Sie stehen auf der
+  Liste in einem eigenen Abschnitt. Wählt man auf der Liste einen Laden, sieht man nur, was es dort zu holen gibt; was man
+  dabei in einem Spezialgeschäft eintippt, gehört diesem. Die Wahl gilt nur für dieses Gerät.
 - **Regelmässig**: Aus den letzten acht Kaufdaten erkennt die Liste ab dem dritten Kauf, wie oft ein Artikel gekauft wird,
   und schlägt ihn unter «Wohl bald leer» vor. ✕ heisst «hat noch» und verschiebt den Vorschlag um etwa einen
   Drittel des Abstands. Der Abstand lässt sich beim Artikel auch selbst einstellen oder ausschalten.

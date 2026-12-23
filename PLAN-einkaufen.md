@@ -77,7 +77,8 @@ arbeitet die App lokal mit einer Datei.
 - `articles`: bekannte Artikel mit Abteilung, «Immer im Haus» und wie oft gekauft (für die Vorschläge);
   dazu die letzten Kaufdaten, aus denen der Abstand zwischen zwei Käufen kommt.
 - `departments`: Abteilungen in ihrer üblichen Reihenfolge.
-- `shops`: Läden mit eigener Reihenfolge der Abteilungen. Welcher gerade gilt, merkt sich jedes Gerät für sich.
+- `shops`: Läden. Supermärkte haben alles, mit eigener Reihenfolge der Abteilungen; andere (Apotheke, Bäckerei) nur, was
+  ihnen bei `articles` zugeteilt ist. Welcher gerade gilt, merkt sich jedes Gerät für sich.
 - `taken`: übernommene Plan-Einträge (Datum und Mahlzeit); vergangene fallen weg.
 
 **Gleichzeitig ändern.** Weil jede Position für sich steht, reicht `merge_keyed` mit `pick_fields`: Hakt
@@ -101,7 +102,7 @@ wohl ein bis zwei Dutzend kleine.
 1. **Liste:** eintippen, Vorschläge, Abteilungen, abhaken, teilen, offline. Allein schon brauchbar.
 2. **Aus dem Plan und aus Rezepten:** `crates/recipes`, Zusammenzählen, «Immer im Haus», Knöpfe in Kochen und
    Backen.
-3. **Feinschliff nach ein paar Einkäufen:** eigene Reihenfolge pro Laden, regelmässige Artikel («Kaffee ist wohl
+3. **Feinschliff nach ein paar Einkäufen:** Läden mit eigener Reihenfolge oder eigenen Artikeln, regelmässige Artikel («Kaffee ist wohl
    bald leer»), beim Anlegen der Liste gleich die Leute aus dem Haushalt einladen.
 
 **Bewusst nicht dabei:** Preise, Strichcodes, Vorratshaltung, Benachrichtigungen (dafür fehlt ein Server).

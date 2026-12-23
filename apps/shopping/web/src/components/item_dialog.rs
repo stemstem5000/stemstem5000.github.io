@@ -1,7 +1,8 @@
 //! Changing one line of the list: name, quantity, department, how often it is bought.
 
 use einkaufen_core::{
-    Group, NEVER, RHYTHMS, edit_group, remove_group, rhythm_text, set_department, set_note, set_rhythm, set_staple,
+    Group, NEVER, RHYTHMS, edit_group, remove_group, rhythm_text, set_department, set_note, set_rhythm, set_shop,
+    set_staple,
 };
 use leptos::prelude::*;
 
@@ -46,6 +47,32 @@ pub fn ItemDialog(group: Group, #[prop(into)] on_close: Callback<()>) -> impl In
             })
             .collect_view()
     };
+    // The shop as well; Some(None) is «überall».
+    let shop = RwSignal::new(None::<Option<String>>);
+    let shops = ctx.list.with_untracked(|list| list.shops.clone());
+    let shop_field = (!shops.is_empty()).then(|| {
+        let options = move || {
+            let remembered = || ctx.list.with(|list| name.with(|n| list.shop_of(n).map(|s| s.id.clone())));
+            let current = shop.get().unwrap_or_else(remembered);
+            let shops = shops.iter().map(|s| (Some(s.id.clone()), s.name.clone()));
+            std::iter::once((None, "Egal, wo".to_owned()))
+                .chain(shops)
+                .map(|(id, text)| {
+                    let selected = id == current;
+                    view! { <option value=id.unwrap_or_default() selected=selected>{text}</option> }
+                })
+                .collect_view()
+        };
+        view! {
+            <label class="field">
+                <span class="field__label">"Laden"</span>
+                <select on:change=move |ev| shop.set(Some(Some(event_target_value(&ev)).filter(|id| !id.is_empty())))>
+                    {options}
+                </select>
+                <span class="field__hint">"Die Liste merkt sich den Laden für das nächste Mal."</span>
+            </label>
+        }
+    });
     let origins = group
         .origins
         .iter()
@@ -71,6 +98,9 @@ pub fn ItemDialog(group: Group, #[prop(into)] on_close: Callback<()>) -> impl In
             edit_group(list, &group.key, group.done, &name, quantity);
             if let Some(department) = chosen.get_untracked() {
                 set_department(list, &name, &department);
+            }
+            if let Some(shop) = shop.get_untracked() {
+                set_shop(list, &name, shop.as_deref());
             }
             if let Some(staple) = staple.get_untracked() {
                 set_staple(list, &name, staple);
@@ -113,6 +143,7 @@ pub fn ItemDialog(group: Group, #[prop(into)] on_close: Callback<()>) -> impl In
                     <input maxlength="200" autocomplete="off" placeholder="z. B. die grosse Packung" prop:value=move || note.get()
                         on:input=move |ev| note.set(event_target_value(&ev)) />
                 </label>
+                {shop_field}
                 <label class="field">
                     <span class="field__label">"Abteilung"</span>
                     <select on:change=move |ev| chosen.set(Some(event_target_value(&ev)))>{options}</select>

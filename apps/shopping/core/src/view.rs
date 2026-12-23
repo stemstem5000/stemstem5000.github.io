@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use crate::catalog::{self, article_key, department_of};
 use crate::edits::joined_notes;
-use crate::model::{Article, Department, Item, OTHER, Origin, ShoppingList};
+use crate::model::{Article, Department, Item, OTHER, Origin, Shop, ShoppingList};
 use crate::quantity::{Quantity, sum_quantities};
 
 impl Item {
@@ -29,6 +29,8 @@ pub struct Group {
     pub note: String,
     /// The dishes it is for; empty for what somebody typed.
     pub origins: Vec<Origin>,
+    /// The name of its shop, where that is not clear from the place on the list.
+    pub shop: Option<String>,
 }
 
 impl ShoppingList {
@@ -45,6 +47,19 @@ impl ShoppingList {
             .and_then(existing)
             .or_else(|| department_of(name).and_then(existing))
             .unwrap_or(OTHER)
+    }
+
+    /// The shop an article is assigned to.
+    pub fn shop_of(&self, name: &str) -> Option<&Shop> {
+        let id = self.article(name)?.shop.as_deref()?;
+        self.shops.iter().find(|s| s.id == id)
+    }
+
+    /// Whether an article is shown while this shop is chosen: in a special one
+    /// only its own, in a supermarket also what has no shop. Without a shop, everything.
+    pub fn is_sold_in(&self, name: &str, shop: Option<&str>) -> bool {
+        let Some(shop) = shop.and_then(|id| self.shops.iter().find(|s| s.id == id)) else { return true };
+        self.shop_of(name).map_or(!shop.special, |own| own.id == shop.id)
     }
 
     /// Whether it is always in the house: as chosen, else as in the catalog.
@@ -102,7 +117,8 @@ pub fn groups(list: &ShoppingList, done: bool) -> Vec<Group> {
             None => {
                 let origins = item.origin.iter().cloned().collect();
                 let (name, note) = (item.name.clone(), note(&key));
-                let group = Group { key, name, quantity: String::new(), done, note, origins };
+                let shop = list.shop_of(&name).map(|s| s.name.clone());
+                let group = Group { key, name, quantity: String::new(), done, note, origins, shop };
                 found.push((group, vec![item.quantity()]));
             }
         }
@@ -128,18 +144,32 @@ pub fn departments_in(list: &ShoppingList, shop: Option<&str>) -> Vec<Department
     ordered
 }
 
-/// The open lines by department, in the order of the shop; empty departments are left out.
+/// The open lines to get in this shop, by department in its order; empty
+/// departments are left out. A special shop is one section with its own
+/// articles; without a shop chosen, those sections follow the departments.
 pub fn open_by_department(list: &ShoppingList, shop: Option<&str>) -> Vec<(Department, Vec<Group>)> {
-    let open: Vec<(String, Group)> =
-        groups(list, false).into_iter().map(|g| (list.department_id(&g.name).to_owned(), g)).collect();
-    departments_in(list, shop)
+    let chosen = shop.and_then(|id| list.shops.iter().find(|s| s.id == id));
+    let (special, general): (Vec<Group>, Vec<Group>) = groups(list, false)
         .into_iter()
-        .map(|d| {
-            let groups: Vec<_> = open.iter().filter(|(id, _)| *id == d.id).map(|(_, g)| g.clone()).collect();
-            (d, groups)
-        })
-        .filter(|(_, groups)| !groups.is_empty())
-        .collect()
+        .filter(|g| list.is_sold_in(&g.name, shop))
+        .partition(|g| list.shop_of(&g.name).is_some_and(|s| s.special));
+    let departments = departments_in(list, shop).into_iter().map(|d| {
+        let of_it = general.iter().filter(|g| list.department_id(&g.name) == d.id).cloned();
+        // In the shop itself its name says nothing.
+        let groups = of_it.map(|g| Group { shop: g.shop.filter(|_| chosen.is_none()), ..g }).collect();
+        (d, groups)
+    });
+    let shops = list.shops.iter().filter(|s| s.special).map(|s| {
+        let of_it = special.iter().filter(|g| list.shop_of(&g.name).is_some_and(|own| own.id == s.id)).cloned();
+        let groups = of_it.map(|g| Group { shop: None, ..g }).collect();
+        (Department { id: s.id.clone(), name: s.name.clone() }, groups)
+    });
+    departments.chain(shops).filter(|(_, groups): &(_, Vec<Group>)| !groups.is_empty()).collect()
+}
+
+/// How many open lines are to be bought elsewhere than in this shop.
+pub fn open_elsewhere(list: &ShoppingList, shop: Option<&str>) -> usize {
+    groups(list, false).iter().filter(|g| !list.is_sold_in(&g.name, shop)).count()
 }
 
 /// Articles that fit the start of what was typed, those bought most often

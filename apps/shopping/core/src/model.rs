@@ -68,6 +68,9 @@ pub struct Article {
     /// chose it; otherwise [`crate::catalog::STAPLES`] decides.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub staple: Option<bool>,
+    /// The shop it is bought in (its id); None for wherever the usual shopping is done.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shop: Option<String>,
     /// The last days it was bought, oldest first; see [`crate::regular`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dates: Vec<String>,
@@ -82,7 +85,7 @@ pub struct Article {
 impl Article {
     /// Whether somebody decided something about it.
     pub fn is_chosen(&self) -> bool {
-        self.department.is_some() || self.staple.is_some() || self.every.is_some()
+        self.department.is_some() || self.staple.is_some() || self.every.is_some() || self.shop.is_some()
     }
 
     /// Whether there is anything to remember about it.
@@ -98,7 +101,8 @@ pub struct Department {
     pub name: String,
 }
 
-/// A shop with its own order of the departments.
+/// Where something is bought. A supermarket has everything, in its own order
+/// of the departments; a pharmacy or bakery only the articles assigned to it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Shop {
     pub id: String,
@@ -107,6 +111,9 @@ pub struct Shop {
     /// is missing here; [`crate::departments_in`] puts it in its usual place.
     #[serde(default)]
     pub order: Vec<String>,
+    /// Not a supermarket: only what is assigned to it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub special: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

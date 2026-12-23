@@ -17,9 +17,10 @@ pub const NEWS: &[News] = &[
     News {
         date: "2026-12-23",
         app: "Einkaufen",
-        title: "Jeder Laden mit eigener Reihenfolge",
-        text: "Liegen die Abteilungen im Coop anders als in der Migros? Unter «Abteilungen» legst du Läden an und ordnest sie. \
-               Auf der Liste tippst du an, wo du gerade bist.",
+        title: "Apotheke, Bäckerei, Migros: Läden auf der Liste",
+        text: "Unter «Läden» legst du an, wo ihr einkauft. Beim Artikel wählst du unter «⋯» den Laden, und die Liste merkt ihn \
+               sich: Pflaster stehen dann bei der Apotheke. Tippst du auf der Liste einen Laden an, siehst du nur, was es dort \
+               zu holen gibt. Jeder Supermarkt hat seine eigene Reihenfolge der Abteilungen.",
     },
     News {
         date: "2026-12-23",

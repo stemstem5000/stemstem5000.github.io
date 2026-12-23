@@ -158,6 +158,10 @@ pub(crate) fn check_list(list: &ShoppingList, prefix: &str, issues: &mut Issues)
         let mut seen = HashSet::new();
         shop.order.retain(|id| ids.contains(id) && seen.insert(id.clone()));
     }
+    // Somebody may have removed the shop meanwhile.
+    for article in &mut list.articles {
+        article.shop = article.shop.take().filter(|id| shop_ids.contains(id));
+    }
     if !ids.contains(OTHER) {
         issues.add(join(prefix, "departments"), "Die Abteilung für alles Übrige fehlt");
     }

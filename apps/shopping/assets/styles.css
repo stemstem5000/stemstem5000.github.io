@@ -422,3 +422,8 @@ label.pick { cursor: pointer; }
 .regular { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .invite-card { width: 100%; max-width: 680px; margin: 0 auto; }
 .invite-card__people { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 8px 0 14px; }
+.shop-row { flex-wrap: wrap; }
+.shop-row .checkbox { flex-basis: 100%; padding-bottom: 6px; color: var(--text-secondary); }
+.shop-row .checkbox input { flex: none; }
+.item__shop { margin-left: 8px; padding: 1px 8px; border: 1px solid var(--border); border-radius: 999px; font-size: 0.75rem; color: var(--text-secondary); }
+.shop-suggestions { margin: 12px 0 0; }
