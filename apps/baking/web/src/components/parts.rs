@@ -2,7 +2,7 @@
 
 use backen_core::emoji::{placeholder_hue, recipe_emoji};
 use backen_core::format::format_ago;
-use backen_core::recipe_text::{IngredientKind, TextPart, ingredient_lines, linked_text};
+use backen_core::recipe_text::{IngredientKind, PreparationBlock, TextPart, ingredient_lines, linked_text, preparation_blocks};
 use backen_core::{Recipe, dates::days_between};
 use leptos::html;
 use leptos::prelude::*;
@@ -113,7 +113,29 @@ pub fn LinkedText(#[prop(into)] text: String) -> impl IntoView {
         .collect_view()
 }
 
-/// Ingredients as a list and the preparation as text, for reading a recipe.
+/// The preparation with its headings, steps and lists (see [`preparation_blocks`]).
+fn preparation_view(recipe: &str) -> impl IntoView + use<> {
+    preparation_blocks(recipe)
+        .into_iter()
+        .map(|block| match block {
+            PreparationBlock::Heading(text) => view! { <h4>{text}</h4> }.into_any(),
+            PreparationBlock::Text(text) => view! { <p><LinkedText text /></p> }.into_any(),
+            PreparationBlock::Steps(steps) => {
+                let steps = steps
+                    .into_iter()
+                    .map(|(number, text)| view! { <li value=number.to_string()><LinkedText text /></li> })
+                    .collect_view();
+                view! { <ol>{steps}</ol> }.into_any()
+            }
+            PreparationBlock::Bullets(items) => {
+                let items = items.into_iter().map(|text| view! { <li><LinkedText text /></li> }).collect_view();
+                view! { <ul>{items}</ul> }.into_any()
+            }
+        })
+        .collect_view()
+}
+
+/// Ingredients as a list and the preparation in steps, for reading a recipe.
 #[component]
 pub fn RecipeView(
     ingredients: String,
@@ -150,7 +172,7 @@ pub fn RecipeView(
         view! {
             <section class="recipe-section">
                 <h3>"Zubereitung"</h3>
-                {has_recipe.then(|| view! { <div class="recipe"><LinkedText text=recipe /></div> })}
+                {has_recipe.then(|| view! { <div class="recipe">{preparation_view(&recipe)}</div> })}
                 <PagePhotos ids=recipe_photos label="Zubereitung" />
             </section>
         }

@@ -32,8 +32,9 @@ Wartet eine Einladung zu einem Bereich irgendeiner App, steht sie zuoberst im Hu
 
 ## Online oder lokal
 
-Unter `#einstellungen` (auch ohne Konto) steht pro App, ob sie online arbeitet oder lokal mit einer Datei.
-Ihr Startbildschirm zeigt nur das Gewählte; ohne Wahl gilt online. Die Wahl liegt im Browser
+Ohne Anmeldung arbeitet jede App lokal mit einer Datei; ihr Startbildschirm zeigt oben, wie man sich anmeldet
+(`#anmelden/<app>`, führt danach in die App zurück) oder einen Zugang anfragt (`#zugang`). Angemeldet hat jede App
+unter `#einstellungen` einen Schalter. Ihr Startbildschirm zeigt nur das Gewählte; ohne Wahl gilt online. Die Wahl liegt im Browser
 (`spaces:mode:<Präfix>`), gilt also pro Gerät und bleibt beim Abmelden. Ein geöffneter Zugangslink
 oder der Link aus «Bescheid geben» stellt die App auf online. Angefangene Arbeit an einer Datei bleibt unter «Weiterarbeiten»
 erreichbar. Code: `crates/spaces/web/src/mode.rs`.

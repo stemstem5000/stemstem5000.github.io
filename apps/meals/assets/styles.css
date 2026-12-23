@@ -199,6 +199,8 @@ input:disabled { opacity: 0.5; }
 .privacy-note { font-size: 0.85rem; }
 .mode-note { font-size: 0.85rem; margin: 20px 0 0; }
 .mode-note a { color: inherit; }
+.signed-out { margin-bottom: 20px; }
+.signed-out a.button { text-decoration: none; }
 
 /* Phones */
 @media (max-width: 600px) {
@@ -323,8 +325,17 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .meal-detail__head h2 { margin: 0; font-size: 1.4rem; }
 .meal-detail__meta { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; margin: 0; font-size: 0.8rem; color: var(--text-muted); }
 .meal-detail__status { margin: 0; font-size: 0.8rem; color: var(--text-muted); }
-.recipe { white-space: pre-wrap; line-height: 1.55; font-size: 0.95rem; padding: 14px 16px; background: var(--page); border-radius: 10px; overflow-wrap: anywhere; }
+.recipe { line-height: 1.55; font-size: 0.95rem; padding: 14px 16px; background: var(--page); border-radius: 10px; overflow-wrap: anywhere; }
 .recipe-note { margin: 0; font-size: 0.88rem; color: var(--text-secondary); white-space: pre-wrap; overflow-wrap: anywhere; }
+.recipe > * { margin: 0 0 10px; }
+.recipe > :last-child { margin-bottom: 0; }
+.recipe h4 { font-size: inherit; font-weight: 600; margin: 16px 0 6px; }
+.recipe > h4:first-child { margin-top: 0; }
+.recipe p, .recipe li { white-space: pre-line; }
+.recipe ol, .recipe ul { padding-left: 1.6em; }
+.recipe li { padding-left: 0.2em; margin-bottom: 6px; }
+.recipe li:last-child { margin-bottom: 0; }
+.recipe li::marker { color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; }
 .recipe a, .recipe-note a { color: var(--accent); }
 .meal-editor { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px 16px; }
 .meal-editor .meal-detail__head { grid-column: 1 / -1; }

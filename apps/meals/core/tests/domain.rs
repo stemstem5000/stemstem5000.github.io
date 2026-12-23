@@ -575,3 +575,39 @@ fn a_linked_recipe_is_a_favorite_until_its_star_is_taken_away() {
     detach_meal(&mut plan, &id);
     assert!(plan.meal(&id).unwrap().source.is_none() && plan.meal(&id).unwrap().is_favorite());
 }
+
+#[test]
+fn the_preparation_has_headings_steps_and_text() {
+    use PreparationBlock::*;
+    let steps = |list: &[(u32, &str)]| Steps(list.iter().map(|(n, t)| (*n, t.to_string())).collect());
+    assert_eq!(
+        preparation_blocks("Am Vortag beginnen.\n\nTeig:\n1. Kneten.\nGut durch.\n\n2) Ruhen lassen.\nFüllung:\n1. Rühren.\n- Zimt\n- Zucker\n\nGuten Appetit."),
+        [
+            Text("Am Vortag beginnen.".into()),
+            Heading("Teig".into()),
+            steps(&[(1, "Kneten.\nGut durch."), (2, "Ruhen lassen.")]),
+            Heading("Füllung".into()),
+            steps(&[(1, "Rühren.")]),
+            Bullets(vec!["Zimt".into(), "Zucker".into()]),
+            Text("Guten Appetit.".into()),
+        ]
+    );
+    // Numbers go on after a heading; the same number again counts on; 1 starts anew.
+    assert_eq!(
+        preparation_blocks("1. a\n2. b\nSauce:\n3. c"),
+        [steps(&[(1, "a"), (2, "b")]), Heading("Sauce".into()), steps(&[(3, "c")])]
+    );
+    assert_eq!(preparation_blocks("1. a\n1. b\n1. c"), [steps(&[(1, "a"), (2, "b"), (3, "c")])]);
+    assert_eq!(preparation_blocks("1. a\n2. b\n1. c"), [steps(&[(1, "a"), (2, "b")]), steps(&[(1, "c")])]);
+}
+
+#[test]
+fn ordinary_text_stays_as_it_is_written() {
+    use PreparationBlock::*;
+    for text in ["180 °C, 30 Minuten.", "24. Dezember: Gans\nbraten", "2.5 dl Milch", "10–12 Minuten"] {
+        assert_eq!(preparation_blocks(text), [Text(text.into())], "{text}");
+    }
+    let long = format!("{}:", "Jetzt kommt ein ganzer Satz, der am Ende einen Doppelpunkt hat".repeat(2));
+    assert_eq!(preparation_blocks(&long), [Text(long.clone())]);
+    assert!(preparation_blocks(" \n ").is_empty());
+}

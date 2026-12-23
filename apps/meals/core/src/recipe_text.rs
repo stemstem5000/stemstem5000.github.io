@@ -99,6 +99,97 @@ pub fn ingredient_lines(ingredients: &str) -> Vec<IngredientLine> {
         .collect()
 }
 
+/// The preparation as shown. Written as plain text: a short line ending in «:»
+/// is a heading, lines starting with «1.» or «1)» are steps, with «-» bullets.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PreparationBlock {
+    Heading(String),
+    /// The numbers as written; the same number again counts on.
+    Steps(Vec<(u32, String)>),
+    Bullets(Vec<String>),
+    /// Lines that belong together, as written.
+    Text(String),
+}
+
+/// Longer lines ending in «:» are sentences («Nun kommt der wichtigste Teil, nämlich …:»).
+const MAX_HEADING_LENGTH: usize = 60;
+
+/// The number of a step and what it says, from a trimmed line.
+fn numbered(line: &str) -> Option<(u32, &str)> {
+    let digits = line.bytes().take_while(u8::is_ascii_digit).count();
+    let text = strip_list_marker(line);
+    if digits == 0 || digits > 2 || text.len() == line.len() {
+        return None;
+    }
+    Some((line[..digits].parse().ok()?, text))
+}
+
+pub fn preparation_blocks(preparation: &str) -> Vec<PreparationBlock> {
+    use PreparationBlock::{Bullets, Heading, Steps, Text};
+    let mut blocks: Vec<PreparationBlock> = Vec::new();
+    // The number written last and the one shown for it, also across a heading.
+    let mut last: Option<(u32, u32)> = None;
+    let mut after_gap = true;
+    for line in preparation.lines() {
+        let line = line.trim();
+        if line.is_empty() {
+            after_gap = true;
+            continue;
+        }
+        let gap = std::mem::take(&mut after_gap);
+        if let Some((written, text)) = numbered(line) {
+            let open = matches!(blocks.last(), Some(Steps(_)));
+            let shown = match last {
+                // «1. 1. 1.»: counts on.
+                Some((before, shown)) if open && written == before => Some(shown + 1),
+                // A jump further is no step: «10. Dezember».
+                Some((before, shown)) if written > before && written <= before + 3 => Some(shown + written - before),
+                _ if written <= 1 => Some(written),
+                _ => None,
+            };
+            if let Some(shown) = shown {
+                last = Some((written, shown));
+                let step = (shown, text.to_owned());
+                match blocks.last_mut() {
+                    Some(Steps(steps)) if written > 1 || steps.last().is_some_and(|(n, _)| shown == n + 1) => {
+                        steps.push(step);
+                    }
+                    _ => blocks.push(Steps(vec![step])),
+                }
+                continue;
+            }
+        } else if strip_list_marker(line).len() < line.len() {
+            let text = strip_list_marker(line).to_owned();
+            match blocks.last_mut() {
+                Some(Bullets(items)) => items.push(text),
+                _ => blocks.push(Bullets(vec![text])),
+            }
+            continue;
+        } else if let Some(heading) = line.strip_suffix(':')
+            && heading.chars().count() <= MAX_HEADING_LENGTH
+        {
+            blocks.push(Heading(heading.trim_end().to_owned()));
+            continue;
+        }
+        // Text right below a line belongs to it.
+        let above = match blocks.last_mut() {
+            _ if gap => None,
+            Some(Steps(steps)) => steps.last_mut().map(|(_, text)| text),
+            Some(Bullets(items)) => items.last_mut(),
+            Some(Text(text)) => Some(text),
+            _ => None,
+        };
+        match above {
+            Some(text) => {
+                text.push('\n');
+                text.push_str(line);
+            }
+            None => blocks.push(Text(line.to_owned())),
+        }
+    }
+    blocks
+}
+
 /// The start of a recipe on one line, for a card: list markers left out, lines joined with « · ».
 pub fn recipe_excerpt(recipe: &str, length: usize) -> String {
     let text = recipe

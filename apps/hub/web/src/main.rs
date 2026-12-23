@@ -20,12 +20,12 @@ use leptos::prelude::*;
 use spaces_core::links::{SpaceRequest, parse_access, parse_request};
 use spaces_web::SpaceApp;
 use spaces_web::account::{note_app, signed_in_user};
-use spaces_web::mode::ModeCard;
+use spaces_web::mode::{ModeCard, REQUEST_HASH, SIGN_IN_HASH};
 use spaces_web::state::fill_space_lists;
 use spaces_web::browser::{app_url, location_hash, replace_url, scroll_to_top, window};
 use spaces_web::components::admin::{AccessLinkForm, AccountOverview, AdminGate, SpaceOverview};
 use spaces_web::components::invitations::{load_waiting, waiting_cards};
-use spaces_web::components::settings::{AccountSettings, LoginReminder};
+use spaces_web::components::settings::{AccountSettings, LoginReminder, SignOutCard};
 use spaces_web::components::start::{AccountForm, NameSignIn, RequestCard, gear_icon, mark_hub_shown};
 use spaces_web::device::{load_own_access, store_grant};
 
@@ -50,6 +50,7 @@ fn main() {
 enum Page {
     Home,
     SignIn,
+    Request,
     Settings,
     Admin,
     Tickets,
@@ -61,7 +62,8 @@ fn page() -> Page {
     match location_hash().as_str() {
         "#admin" => Page::Admin,
         "#einstellungen" => Page::Settings,
-        "#anmelden" => Page::SignIn,
+        hash if hash.starts_with(SIGN_IN_HASH) => Page::SignIn,
+        hash if hash.starts_with(REQUEST_HASH) => Page::Request,
         news::HASH => Page::News,
         info::HASH => Page::Info,
         hash if hash.starts_with(tickets::HASH) => Page::Tickets,
@@ -111,10 +113,34 @@ fn Root() -> impl IntoView {
         Page::Admin => view! { <Admin request on_back=leave /> }.into_any(),
         Page::Settings => view! { <Settings on_back=leave /> }.into_any(),
         Page::SignIn => view! { <SignIn welcomed on_back=leave /> }.into_any(),
+        Page::Request => view! { <Request on_back=leave /> }.into_any(),
         Page::Tickets => view! { <tickets::TicketsPage on_back=leave /> }.into_any(),
         Page::News => view! { <news::NewsPage on_back=leave /> }.into_any(),
         Page::Info => view! { <info::InfoPage on_back=leave /> }.into_any(),
         Page::Home => view! { <Home /> }.into_any(),
+    }
+}
+
+/// The app someone came from to sign in: `#anmelden/<folder>`.
+fn came_from() -> Option<&'static SpaceApp> {
+    let hash = location_hash();
+    let (_, folder) = hash.split_once('/')?;
+    SPACE_APPS.into_iter().find(|app| app.data_dir == folder)
+}
+
+/// Asking for access, e.g. from an app nobody is signed in to.
+#[component]
+fn Request(#[prop(into)] on_back: Callback<()>) -> impl IntoView {
+    let back = move |_| on_back.run(());
+    view! {
+        <main class="screen admin settings">
+            <header class="admin__header">
+                <button type="button" class="button button--ghost" on:click=back>"← Zurück"</button>
+                <h1>"Zugang anfragen"</h1>
+            </header>
+            <RequestCard subject="alle Apps" />
+            <p class="muted">"Schon ein Konto? " <a href=SIGN_IN_HASH>"Anmelden"</a></p>
+        </main>
     }
 }
 
@@ -124,10 +150,12 @@ fn Root() -> impl IntoView {
 fn SignIn(welcomed: RwSignal<bool>, #[prop(into)] on_back: Callback<()>) -> impl IntoView {
     let back = move |_| on_back.run(());
     let has_access = move || welcomed.get() || load_own_access().is_some();
-    let done = Callback::new(|_user: String| {
-        leptos::task::spawn_local(async {
+    let next = came_from().map_or("/".to_owned(), |app| format!("/{}/", app.data_dir));
+    let done = Callback::new(move |_user: String| {
+        let next = next.clone();
+        leptos::task::spawn_local(async move {
             fill_space_lists().await;
-            let _ = window().location().assign("/");
+            let _ = window().location().assign(&next);
         });
     });
     view! {
@@ -175,6 +203,8 @@ fn Settings(#[prop(into)] on_back: Callback<()>) -> impl IntoView {
                 <button type="button" class="button button--ghost" on:click=back>"← Zurück"</button>
                 <h1>"Einstellungen"</h1>
             </header>
+            <ModeCard apps=&SPACE_APPS />
+            <AccountSettings app=SPACE_APPS[0] />
             <Show when=admin>
                 <section class="card stack">
                     <h2>"Admin"</h2>
@@ -182,8 +212,7 @@ fn Settings(#[prop(into)] on_back: Callback<()>) -> impl IntoView {
                     <div><a class="button" href="#admin">"Zum Adminbereich"</a></div>
                 </section>
             </Show>
-            <ModeCard apps=&SPACE_APPS />
-            <AccountSettings app=SPACE_APPS[0] />
+            <SignOutCard />
         </main>
     }
 }

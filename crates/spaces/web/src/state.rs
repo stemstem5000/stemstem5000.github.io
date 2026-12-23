@@ -19,7 +19,7 @@ use crate::config::app;
 use crate::device::{clear_key, load_access, load_spaces, store_grant, store_spaces};
 use crate::editor::Doc;
 use crate::invites::Waiting;
-use crate::mode::{is_online, set_mode};
+use crate::mode::{SIGN_IN_HASH, hub_link, is_online, set_mode};
 use crate::offline::clear_copy;
 
 /// Adds the keyring's spaces of one app (`data_dir`) a device list lacks and
@@ -205,6 +205,10 @@ pub fn take_link_from_url(spaces: Spaces) -> bool {
     spaces.old_link.set(old);
     set_mode(app(), AppMode::Online);
     replace_url(&path_only());
+    if !old && spaces.user.get_untracked().is_none() {
+        // Creating the account or signing in is in the hub; it leads back here.
+        let _ = window().location().assign(&hub_link(SIGN_IN_HASH));
+    }
     spaces.look_for_invitations();
     true
 }
@@ -223,7 +227,7 @@ pub fn active_space<D: Doc, V: IntoView + 'static>(
     let signed_in = Memo::new(move |_| spaces.user.with(Option::is_some));
     move || {
         // `get`, not `track`: a memo that was never read is never computed, so it would never change.
-        // Online spaces need an account: without, the start page signs in first.
+        // Online spaces need an account: without, the start page works locally.
         if active_id.get().is_none() || !signed_in.get() {
             return on_none();
         }

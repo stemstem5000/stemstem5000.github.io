@@ -9,7 +9,7 @@ use mahlzeiten_core::{MealPlan, create_empty_plan, create_example_plan};
 use spaces_core::AppMode;
 use spaces_web::components::gate::Starter;
 use spaces_web::components::start::{AccountCorner, BackToApps, online_cards};
-use spaces_web::mode::{ModeNote, use_mode};
+use spaces_web::mode::{ModeNote, SignedOutNote, use_mode};
 use spaces_web::state::Spaces;
 use wasm_bindgen::JsCast;
 
@@ -185,7 +185,7 @@ pub fn StartScreen(
     #[prop(into)] on_open_shared: Callback<String>,
 ) -> impl IntoView {
     let resumable = RwSignal::new(working_copy);
-    let mode = use_mode();
+    let mode = use_mode(spaces);
     let online = move || mode.get() == AppMode::Online;
     // Unfinished work in a file stays within reach, also when the app works online.
     let with_file = Memo::new(move |_| !online() || resumable.with(Option::is_some));
@@ -198,6 +198,7 @@ pub fn StartScreen(
                 </div>
                 <AccountCorner />
             </header>
+            <SignedOutNote spaces />
 
             <Show when=online>
                 <section class="mode">
@@ -230,7 +231,7 @@ pub fn StartScreen(
                     </div>
                 </section>
             </Show>
-            <ModeNote mode />
+            <ModeNote spaces mode />
         </main>
     }
 }

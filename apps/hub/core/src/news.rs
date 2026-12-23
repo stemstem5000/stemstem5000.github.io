@@ -17,6 +17,21 @@ pub const NEWS: &[News] = &[
     News {
         date: "2026-12-23",
         app: "Alle Apps",
+        title: "Ohne Konto einfach lokal",
+        text: "Bist du nicht angemeldet, arbeitet jede App mit einer Datei auf deinem Gerät, ohne dass du etwas \
+               umstellst. Oben steht, wie du dich anmeldest oder einen Zugang anfragst. Mit Konto schaltest du in den \
+               neu geordneten Einstellungen jede App mit einem Schalter zwischen online und lokal um.",
+    },
+    News {
+        date: "2026-12-23",
+        app: "Kochen und Backen",
+        title: "Übersichtliche Zubereitung",
+        text: "Die Zubereitung zeigt jetzt Zwischentitel und Schritte. Schreib dafür «Teig:» auf eine eigene Zeile und \
+               beginne Schritte mit «1.» und «2.». Bestehende Rezepte sehen von selbst so aus.",
+    },
+    News {
+        date: "2026-12-23",
+        app: "Alle Apps",
         title: "Einladen mit dem Benutzernamen",
         text: "Unter «Mehr» lädst du jemanden mit dem Benutzernamen ein, ohne Link. Die Einladung erscheint auf der \
                Startseite und in der App, und nur diese Person kann sie öffnen. Wer sichergehen will, vergleicht zwölf Emojis. Einladungslinks von früher gelten \

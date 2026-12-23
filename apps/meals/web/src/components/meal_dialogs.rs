@@ -364,7 +364,7 @@ pub fn MealEditor(
             <PagePhotosField photos=photos(|m| m.ingredient_photos.clone()) on_change=set_ingredient_photos /></div>
             <div class="recipe-field"><label class="field" class:field--invalid=move || recipe_error().is_some()>
                 <span class="field__label">"Zubereitung"</span>
-                <textarea class="recipe-input" maxlength=MAX_RECIPE_LENGTH.to_string() rows="12" placeholder="1. …\n2. …"
+                <textarea class="recipe-input" maxlength=MAX_RECIPE_LENGTH.to_string() rows="12" placeholder="Für die Sauce:\n1. …\n2. …"
                     prop:value=text(|m| m.recipe.clone())
                     on:input=move |ev| { let v = event_target_value(&ev); up2(Box::new(move |m| m.recipe = v)); }></textarea>
                 {move || recipe_error().map(|e| view! { <span class="field__error">{e}</span> })}

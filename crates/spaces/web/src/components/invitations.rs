@@ -481,7 +481,11 @@ fn invite_form<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
             <label class="field">
                 <span class="field__label">"Jemanden einladen"</span>
                 <span class="rename-row">
-                    <input autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Benutzername"
+                    // Somebody else's name: password managers must not offer the person's own
+                    // sign-in. They go by the words around a field and by its type.
+                    <input type="search" name="invite-person" autocomplete="off" autocapitalize="none"
+                        spellcheck="false" placeholder="z. B. anna"
+                        data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other"
                         maxlength=MAX_USERNAME.to_string()
                         prop:value=move || name.get() on:input=move |ev| { name.set(event_target_value(&ev)); error.set(None); } />
                     <button type="submit" class="button" disabled=move || busy.get() || name.with(|n| n.trim().is_empty())>
@@ -496,7 +500,7 @@ fn invite_form<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
             })}
             {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
             <p class="muted">
-                "Die Einladung ist für diese Person verschlüsselt, nur sie kann sie öffnen. Deine eigenen Geräte brauchen "
+                "Gib den Benutzernamen der Person ein. Die Einladung ist für sie verschlüsselt, nur sie kann sie öffnen. Deine eigenen Geräte brauchen "
                 "keine: Dort reicht die Anmeldung."
             </p>
         </form>

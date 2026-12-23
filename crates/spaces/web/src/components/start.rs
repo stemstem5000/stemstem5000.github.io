@@ -1,7 +1,6 @@
-//! The online part of an app's start page. Without access: pasting the
-//! person's access link, or asking for one. With it but not signed in:
-//! creating the account, or signing in. Signed in: the account's spaces,
-//! creating a new one, the invitations that wait.
+//! The online part of an app's start page: the account's spaces,
+//! creating a new one, the invitations that wait. And the forms with which the
+//! hub signs people in, creates accounts and sends requests for access.
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -159,11 +158,6 @@ fn create_card<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callback<St
             {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
         </form>
     }
-}
-
-/// Without an account: create it with the person's access link, or sign in.
-fn account_card(spaces: Spaces) -> impl IntoView {
-    account_form(Callback::new(move |user| spaces.signed_in(user)))
 }
 
 /// Creating the account or signing in, also with the recovery key, for the
@@ -549,7 +543,7 @@ fn old_link_note(spaces: Spaces) -> impl IntoView {
 }
 
 /// Without access: a request the admin answers with an access link. `subject`
-/// is what the access is for, e.g. the app's name; the link opens this page's app.
+/// is what the access is for; the link opens this page.
 #[component]
 pub fn RequestCard(subject: &'static str) -> impl IntoView {
     let name = RwSignal::new(String::new());
@@ -636,19 +630,15 @@ pub fn online_cards<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callba
             </div>
         }
         .into_any(),
-        (true, None) => view! {
-            {old_link_note(spaces)}
-            {account_card(spaces)}
-        }
-        .into_any(),
-        (false, _) => view! {
-            {old_link_note(spaces)}
+        // The access is gone, the account still signed in: signing in brings it back.
+        (false, Some(_)) => view! {
             <NameSignIn on_signed_in=move |user: String| {
                 has_access.set(true);
                 spaces.signed_in(user);
             } />
-            <RequestCard subject=app().title />
         }
         .into_any(),
+        // Nobody is signed in: the start page shows the local way instead.
+        (_, None) => ().into_any(),
     }
 }

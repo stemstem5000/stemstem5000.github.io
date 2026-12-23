@@ -77,7 +77,7 @@ kommen damit an den Kontoschlüssel und bleiben angemeldet.
 - **Neuer Token** (abgelaufen): mit Benutzername und Passwort anmelden, der neue Fingerabdruck
   kommt dazu. Ein Token gehört zu höchstens einem Konto.
 - **Teilen**: Wer eingeladen wird, braucht ein eigenes Konto; danach liegt der Schlüssel darin.
-- **Anmelden im Hub** (`#anmelden`, Knopf oben rechts) und auf den Startseiten der Apps:
+- **Anmelden im Hub** (`#anmelden`, Knopf oben rechts; die Startseiten der Apps verweisen dorthin):
   mit Benutzername und Passwort. Einen Zugangslink fügt man nicht ein, man öffnet ihn (seit
   2026-12-22 gibt es kein Feld mehr dafür); er führt direkt zu «Konto anlegen» oder «Anmelden».
   Wer die App auf dem iPhone-Home-Bildschirm hat (eigener Speicher), legt das Konto im Browser

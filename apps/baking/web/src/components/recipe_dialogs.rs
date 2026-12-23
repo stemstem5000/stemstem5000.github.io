@@ -321,7 +321,7 @@ pub fn RecipeEditor(
                     (MAX_INGREDIENTS_LENGTH, 12), |r| r.ingredients.clone(), |r, v| r.ingredients = v)}
                 <PagePhotosField photos=photos(|r| r.ingredient_photos.clone()) on_change=set_ingredient_photos /></div>
                 <div class="recipe-field">
-                {area("Zubereitung", "recipe", "1. …\n2. …", (MAX_RECIPE_LENGTH, 12), |r| r.recipe.clone(), |r, v| r.recipe = v)}
+                {area("Zubereitung", "recipe", "Teig:\n1. …\n2. …", (MAX_RECIPE_LENGTH, 12), |r| r.recipe.clone(), |r, v| r.recipe = v)}
                 <PagePhotosField photos=photos(|r| r.recipe_photos.clone()) on_change=set_recipe_photos /></div>
         }
     });

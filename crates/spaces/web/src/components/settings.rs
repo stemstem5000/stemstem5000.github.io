@@ -400,19 +400,28 @@ fn username_card(app: &'static SpaceApp, user: RwSignal<Option<String>>) -> impl
     }
 }
 
-/// The settings of the account signed in on this device. `app` gives the data repository.
+/// The signed-in person's account, from what is needed most to what is needed
+/// least; nothing while nobody is signed in.
 #[component]
 pub fn AccountSettings(app: &'static SpaceApp) -> impl IntoView {
     let user = RwSignal::new(signed_in_user());
-    if user.get_untracked().is_none() {
-        return view! {
+    user.get_untracked().is_some().then(|| {
+        view! {
             <section class="card stack">
-                <h2>"Nicht angemeldet"</h2>
-                <p class="muted">"Melde dich auf der Startseite an; danach findest du hier die Einstellungen deines Kontos."</p>
+                <h2>"Dein Konto"</h2>
+                <p class="muted">"Angemeldet als " <strong>{move || user.get()}</strong> "."</p>
             </section>
+            {username_card(app, user)}
+            {password_card(app)}
+            {login_card(app)}
+            {recovery_card(app)}
         }
-        .into_any();
-    }
+    })
+}
+
+/// Signing out on this device; nothing while nobody is signed in.
+#[component]
+pub fn SignOutCard() -> impl IntoView {
     let leave = move |_| {
         if !confirm(
             "Auf diesem Gerät abmelden? Es vergisst deinen Zugang und die Schlüssel deiner Bereiche, in allen Apps. \
@@ -425,18 +434,15 @@ pub fn AccountSettings(app: &'static SpaceApp) -> impl IntoView {
             let _ = window().location().assign("/");
         });
     };
-    view! {
-        <section class="card stack">
-            <h2>"Dein Konto"</h2>
-            <p class="muted">"Angemeldet als " <strong>{move || user.get()}</strong> "."</p>
-            <div>
-                <button type="button" class="button" on:click=leave>"Auf diesem Gerät abmelden"</button>
-            </div>
-        </section>
-        {login_card(app)}
-        {recovery_card(app)}
-        {password_card(app)}
-        {username_card(app, user)}
-    }
-    .into_any()
+    signed_in_user().is_some().then(|| {
+        view! {
+            <section class="card stack">
+                <h2>"Abmelden"</h2>
+                <p class="muted">"Dieses Gerät vergisst dann deinen Zugang. Deine Daten bleiben online erhalten."</p>
+                <div>
+                    <button type="button" class="button" on:click=leave>"Auf diesem Gerät abmelden"</button>
+                </div>
+            </section>
+        }
+    })
 }
