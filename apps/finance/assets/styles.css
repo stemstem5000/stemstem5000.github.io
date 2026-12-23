@@ -395,9 +395,7 @@ p.pension__next { padding: 10px 14px; }
 .scenario-table td:first-child { white-space: normal; }
 .scenarios__note { margin: 12px 0 0; font-size: 0.85rem; }
 
-.pension-badge { margin: 0; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: var(--radius); border: 2px solid; background: var(--surface-1); font-weight: 600; font-size: 0.95rem; }
-.pension-badge--good { border-color: var(--good); }
-.pension-badge--gap { border-color: var(--critical); }
+.plan-hint { margin: 0; padding: 10px 14px; border-radius: var(--radius); border: 2px solid; background: var(--surface-1); font-weight: 600; font-size: 0.95rem; }
 
 /* Tables with many numbers */
 .asset-name { display: flex; align-items: center; gap: 8px; }

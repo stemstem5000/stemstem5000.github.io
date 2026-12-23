@@ -10,11 +10,11 @@ use spaces_web::history::{History, history_buttons, keep_mine};
 
 use super::close_year::CloseYearDialog;
 use super::overview::{
-    AssetSummaryTable, ChecksPanel, KpiTiles, PensionBadge, PensionStatus, ProjectionTable, ReturnsView, ShownIssue,
+    AssetSummaryTable, ChecksPanel, KpiTiles, PensionStatus, ProjectionTable, ReturnsView, ShownIssue,
 };
 use super::plan_form::{HistoryCard, PlanForm};
 use super::retirement::{
-    DrawdownBadge, DrawdownKpis, DrawdownStatus, DrawdownTable, RetiredAssetsTable, RetirementNotice,
+    DrawdownKpis, DrawdownStatus, DrawdownTable, RetiredAssetsTable, RetirementNotice,
 };
 use super::scenarios::ScenariosCard;
 use spaces_web::tabs::slide_marker;
@@ -54,6 +54,19 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
     let projection = Signal::derive(move || plan.evaluated.with(|(_, e)| e.projection.clone()));
     // Some in retirement: the views then show how the wealth is used up.
     let drawdown = Signal::derive(move || plan.evaluated.with(|(_, e)| e.drawdown.clone()));
+    // Under «Plan» only what is still missing; the result itself is on the overview.
+    let missing = Signal::derive(move || match drawdown.get() {
+        Some(d) => {
+            (d.need_monthly <= 0.0).then_some("Trag deinen Bedarf pro Monat ein, dann zeigt sich, wie lange das Geld reicht.")
+        }
+        // Just switched, with inputs still missing: the figures of working life say nothing any more.
+        None if plan.draft.with(|p| p.assumptions.is_retired()) => {
+            Some("Fülle die markierten Felder aus, dann zeigt sich, wie lange dein Geld reicht.")
+        }
+        None => summary
+            .with(|s| s.pension.required_monthly <= 0.0)
+            .then_some("Trag deinen Nettolohn ein, dann zeigt sich, ob die Vorsorge reicht."),
+    });
     let assets = Signal::derive(move || plan.evaluated.with(|(p, _)| p.assets.clone()));
     let retirement_year = move || plan.evaluated.with(|(p, _)| p.assumptions.retirement_year());
     let target_rate = move || plan.evaluated.with(|(p, _)| p.assumptions.target_replacement_rate);
@@ -104,16 +117,7 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
         PlanView::Inputs => view! {
             <CloseYearDialog plan />
             <RetirementNotice plan />
-            {move || match drawdown.get() {
-                Some(drawdown) => view! { <DrawdownBadge drawdown /> }.into_any(),
-                // Just switched, with inputs still missing: the figures of working life say nothing any more.
-                None if plan.draft.with(|p| p.assumptions.is_retired()) => view! {
-                    <p class="pension-badge" role="status">
-                        <span>"Fülle die markierten Felder aus, dann zeigt sich, wie lange dein Geld reicht."</span>
-                    </p>
-                }.into_any(),
-                None => view! { <PensionBadge summary /> }.into_any(),
-            }}
+            {move || missing.get().map(|text| view! { <p class="plan-hint" role="status">{text}</p> })}
             <ChecksPanel checks issues on_show_issue year_over on_close_year />
             <PlanForm editor=plan />
             <FieldFocus plan />

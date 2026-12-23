@@ -136,35 +136,6 @@ pub fn PensionStatus(summary: PlanSummary, retirement_year: i32, target_replacem
     .into_any()
 }
 
-/// One line for the inputs tab, so every change shows at once whether the gap is closed.
-#[component]
-pub fn PensionBadge(#[prop(into)] summary: Signal<PlanSummary>) -> impl IntoView {
-    move || {
-        let p = summary.with(|s| s.pension.clone());
-        if p.required_monthly <= 0.0 {
-            return view! {
-                <p class="pension-badge" role="status">
-                    <span>"Trag deinen Nettolohn ein, dann zeigt sich, ob die Vorsorge reicht."</span>
-                </p>
-            }
-            .into_any();
-        }
-        let coverage = format!("{:.0}% des Bedarfs gedeckt", (p.coverage * 100.0).floor());
-        let text = if p.gap_closed {
-            format!("Vorsorgelücke geschlossen · {coverage}")
-        } else {
-            format!("Lücke {} pro Monat · {coverage}", format_chf(-p.surplus_monthly))
-        };
-        view! {
-            <p class=if p.gap_closed { "pension-badge pension-badge--good" } else { "pension-badge pension-badge--gap" } role="status">
-                <StatusIcon passed=p.gap_closed />
-                <span>{text}</span>
-            </p>
-        }
-        .into_any()
-    }
-}
-
 /// One figure of a tile: label, value, detail.
 fn kpi_figure(label: String, value: f64, detail: String) -> impl IntoView {
     view! {
