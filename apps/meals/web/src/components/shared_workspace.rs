@@ -19,7 +19,7 @@ fn BackupCopy(label: String, plan: RwSignal<MealPlan>, photos: PhotoSource) -> i
     let download = move |_| download_plan_copy(label.clone(), plan.get_untracked(), photos.get_value());
     fold("Sicherungskopie", "als Datei herunterladen".to_owned(), view! {
         <div>
-            <p class="muted">"Lädt den aktuellen Plan als unverschlüsselte JSON-Datei herunter. Sie lässt sich auf der Startseite unter «Datei auf diesem Gerät» öffnen."</p>
+            <p class="muted">"Lädt den aktuellen Plan als unverschlüsselte JSON-Datei herunter. Sie lässt sich öffnen, wenn die App in den Einstellungen auf «Lokal» steht."</p>
             <button type="button" class="button" on:click=download>"Kopie herunterladen"</button>
         </div>
     })

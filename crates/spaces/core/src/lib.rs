@@ -29,7 +29,7 @@ pub mod testing;
 pub mod tickets;
 mod validation;
 
-pub use app::{SpaceApp, Words};
+pub use app::{AppMode, SpaceApp, Words};
 pub use crypto::{Crypto, KdfParams, PublicJwk};
 pub use error::Error;
 pub use space::{Space, SpaceDocument, Synced};

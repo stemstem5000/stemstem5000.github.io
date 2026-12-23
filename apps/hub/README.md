@@ -25,6 +25,14 @@ eingetippten Token gilt der Zugang dieses Geräts. Die Apps stehen in `SPACE_APP
 Wer keinen Zugang hat, fragt unter «Anmelden» danach: Es entsteht ein Link mit Name und Nachricht, den die Person
 dem Admin schickt. Öffnet der Admin ihn, erscheint die Anfrage im Adminbereich, der Name ist schon eingetragen.
 
+## Online oder lokal
+
+Unter `#einstellungen` (auch ohne Konto) steht pro App, ob sie online arbeitet oder lokal mit einer Datei.
+Ihr Startbildschirm zeigt nur das Gewählte; ohne Wahl gilt online. Die Wahl liegt im Browser
+(`spaces:mode:<Präfix>`), gilt also pro Gerät und bleibt beim Abmelden. Ein geöffneter Einladungs- oder
+Zugangslink stellt die App auf online. Angefangene Arbeit an einer Datei bleibt unter «Weiterarbeiten»
+erreichbar. Code: `crates/spaces/web/src/mode.rs`.
+
 ## Feedback
 
 Unter «Feedback» (`#feedback`) melden alle mit einem Konto Fehler, Anregungen und Wünsche für neue

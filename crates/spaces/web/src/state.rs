@@ -8,6 +8,7 @@ use leptos::task::spawn_local;
 use spaces_core::device::{KnownSpace, SpaceList};
 use spaces_core::links::{DeviceAccess, invite_expiry, invite_key, invite_name, parse_access, parse_invite};
 
+use spaces_core::AppMode;
 use spaces_core::account::Keyring;
 
 use crate::account::{current, noted_apps, remove_space, rename_space, signed_in_user};
@@ -19,6 +20,7 @@ use crate::device::{
     store_token_expiry,
 };
 use crate::editor::Doc;
+use crate::mode::set_mode;
 use crate::offline::clear_copy;
 
 /// Adds the keyring's spaces of one app (`data_dir`) a device list lacks and
@@ -219,7 +221,8 @@ pub enum Arrival {
 
 /// Takes an invite or access link from the address bar (removing the secret
 /// from it). An invitation that arrives before the device has access waits
-/// until the person signed in.
+/// until the person signed in. Whoever opens such a link wants to work online,
+/// so an app set to local is set back.
 pub fn take_link_from_url(spaces: Spaces) -> Option<Arrival> {
     let hash = location_hash();
     let arrival = if parse_invite(&hash).is_some() {
@@ -231,6 +234,7 @@ pub fn take_link_from_url(spaces: Spaces) -> Option<Arrival> {
         store_grant(&parse_access(&hash)?);
         Arrival::Access
     };
+    set_mode(app(), AppMode::Online);
     replace_url(&path_only());
     Some(arrival)
 }

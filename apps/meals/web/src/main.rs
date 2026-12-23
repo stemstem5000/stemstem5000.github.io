@@ -22,6 +22,7 @@ use mahlzeiten_core::{MealPlan, create_empty_plan};
 use spaces_web::components::admin::AdminView;
 use spaces_web::components::gate::Starter;
 use spaces_web::components::switcher::{SpaceNav, SpaceSwitcher, provide_space_nav};
+use spaces_web::mode::is_online;
 use spaces_web::state::{Arrival, Spaces, active_space, path_only, take_link_from_url};
 
 use browser::{load_setting, location_hash, now_iso, replace_url, store_setting};
@@ -62,7 +63,7 @@ fn initial_view(spaces: Spaces) -> View {
         Some(Arrival::Access) => return View::Start,
         None => {}
     }
-    if spaces.active().is_some() && load_setting(LAST_MODE_KEY).as_deref() != Some("local") {
+    if is_online() && spaces.active().is_some() && load_setting(LAST_MODE_KEY).as_deref() != Some("local") {
         View::Shared
     } else {
         View::Start

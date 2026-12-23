@@ -408,7 +408,7 @@ pub fn AccountSettings(app: &'static SpaceApp) -> impl IntoView {
         return view! {
             <section class="card stack">
                 <h2>"Nicht angemeldet"</h2>
-                <p class="muted">"Öffne eine App und melde dich an; danach findest du hier die Einstellungen deines Kontos."</p>
+                <p class="muted">"Melde dich auf der Startseite an; danach findest du hier die Einstellungen deines Kontos."</p>
             </section>
         }
         .into_any();

@@ -18,7 +18,7 @@ fn BackupCopy(label: String, book: RwSignal<RecipeBook>, photos: PhotoSource) ->
     let download = move |_| download_book_copy(label.clone(), book.get_untracked(), photos.get_value());
     fold("Sicherungskopie", "als Datei herunterladen".to_owned(), view! {
         <div>
-            <p class="muted">"Lädt alle Rezepte als unverschlüsselte JSON-Datei herunter. Sie lässt sich auf der Startseite unter «Datei auf diesem Gerät» öffnen."</p>
+            <p class="muted">"Lädt alle Rezepte als unverschlüsselte JSON-Datei herunter. Sie lässt sich öffnen, wenn die App in den Einstellungen auf «Lokal» steht."</p>
             <button type="button" class="button" on:click=download>"Kopie herunterladen"</button>
         </div>
     })

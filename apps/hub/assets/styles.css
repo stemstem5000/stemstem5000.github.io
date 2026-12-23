@@ -209,6 +209,7 @@ body {
 }
 .topbar__user { margin: 0; color: var(--text-muted); font-size: 0.85rem; }
 .topbar__user strong { color: var(--text-secondary); font-weight: 600; }
+.topbar__actions { display: inline-flex; align-items: center; gap: 0.4rem; }
 .topbar__settings {
   display: inline-flex;
   padding: 0.45rem;
@@ -297,7 +298,7 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 @media (pointer: coarse) {
   .admin input, .admin select, .admin textarea { font-size: 16px; }
 }
-.tickets .button--selected { border-color: var(--focus); box-shadow: inset 0 0 0 1px var(--focus); }
+.tickets .button--selected, .settings .button--selected { border-color: var(--focus); box-shadow: inset 0 0 0 1px var(--focus); }
 .ticket-kinds { margin: 0; padding: 0; border: 0; min-width: 0; }
 .ticket-kinds legend { padding: 0; margin-bottom: 0.25rem; }
 .ticket-list { list-style: none; margin: 0; padding: 0; }

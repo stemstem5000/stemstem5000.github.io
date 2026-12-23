@@ -1,6 +1,6 @@
 //! Home screen in the browser: a Leptos view of the apps in `hub-core`, at
-//! `#einstellungen` the settings of the account (recovery key, password,
-//! username), and at `#admin` personal access links, the accounts and the
+//! `#einstellungen` whether each app works online or locally and the settings
+//! of the account (recovery key, password, username), and at `#admin` personal access links, the accounts and the
 //! spaces of every app.
 //! At `#feedback` people report bugs and wishes (see [`tickets`]).
 //! At `#neuigkeiten` they read what is new (see [`news`]).
@@ -20,6 +20,7 @@ use leptos::prelude::*;
 use spaces_core::links::{SpaceRequest, parse_access, parse_request};
 use spaces_web::SpaceApp;
 use spaces_web::account::{note_app, signed_in_user};
+use spaces_web::mode::ModeCard;
 use spaces_web::state::fill_space_lists;
 use spaces_web::browser::{app_url, location_hash, replace_url, scroll_to_top, window};
 use spaces_web::components::admin::{AccessLinkForm, AccountOverview, AdminGate, SpaceOverview};
@@ -28,7 +29,7 @@ use spaces_web::components::start::{AccountForm, NameSignIn, RequestCard, gear_i
 use spaces_web::device::{load_own_access, store_grant};
 
 /// The apps with shared spaces. The first one (Budget) also opens the admin area, so it stays first.
-const SPACE_APPS: [&SpaceApp; 4] =
+static SPACE_APPS: [&SpaceApp; 4] =
     [&budget_core::SPACE_APP, &finanzapp_core::SPACE_APP, &mahlzeiten_core::SPACE_APP, &backen_core::SPACE_APP];
 
 fn main() {
@@ -161,7 +162,7 @@ fn SignIn(welcomed: RwSignal<bool>, #[prop(into)] on_back: Callback<()>) -> impl
     }
 }
 
-/// The account's settings; for admins also the way to the admin area.
+/// How each app works on this device and the account's settings; for admins also the way to the admin area.
 #[component]
 fn Settings(#[prop(into)] on_back: Callback<()>) -> impl IntoView {
     let back = move |_| on_back.run(());
@@ -180,6 +181,7 @@ fn Settings(#[prop(into)] on_back: Callback<()>) -> impl IntoView {
                     <div><a class="button" href="#admin">"Zum Adminbereich"</a></div>
                 </section>
             </Show>
+            <ModeCard apps=&SPACE_APPS />
             <AccountSettings app=SPACE_APPS[0] />
         </main>
     }
@@ -287,7 +289,13 @@ fn Home() -> impl IntoView {
                     .into_any(),
                     None => view! {
                         <p class="topbar__user">"Nicht angemeldet"</p>
-                        <a class="topbar__sign-in" href="#anmelden">"Anmelden"</a>
+                        <span class="topbar__actions">
+                            <a class="topbar__sign-in" href="#anmelden">"Anmelden"</a>
+                            // Also without an account: here an app is set to work locally.
+                            <a class="topbar__settings" href="#einstellungen" aria-label="Einstellungen" title="Einstellungen">
+                                {gear_icon()}
+                            </a>
+                        </span>
                     }
                     .into_any(),
                 }}

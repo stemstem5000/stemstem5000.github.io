@@ -17,6 +17,14 @@ pub const NEWS: &[News] = &[
     News {
         date: "2026-12-23",
         app: "Alle Apps",
+        title: "Online oder lokal",
+        text: "In den Einstellungen wählst du pro App, ob sie online arbeitet oder lokal mit einer Datei auf deinem \
+               Gerät. Der Start der App zeigt nur noch das Gewählte. Ohne eigene Wahl ist es online; arbeitest du mit \
+               einer Datei, stell die App auf «Lokal».",
+    },
+    News {
+        date: "2026-12-23",
+        app: "Alle Apps",
         title: "Nichts bleibt verwaist zurück",
         text: "Bist du allein in einem Haushalt, Budget, Plan oder Rezeptbuch, lässt es sich unter «Mehr» nur noch \
                löschen, nicht mehr verlassen. Sind andere dabei, trägt dich «Verlassen» aus der Liste aus, und sie \

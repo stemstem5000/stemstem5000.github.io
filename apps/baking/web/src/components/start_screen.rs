@@ -6,8 +6,10 @@ use backen_core::storage::document::{OpenedBook, latest_revision, read_book_file
 use backen_core::{RecipeBook, create_empty_book, create_example_book};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use spaces_core::AppMode;
 use spaces_web::components::gate::Starter;
 use spaces_web::components::start::{AccountCorner, BackToApps, online_cards};
+use spaces_web::mode::{ModeNote, use_mode};
 use spaces_web::state::Spaces;
 use wasm_bindgen::JsCast;
 
@@ -183,6 +185,10 @@ pub fn StartScreen(
     #[prop(into)] on_open_shared: Callback<String>,
 ) -> impl IntoView {
     let resumable = RwSignal::new(working_copy);
+    let mode = use_mode();
+    let online = move || mode.get() == AppMode::Online;
+    // Unfinished work in a file stays within reach, also when the app works online.
+    let with_file = Memo::new(move |_| !online() || resumable.with(Option::is_some));
     view! {
         <main class="app">
             <header class="header">
@@ -193,32 +199,38 @@ pub fn StartScreen(
                 <AccountCorner />
             </header>
 
-            <section class="mode">
-                <div class="mode__intro">
-                    <h2>"Online"</h2>
-                    <p class="muted">
-                        "Eure Rezepte auf allen Geräten, für dich allein oder mit anderen geteilt, automatisch abgeglichen. "
-                        "Verschlüsselt auf deinem Gerät – ohne euren Schlüssel kann sie niemand lesen."
-                    </p>
-                </div>
-                <div class="start-grid">{online_cards(spaces, starter, on_open_shared)}</div>
-            </section>
-
-            <section class="mode">
-                <div class="mode__intro">
-                    <h2>"Datei auf diesem Gerät"</h2>
-                    <p class="muted">
-                        "Die Rezepte als JSON-Datei auf deinem Gerät, ohne Konto und ohne Server – du öffnest und speicherst die Datei selbst."
-                    </p>
-                </div>
-                <div class="start-grid">
-                    {move || resumable.get().map(|working_copy| view! {
-                        <ResumeCard working_copy on_start=on_start_local on_discard=move || resumable.set(None) />
-                    })}
-                    <OpenFileCard on_start=on_start_local />
-                    <NewBookCard on_create=on_create_local />
-                </div>
-            </section>
+            <Show when=online>
+                <section class="mode">
+                    <div class="mode__intro">
+                        <h2>"Online"</h2>
+                        <p class="muted">
+                            "Eure Rezepte auf allen Geräten, für dich allein oder mit anderen geteilt, automatisch abgeglichen. "
+                            "Verschlüsselt auf deinem Gerät – ohne euren Schlüssel kann sie niemand lesen."
+                        </p>
+                    </div>
+                    <div class="start-grid">{online_cards(spaces, starter, on_open_shared)}</div>
+                </section>
+            </Show>
+            <Show when=move || with_file.get()>
+                <section class="mode">
+                    <div class="mode__intro">
+                        <h2>"Datei auf diesem Gerät"</h2>
+                        <p class="muted">
+                            "Die Rezepte als JSON-Datei auf deinem Gerät, ohne Konto und ohne Server – du öffnest und speicherst die Datei selbst."
+                        </p>
+                    </div>
+                    <div class="start-grid">
+                        {move || resumable.get().map(|working_copy| view! {
+                            <ResumeCard working_copy on_start=on_start_local on_discard=move || resumable.set(None) />
+                        })}
+                        <Show when=move || !online()>
+                            <OpenFileCard on_start=on_start_local />
+                            <NewBookCard on_create=on_create_local />
+                        </Show>
+                    </div>
+                </section>
+            </Show>
+            <ModeNote mode />
         </main>
     }
 }

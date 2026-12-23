@@ -79,8 +79,8 @@ fn FileCopy(editor: SpaceEditor<Budget>) -> impl IntoView {
     let chosen = take_over_file(editor, error);
     fold("Datei", "herunterladen oder übernehmen".to_owned(), view! {
             <p class="muted">
-                "Lädt das Budget als unverschlüsselte Budget-Datei herunter. Sie lässt sich auf der Startseite "
-                "unter «Datei auf diesem Gerät» öffnen. Umgekehrt übernimmt «Datei übernehmen» ein Budget aus einer Datei hierher."
+                "Lädt das Budget als unverschlüsselte Budget-Datei herunter. Sie lässt sich öffnen, "
+                "wenn die App in den Einstellungen auf «Lokal» steht. Umgekehrt übernimmt «Datei übernehmen» ein Budget aus einer Datei hierher."
             </p>
             <div class="button-row">
                 <button type="button" class="button" on:click=download>"Als Datei herunterladen"</button>

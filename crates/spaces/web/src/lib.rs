@@ -12,6 +12,7 @@ pub mod device;
 pub mod editor;
 pub mod history;
 pub mod idb;
+pub mod mode;
 pub mod offline;
 pub mod state;
 pub mod store;

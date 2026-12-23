@@ -6,8 +6,10 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use wasm_bindgen::JsValue;
 
+use spaces_core::AppMode;
 use spaces_web::components::gate::Starter;
 use spaces_web::components::start::{AccountCorner, BackToApps, online_cards};
+use spaces_web::mode::{ModeNote, use_mode};
 use spaces_web::state::Spaces;
 
 use crate::browser::{confirm, describe_js_error, format_date_time, now_iso, today};
@@ -155,6 +157,10 @@ pub fn StartScreen(
     #[prop(into)] on_open_shared: Callback<String>,
 ) -> impl IntoView {
     let resumable = RwSignal::new(working_copy);
+    let mode = use_mode();
+    let online = move || mode.get() == AppMode::Online;
+    // Unfinished work in a file stays within reach, also when the app works online.
+    let with_file = Memo::new(move |_| !online() || resumable.with(Option::is_some));
     view! {
         <main class="app">
             <header class="header">
@@ -164,23 +170,30 @@ pub fn StartScreen(
                 </div>
                 <AccountCorner />
             </header>
-            <h2 class="start-heading">"Online"</h2>
-            <p class="muted start-intro">
-                "Verschlüsselt gespeichert und auf allen deinen Geräten – für dich allein oder mit anderen geteilt. "
-                "Ohne den Schlüssel in deinem Konto kann ihn niemand lesen."
-            </p>
-            <div class="start-grid">{online_cards(spaces, starter, on_open_shared)}</div>
-            <h2 class="start-heading">"Datei auf diesem Gerät"</h2>
-            <p class="muted start-intro">
-                "Eine JSON-Datei, die du öffnest und speicherst. Sie verlässt dein Gerät nicht; ein Zwischenstand bleibt im Browser."
-            </p>
-            <div class="start-grid">
-                {move || resumable.get().map(|working_copy| view! {
-                    <ResumeCard working_copy on_start on_discard=Callback::new(move |_| resumable.set(None)) />
-                })}
-                <OpenFileCard on_start />
-                <NewClientCard on_create_empty on_start_wizard />
-            </div>
+            <Show when=online>
+                <h2 class="start-heading">"Online"</h2>
+                <p class="muted start-intro">
+                    "Verschlüsselt gespeichert und auf allen deinen Geräten – für dich allein oder mit anderen geteilt. "
+                    "Ohne den Schlüssel in deinem Konto kann ihn niemand lesen."
+                </p>
+                <div class="start-grid">{online_cards(spaces, starter, on_open_shared)}</div>
+            </Show>
+            <Show when=move || with_file.get()>
+                <h2 class="start-heading">"Datei auf diesem Gerät"</h2>
+                <p class="muted start-intro">
+                    "Eine JSON-Datei, die du öffnest und speicherst. Sie verlässt dein Gerät nicht; ein Zwischenstand bleibt im Browser."
+                </p>
+                <div class="start-grid">
+                    {move || resumable.get().map(|working_copy| view! {
+                        <ResumeCard working_copy on_start on_discard=Callback::new(move |_| resumable.set(None)) />
+                    })}
+                    <Show when=move || !online()>
+                        <OpenFileCard on_start />
+                        <NewClientCard on_create_empty on_start_wizard />
+                    </Show>
+                </div>
+            </Show>
+            <ModeNote mode />
             <p class="muted privacy-note">
                 "Die Berechnungen sind vereinfachte Modellrechnungen auf Basis deiner Annahmen – keine Finanz-, Steuer- oder "
                 "Vorsorgeberatung. Tatsächliche Renditen, Renten und Inflation können stark abweichen."

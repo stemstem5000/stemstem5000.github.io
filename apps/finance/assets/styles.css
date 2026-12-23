@@ -199,6 +199,8 @@ input:disabled { opacity: 0.5; }
 .button-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .banner p { margin: 0 0 8px; }
 .privacy-note { font-size: 0.85rem; }
+.mode-note { font-size: 0.85rem; margin: 20px 0 0; }
+.mode-note a { color: inherit; }
 
 /* Phones */
 @media (max-width: 600px) {

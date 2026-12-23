@@ -37,8 +37,46 @@ pub struct SpaceApp {
     pub words: Words,
 }
 
+/// How an app works on a device: chosen per app, online unless chosen otherwise.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AppMode {
+    /// Encrypted in the data repository, with an account.
+    #[default]
+    Online,
+    /// With a file on the device, without an account.
+    Local,
+}
+
+impl AppMode {
+    pub fn as_setting(self) -> &'static str {
+        match self {
+            AppMode::Online => "online",
+            AppMode::Local => "local",
+        }
+    }
+
+    /// Online for anything but a stored «local».
+    pub fn from_setting(stored: Option<&str>) -> Self {
+        if stored == Some("local") { AppMode::Local } else { AppMode::Online }
+    }
+}
+
 impl SpaceApp {
     pub fn key(&self, name: &str) -> String {
         format!("{}:{name}", self.storage_prefix)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::AppMode;
+
+    #[test]
+    fn apps_work_online_unless_set_to_local() {
+        for mode in [AppMode::Online, AppMode::Local] {
+            assert_eq!(AppMode::from_setting(Some(mode.as_setting())), mode);
+        }
+        assert_eq!(AppMode::from_setting(None), AppMode::Online);
+        assert_eq!(AppMode::from_setting(Some("?")), AppMode::Online);
     }
 }
