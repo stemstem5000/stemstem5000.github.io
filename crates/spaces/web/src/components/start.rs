@@ -433,7 +433,7 @@ pub fn AccountCorner() -> impl IntoView {
         user.get().map(|user| {
             view! {
                 <div class="account-corner">
-                    <span class="account-corner__user muted">"Angemeldet als " <strong>{user}</strong></span>
+                    <span class="account-corner__user muted"><span class="account-corner__label">"Angemeldet als "</span> <strong>{user}</strong></span>
                     <a class="account-corner__settings" href=SETTINGS_HASH aria-label="Einstellungen" title="Einstellungen">
                         {gear_icon()}
                     </a>
