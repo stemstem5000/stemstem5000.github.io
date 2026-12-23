@@ -5,6 +5,7 @@ use budget_core::sankey::{Margin, SankeyOptions, layout, leaf_count};
 use budget_core::{BudgetEvaluation, BudgetSummary, Flow, FlowNode, FlowNodeKind, without_items};
 use leptos::html::Div;
 use leptos::prelude::*;
+use spaces_web::tabs::slide_marker;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
 use web_sys::{ResizeObserver, ResizeObserverEntry};
@@ -52,6 +53,8 @@ pub fn BudgetChart(#[prop(into)] evaluation: Signal<BudgetEvaluation>) -> impl I
         view_id.set(id);
         store_setting(STORAGE_KEY, if id == ChartView::Pie { "pie" } else { "flow" });
     };
+    let view_row = NodeRef::<Div>::new();
+    slide_marker(move || view_row.get().map(Into::into), move || view_id.track());
     let flow = Signal::derive(move || evaluation.with(|e| e.flow.clone()));
     let summary = Signal::derive(move || evaluation.with(|e| e.summary.clone()));
     let is_empty = move || evaluation.with(|e| e.flow.links.is_empty());
@@ -63,12 +66,12 @@ pub fn BudgetChart(#[prop(into)] evaluation: Signal<BudgetEvaluation>) -> impl I
                     <h2>{move || current().title}</h2>
                     <p class="muted">{move || current().subtitle}</p>
                 </div>
-                <div class="segmented" role="radiogroup" aria-label="Diagrammart">
+                <div class="tabs" role="radiogroup" aria-label="Diagrammart" node_ref=view_row>
                     {VIEWS.iter().map(|v| {
                         let id = v.id;
                         view! {
                             <button type="button" role="radio" aria-checked=move || (view_id.get() == id).to_string()
-                                class="segmented__option" class:segmented__option--active=move || view_id.get() == id
+                                class="tab" class:tab--active=move || view_id.get() == id
                                 on:click=move |_| choose(id)>
                                 {v.label}
                             </button>
@@ -76,7 +79,7 @@ pub fn BudgetChart(#[prop(into)] evaluation: Signal<BudgetEvaluation>) -> impl I
                     }).collect_view()}
                 </div>
             </div>
-            {move || if is_empty() {
+            <div class="tab-panel">{move || if is_empty() {
                 view! {
                     <p class="empty">"Trage unter «Eingaben» ein Einkommen und Kategorien ein, dann erscheint hier das Diagramm."</p>
                 }.into_any()
@@ -84,7 +87,7 @@ pub fn BudgetChart(#[prop(into)] evaluation: Signal<BudgetEvaluation>) -> impl I
                 view! { <FlowChart flow /> }.into_any()
             } else {
                 view! { <PieChart summary /> }.into_any()
-            }}
+            }}</div>
         </section>
     }
 }

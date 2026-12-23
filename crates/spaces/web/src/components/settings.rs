@@ -430,7 +430,7 @@ pub fn AccountSettings(app: &'static SpaceApp) -> impl IntoView {
             <h2>"Dein Konto"</h2>
             <p class="muted">"Angemeldet als " <strong>{move || user.get()}</strong> "."</p>
             <div>
-                <button type="button" class="button button--ghost" on:click=leave>"Auf diesem Gerät abmelden"</button>
+                <button type="button" class="button" on:click=leave>"Auf diesem Gerät abmelden"</button>
             </div>
         </section>
         {login_card(app)}

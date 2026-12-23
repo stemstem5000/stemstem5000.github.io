@@ -15,6 +15,13 @@ pub struct News {
 /// Newest first.
 pub const NEWS: &[News] = &[
     News {
+        date: "2026-12-23",
+        app: "Budget",
+        title: "Umschalter beim Diagramm",
+        text: "«Fluss» und «Torte» wechseln jetzt so fliessend wie die Reiter oben. Und in den Einstellungen ist \
+               «Auf diesem Gerät abmelden» wieder als Knopf zu erkennen.",
+    },
+    News {
         date: "2026-12-22",
         app: "Finanzen",
         title: "Weg zum Ziel in Vierteln",

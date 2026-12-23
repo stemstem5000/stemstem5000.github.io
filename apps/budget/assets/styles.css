@@ -276,10 +276,7 @@ input:disabled { opacity: 0.5; }
 
 /* Chart switch: flow / pie */
 .card__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.segmented { display: inline-flex; gap: 2px; background: var(--page); border: 1px solid var(--border); border-radius: 999px; padding: 3px; }
-.segmented__option { border: 0; background: none; font: inherit; font-size: 0.88rem; color: var(--text-secondary); padding: 4px 14px; border-radius: 999px; cursor: pointer; }
-.segmented__option:hover { color: var(--text-primary); }
-.segmented__option--active { background: var(--surface-1); color: var(--text-primary); box-shadow: 0 0 0 1px var(--border); font-weight: 600; }
+.card__head .tabs { grid-template-columns: repeat(2, 1fr); }
 
 .pie { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: center; margin-top: 8px; }
 .pie__chart { position: relative; }
