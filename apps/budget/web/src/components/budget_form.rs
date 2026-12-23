@@ -4,8 +4,8 @@
 //! stays where it is). Every row reads and writes its entry by id.
 
 use budget_core::{
-    Budget, add_category, add_income, add_item, category_mut, income_mut, item_mut, move_category, move_item,
-    remove_category, remove_income, remove_item,
+    Budget, ReservedIncome, add_category, add_income, add_item, add_reserved, category_mut, income_mut, item_mut,
+    move_category, move_item, remove_category, remove_income, remove_item, remove_reserved, reserved_mut,
 };
 use leptos::prelude::*;
 use spaces_web::components::info::Info;
@@ -21,6 +21,7 @@ enum Position {
     Income(usize),
     Category(usize),
     Item(usize, usize),
+    Reserved(usize),
 }
 
 impl Position {
@@ -28,6 +29,7 @@ impl Position {
         match self {
             Position::Income(i) => format!("incomes.{i}.{field}"),
             Position::Category(c) => format!("categories.{c}.{field}"),
+            Position::Reserved(r) => format!("reserved.{r}.{field}"),
             Position::Item(c, i) => format!("categories.{c}.items.{i}.{field}"),
         }
     }
@@ -100,6 +102,40 @@ fn IncomeRow(editor: BudgetDraft, id: String) -> impl IntoView {
         <div class="row">
             <TextField label="Bezeichnung" value=name error=error_of(editor, position, "name") on_change=set_name />
             <NumberField label="Betrag / Monat" unit="CHF" value=amount error=error_of(editor, position, "amount")
+                on_change=set_amount />
+            <IconButton symbol="✕" label=remove_label on_click=remove />
+        </div>
+    }
+}
+
+/// Income that is already set aside, with its amount per year.
+#[component]
+fn ReservedRow(editor: BudgetDraft, id: String) -> impl IntoView {
+    let id = StoredValue::new(id);
+    let is_this = move |r: &ReservedIncome| id.with_value(|id| r.id == *id);
+    let read = move |b: &Budget| b.reserved.iter().find(|r| is_this(r)).cloned();
+    let change = move |b: &mut Budget, set: &dyn Fn(&mut ReservedIncome)| {
+        if let Some(reserved) = id.with_value(|id| reserved_mut(b, id)) {
+            set(reserved);
+        }
+    };
+    let draft = editor.draft;
+    let position = Memo::new(move |_| draft.with(|b| b.reserved.iter().position(is_this).map(Position::Reserved)));
+    let name = text_of(editor, move |b| read(b).map(|r| r.name));
+    let purpose = text_of(editor, move |b| read(b).map(|r| r.purpose));
+    let amount = Signal::derive(move || draft.with(|b| read(b).map(|r| r.amount)));
+    let set_name = move |text: String| editor.edit(|b| change(b, &|r| r.name = text.clone()));
+    let set_purpose = move |text: String| editor.edit(|b| change(b, &|r| r.purpose = text.clone()));
+    let set_amount = move |v: Option<f64>| editor.edit(|b| change(b, &|r| r.amount = v.unwrap_or(f64::NAN)));
+    let remove = move |_| editor.step(|b| id.with_value(|id| remove_reserved(b, id)));
+    let remove_label = Signal::derive(move || format!("{} entfernen", name.get()));
+
+    view! {
+        <div class="row row--reserved">
+            <TextField label="Bezeichnung" value=name error=error_of(editor, position, "name") on_change=set_name />
+            <TextField label="Reserviert für" value=purpose error=error_of(editor, position, "purpose")
+                on_change=set_purpose />
+            <NumberField label="Betrag / Jahr" unit="CHF" value=amount error=error_of(editor, position, "amount")
                 on_change=set_amount />
             <IconButton symbol="✕" label=remove_label on_click=remove />
         </div>
@@ -235,7 +271,12 @@ fn CategoryCard(editor: BudgetDraft, id: String) -> impl IntoView {
         let id = id.clone();
         Memo::new(move |_| {
             editor.evaluation.with(|e| {
-                e.summary.categories.iter().find(|c| c.id == id).map_or((0.0, 0.0), |c| (c.total, c.share_of_income))
+                e.monthly
+                    .summary
+                    .categories
+                    .iter()
+                    .find(|c| c.id == id)
+                    .map_or((0.0, 0.0), |c| (c.total, c.share_of_income))
             })
         })
     };
@@ -305,6 +346,7 @@ fn CategoryCard(editor: BudgetDraft, id: String) -> impl IntoView {
 pub fn BudgetForm(editor: BudgetDraft) -> impl IntoView {
     let draft = editor.draft;
     let income_ids = Memo::new(move |_| draft.with(|b| b.incomes.iter().map(|i| i.id.clone()).collect::<Vec<_>>()));
+    let reserved_ids = Memo::new(move |_| draft.with(|b| b.reserved.iter().map(|r| r.id.clone()).collect::<Vec<_>>()));
     let category_ids =
         Memo::new(move |_| draft.with(|b| b.categories.iter().map(|c| c.id.clone()).collect::<Vec<_>>()));
     view! {
@@ -312,7 +354,7 @@ pub fn BudgetForm(editor: BudgetDraft) -> impl IntoView {
             <h2>
                 "Eingaben pro Monat"
                 <Info about="Eingaben">
-                    "Alle Beträge gelten pro Monat. Eine Kategorie hat entweder einen eigenen Betrag oder setzt sich aus Positionen zusammen."
+                    "Alle Beträge gelten pro Monat, ausser bei den reservierten Löhnen. Eine Kategorie hat entweder einen eigenen Betrag oder setzt sich aus Positionen zusammen."
                 </Info>
             </h2>
             <h3>"Einkommen"</h3>
@@ -321,6 +363,18 @@ pub fn BudgetForm(editor: BudgetDraft) -> impl IntoView {
                     <IncomeRow editor id />
                 </For>
                 <button type="button" class="button" on:click=move |_| editor.step(add_income)>"+ Einkommen hinzufügen"</button>
+            </div>
+            <h3>
+                "Reservierte Löhne"
+                <Info about="Reservierte Löhne">
+                    "Zum Beispiel ein 13. Monatslohn, den du für die Steuern zurücklegst. Er zählt nicht zum Monatsbudget und erscheint nur in der Übersicht «Pro Jahr»."
+                </Info>
+            </h3>
+            <div class="rows">
+                <For each=move || reserved_ids.get() key=|id| id.clone() let:id>
+                    <ReservedRow editor id />
+                </For>
+                <button type="button" class="button" on:click=move |_| editor.step(add_reserved)>"+ Reservierten Lohn hinzufügen"</button>
             </div>
             <h3>"Ausgaben & Sparen"</h3>
             <div class="categories">

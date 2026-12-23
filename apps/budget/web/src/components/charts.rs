@@ -2,7 +2,7 @@
 
 use budget_core::donut::{Ring, segments};
 use budget_core::sankey::{Margin, SankeyOptions, layout, leaf_count};
-use budget_core::{BudgetEvaluation, BudgetSummary, Flow, FlowNode, FlowNodeKind, without_items};
+use budget_core::{BudgetSummary, Figures, Flow, FlowNode, FlowNodeKind, without_items};
 use leptos::html::Div;
 use leptos::prelude::*;
 use spaces_web::tabs::slide_marker;
@@ -10,7 +10,7 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
 use web_sys::{ResizeObserver, ResizeObserverEntry};
 
-use super::overview::category_color;
+use super::overview::{Period, category_color};
 use crate::browser::{format_chf, format_percent, load_setting, store_setting};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -23,7 +23,7 @@ struct ViewInfo {
     id: ChartView,
     label: &'static str,
     title: &'static str,
-    subtitle: &'static str,
+    subtitle: fn(Period) -> &'static str,
 }
 
 const VIEWS: [ViewInfo; 2] = [
@@ -31,13 +31,19 @@ const VIEWS: [ViewInfo; 2] = [
         id: ChartView::Flow,
         label: "Fluss",
         title: "Flussdiagramm",
-        subtitle: "Wohin dein Einkommen jeden Monat fliesst",
+        subtitle: |period| match period {
+            Period::Month => "Wohin dein Einkommen jeden Monat fliesst",
+            Period::Year => "Wohin dein Einkommen in einem Jahr fliesst",
+        },
     },
     ViewInfo {
         id: ChartView::Pie,
         label: "Torte",
         title: "Verteilung",
-        subtitle: "Anteil der Kategorien am Einkommen",
+        subtitle: |period| match period {
+            Period::Month => "Anteil der Kategorien am Einkommen pro Monat",
+            Period::Year => "Anteil der Kategorien am Einkommen pro Jahr",
+        },
     },
 ];
 
@@ -45,7 +51,7 @@ const VIEWS: [ViewInfo; 2] = [
 const STORAGE_KEY: &str = "budget-app:chart-view";
 
 #[component]
-pub fn BudgetChart(#[prop(into)] evaluation: Signal<BudgetEvaluation>) -> impl IntoView {
+pub fn BudgetChart(#[prop(into)] figures: Signal<Figures>, #[prop(into)] period: Signal<Period>) -> impl IntoView {
     let initial = if load_setting(STORAGE_KEY).as_deref() == Some("pie") { ChartView::Pie } else { ChartView::Flow };
     let view_id = RwSignal::new(initial);
     let current = move || VIEWS.iter().find(|v| v.id == view_id.get()).expect("known view");
@@ -55,16 +61,16 @@ pub fn BudgetChart(#[prop(into)] evaluation: Signal<BudgetEvaluation>) -> impl I
     };
     let view_row = NodeRef::<Div>::new();
     slide_marker(move || view_row.get().map(Into::into), move || view_id.track());
-    let flow = Signal::derive(move || evaluation.with(|e| e.flow.clone()));
-    let summary = Signal::derive(move || evaluation.with(|e| e.summary.clone()));
-    let is_empty = move || evaluation.with(|e| e.flow.links.is_empty());
+    let flow = Signal::derive(move || figures.with(|f| f.flow.clone()));
+    let summary = Signal::derive(move || figures.with(|f| f.summary.clone()));
+    let is_empty = move || figures.with(|f| f.flow.links.is_empty());
 
     view! {
         <section class="card">
             <div class="card__head">
                 <div>
                     <h2>{move || current().title}</h2>
-                    <p class="muted">{move || current().subtitle}</p>
+                    <p class="muted">{move || (current().subtitle)(period.get())}</p>
                 </div>
                 <div class="tabs" role="radiogroup" aria-label="Diagrammart" node_ref=view_row>
                     {VIEWS.iter().map(|v| {
@@ -204,7 +210,7 @@ fn flow_svg(full: &Flow, width: f64) -> impl IntoView + use<> {
     }
 }
 
-/// Sankey diagram: where the monthly income goes.
+/// Sankey diagram: where the income goes.
 #[component]
 fn FlowChart(flow: Signal<Flow>) -> impl IntoView {
     let container = NodeRef::<Div>::new();

@@ -5,16 +5,16 @@
 use std::collections::BTreeMap;
 
 use budget_core::wizard::{
-    Amounts, FIXED_FIELDS, LIFESTYLE_FIELDS, ModelId, POTS, RESERVE_FIELDS, SAVINGS_FIELDS, SPLIT_MODELS, Shares,
-    WizardAnswers, WizardField, budget_from_wizard, compare_pots, model_by_id, monthly_income, recommend_model,
-    suggest_lifestyle, suggest_savings, total,
+    Amounts, ExtraSalaries, ExtraSalary, FIXED_FIELDS, LIFESTYLE_FIELDS, ModelId, POTS, RESERVE_FIELDS, SAVINGS_FIELDS,
+    SPLIT_MODELS, Shares, WizardAnswers, WizardField, budget_from_wizard, compare_pots, extra_salaries, model_by_id,
+    monthly_income, recommend_model, reserved_salaries, suggest_lifestyle, suggest_savings, total,
 };
 use budget_core::{Budget, validate_budget};
 use leptos::prelude::*;
 use spaces_web::components::info::Info;
 
 use super::number_field::NumberField;
-use super::overview::StatusIcon;
+use super::overview::{StatusIcon, reserved_note};
 use crate::browser::{format_chf, format_percent, scroll_to_top};
 
 /// Amounts as entered; a missing or None entry is an empty field.
@@ -25,6 +25,7 @@ struct Draft {
     name: String,
     monthly_salary: Option<f64>,
     salary_payments_per_year: f64,
+    extra_salaries: ExtraSalaries,
     other_income: Option<f64>,
     fixed: DraftAmounts,
     model_id: Option<ModelId>,
@@ -55,6 +56,7 @@ impl Draft {
             name,
             monthly_salary: None,
             salary_payments_per_year: 12.0,
+            extra_salaries: ExtraSalaries::default(),
             other_income: None,
             fixed: DraftAmounts::new(),
             model_id: None,
@@ -68,8 +70,14 @@ impl Draft {
         monthly_income(
             self.monthly_salary.unwrap_or(0.0),
             self.salary_payments_per_year,
+            self.extra_salaries,
             self.other_income.unwrap_or(0.0),
         )
+    }
+
+    /// Whether an extra salary already pays the taxes.
+    fn taxes_reserved(&self) -> bool {
+        extra_salaries(self.salary_payments_per_year, self.extra_salaries).any(|(_, e)| e == ExtraSalary::Taxes)
     }
 
     fn fixed_total(&self) -> f64 {
@@ -102,6 +110,7 @@ impl Draft {
         WizardAnswers {
             monthly_salary: self.monthly_salary.unwrap_or(0.0),
             salary_payments_per_year: self.salary_payments_per_year,
+            extra_salaries: self.extra_salaries,
             other_income: self.other_income.unwrap_or(0.0),
             fixed: filled(&FIXED_FIELDS, &self.fixed),
             model_id: self.model(),
@@ -178,14 +187,19 @@ impl Group {
     }
 }
 
+const TAXES_COVERED_HINT: &str = "Leer lassen, wenn dein reservierter Lohn reicht. Sonst: was pro Monat noch fehlt.";
+
 #[component]
 fn AmountFields(draft: RwSignal<Draft>, fields: &'static [WizardField], group: Group) -> impl IntoView {
     view! {
         <div class="wizard-fields">
             {fields.iter().map(|f| {
                 let key = f.key;
+                // The usual advice to set taxes aside each month would be wrong here.
+                let covered = key == "taxes" && draft.with_untracked(Draft::taxes_reserved);
+                let (hint, info) = if covered { (TAXES_COVERED_HINT, "") } else { (f.hint, f.info) };
                 view! {
-                    <NumberField label=f.label unit="CHF" optional=true hint=f.hint info=f.info
+                    <NumberField label=f.label unit="CHF" optional=true hint=hint info=info
                         value=Signal::derive(move || draft.with(|d| group.of(d).get(key).copied().flatten()))
                         on_change={move |v: Option<f64>| draft.update(|d| { group.of_mut(d).insert(key, v); })}
                     />
@@ -263,6 +277,40 @@ fn intro(step: usize, draft: RwSignal<Draft>) -> AnyView {
     }
 }
 
+/// Asks what happens with the extra salary `number` (13 or 14), if there is one.
+fn extra_salary_question(draft: RwSignal<Draft>, number: u32) -> impl IntoView {
+    let index = number as usize - 13;
+    let exists = Memo::new(move |_| draft.with(|d| d.salary_payments_per_year >= f64::from(number)));
+    let question = format!("Ist dein {number}. Monatslohn schon für etwas reserviert?");
+    let question = StoredValue::new(question);
+    view! {
+        <Show when=move || exists.get()>
+            <p class="wizard-question">{question.get_value()}</p>
+            <div class="button-row" role="radiogroup" aria-label=question.get_value()>
+                {ExtraSalary::ALL.into_iter().map(|value| {
+                    let active = move || draft.with(|d| d.extra_salaries[index] == value);
+                    view! {
+                        <button type="button" role="radio" aria-checked=move || active().to_string()
+                            class="button" class:button--primary=active
+                            on:click=move |_| draft.update(|d| d.extra_salaries[index] = value)>
+                            {match value {
+                                ExtraSalary::Spread => "Nein, verteilen",
+                                ExtraSalary::Taxes => "Ja, für Steuern",
+                                ExtraSalary::Other => "Ja, für anderes",
+                            }}
+                        </button>
+                    }
+                }).collect_view()}
+            </div>
+        </Show>
+    }
+}
+
+/// The salaries that are set aside and not in the monthly budget, if any.
+fn reserved_text(a: &WizardAnswers) -> Option<String> {
+    reserved_note(&reserved_salaries(a.monthly_salary, a.salary_payments_per_year, a.extra_salaries))
+}
+
 fn income_step(draft: RwSignal<Draft>) -> impl IntoView {
     view! {
         <label class="field">
@@ -280,7 +328,7 @@ fn income_step(draft: RwSignal<Draft>) -> impl IntoView {
                 <span class="field__label">
                     "Monatslöhne pro Jahr"
                     <Info about="Monatslöhne pro Jahr">
-                        "Einen 13. Monatslohn verteile ich auf 12 Monate. So hast du jeden Monat gleich viel und musst nicht auf den Dezember warten."
+                        "Einen 13. oder 14. Monatslohn verteile ich auf 12 Monate, ausser du hast ihn schon für etwas reserviert."
                     </Info>
                 </span>
                 <select aria-label="Monatslöhne pro Jahr" prop:value=move || draft.with(|d| d.salary_payments_per_year.to_string())
@@ -298,9 +346,14 @@ fn income_step(draft: RwSignal<Draft>) -> impl IntoView {
                 on_change={move |v: Option<f64>| draft.update(|d| d.other_income = v)}
                 hint="Z. B. Nebenjob oder Kinderzulagen. Sonst leer lassen." />
         </div>
-        {move || (draft.with(|d| d.monthly_salary.unwrap_or(0.0)) > 0.0).then(|| view! {
-            <p class="wizard-note">"Du hast jeden Monat " <strong>{format_chf(draft.with(Draft::income))}</strong> " zur Verfügung."</p>
-        })}
+        {extra_salary_question(draft, 13)}
+        {extra_salary_question(draft, 14)}
+        {move || draft.with(|d| (d.monthly_salary.unwrap_or(0.0) > 0.0).then(|| view! {
+            <p class="wizard-note">
+                "Du hast jeden Monat " <strong>{format_chf(d.income())}</strong> " zur Verfügung."
+                {reserved_text(&d.answers()).map(|text| format!(" {text}"))}
+            </p>
+        }))}
     }
 }
 
@@ -417,7 +470,12 @@ fn lifestyle_step(draft: RwSignal<Draft>) -> impl IntoView {
 }
 
 fn summary(answers: &WizardAnswers, budget: &Budget) -> impl IntoView + use<> {
-    let income = monthly_income(answers.monthly_salary, answers.salary_payments_per_year, answers.other_income);
+    let income = monthly_income(
+        answers.monthly_salary,
+        answers.salary_payments_per_year,
+        answers.extra_salaries,
+        answers.other_income,
+    );
     let pots = compare_pots(answers);
     let rest = income - pots.iter().map(|p| p.actual).sum::<f64>();
     let savings = pots[2];
@@ -449,6 +507,7 @@ fn summary(answers: &WizardAnswers, budget: &Budget) -> impl IntoView + use<> {
         <div class=if good { "verdict verdict--good" } else { "verdict verdict--gap" } role="status">
             <p class="verdict__headline"><StatusIcon passed=good />{headline}</p>
             <p>{text} " Du sparst " <strong>{format_percent(savings.actual_share)}</strong> " deines Einkommens" {savings_end}</p>
+            {reserved_text(answers).map(|text| view! { <p>{text}</p> })}
         </div>
         <h3>"Deine Aufteilung im Vergleich zu «" {model.name} "»"</h3>
         <ul class="pots">

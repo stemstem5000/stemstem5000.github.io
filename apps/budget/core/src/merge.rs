@@ -1,8 +1,8 @@
 //! Combines two people's changes to the same budget (three-way merge), for
 //! budgets shared by several devices. `base` is the state both started from.
 //! Per income, category and position: what only one side changed is taken
-//! from that side; if both changed the same field, `mine` wins. Incomes and
-//! positions are merged field by field (one person renames, the other changes
+//! from that side; if both changed the same field, `mine` wins. Incomes,
+//! reserved incomes and positions are merged field by field (one person renames, the other changes
 //! the amount: both stay), a category field by field and its positions one by one.
 //!
 //! New entries get the next free id (`category-4`), so two devices adding one
@@ -31,6 +31,7 @@ fn separate_new_ids(base: &Budget, mine: &Budget, theirs: &Budget) -> Budget {
     let mut used = Budget {
         incomes: [&base.incomes[..], &mine.incomes, &theirs.incomes].concat(),
         categories: [&base.categories[..], &mine.categories, &theirs.categories].concat(),
+        reserved: [&base.reserved[..], &mine.reserved, &theirs.reserved].concat(),
     };
     let prefix = |id: &str| id.rsplit_once('-').map_or(id, |(p, _)| p).to_owned();
     let mut fresh = |id: &str| {
@@ -45,6 +46,12 @@ fn separate_new_ids(base: &Budget, mine: &Budget, theirs: &Budget) -> Budget {
         let clash = theirs.incomes.iter().find(|t| t.id == income.id);
         if !base.incomes.iter().any(|b| b.id == income.id) && clash.is_some_and(|t| t != income) {
             income.id = fresh(&income.id);
+        }
+    }
+    for reserved in &mut result.reserved {
+        let clash = theirs.reserved.iter().find(|t| t.id == reserved.id);
+        if !base.reserved.iter().any(|b| b.id == reserved.id) && clash.is_some_and(|t| t != reserved) {
+            reserved.id = fresh(&reserved.id);
         }
     }
     for category in &mut result.categories {
@@ -76,5 +83,6 @@ pub fn merge_budgets(base: &Budget, mine: &Budget, theirs: &Budget) -> Budget {
             |c| c.id.clone(),
             merge_category,
         ),
+        reserved: merge_keyed(&base.reserved, &mine.reserved, &theirs.reserved, |r| r.id.clone(), pick_fields),
     }
 }

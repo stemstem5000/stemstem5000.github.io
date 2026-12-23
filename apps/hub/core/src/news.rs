@@ -17,6 +17,21 @@ pub const NEWS: &[News] = &[
     News {
         date: "2026-12-23",
         app: "Budget",
+        title: "Budget pro Monat oder pro Jahr",
+        text: "In der Übersicht wechselst du jetzt zwischen «Pro Monat» und «Pro Jahr». Das Jahr zeigt auch Löhne, \
+               die du schon reserviert hast, zum Beispiel den 13. für die Steuern.",
+    },
+    News {
+        date: "2026-12-23",
+        app: "Budget",
+        title: "13. oder 14. Monatslohn schon reserviert?",
+        text: "Der Assistent für neue Budgets fragt jetzt für den 13. und den 14. Monatslohn einzeln, ob er schon für \
+               etwas reserviert ist. Dann zählt er nicht zu deinem monatlichen Einkommen. In einem bestehenden \
+               Budget trägst du ihn unter «Eingaben» bei «Reservierte Löhne» ein.",
+    },
+    News {
+        date: "2026-12-23",
+        app: "Budget",
         title: "Umschalter beim Diagramm",
         text: "«Fluss» und «Torte» wechseln jetzt so fliessend wie die Reiter oben. Und in den Einstellungen ist \
                «Auf diesem Gerät abmelden» wieder als Knopf zu erkennen.",

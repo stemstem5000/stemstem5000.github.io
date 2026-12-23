@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::budget::{Budget, Category, ExpenseItem, Income};
+use crate::budget::{Budget, Category, ExpenseItem, Income, ReservedIncome};
 use crate::math::{round, sum};
 
 // Split models
@@ -203,10 +203,35 @@ const LIFESTYLE_WEIGHTS: [(&str, f64); 6] = [
 /// Amounts by field key.
 pub type Amounts = BTreeMap<&'static str, f64>;
 
+/// What happens with an extra salary (13th or 14th).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ExtraSalary {
+    /// Spread over 12 months, so it counts as income.
+    #[default]
+    Spread,
+    /// Already set aside for the tax bill, so it is no income to plan with.
+    Taxes,
+    /// Already set aside for something else.
+    Other,
+}
+
+impl ExtraSalary {
+    pub const ALL: [Self; 3] = [Self::Spread, Self::Taxes, Self::Other];
+}
+
+/// The answers for the 13th and the 14th salary.
+pub type ExtraSalaries = [ExtraSalary; 2];
+
+/// The extra salaries there are, by number (13, 14), with what happens to them.
+pub fn extra_salaries(payments_per_year: f64, extra: ExtraSalaries) -> impl Iterator<Item = (u32, ExtraSalary)> {
+    (13..).zip(extra).filter(move |(number, _)| f64::from(*number) <= payments_per_year)
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct WizardAnswers {
     pub monthly_salary: f64,
     pub salary_payments_per_year: f64,
+    pub extra_salaries: ExtraSalaries,
     pub other_income: f64,
     pub fixed: Amounts,
     pub model_id: ModelId,
@@ -225,14 +250,35 @@ fn floor10(value: f64) -> f64 {
     (value / 10.0).floor() * 10.0
 }
 
-/// The monthly salary with extra salaries (13th, 14th) spread over 12 months.
-pub fn monthly_salary(monthly_salary: f64, payments_per_year: f64) -> f64 {
-    round(monthly_salary * payments_per_year / 12.0)
+/// The monthly salary with the extra salaries (13th, 14th) that are spread
+/// over 12 months; those set aside are left out.
+pub fn monthly_salary(monthly_salary: f64, payments_per_year: f64, extra: ExtraSalaries) -> f64 {
+    let spread = extra_salaries(payments_per_year, extra).filter(|(_, e)| *e == ExtraSalary::Spread).count();
+    round(monthly_salary * (12.0 + spread as f64) / 12.0)
 }
 
-/// Monthly income; extra salaries (13th, 14th) are spread over 12 months.
-pub fn monthly_income(salary: f64, payments_per_year: f64, other_income: f64) -> f64 {
-    monthly_salary(salary, payments_per_year) + other_income
+/// Monthly income: the salary (see [`monthly_salary`]) and what else comes in.
+pub fn monthly_income(salary: f64, payments_per_year: f64, extra: ExtraSalaries, other_income: f64) -> f64 {
+    monthly_salary(salary, payments_per_year, extra) + other_income
+}
+
+/// The extra salaries that are set aside, as they are kept in the budget.
+pub fn reserved_salaries(salary: f64, payments_per_year: f64, extra: ExtraSalaries) -> Vec<ReservedIncome> {
+    extra_salaries(payments_per_year, extra)
+        .filter_map(|(number, extra)| {
+            let purpose = match extra {
+                ExtraSalary::Spread => return None,
+                ExtraSalary::Taxes => "Steuern",
+                ExtraSalary::Other => "",
+            };
+            Some(ReservedIncome {
+                id: format!("reserved-{number}"),
+                name: format!("{number}. Monatslohn"),
+                amount: salary,
+                purpose: purpose.to_owned(),
+            })
+        })
+        .collect()
 }
 
 pub fn total(amounts: &Amounts) -> f64 {
@@ -272,7 +318,7 @@ pub struct PotComparison {
 }
 
 pub fn compare_pots(a: &WizardAnswers) -> Vec<PotComparison> {
-    let income = monthly_income(a.monthly_salary, a.salary_payments_per_year, a.other_income);
+    let income = monthly_income(a.monthly_salary, a.salary_payments_per_year, a.extra_salaries, a.other_income);
     let shares = model_by_id(a.model_id).shares;
     POTS.iter()
         .map(|&pot| {
@@ -309,7 +355,7 @@ pub fn budget_from_wizard(a: &WizardAnswers) -> Budget {
     let mut incomes = vec![Income {
         id: "income-salary".to_owned(),
         name: "Lohn".to_owned(),
-        amount: monthly_salary(a.monthly_salary, a.salary_payments_per_year),
+        amount: monthly_salary(a.monthly_salary, a.salary_payments_per_year, a.extra_salaries),
     }];
     if a.other_income > 0.0 {
         incomes.push(Income {
@@ -327,5 +373,6 @@ pub fn budget_from_wizard(a: &WizardAnswers) -> Budget {
     .into_iter()
     .flatten()
     .collect();
-    Budget { incomes, categories }
+    let reserved = reserved_salaries(a.monthly_salary, a.salary_payments_per_year, a.extra_salaries);
+    Budget { incomes, categories, reserved }
 }

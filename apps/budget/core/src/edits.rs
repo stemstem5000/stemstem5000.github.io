@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use crate::budget::{Budget, Category, ExpenseItem, Income};
+use crate::budget::{Budget, Category, ExpenseItem, Income, ReservedIncome};
 
 pub fn create_empty_budget() -> Budget {
     Budget::default()
@@ -14,7 +14,8 @@ fn all_ids(budget: &Budget) -> HashSet<&str> {
         .categories
         .iter()
         .flat_map(|c| std::iter::once(c.id.as_str()).chain(c.items.iter().map(|i| i.id.as_str())));
-    incomes.chain(categories).collect()
+    let reserved = budget.reserved.iter().map(|r| r.id.as_str());
+    incomes.chain(categories).chain(reserved).collect()
 }
 
 /// A fresh id with the given prefix that is not used anywhere in the budget.
@@ -46,6 +47,22 @@ pub fn income_mut<'a>(budget: &'a mut Budget, id: &str) -> Option<&'a mut Income
 
 pub fn remove_income(budget: &mut Budget, id: &str) {
     budget.incomes.retain(|income| income.id != id);
+}
+
+// Reserved income
+
+pub fn add_reserved(budget: &mut Budget) {
+    let name = if budget.reserved.is_empty() { "13. Monatslohn" } else { "Weiterer Lohn" };
+    let id = next_id(budget, "reserved");
+    budget.reserved.push(ReservedIncome { id, name: name.to_owned(), amount: 0.0, purpose: String::new() });
+}
+
+pub fn reserved_mut<'a>(budget: &'a mut Budget, id: &str) -> Option<&'a mut ReservedIncome> {
+    budget.reserved.iter_mut().find(|reserved| reserved.id == id)
+}
+
+pub fn remove_reserved(budget: &mut Budget, id: &str) {
+    budget.reserved.retain(|reserved| reserved.id != id);
 }
 
 // Categories

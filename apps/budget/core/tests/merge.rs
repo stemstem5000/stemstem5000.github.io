@@ -115,7 +115,7 @@ fn their_order_counts_for_moved_entries() {
 
 #[test]
 fn identical_changes_on_both_sides_are_taken_once() {
-    let base = Budget { incomes: vec![income("income-1", "Lohn", 5000.0)], categories: vec![] };
+    let base = Budget { incomes: vec![income("income-1", "Lohn", 5000.0)], categories: vec![], reserved: vec![] };
     let mut both = base.clone();
     both.categories.push(category("category-1", "Wohnen", 1800.0, vec![]));
     assert_eq!(merge_budgets(&base, &both, &both), both);

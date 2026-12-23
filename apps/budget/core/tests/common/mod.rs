@@ -1,9 +1,13 @@
 #![allow(dead_code)]
 
-use budget_core::{Budget, Category, ExpenseItem, Income};
+use budget_core::{Budget, Category, ExpenseItem, Income, ReservedIncome};
 
 pub fn income(id: &str, name: &str, amount: f64) -> Income {
     Income { id: id.to_owned(), name: name.to_owned(), amount }
+}
+
+pub fn reserved(id: &str, name: &str, amount: f64, purpose: &str) -> ReservedIncome {
+    ReservedIncome { id: id.to_owned(), name: name.to_owned(), amount, purpose: purpose.to_owned() }
 }
 
 pub fn item(id: &str, name: &str, amount: f64) -> ExpenseItem {
@@ -23,6 +27,7 @@ pub fn test_budget() -> Budget {
             category("category-2", "Abos", 0.0, vec![item("item-1", "Handy", 30.0), item("item-2", "Streaming", 20.5)]),
             category("category-3", "Sparen", 0.0, vec![item("item-3", "ETF", 1000.0)]),
         ],
+        reserved: vec![],
     }
 }
 

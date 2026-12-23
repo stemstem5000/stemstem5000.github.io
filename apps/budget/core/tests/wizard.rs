@@ -1,10 +1,11 @@
 use budget_core::wizard::*;
-use budget_core::{summarize_budget, validate_budget};
+use budget_core::{evaluate_budget, summarize_budget, validate_budget};
 
 fn answers() -> WizardAnswers {
     WizardAnswers {
         monthly_salary: 6000.0,
         salary_payments_per_year: 13.0,
+        extra_salaries: [ExtraSalary::Spread; 2],
         other_income: 0.0,
         fixed: Amounts::from([
             ("housing", 1600.0),
@@ -44,7 +45,39 @@ fn recommends_the_high_fixed_costs_model_above_55_percent() {
 #[test]
 fn spreads_a_13th_salary_over_12_months() {
     let a = answers();
-    assert_eq!(monthly_income(a.monthly_salary, a.salary_payments_per_year, a.other_income), 6500.0);
+    assert_eq!(monthly_income(a.monthly_salary, a.salary_payments_per_year, a.extra_salaries, a.other_income), 6500.0);
+    assert!(budget_from_wizard(&a).reserved.is_empty());
+}
+
+#[test]
+fn asks_for_each_extra_salary_on_its_own() {
+    use ExtraSalary::*;
+    let income = |payments: f64, extra| monthly_income(6000.0, payments, extra, 0.0);
+    assert_eq!(income(14.0, [Spread, Spread]), 7000.0);
+    assert_eq!(income(14.0, [Taxes, Spread]), 6500.0);
+    assert_eq!(income(14.0, [Spread, Other]), 6500.0);
+    assert_eq!(income(14.0, [Taxes, Other]), 6000.0);
+    assert_eq!(income(13.0, [Taxes, Spread]), 6000.0);
+    // Answers for salaries that do not exist change nothing.
+    assert_eq!(income(13.0, [Spread, Taxes]), 6500.0);
+    assert_eq!(income(12.0, [Taxes, Taxes]), 6000.0);
+    assert!(reserved_salaries(6000.0, 12.0, [Taxes, Taxes]).is_empty());
+}
+
+#[test]
+fn keeps_reserved_salaries_in_the_budget() {
+    let extra_salaries = [ExtraSalary::Taxes, ExtraSalary::Other];
+    let a = WizardAnswers { salary_payments_per_year: 14.0, extra_salaries, ..answers() };
+    let budget = validate_budget(&budget_from_wizard(&a)).unwrap();
+    let reserved: Vec<_> = budget.reserved.iter().map(|r| (r.name.as_str(), r.amount, r.purpose.as_str())).collect();
+    assert_eq!(reserved, [("13. Monatslohn", 6000.0, "Steuern"), ("14. Monatslohn", 6000.0, "")]);
+    assert_eq!(summarize_budget(&budget).income, 6000.0);
+    assert_eq!(compare_pots(&a)[0].target, 3000.0);
+    // However the extra salaries are used, a year has all 14.
+    for extra_salaries in [[ExtraSalary::Spread; 2], [ExtraSalary::Taxes, ExtraSalary::Spread], extra_salaries] {
+        let budget = budget_from_wizard(&WizardAnswers { extra_salaries, ..a.clone() });
+        assert_eq!(evaluate_budget(&budget).yearly.summary.income, 84000.0);
+    }
 }
 
 #[test]

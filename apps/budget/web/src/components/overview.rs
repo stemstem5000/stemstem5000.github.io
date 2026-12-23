@@ -1,10 +1,70 @@
 //! Whether the budget fits, the category table and the checks.
 
-use budget_core::{BudgetSummary, CategorySummary, CheckResult};
+use budget_core::{BudgetSummary, CategorySummary, CheckResult, MONTHS, ReservedIncome};
 use leptos::prelude::*;
 use spaces_web::components::info::Info;
+use spaces_web::tabs::slide_marker;
 
-use crate::browser::{format_amount, format_chf, format_percent};
+use crate::browser::{format_amount, format_chf, format_percent, load_setting, store_setting};
+
+/// Whether the overview shows a month or a whole year.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Period {
+    #[default]
+    Month,
+    Year,
+}
+
+impl Period {
+    const ALL: [(Self, &str); 2] = [(Self::Month, "Pro Monat"), (Self::Year, "Pro Jahr")];
+
+    fn per(self) -> &'static str {
+        match self {
+            Self::Month => "pro Monat",
+            Self::Year => "pro Jahr",
+        }
+    }
+}
+
+/// Only a display preference, so it is kept in the browser rather than in the budget.
+const PERIOD_KEY: &str = "budget-app:period";
+
+pub fn load_period() -> Period {
+    if load_setting(PERIOD_KEY).as_deref() == Some("year") { Period::Year } else { Period::Month }
+}
+
+#[component]
+pub fn PeriodSwitch(period: RwSignal<Period>) -> impl IntoView {
+    let row = NodeRef::<leptos::html::Div>::new();
+    slide_marker(move || row.get().map(Into::into), move || period.track());
+    let choose = move |p: Period| {
+        period.set(p);
+        store_setting(PERIOD_KEY, if p == Period::Year { "year" } else { "month" });
+    };
+    view! {
+        <div class="tabs tabs--period" role="radiogroup" aria-label="Zeitraum" node_ref=row>
+            {Period::ALL.into_iter().map(|(id, label)| view! {
+                <button type="button" role="radio" aria-checked=move || (period.get() == id).to_string()
+                    class="tab" class:tab--active=move || period.get() == id on:click=move |_| choose(id)>
+                    {label}
+                </button>
+            }).collect_view()}
+        </div>
+    }
+}
+
+/// Which income is set aside and therefore not in the monthly figures, if any.
+pub fn reserved_note(reserved: &[ReservedIncome]) -> Option<String> {
+    let entries: Vec<String> = reserved
+        .iter()
+        .filter(|r| r.amount > 0.0)
+        .map(|r| {
+            let purpose = if r.purpose.is_empty() { String::new() } else { format!(" für {}", r.purpose) };
+            format!("{} ({} im Jahr, reserviert{purpose})", r.name, format_chf(r.amount))
+        })
+        .collect();
+    (!entries.is_empty()).then(|| format!("Nicht eingerechnet: {}.", entries.join(", ")))
+}
 
 /// Categorical slots in fixed order: colour follows the category's position, never its size.
 const SERIES_VARS: [&str; 8] =
@@ -57,11 +117,20 @@ fn budget_bar(s: &BudgetSummary) -> impl IntoView {
 }
 
 /// The answer to «geht das Budget auf?» first, with how much is left or missing.
-/// `compact` leaves out the advice, for the column beside the inputs.
+/// `compact` leaves out the advice, for the column beside the inputs, which are per month.
 #[component]
-pub fn BudgetStatus(#[prop(into)] summary: Signal<BudgetSummary>, #[prop(optional)] compact: bool) -> impl IntoView {
+pub fn BudgetStatus(
+    #[prop(into)] summary: Signal<BudgetSummary>,
+    #[prop(into, optional)] period: Signal<Period>,
+    /// Income that is not in the monthly figures.
+    #[prop(into)]
+    reserved: Signal<Vec<ReservedIncome>>,
+    #[prop(optional)] compact: bool,
+) -> impl IntoView {
     move || {
         let s = summary.get();
+        let per = period.get().per();
+        let yearly = period.get() == Period::Year;
         if s.income <= 0.0 {
             return view! {
                 <section class="card budget-status budget-status--empty" class:budget-status--compact=compact aria-label="Budget">
@@ -86,7 +155,7 @@ pub fn BudgetStatus(#[prop(into)] summary: Signal<BudgetSummary>, #[prop(optiona
         };
         let count = s.categories.len();
         let sub = format!(
-            "Einkommen {} pro Monat, verteilt {} auf {count} {}.",
+            "Einkommen {} {per}, verteilt {} auf {count} {}.",
             format_chf(s.income),
             format_chf(s.expenses),
             if count == 1 { "Kategorie" } else { "Kategorien" }
@@ -95,8 +164,13 @@ pub fn BudgetStatus(#[prop(into)] summary: Signal<BudgetSummary>, #[prop(optiona
             if fits {
                 (s.unassigned > 0.0).then(|| view! {
                     <p class="budget-status__next">
-                        <strong>{format_chf(s.unassigned)}</strong> " pro Monat ("
-                        {format_chf(s.unassigned * 12.0)} " im Jahr) haben noch keine Aufgabe – z. B. Sparen oder eine Rückstellung."
+                        <strong>{format_chf(s.unassigned)}</strong> {format!(" {per} (")}
+                        {if yearly {
+                            format!("{} im Monat", format_chf(s.unassigned / MONTHS))
+                        } else {
+                            format!("{} im Jahr", format_chf(s.unassigned * MONTHS))
+                        }}
+                        ") haben noch keine Aufgabe – z. B. Sparen oder eine Rückstellung."
                     </p>
                 }.into_any())
             } else {
@@ -111,7 +185,7 @@ pub fn BudgetStatus(#[prop(into)] summary: Signal<BudgetSummary>, #[prop(optiona
                 Some(view! {
                     <div class="budget-status__next">
                         <p>
-                            "Damit es aufgeht, " <strong>{format_chf(-s.unassigned)} " pro Monat"</strong> " weniger verteilen ("
+                            "Damit es aufgeht, " <strong>{format_chf(-s.unassigned)} {format!(" {per}")}</strong> " weniger verteilen ("
                             {format_percent(-s.unassigned / s.expenses)} " der Ausgaben) oder das Einkommen erhöhen."
                         </p>
                         <p class="muted">"Grösste Kategorien: " {largest}</p>
@@ -119,6 +193,7 @@ pub fn BudgetStatus(#[prop(into)] summary: Signal<BudgetSummary>, #[prop(optiona
                 }.into_any())
             }
         });
+        let note = if yearly { None } else { reserved.with(|r| reserved_note(r)) };
         view! {
             <section class=if fits { "card budget-status budget-status--good" } else { "card budget-status budget-status--gap" }
                 class:budget-status--compact=compact aria-label="Budget">
@@ -127,6 +202,7 @@ pub fn BudgetStatus(#[prop(into)] summary: Signal<BudgetSummary>, #[prop(optiona
                     <div class="budget-status__text">
                         <h2 class="budget-status__title">{headline}</h2>
                         <p class="budget-status__sub">{sub}</p>
+                        {note.map(|note| view! { <p class="budget-status__sub">{note}</p> })}
                     </div>
                     <p class="budget-status__share">
                         <span class="budget-status__share-value">{format!("{:.0}%", (s.assigned_share * 100.0).round())}</span>
@@ -174,7 +250,10 @@ fn category_rows(category: CategorySummary, color: String, bar_share: f64) -> im
 
 /// Categories and their items with amount and share of income.
 #[component]
-pub fn CategoryTable(#[prop(into)] summary: Signal<BudgetSummary>) -> impl IntoView {
+pub fn CategoryTable(
+    #[prop(into)] summary: Signal<BudgetSummary>,
+    #[prop(into)] period: Signal<Period>,
+) -> impl IntoView {
     let body = move || {
         let s = summary.get();
         // Bars are scaled to the largest category so differences stay visible.
@@ -217,13 +296,13 @@ pub fn CategoryTable(#[prop(into)] summary: Signal<BudgetSummary>) -> impl IntoV
     };
     view! {
         <section class="card">
-            <h2>"Kategorien" <Info about="Kategorien">"Beträge in CHF pro Monat und Anteil am Einkommen."</Info></h2>
+            <h2>"Kategorien" <Info about="Kategorien">"Beträge in CHF und Anteil am Einkommen, für den Zeitraum, den du oben gewählt hast."</Info></h2>
             <div class="table-scroll">
                 <table class="table">
                     <thead>
                         <tr>
                             <th>"Kategorie / Position"</th>
-                            <th class="num">"Betrag"</th>
+                            <th class="num">{move || format!("CHF {}", period.get().per())}</th>
                             <th class="num">"Anteil"</th>
                             <th class="share-col" aria-hidden="true"></th>
                         </tr>

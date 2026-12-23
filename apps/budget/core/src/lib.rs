@@ -15,6 +15,7 @@ pub mod storage;
 pub mod summary;
 pub mod validation;
 pub mod wizard;
+pub mod yearly;
 
 pub use budget::*;
 pub use checks::{CheckResult, run_checks};
@@ -23,18 +24,38 @@ pub use flow::{Flow, FlowLink, FlowNode, FlowNodeKind, build_flow, without_items
 pub use merge::merge_budgets;
 pub use summary::{BudgetSummary, CategorySummary, ItemSummary, category_total, summarize_budget};
 pub use validation::{ValidationIssue, ValidationResult, describe_path, validate_budget, validate_budget_value};
+pub use yearly::{MONTHS, yearly_budget};
+
+/// What the overview shows for a month or a year.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Figures {
+    pub summary: BudgetSummary,
+    pub flow: Flow,
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct BudgetEvaluation {
-    pub summary: BudgetSummary,
-    pub flow: Flow,
+    pub monthly: Figures,
+    /// With the reserved income, which is not part of a month.
+    pub yearly: Figures,
     pub checks: Vec<CheckResult>,
+    pub reserved: Vec<ReservedIncome>,
+}
+
+fn figures(budget: &Budget) -> Figures {
+    let summary = summarize_budget(budget);
+    Figures { flow: build_flow(budget, &summary), summary }
 }
 
 /// Computes all derived figures for a (validated) budget.
 pub fn evaluate_budget(budget: &Budget) -> BudgetEvaluation {
-    let summary = summarize_budget(budget);
-    BudgetEvaluation { flow: build_flow(budget, &summary), checks: run_checks(&summary), summary }
+    let monthly = figures(budget);
+    BudgetEvaluation {
+        checks: run_checks(&monthly.summary),
+        monthly,
+        yearly: figures(&yearly_budget(budget)),
+        reserved: budget.reserved.clone(),
+    }
 }
 
 use spaces_core::{SpaceApp, Words};

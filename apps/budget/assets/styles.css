@@ -257,6 +257,7 @@ input:disabled { opacity: 0.5; }
 
 .rows { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 .row { width: 100%; display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) auto; gap: 10px; align-items: end; }
+.row--reserved { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) minmax(0, 2fr) auto; }
 .rows--items { padding-left: 14px; margin-top: 10px; gap: 6px; }
 .rows--items .row { align-items: center; }
 .categories { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
@@ -269,10 +270,14 @@ input:disabled { opacity: 0.5; }
 .button--add { margin-top: 6px; padding-left: 0; color: var(--accent); }
 
 @media (max-width: 600px) {
-  .row, .category__head { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .row, .row--reserved, .category__head { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .row > :last-child, .category__head > :last-child { grid-column: 1 / -1; justify-self: end; }
+  .row--reserved > :last-child { grid-column: auto; }
   .rows--items { padding-left: 0; }
 }
+
+/* Month or year in the overview */
+.tabs--period { align-self: flex-end; grid-template-columns: repeat(2, 1fr); }
 
 /* Chart switch: flow / pie */
 .card__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
@@ -492,7 +497,9 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 }
 
 /* A new step of the assistant slides in from its side. */
-.wizard-step { animation: step-in 0.25s ease-out; }
+/* Spaced like the card around it, which it stands in for. */
+.wizard-step { display: flex; flex-direction: column; gap: 14px; animation: step-in 0.25s ease-out; }
+.wizard-step > .button { align-self: flex-start; }
 .wizard-step--back { animation-name: step-back; }
 @keyframes step-in { from { opacity: 0; transform: translateX(24px); } }
 @keyframes step-back { from { opacity: 0; transform: translateX(-24px); } }

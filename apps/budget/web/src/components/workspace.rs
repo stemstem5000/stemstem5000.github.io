@@ -9,7 +9,7 @@ use spaces_web::history::{History, history_buttons, keep_mine};
 
 use super::budget_form::BudgetForm;
 use super::charts::BudgetChart;
-use super::overview::{BudgetStatus, CategoryTable, ChecksPanel};
+use super::overview::{BudgetStatus, CategoryTable, ChecksPanel, Period, PeriodSwitch, load_period};
 use crate::browser::{confirm, format_date_time};
 use crate::draft::BudgetDraft;
 use crate::editor::{Editor, SaveProblem, Session};
@@ -187,30 +187,36 @@ fn described_issues(inputs: BudgetDraft) -> Signal<Vec<(String, String)>> {
     })
 }
 
-/// Figures, chart, categories and checks of the budget.
+/// Figures, chart, categories and checks of the budget, for a month or a year.
 pub fn overview_tab(inputs: BudgetDraft) -> impl IntoView {
-    let evaluation: Signal<_> = inputs.evaluation.into();
-    let summary = Signal::derive(move || inputs.evaluation.with(|e| e.summary.clone()));
+    let period = RwSignal::new(load_period());
+    let figures = Signal::derive(move || {
+        inputs.evaluation.with(|e| if period.get() == Period::Year { e.yearly.clone() } else { e.monthly.clone() })
+    });
+    let summary = Signal::derive(move || figures.with(|f| f.summary.clone()));
+    let reserved = Signal::derive(move || inputs.evaluation.with(|e| e.reserved.clone()));
     let checks = Signal::derive(move || inputs.evaluation.with(|e| e.checks.clone()));
     let issues = described_issues(inputs);
     view! {
+        <PeriodSwitch period />
         <ChecksPanel checks issues />
-        <BudgetStatus summary />
-        <BudgetChart evaluation />
-        <CategoryTable summary />
+        <BudgetStatus summary period reserved />
+        <BudgetChart figures period />
+        <CategoryTable summary period />
     }
 }
 
 /// The inputs, with whether the budget fits beside them.
 pub fn inputs_tab(inputs: BudgetDraft) -> impl IntoView {
-    let summary = Signal::derive(move || inputs.evaluation.with(|e| e.summary.clone()));
+    let summary = Signal::derive(move || inputs.evaluation.with(|e| e.monthly.summary.clone()));
+    let reserved = Signal::derive(move || inputs.evaluation.with(|e| e.reserved.clone()));
     let checks = Signal::derive(move || inputs.evaluation.with(|e| e.checks.clone()));
     let issues = described_issues(inputs);
     view! {
         <div class="grid-2 grid-2--inputs">
             <BudgetForm editor=inputs />
             <div class="stack sticky-side">
-                <BudgetStatus summary compact=true />
+                <BudgetStatus summary reserved compact=true />
                 <ChecksPanel checks issues />
             </div>
         </div>

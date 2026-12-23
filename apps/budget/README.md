@@ -29,10 +29,14 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
 
 ## Was die App kann
 
-- **Assistent für neue Budgets**: fragt Einkommen (ein 13. Monatslohn wird auf 12 Monate
-  verteilt) und Fixkosten ab, schlägt eine Aufteilung in drei Töpfe vor (50/30/20,
-  60/20/20 oder 50/20/30) und macht Vorschläge für Sparen, Rückstellungen und Freizeit.
+- **Assistent für neue Budgets**: fragt Einkommen und Fixkosten ab, schlägt eine Aufteilung
+  in drei Töpfe vor (50/30/20, 60/20/20 oder 50/20/30) und macht Vorschläge für Sparen, Rückstellungen und Freizeit.
   Am Schluss zeigt er, ob das Budget aufgeht.
+- **13. und 14. Monatslohn**: Der Assistent fragt für jeden einzeln, ob er auf 12 Monate verteilt
+  oder schon reserviert ist, z. B. für Steuern. Reservierte Löhne zählen nicht zum Monat; sie stehen
+  mit Betrag pro Jahr und Zweck unter «Eingaben» (`reserved` in der Datei, fehlt ohne Einträge).
+- **Monat oder Jahr**: Die Übersicht zeigt beides. Das Jahr ist zwölfmal der Monat plus die
+  reservierten Löhne, als Einkommen und in der Kategorie «Reserviert» (`core/src/yearly.rs`).
 - **Eingaben**: beliebig viele Einkommen und Kategorien. Eine Kategorie hat entweder einen
   eigenen Betrag oder setzt sich aus Positionen zusammen. Alles lässt sich umsortieren.
 - **Auswertung**: Zuoberst, ob das Budget aufgeht: wie viel des Einkommens verteilt ist (als

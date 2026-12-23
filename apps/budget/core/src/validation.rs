@@ -128,6 +128,16 @@ pub(crate) fn check_budget(budget: &Budget, prefix: &str, issues: &mut Issues) -
             unique(&item.id, at(format!("categories.{c}.items.{i}.id")), issues);
         }
     }
+    for (r, reserved) in normalized.reserved.iter_mut().enumerate() {
+        reserved.id = issues.id(at(format!("reserved.{r}.id")), &reserved.id);
+        reserved.name = issues.name(at(format!("reserved.{r}.name")), &reserved.name);
+        issues.amount(at(format!("reserved.{r}.amount")), reserved.amount);
+        reserved.purpose = reserved.purpose.trim().to_owned();
+        if reserved.purpose.chars().count() > 100 {
+            issues.add(at(format!("reserved.{r}.purpose")), "Höchstens 100 Zeichen");
+        }
+        unique(&reserved.id, at(format!("reserved.{r}.id")), issues);
+    }
     normalized
 }
 
@@ -141,6 +151,7 @@ pub fn describe_path(budget: &Budget, path: &str) -> String {
     let label = |field: &str| match field {
         "name" => Some("Name"),
         "amount" => Some("Betrag"),
+        "purpose" => Some("Reserviert für"),
         _ => None,
     };
     let parts: Vec<&str> = path.split('.').collect();
@@ -148,6 +159,9 @@ pub fn describe_path(budget: &Budget, path: &str) -> String {
         match parts.as_slice() {
             ["incomes", i, field] => i.parse::<usize>().ok().zip(label(field)).map(|(i, label)| {
                 format!("{} – {label}", named(budget.incomes.get(i).map(|x| &x.name), "Einkommen", i))
+            }),
+            ["reserved", r, field] => r.parse::<usize>().ok().zip(label(field)).map(|(r, label)| {
+                format!("{} – {label}", named(budget.reserved.get(r).map(|x| &x.name), "Reservierter Lohn", r))
             }),
             ["categories", c, rest @ ..] => c.parse::<usize>().ok().and_then(|c| {
                 let category = budget.categories.get(c);

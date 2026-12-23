@@ -23,7 +23,7 @@ fn ignores_the_category_amount_once_it_has_items() {
 #[test]
 fn reports_a_deficit_and_passes_all_reconciliation_checks() {
     let evaluation = evaluate_budget(&deficit_budget());
-    assert_eq!(evaluation.summary.unassigned, -850.5);
+    assert_eq!(evaluation.monthly.summary.unassigned, -850.5);
     let check = |id: &str| evaluation.checks.iter().find(|c| c.id == id).unwrap().clone();
     assert!(!check("within-budget").passed);
     assert_eq!(check("within-budget").detail, "CHF\u{a0}850.5 mehr ausgegeben als eingenommen");
