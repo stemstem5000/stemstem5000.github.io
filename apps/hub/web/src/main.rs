@@ -29,7 +29,7 @@ use spaces_web::components::access::AccessCard;
 use spaces_web::components::login_gate::LoginGate;
 use spaces_web::components::settings::{AccountSettings, SignOutCard};
 use spaces_web::components::start::{AccountForm, NameSignIn, RequestCard, gear_icon, mark_hub_shown};
-use spaces_web::device::{load_own_access, store_grant};
+use spaces_web::device::{drop_old_tokens, load_own_access, store_grant};
 
 /// The apps with shared spaces. The first one (Budget) also opens the admin area, so it stays first.
 static SPACE_APPS: [&SpaceApp; 4] =
@@ -88,6 +88,7 @@ fn Root() -> impl IntoView {
     if signed_in_user().is_some() {
         leptos::task::spawn_local(fill_space_lists());
     }
+    drop_old_tokens();
     tickets::prepare_admin_key();
     // An access link just opened: straight on to signing in.
     let welcomed = RwSignal::new(take_access());

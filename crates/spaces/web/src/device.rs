@@ -12,6 +12,7 @@ use spaces_core::links::{AccessGrant, EXPIRY_WARNING_DAYS, MAX_PERSON_NAME, days
 use wasm_bindgen::JsCast;
 use web_sys::CryptoKey;
 
+use crate::account::noted_apps;
 use crate::browser::{load_setting, remove_setting, store_setting};
 use crate::config::{SpaceApp, app};
 use crate::idb::KeyValueDb;
@@ -66,6 +67,27 @@ pub fn load_access_of(app: &SpaceApp) -> Option<String> {
             .filter(|t| !t.trim().is_empty())
             .or_else(|| known_spaces(app).spaces.into_iter().map(|s| s.token).find(|t| !t.is_empty()))
     })
+}
+
+/// Forgets the tokens the person's own one has replaced, in every app used on
+/// this device: they were kept with the spaces and by earlier versions.
+pub fn drop_old_tokens() {
+    let Some(own) = load_own_access().map(|t| t.trim().to_owned()) else { return };
+    remove_setting(ACCESS_KEY);
+    for (prefix, _) in noted_apps() {
+        let key = format!("{prefix}:spaces");
+        let Some(text) = load_setting(&key) else { continue };
+        let mut list = SpaceList::load(Some(&text), None);
+        if list.use_token(&own) {
+            store_setting(&key, &list.to_json());
+        }
+    }
+    let mut days = expiries();
+    let before = days.len();
+    days.retain(|tag, _| *tag == token_tag(&own));
+    if days.len() != before {
+        store_setting(EXPIRY_KEY, &serde_json::to_string(&days).unwrap_or_default());
+    }
 }
 
 /// Forgets the person's own token, e.g. one a failed sign-in by name just stored.

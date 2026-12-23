@@ -592,6 +592,16 @@ fn access_links_may_carry_expiry_and_person() {
 }
 
 #[test]
+fn a_new_token_replaces_the_old_ones_of_all_spaces() {
+    let known = |id: &str, token: &str| KnownSpace { id: id.repeat(16), token: token.into(), label: "x".into() };
+    let mut list = SpaceList { active: Some("b".repeat(16)), spaces: vec![known("a", "alt"), known("b", "neu")] };
+    assert!(list.use_token("neu"));
+    assert_eq!(list.spaces, [known("a", "neu"), known("b", "neu")]);
+    assert_eq!(list.active, Some("b".repeat(16)));
+    assert!(!list.use_token("neu"));
+}
+
+#[test]
 fn days_until_a_token_expires() {
     assert_eq!(days_until("2027-03-01", "2027-02-27"), Some(2));
     assert_eq!(days_until("2027-01-01", "2026-12-31"), Some(1));

@@ -16,7 +16,7 @@ use crate::browser::{is_visible, load_setting, location_hash, remove_setting, re
 use crate::components::gate::{Opened, Starter, space_gate};
 use crate::components::invitations::load_waiting;
 use crate::config::app;
-use crate::device::{clear_key, load_access, load_spaces, store_grant, store_spaces};
+use crate::device::{clear_key, drop_old_tokens, load_access, load_spaces, store_grant, store_spaces};
 use crate::editor::Doc;
 use crate::invites::Waiting;
 use crate::mode::{SIGN_IN_HASH, hub_link, is_online, set_mode};
@@ -78,6 +78,7 @@ impl Spaces {
     /// Loads the list and provides it as context (the editor keeps names up to
     /// date through it). With an account, brings the list up to date with it.
     pub fn load() -> Self {
+        drop_old_tokens();
         let spaces = Spaces {
             list: RwSignal::new(load_spaces()),
             user: RwSignal::new(signed_in_user()),

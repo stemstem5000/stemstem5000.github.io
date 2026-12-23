@@ -115,14 +115,21 @@ pub async fn sign_in_with(username: &str, password: &str) -> Result<String, Erro
     Ok(remember(account).await)
 }
 
+/// The token the website publishes for `name` (normalized), encrypted; None if
+/// there is no file for this password.
+async fn published_secret(name: &str, password: &str) -> Result<Option<LoginSecret>, Error> {
+    let file = login_name(&WebCrypto, name, password, DEFAULT_ITERATIONS).await?;
+    let Some(text) = fetch_published_login(&file).await? else { return Ok(None) };
+    open_published_login(&WebCrypto, name, password, &text).await.map(Some)
+}
+
 /// Signs in a browser that has no access link: the account's published login
 /// gives the token (see `spaces_core::account`). The username.
 pub async fn sign_in_by_name(username: &str, password: &str) -> Result<String, Error> {
     let wrong = || Error::Other("Benutzername oder Passwort stimmt nicht.".into());
     let name = normalize_username(username).map_err(|_| wrong())?;
-    let file = login_name(&WebCrypto, &name, password, DEFAULT_ITERATIONS).await?;
     // Without the right password there is no file: the website cannot tell which was wrong.
-    let Some(text) = fetch_published_login(&file).await? else {
+    let Some(secret) = published_secret(&name, password).await? else {
         return Err(Error::Other(
             "Benutzername oder Passwort stimmt nicht. Oder dein Konto ist noch nicht so weit: Ein neues ist es nach \
              ein paar Minuten. Bei einem älteren öffnest du einmal deinen Zugangslink, meldest dich an und \
@@ -130,7 +137,6 @@ pub async fn sign_in_by_name(username: &str, password: &str) -> Result<String, E
                 .into(),
         ));
     };
-    let secret = open_published_login(&WebCrypto, &name, password, &text).await?;
     store_grant(&AccessGrant { token: secret.token.clone(), expires: secret.expires.clone(), name: None });
     let result = sign_in_with(&name, password).await;
     match result {
@@ -189,23 +195,58 @@ pub async fn access_state() -> Option<AccessState> {
     access_expiry(&today).map(|(day, days)| AccessState::Expires(day, days))
 }
 
-/// Takes the person's new access (`grant`, or the one already on this device)
-/// into the account, so other devices get it with the password too. If that
-/// fails, the device keeps the access it had.
-pub async fn renew_access(grant: Option<&AccessGrant>, password: &str) -> Result<(), Error> {
+/// Where a new access comes from.
+#[derive(Clone, Debug)]
+pub enum NewAccess {
+    /// A link just entered.
+    Link(AccessGrant),
+    /// A link opened on this device: its token is in use already.
+    OnDevice,
+    /// The account: another device has taken it over before.
+    FromAccount,
+}
+
+/// Uses the person's new access on this device and takes it into the account,
+/// so other devices get it with the password alone. If that fails, the device
+/// keeps the access it had.
+pub async fn renew_access(new: NewAccess, password: &str) -> Result<(), Error> {
     let username = signed_in_or_fail()?;
     let before = load_own_access();
-    if let Some(grant) = grant {
-        store_grant(&AccessGrant { name: None, ..grant.clone() });
+    let from_account = matches!(new, NewAccess::FromAccount);
+    let none_yet = || {
+        Error::Other("In deinem Konto ist noch kein neuer Zugang. Bitte den Admin um einen neuen Zugangslink.".into())
+    };
+    let grant = match new {
+        NewAccess::Link(grant) => Some(AccessGrant { name: None, ..grant }),
+        NewAccess::OnDevice => None,
+        NewAccess::FromAccount => {
+            let secret = published_secret(&username, password).await?.ok_or_else(|| {
+                Error::Other(
+                    "Das Passwort stimmt nicht. Hast du den neuen Zugang gerade erst auf einem anderen Gerät \
+                     übernommen, versuch es in ein paar Minuten noch einmal."
+                        .into(),
+                )
+            })?;
+            if before.as_deref().map(str::trim) == Some(secret.token.trim()) {
+                return Err(none_yet());
+            }
+            Some(AccessGrant { token: secret.token.clone(), expires: secret.expires.clone(), name: None })
+        }
+    };
+    // Storing the new one may forget the old one's day.
+    let old = before.map(|token| AccessGrant { expires: token_expiry(&token), token, name: None });
+    if let Some(grant) = &grant {
+        store_grant(grant);
     }
-    let result = sign_in_with(&username, password).await;
-    if result.is_err()
-        && grant.is_some()
-        && let Some(token) = before
-    {
-        store_grant(&AccessGrant { expires: token_expiry(&token), token, name: None });
+    match sign_in_with(&username, password).await {
+        Ok(_) => Ok(()),
+        Err(error) => {
+            if let (Some(_), Some(old)) = (&grant, &old) {
+                store_grant(old);
+            }
+            Err(if from_account && matches!(error, Error::Access) { none_yet() } else { error })
+        }
     }
-    result.map(|_| ())
 }
 
 /// Whether new browsers can sign in to this account by name (None if unknown, e.g. offline).

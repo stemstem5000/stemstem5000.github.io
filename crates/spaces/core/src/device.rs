@@ -114,6 +114,16 @@ impl SpaceList {
         }
     }
 
+    /// The person's current token replaces every older one. True if there was one.
+    pub fn use_token(&mut self, token: &str) -> bool {
+        let mut changed = false;
+        for space in self.spaces.iter_mut().filter(|s| s.token != token) {
+            space.token = token.to_owned();
+            changed = true;
+        }
+        changed
+    }
+
     /// Remembers the name from the registry. True if it changed.
     pub fn set_label(&mut self, id: &str, label: &str) -> bool {
         match self.spaces.iter_mut().find(|s| s.id == id) {

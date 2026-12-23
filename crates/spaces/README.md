@@ -85,7 +85,9 @@ kommen damit an den Kontoschlüssel und bleiben angemeldet.
   Wer die App auf dem iPhone-Home-Bildschirm hat (eigener Speicher), legt das Konto im Browser
   an und meldet sich danach in der App mit Benutzername und Passwort an. Ein neuer Zugangslink
   nach Ablauf lässt sich in der App einfügen, zusammen mit dem Passwort: So kommt der neue Token
-  ins Konto und in das `login` (`components/access.rs`). Das Feld zeigt sich ab 30 Tagen vor dem
+  ins Konto und in das `login` (`components/access.rs`). Auf den anderen Geräten genügt dann das
+  Passwort, sie holen den Token aus dem `login`. Beim Start ersetzt der eigene Token die älteren,
+  die der Browser noch bei den Bereichen hat (`drop_old_tokens`). Das Feld zeigt sich ab 30 Tagen vor dem
   Ablauf, danach, und wenn GitHub den Token ablehnt; in den Einstellungen des Hubs immer, wenn es
   ein Ablaufdatum gibt. Wer einen Zugang ohne Ablauf hat, sieht nichts davon.
 - **Einstellungen** (Hub, `#einstellungen`; das Zahnrad oben rechts im Hub und auf den
