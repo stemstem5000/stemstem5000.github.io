@@ -71,6 +71,28 @@ fn recipe_dish(recipe: &Recipe) -> Dish {
     }
 }
 
+/// A recipe somebody published in Kochen.
+pub fn published_meal(recipe: &mahlzeiten_core::SharedRecipe) -> Dish {
+    Dish {
+        id: recipe.recipe_id.clone(),
+        name: recipe.name.clone(),
+        ingredients: recipe.ingredients.clone(),
+        has_photos: !recipe.ingredient_photos.is_empty(),
+        planned: None,
+    }
+}
+
+/// A recipe somebody published in Backen.
+pub fn published_recipe(recipe: &backen_core::SharedRecipe) -> Dish {
+    Dish {
+        id: recipe.recipe_id.clone(),
+        name: recipe.name.clone(),
+        ingredients: recipe.ingredients.clone(),
+        has_photos: !recipe.ingredient_photos.is_empty(),
+        planned: None,
+    }
+}
+
 fn by_name(mut dishes: Vec<Dish>) -> Vec<Dish> {
     dishes.sort_by_key(|d| d.name.to_lowercase());
     dishes

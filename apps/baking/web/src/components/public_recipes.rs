@@ -7,6 +7,8 @@ use backen_core::{
 };
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use recipes::shopping_link::ToShopping;
+use spaces_web::components::handover::{HandoverLink, use_handover};
 
 use super::parts::{CloseButton, FavoriteButton, Modal, RecipePhoto, RecipeView, excerpt_or_photos};
 use super::recipe_list::{Filter, FilterChips, nothing_found};
@@ -279,6 +281,12 @@ fn PublicRecipeDetail(
     // An own one whose original is gone here has nothing to put the star on.
     let has_star = !entry.own || own_id.is_some();
     let own = entry.own;
+    // Einkaufen reads the published recipe itself.
+    let to_list = use_handover().filter(|_| !shared.ingredients.trim().is_empty()).map(|handover| {
+        let (space, id) = (shared.space_id.clone(), shared.recipe_id.clone());
+        let href = ToShopping::Published { app: "baking".into(), space, id }.href();
+        view! { <HandoverLink handover href label="Auf die Einkaufsliste" /> }
+    });
     let photo = Signal::stored(Some(as_recipe(&shared)));
     view! {
         <Modal label=shared.name.clone() on_close>
@@ -309,6 +317,7 @@ fn PublicRecipeDetail(
                     {(!own).then(|| view! {
                         <button type="button" class="button" on:click=move |_| copy(entry.clone())>"Als Kopie übernehmen"</button>
                     })}
+                    {to_list}
                     <button type="button" class="button button--ghost" on:click=move |_| on_close.run(())>"Schliessen"</button>
                 </div>
             </div>

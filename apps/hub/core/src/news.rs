@@ -16,6 +16,13 @@ pub struct News {
 pub const NEWS: &[News] = &[
     News {
         date: "2026-12-23",
+        app: "Kochen und Backen",
+        title: "Auch veröffentlichte Rezepte auf die Einkaufsliste",
+        text: "«Auf die Einkaufsliste» steht jetzt auch bei den Rezepten, die andere veröffentlicht haben. Du musst sie \
+               dafür nicht zuerst zu den Favoriten nehmen.",
+    },
+    News {
+        date: "2026-12-23",
         app: "Kochen und Backen und Einkaufen",
         title: "Zutaten direkt auf die Einkaufsliste",
         text: "In Kochen schickst du mit einem Knopf alles Geplante auf die Einkaufsliste, in Kochen und Backen auch einzelne \

@@ -17,7 +17,7 @@ pro Laden), steht in [`PLAN-einkaufen.md`](../../PLAN-einkaufen.md).
   werden nur g/kg und ml/cl/dl/l, anderes steht nebeneinander («2 EL + 1 dl»).
 - **Zutaten aus Kochen und Backen**: «Aus Kochen und Backen übernehmen» zeigt, was geplant ist, und die Namen
   aller Gerichte und Rezepte; ein Knopf nimmt alles Geplante. In Kochen (beim Plan und beim Gericht) und in
-  Backen (beim Rezept) führt «Auf die Einkaufsliste» hierher. Danach kommt die Übersicht aller Zutaten:
+  Backen (beim Rezept), auch bei veröffentlichten Rezepten, führt «Auf die Einkaufsliste» hierher. Danach kommt die Übersicht aller Zutaten:
   Menge pro Gericht ½× bis 2×, abwählen, was da ist. Was «Immer im Haus» ist (Salz, Öl, Pfeffer, Wasser;
   änderbar unter «Abteilungen»), ist schon abgewählt. Übernommene Gerichte sind markiert. Braucht ein Konto
   und Verbindung; Einkaufen liest nur und speichert in Kochen und Backen nichts.

@@ -9,10 +9,13 @@ pub enum ToShopping {
     Planned { space: String },
     /// One recipe, of the app with this folder (`meals`, `baking`).
     Recipe { app: String, space: String, id: String },
+    /// One that a household or book (`space`) published for everybody.
+    Published { app: String, space: String, id: String },
 }
 
 const PLANNED: &str = "#geplant=";
 const RECIPE: &str = "#rezept=";
+const PUBLISHED: &str = "#veroeffentlicht=";
 
 /// Ids are letters, digits and hyphens; anything else is no link of ours.
 fn is_id(text: &str) -> bool {
@@ -24,6 +27,7 @@ impl ToShopping {
         match self {
             ToShopping::Planned { space } => format!("/shopping/{PLANNED}{space}"),
             ToShopping::Recipe { app, space, id } => format!("/shopping/{RECIPE}{app}/{space}/{id}"),
+            ToShopping::Published { app, space, id } => format!("/shopping/{PUBLISHED}{app}/{space}/{id}"),
         }
     }
 
@@ -32,12 +36,17 @@ impl ToShopping {
         if let Some(space) = hash.strip_prefix(PLANNED) {
             return is_id(space).then(|| ToShopping::Planned { space: space.to_owned() });
         }
-        let parts: Vec<&str> = hash.strip_prefix(RECIPE)?.split('/').collect();
-        match parts.as_slice() {
-            [app @ ("meals" | "baking"), space, id] if is_id(space) && is_id(id) => {
-                Some(ToShopping::Recipe { app: (*app).to_owned(), space: (*space).to_owned(), id: (*id).to_owned() })
-            }
-            _ => None,
-        }
+        let (place, published) = match hash.strip_prefix(RECIPE) {
+            Some(place) => (place, false),
+            None => (hash.strip_prefix(PUBLISHED)?, true),
+        };
+        let parts: Vec<&str> = place.split('/').collect();
+        let [app @ ("meals" | "baking"), space, id] = parts[..] else { return None };
+        let (app, space, id) = (app.to_owned(), space.to_owned(), id.to_owned());
+        (is_id(&space) && is_id(&id)).then_some(if published {
+            ToShopping::Published { app, space, id }
+        } else {
+            ToShopping::Recipe { app, space, id }
+        })
     }
 }

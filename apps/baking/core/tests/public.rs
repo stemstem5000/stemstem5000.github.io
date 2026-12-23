@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use backen_core::storage::crypto::new_kdf_params;
 use backen_core::storage::public::{
     ListedRecipe, RecipeListing, RecipePhotos, content_photo_id, ensure_signing_key, first_public_key, key_taken,
-    list_recipes, public_files, public_key_path, publish_recipe, read_public_photo, recipe_path, rename_author,
-    withdraw_recipe,
+    list_recipes, public_files, public_key_path, publish_recipe, read_public_photo, read_recipe, recipe_path,
+    rename_author, withdraw_recipe,
 };
 use backen_core::storage::{Crypto, DataStore};
 use backen_core::{
@@ -180,7 +180,14 @@ fn forged_or_edited_recipes_are_rejected() {
             .unwrap();
     let path = recipe_path(A, &listed.public.recipe.recipe_id);
 
+    // Read by itself, for the shopping list.
+    let id = listed.public.recipe.recipe_id.as_str();
+    let read_one = |id: &str| block_on(read_recipe(&store, &crypto, A, id));
+    assert_eq!(read_one(id).unwrap().unwrap(), listed.public);
+    assert_eq!(read_one("00000000000000ff").unwrap(), None);
+
     overwrite(&store, &path, &read(&store, &path).text.replace("Zopfmehl", "Sand"));
+    assert!(read_one(id).is_err());
     let listing = block_on(list_all(&store, &crypto, &keys_of(&store, &crypto, &[A, B]))).unwrap();
     assert_eq!((listing.recipes.len(), listing.rejected), (0, 1));
 

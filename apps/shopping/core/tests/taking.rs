@@ -222,11 +222,21 @@ fn links_name_only_where_it_is() {
     let recipe = ToShopping::Recipe { app: "baking".into(), space: "00ff".into(), id: "recipe-3".into() };
     assert_eq!(recipe.href(), "/shopping/#rezept=baking/00ff/recipe-3");
     let planned = ToShopping::Planned { space: "00ff".into() };
-    for link in [recipe, planned] {
+    let published = ToShopping::Published { app: "meals".into(), space: "00ff".into(), id: "11aa".into() };
+    assert_eq!(published.href(), "/shopping/#veroeffentlicht=meals/00ff/11aa");
+    for link in [recipe, planned, published] {
         let href = link.href();
         assert_eq!(ToShopping::from_hash(&href[href.find('#').unwrap()..]), Some(link));
     }
-    for bad in ["", "#admin", "#geplant=", "#geplant=../x", "#rezept=budget/00ff/a", "#rezept=meals/00ff"] {
+    for bad in [
+        "",
+        "#admin",
+        "#geplant=",
+        "#geplant=../x",
+        "#rezept=budget/00ff/a",
+        "#rezept=meals/00ff",
+        "#veroeffentlicht=meals/../11aa",
+    ] {
         assert_eq!(ToShopping::from_hash(bad), None, "{bad}");
     }
 }

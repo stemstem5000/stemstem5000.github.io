@@ -18,8 +18,8 @@ use mahlzeiten_core::storage::plan_document::{
 use mahlzeiten_core::storage::public_recipes::key_taken;
 use mahlzeiten_core::storage::public_recipes::{
     ListedRecipe, RecipeListing, RecipePhotos, content_photo_id, ensure_signing_key, first_public_key, list_recipes,
-    public_files, public_key_path, public_photo_path, publish_recipe, read_public_photo, recipe_path, rename_author,
-    signing_secret_path, withdraw_recipe,
+    public_files, public_key_path, public_photo_path, publish_recipe, read_public_photo, read_recipe, recipe_path,
+    rename_author, signing_secret_path, withdraw_recipe,
 };
 use mahlzeiten_core::storage::{Crypto, DataStore, Error, KdfParams, MemoryStore, RemoteFile};
 use mahlzeiten_core::{
@@ -274,6 +274,10 @@ fn published_recipes_are_listed_for_all_households_and_can_be_imported() {
     let listing = block_on(list_all(&store, &crypto, &keys_of(&store, &crypto, &[A, B]))).unwrap();
     assert_eq!(listing.rejected, 0);
     assert_eq!(listing.recipes.len(), 1);
+    // Read by itself, for the shopping list.
+    let id = listing.recipes[0].public.recipe.recipe_id.as_str();
+    assert_eq!(block_on(read_recipe(&store, &crypto, A, id)).unwrap().as_ref(), Some(&listing.recipes[0].public));
+    assert!(block_on(read_recipe(&store, &crypto, B, id)).unwrap().is_none());
     let recipe = listing.recipes[0].public.recipe.clone();
     assert_eq!(
         (recipe.household_id.as_str(), recipe.name.as_str(), recipe.effort, &recipe.tags, recipe.recipe.as_str()),

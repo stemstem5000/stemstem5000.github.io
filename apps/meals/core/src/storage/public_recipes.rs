@@ -410,6 +410,20 @@ pub async fn verify_recipe<C: Crypto>(
     Ok(public)
 }
 
+/// One published recipe as it is now, checked with the household's first public
+/// key; None if it was withdrawn or the household has no key.
+pub async fn read_recipe<C: Crypto>(
+    store: &impl DataStore,
+    crypto: &C,
+    household_id: &str,
+    recipe_id: &str,
+) -> Result<Option<PublicRecipe>, Error> {
+    let Some(file) = store.read(&recipe_path(household_id, recipe_id)).await? else { return Ok(None) };
+    let Some(key) = first_public_key(store, household_id).await? else { return Ok(None) };
+    let key = crypto.import_verify_key(&key).await?;
+    verify_recipe(crypto, &file.text, household_id, recipe_id, &key).await.map(Some)
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ListedRecipe {
     pub public: PublicRecipe,

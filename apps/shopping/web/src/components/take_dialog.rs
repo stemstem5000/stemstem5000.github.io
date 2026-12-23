@@ -4,13 +4,18 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use einkaufen_core::{Dish, Need, all_meals, all_recipes, needs, planned_dishes, short_day, take_over};
+use einkaufen_core::{
+    Dish, Need, all_meals, all_recipes, needs, planned_dishes, published_meal, published_recipe, short_day, take_over,
+};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use mahlzeiten_core::MealPlan;
 use recipes::shopping_link::ToShopping;
 use spaces_core::Error;
 use spaces_web::account::{ForeignSpace, read_spaces_of};
+use spaces_web::device::load_own_access;
+use spaces_web::store::open_data_store_of;
+use spaces_web::web_crypto::WebCrypto;
 
 use super::parts::{CloseButton, Modal};
 use crate::browser::{local_today, random_id};
@@ -69,13 +74,34 @@ fn collect<D>(
     }
 }
 
+/// Reads a recipe somebody published. It is not encrypted, but signed.
+async fn load_published(app: &str, space: &str, id: &str) -> Result<Option<Dish>, Error> {
+    let token = load_own_access().ok_or_else(|| Error::Other("Dafür musst du angemeldet sein.".into()))?;
+    if app == "meals" {
+        let store = open_data_store_of(&mahlzeiten_core::SPACE_APP, &token);
+        let found = mahlzeiten_core::storage::public_recipes::read_recipe(&*store, &WebCrypto, space, id).await?;
+        Ok(found.map(|r| published_meal(&r.recipe)))
+    } else {
+        let store = open_data_store_of(&backen_core::SPACE_APP, &token);
+        let found = backen_core::storage::public::read_recipe(&*store, &WebCrypto, space, id).await?;
+        Ok(found.map(|r| published_recipe(&r.recipe)))
+    }
+}
+
 /// Reads what can be chosen, or only the space something was sent from.
 async fn load(take: &Take, today: &str) -> Result<Sources, Error> {
     let mut found = Sources::default();
+    if let Take::Sent(ToShopping::Published { app, space, id }) = take {
+        let all = load_published(app, space, id).await?.into_iter().collect();
+        found.list.push(Source { title: String::new(), planned: vec![], all });
+        return Ok(found);
+    }
     let (app, only) = match take {
         Take::Choose => (None, None),
         Take::Sent(ToShopping::Planned { space }) => (Some("meals"), Some(space.as_str())),
-        Take::Sent(ToShopping::Recipe { app, space, .. }) => (Some(app.as_str()), Some(space.as_str())),
+        Take::Sent(ToShopping::Recipe { app, space, .. } | ToShopping::Published { app, space, .. }) => {
+            (Some(app.as_str()), Some(space.as_str()))
+        }
     };
     if app.is_none_or(|a| a == "meals") {
         let spaces = read_spaces_of::<MealPlan>(&mahlzeiten_core::SPACE_APP, only).await?;
@@ -396,7 +422,7 @@ pub fn TakeDialog(take: Take, #[prop(into)] on_close: Callback<()>) -> impl Into
                         }
                     }
                 }
-                Take::Sent(ToShopping::Recipe { id, .. }) => {
+                Take::Sent(ToShopping::Recipe { id, .. } | ToShopping::Published { id, .. }) => {
                     match found.list.into_iter().flat_map(|s| s.all).find(|d| d.id == *id) {
                         Some(dish) if dish.has_ingredients() => Step::Check(vec![dish]),
                         Some(_) => Step::Nothing("Das Rezept hat keine Zutaten als Text."),
