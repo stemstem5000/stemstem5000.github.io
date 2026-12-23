@@ -23,6 +23,34 @@ pub struct Item {
     /// In the cart.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub done: bool,
+    /// A remark for whoever shops: «die grosse Packung».
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
+    /// The dish it was taken over from; None for what somebody typed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Origin>,
+}
+
+/// Where an item comes from: a dish, and the line in its recipe.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Origin {
+    pub dish: String,
+    /// The day it is planned for; None if it was taken from the recipe itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub date: Option<String>,
+    /// As written in the recipe: nothing gets lost that was not understood.
+    pub line: String,
+}
+
+/// A planned dish whose ingredients were taken over already.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Taken {
+    /// The household in Kochen (its space).
+    pub plan: String,
+    pub date: String,
+    pub slot: String,
+    /// Another dish on the same day is not taken over yet.
+    pub meal: String,
 }
 
 /// What the list remembers about an article, for the suggestions and the departments.
@@ -36,6 +64,17 @@ pub struct Article {
     /// In how many finished shopping trips it was bought.
     #[serde(default)]
     pub bought: u32,
+    /// Always in the house, so not taken over from recipes. Only if somebody
+    /// chose it; otherwise [`crate::catalog::STAPLES`] decides.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub staple: Option<bool>,
+}
+
+impl Article {
+    /// Whether there is anything to remember about it.
+    pub fn says_something(&self) -> bool {
+        self.bought > 0 || self.department.is_some() || self.staple.is_some()
+    }
 }
 
 /// A part of the shop, e.g. «Milch & Käse».
@@ -52,6 +91,8 @@ pub struct ShoppingList {
     pub articles: Vec<Article>,
     /// In the order they are passed in the shop.
     pub departments: Vec<Department>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub taken: Vec<Taken>,
 }
 
 /// The departments a new list starts with; [`crate::catalog`] knows them by their id.
@@ -75,5 +116,6 @@ pub fn create_empty_list() -> ShoppingList {
             .iter()
             .map(|(id, name)| Department { id: (*id).into(), name: (*name).into() })
             .collect(),
+        taken: vec![],
     }
 }

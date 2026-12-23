@@ -16,6 +16,7 @@ use einkaufen_core::links::{SpaceRequest, parse_request};
 use einkaufen_core::storage::document::{create_document, file_name_for};
 use einkaufen_core::{ShoppingList, create_empty_list};
 use leptos::prelude::*;
+use recipes::shopping_link::ToShopping;
 use spaces_web::components::admin::AdminView;
 use spaces_web::components::gate::Starter;
 use spaces_web::components::login_gate::LoginGate;
@@ -27,6 +28,7 @@ use browser::{load_setting, location_hash, now_iso, replace_url, store_setting};
 use components::local_workspace::LocalWorkspace;
 use components::shared_workspace::SharedWorkspace;
 use components::start_screen::StartScreen;
+use components::take_dialog::{Take, Waiting};
 use doc_editor::Session;
 
 const STARTER: Starter<ShoppingList> = Starter { option: None, document: |_| create_empty_list(), suggest: None };
@@ -50,14 +52,27 @@ fn admin_view() -> Option<View> {
     parse_request(&hash).map(|request| View::Admin(Some(request)))
 }
 
+/// Something sent by Kochen or Backen: waits until a list is open. True if there was something.
+fn take_sent(waiting: Waiting) -> bool {
+    let Some(sent) = ToShopping::from_hash(&location_hash()) else { return false };
+    // Reloading the page does not bring it again.
+    replace_url(&path_only());
+    waiting.0.set(Some(Take::Sent(sent)));
+    true
+}
+
 /// Where the app opens: the admin area, the start page for a link, the online list last used, or the start page.
-fn initial_view(spaces: Spaces) -> View {
+fn initial_view(spaces: Spaces, waiting: Waiting) -> View {
     if let Some(admin) = admin_view() {
         return admin;
     }
     if take_link_from_url(spaces) {
         return View::Start;
     }
+    if is_online() && spaces.active().is_some() && take_sent(waiting) {
+        return View::Shared;
+    }
+    take_sent(waiting);
     if is_online() && spaces.active().is_some() && load_setting(LAST_MODE_KEY).as_deref() != Some("local") {
         View::Shared
     } else {
@@ -75,13 +90,17 @@ fn new_session(name: &str, list: ShoppingList) -> Session {
 #[component]
 fn App() -> impl IntoView {
     let spaces = Spaces::load();
-    let view = RwSignal::new_local(initial_view(spaces));
+    let waiting = Waiting(RwSignal::new(None));
+    provide_context(waiting);
+    let view = RwSignal::new_local(initial_view(spaces, waiting));
 
     let on_hash = window_event_listener_untyped("hashchange", move |_| {
         if let Some(admin) = admin_view() {
             view.set(admin);
         } else if take_link_from_url(spaces) {
             view.set(View::Start);
+        } else {
+            take_sent(waiting);
         }
     });
     on_cleanup(move || on_hash.remove());
@@ -110,6 +129,9 @@ fn App() -> impl IntoView {
 
     let start_screen = move || {
         view! {
+            {move || waiting.0.with(|w| matches!(w, Some(Take::Sent(_)))).then(|| view! {
+                <p class="banner sent-note" role="status">"Öffne oder erstelle eine Liste, dann kommen die Zutaten."</p>
+            })}
             <StartScreen
                 working_copy=working_copy::load_working_copy()
                 spaces

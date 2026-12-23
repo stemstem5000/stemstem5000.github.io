@@ -4,8 +4,10 @@ use einkaufen_core::quantity::{format_quantity, parse_entry};
 use einkaufen_core::{Group, add_entries, finish_shopping, frequent, groups, open_by_department, set_done, suggest};
 use leptos::html;
 use leptos::prelude::*;
+use spaces_web::account::signed_in_user;
 
 use super::item_dialog::ItemDialog;
+use super::take_dialog::{Take, TakeDialog, Waiting};
 use crate::browser::{clear_after_a_moment, random_id};
 use crate::list_ctx::use_list;
 
@@ -113,12 +115,20 @@ fn Row(group: Group, on_edit: Callback<Group>) -> impl IntoView {
     let key = group.key.clone();
     let edit_label = format!("{} bearbeiten", group.name);
     let (name, quantity) = (group.name.clone(), group.quantity.clone());
+    let note = (!group.note.is_empty()).then(|| view! { <span class="item__note">{group.note.clone()}</span> });
+    let mut dishes: Vec<String> = vec![];
+    for origin in &group.origins {
+        if !dishes.contains(&origin.dish) {
+            dishes.push(origin.dish.clone());
+        }
+    }
+    let dishes = (!dishes.is_empty()).then(|| view! { <span class="item__origin">{dishes.join(" · ")}</span> });
     view! {
         <li class="item" class:item--done=done>
             <button type="button" class="item__check" role="checkbox" aria-checked=done.to_string()
                 on:click=move |_| ctx.edit_step(|list| set_done(list, &key, !done))>
                 <span class="item__box" aria-hidden="true">{done.then_some("✓")}</span>
-                <span class="item__name">{name}</span>
+                <span class="item__name"><span class="item__title">{name}</span>{note}{dishes}</span>
                 <span class="item__quantity">{quantity}</span>
             </button>
             <button type="button" class="item__edit" aria-label=edit_label on:click=move |_| on_edit.run(group.clone())>"⋯"</button>
@@ -130,6 +140,7 @@ fn Row(group: Group, on_edit: Callback<Group>) -> impl IntoView {
 pub fn ListView() -> impl IntoView {
     let ctx = use_list();
     let editing = RwSignal::new(None::<Group>);
+    let waiting = expect_context::<Waiting>();
     let on_edit = Callback::new(move |group| editing.set(Some(group)));
     // Only what changes the view draws it again, not every edit.
     let open = Memo::new(move |_| ctx.list.with(open_by_department));
@@ -141,6 +152,12 @@ pub fn ListView() -> impl IntoView {
     view! {
         <div class="shopping">
             <AddForm />
+            // Kochen and Backen are read with the account.
+            {signed_in_user().is_some().then(|| view! {
+                <button type="button" class="button take-open" on:click=move |_| waiting.0.set(Some(Take::Choose))>
+                    "Aus Kochen und Backen übernehmen"
+                </button>
+            })}
             {move || {
                 let open = open.get();
                 if open.is_empty() {
@@ -167,6 +184,7 @@ pub fn ListView() -> impl IntoView {
                     </section>
                 })
             }}
+            {move || waiting.0.get().map(|take| view! { <TakeDialog take on_close=move || waiting.0.set(None) /> })}
             {move || editing.get().map(|group| view! { <ItemDialog group on_close=move || editing.set(None) /> })}
         </div>
     }

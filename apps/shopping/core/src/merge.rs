@@ -5,7 +5,7 @@
 use spaces_core::merge::{merge_keyed, pick_fields};
 
 use crate::catalog::article_key;
-use crate::model::{Department, ShoppingList};
+use crate::model::{Department, ShoppingList, Taken};
 
 fn merge_departments(base: &[Department], mine: &[Department], theirs: &[Department]) -> Vec<Department> {
     let ids = |list: &[Department]| list.iter().map(|d| d.id.clone()).collect::<Vec<_>>();
@@ -23,5 +23,6 @@ pub fn merge_lists(base: &ShoppingList, mine: &ShoppingList, theirs: &ShoppingLi
         items: merge_keyed(&base.items, &mine.items, &theirs.items, |i| i.id.clone(), pick_fields),
         articles: merge_keyed(&base.articles, &mine.articles, &theirs.articles, |a| article_key(&a.name), pick_fields),
         departments: merge_departments(&base.departments, &mine.departments, &theirs.departments),
+        taken: merge_keyed(&base.taken, &mine.taken, &theirs.taken, Taken::clone, pick_fields),
     }
 }

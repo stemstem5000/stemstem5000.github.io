@@ -9,10 +9,10 @@ pub mod edits;
 pub mod emoji;
 pub mod examples;
 pub mod format;
+pub use recipes::recipe_text;
 pub use spaces_core::links;
 pub mod merge;
 pub mod model;
-pub mod recipe_text;
 pub mod storage;
 pub mod validation;
 

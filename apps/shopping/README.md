@@ -1,7 +1,7 @@
 # Einkaufen
 
-Die gemeinsame Einkaufsliste, in Rust als WebAssembly im Browser. Was noch kommt (Zutaten aus
-Kochen und Backen übernehmen), steht in [`PLAN-einkaufen.md`](../../PLAN-einkaufen.md).
+Die gemeinsame Einkaufsliste, in Rust als WebAssembly im Browser. Was noch kommt (Reihenfolge
+pro Laden), steht in [`PLAN-einkaufen.md`](../../PLAN-einkaufen.md).
 
 **Website:** https://stemstem5000.github.io/shopping/
 
@@ -15,6 +15,13 @@ Kochen und Backen übernehmen), steht in [`PLAN-einkaufen.md`](../../PLAN-einkau
   Tippen kommen Vorschläge: zuerst, was oft gekauft wird, dann aus dem eingebauten Verzeichnis.
 - **Zusammenzählen**: Der gleiche Artikel ist eine Zeile («Zwiebel» und «Zwiebeln» auch). Umgerechnet
   werden nur g/kg und ml/cl/dl/l, anderes steht nebeneinander («2 EL + 1 dl»).
+- **Zutaten aus Kochen und Backen**: «Aus Kochen und Backen übernehmen» zeigt, was geplant ist, und die Namen
+  aller Gerichte und Rezepte; ein Knopf nimmt alles Geplante. In Kochen (beim Plan und beim Gericht) und in
+  Backen (beim Rezept) führt «Auf die Einkaufsliste» hierher. Danach kommt die Übersicht aller Zutaten:
+  Menge pro Gericht ½× bis 2×, abwählen, was da ist. Was «Immer im Haus» ist (Salz, Öl, Pfeffer, Wasser;
+  änderbar unter «Abteilungen»), ist schon abgewählt. Übernommene Gerichte sind markiert. Braucht ein Konto
+  und Verbindung; Einkaufen liest nur und speichert in Kochen und Backen nichts.
+- **Kommentar** zu jedem Artikel («die grosse Packung»), unter «⋯».
 - **Abteilungen** in der Reihenfolge des Ladens, umbenennbar und verschiebbar. Wer einen Artikel in
   eine andere Abteilung nimmt, tut es für alle und dauerhaft.
 - **Abhaken**: Was im Wagen ist, rutscht nach unten; «Einkauf fertig» räumt es weg und merkt sich,
@@ -28,7 +35,7 @@ Kochen und Backen übernehmen), steht in [`PLAN-einkaufen.md`](../../PLAN-einkau
 
 | Ordner | Inhalt |
 |---|---|
-| `core/` | Datenmodell, Mengen (`quantity.rs`), Verzeichnis der Artikel (`catalog.rs`), Anzeige und Vorschläge (`view.rs`), Zusammenführen, Dateiformat. Reines Rust, Tests in `core/tests/`. |
+| `core/` | Datenmodell, Mengen (`quantity.rs`), Verzeichnis der Artikel (`catalog.rs`), Zutatenzeilen (`ingredients.rs`), Gerichte und Übernehmen (`dishes.rs`, `take.rs`), Anzeige und Vorschläge (`view.rs`), Zusammenführen, Dateiformat. Reines Rust, Tests in `core/tests/`. |
 | `web/` | Oberfläche mit [Leptos](https://leptos.dev) (CSR). Entsperren, Speichern, Einladen, Umschalter und Admin kommen aus `spaces-web`. |
 | `assets/` | Stylesheet, Icons, Manifest und `boot.js`. Die SVG-Quelle des Icons liegt in `apps/hub/assets/icons/src/einkaufen.svg`. |
 
@@ -45,6 +52,8 @@ trunk serve                    # http://localhost:8080
 
 Im Entwicklungs-Build gibt es einen Speicher im Browser statt GitHub: unter `#admin` mit dem Token
 `dev` einen Zugangslink erstellen und öffnen.
+
+Wie Zutatenzeilen gelesen werden, zeigt `cargo run -p einkaufen-core --example zutaten < zutaten.txt`.
 
 ## Veröffentlichen
 

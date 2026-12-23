@@ -19,7 +19,7 @@ use spaces_core::account::{
 use spaces_core::links::AccessGrant;
 use spaces_core::crypto::{Crypto, DEFAULT_ITERATIONS, KdfParams, PublicJwk};
 use spaces_core::invites::move_person;
-use spaces_core::space::Member;
+use spaces_core::space::{Member, Space, SpaceDocument, load_space};
 use spaces_core::device::SpaceList;
 use wasm_bindgen::JsCast;
 use web_sys::CryptoKey;
@@ -27,10 +27,10 @@ use web_sys::CryptoKey;
 use crate::browser::{load_setting, now_iso, remove_setting, setting_keys, store_setting};
 use crate::config::{SpaceApp, app};
 use crate::device::{
-    StoredKey, access_expiry, clear_own_access, load_own_access, load_spaces, store_grant, store_key, token_expiry,
+    StoredKey, access_expiry, clear_own_access, load_own_access, load_seen_revision_of, load_spaces, store_grant, store_key, token_expiry,
 };
 use crate::idb::KeyValueDb;
-use crate::store::{Store, fetch_published_login, open_account_store, open_ticket_store};
+use crate::store::{Store, fetch_published_login, open_account_store, open_data_store_of, open_ticket_store};
 use crate::web_crypto::WebCrypto;
 
 const USER_KEY: &str = "spaces:user";
@@ -495,6 +495,46 @@ pub async fn key_from_account(id: &str) -> Option<StoredKey> {
 pub async fn account_spaces() -> Result<Vec<(String, String)>, Error> {
     let Some(account) = current().await? else { return Ok(Vec::new()) };
     Ok(account.keyring.spaces_of(app().data_dir).map(|e| (e.id.clone(), e.name.clone())).collect())
+}
+
+/// A space of another app, as it was read.
+pub struct ForeignSpace<D> {
+    pub id: String,
+    pub name: String,
+    pub content: Result<D, Error>,
+}
+
+/// Reads the account's spaces of another app (or only the one with the id
+/// `only`), e.g. the meal plan for the shopping list. Nothing is written or
+/// kept on the device. Needs a connection.
+pub async fn read_spaces_of<D: SpaceDocument>(
+    other: &'static SpaceApp,
+    only: Option<&str>,
+) -> Result<Vec<ForeignSpace<D>>, Error> {
+    // Its key may have changed, or the space may be new, since this page was opened.
+    reload().await?;
+    let (Some(account), Some(token)) = (current().await?, load_own_access()) else {
+        return Err(Error::Other("Dafür musst du angemeldet sein.".into()));
+    };
+    let store = open_data_store_of(other, &token);
+    let entries = account.keyring.spaces_of(other.data_dir).filter(|e| only.is_none_or(|id| e.id == id));
+    let reads = entries.map(|entry| {
+        let store = store.clone();
+        async move {
+            let read = async {
+                let space = Space { id: entry.id.clone(), key: entry_key(&WebCrypto, entry).await? };
+                let seen = load_seen_revision_of(other, &entry.id, &entry.salt);
+                load_space::<_, D>(&*store, &WebCrypto, &space, seen).await?.ok_or(Error::MissingSpace)
+            };
+            let (name, content) = match read.await {
+                Ok(synced) if !synced.name.is_empty() => (synced.name, Ok(synced.document)),
+                Ok(synced) => (entry.name.clone(), Ok(synced.document)),
+                Err(error) => (entry.name.clone(), Err(error)),
+            };
+            ForeignSpace { id: entry.id.clone(), name, content }
+        }
+    });
+    Ok(futures_util::future::join_all(reads).await)
 }
 
 /// Signs this device out of the account and every app: forgets the token,

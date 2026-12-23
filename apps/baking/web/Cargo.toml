@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 backen-core.workspace = true
+recipes.workspace = true
 spaces-core.workspace = true
 spaces-web.workspace = true
 serde.workspace = true

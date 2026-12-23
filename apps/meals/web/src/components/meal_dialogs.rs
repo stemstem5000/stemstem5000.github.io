@@ -1,6 +1,8 @@
 //! Reading a meal, and changing it. Every change applies at once (and is saved like any other change).
 
 use leptos::prelude::*;
+use recipes::shopping_link::ToShopping;
+use spaces_web::components::handover::{HandoverLink, use_handover};
 use leptos::task::spawn_local;
 use mahlzeiten_core::labels::{EFFORTS, FREQUENCIES};
 use mahlzeiten_core::recipe_text::MAX_INGREDIENTS_LENGTH;
@@ -84,7 +86,17 @@ pub fn MealDetail(
         })
     };
     let favorite = Signal::derive(move || meal.with(|m| m.as_ref().is_some_and(Meal::is_favorite)));
+    let meal_id = id.clone();
     let toggle_favorite = move |()| ctx.edit_step(|p| update_meal(p, &id, |m| m.set_favorite(!m.is_favorite())));
+    // Einkaufen reads the ingredients from the online plan.
+    let to_list = move || {
+        let handover = use_handover()?;
+        meal.with(|m| m.as_ref().is_some_and(|m| !m.ingredients.trim().is_empty())).then(|| {
+            let (space, id) = (handover.space_id.get_value(), meal_id.clone());
+            let href = ToShopping::Recipe { app: "meals".into(), space, id }.href();
+            view! { <HandoverLink handover href label="Auf die Einkaufsliste" /> }
+        })
+    };
     let edit_label = move || {
         if meal.with(|m| m.as_ref().is_some_and(|m| m.source.is_some())) { "Planung anpassen" } else { "Bearbeiten" }
     };
@@ -105,6 +117,7 @@ pub fn MealDetail(
                 <PublishPanel meal=meal />
                 <div class="modal__actions">
                     <button type="button" class="button button--primary" on:click=move |_| on_edit.run(())>{edit_label}</button>
+                    {to_list}
                     <button type="button" class="button button--ghost" on:click=move |_| on_close.run(())>"Schliessen"</button>
                 </div>
             </div>

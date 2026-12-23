@@ -1,6 +1,8 @@
 //! The departments in the order of the shop, and what the list remembers.
 
-use einkaufen_core::{OTHER, add_department, forget_article, move_department, remove_department, rename_department};
+use einkaufen_core::{
+    OTHER, add_department, forget_article, move_department, remove_department, rename_department, set_staple,
+};
 use leptos::prelude::*;
 use spaces_web::components::workspace::fold;
 
@@ -76,6 +78,53 @@ fn KnownArticles() -> impl IntoView {
     )
 }
 
+/// What is not taken over from recipes.
+#[component]
+fn Staples() -> impl IntoView {
+    let ctx = use_list();
+    let names = Memo::new(move |_| ctx.list.with(|l| l.staples()));
+    let count = Signal::derive(move || names.with(|n| if n.is_empty() { "nichts".to_owned() } else { n.join(", ") }));
+    let new_name = RwSignal::new(String::new());
+    let add = move |ev: leptos::ev::SubmitEvent| {
+        ev.prevent_default();
+        let name = new_name.get_untracked().trim().to_owned();
+        if !name.is_empty() {
+            ctx.edit_step(|list| set_staple(list, &name, true));
+            new_name.set(String::new());
+        }
+    };
+    let rows = move || {
+        names
+            .get()
+            .into_iter()
+            .map(|name| {
+                let label = format!("{name} nicht mehr immer im Haus");
+                let shown = name.clone();
+                view! {
+                    <li class="known__item">
+                        {shown}
+                        <button type="button" class="known__forget" aria-label=label
+                            on:click=move |_| ctx.edit_step(|list| set_staple(list, &name, false))>"✕"</button>
+                    </li>
+                }
+            })
+            .collect_view()
+    };
+    fold(
+        "Immer im Haus",
+        count,
+        view! {
+            <p class="muted">"Ist beim Übernehmen aus Rezepten schon abgewählt."</p>
+            <ul class="known">{rows}</ul>
+            <form class="add__row" on:submit=add>
+                <input aria-label="Immer im Haus" placeholder="Z. B. Zucker" maxlength="100"
+                    prop:value=move || new_name.get() on:input=move |ev| new_name.set(event_target_value(&ev)) />
+                <button type="submit" class="button" disabled=move || new_name.with(|n| n.trim().is_empty())>"Hinzufügen"</button>
+            </form>
+        },
+    )
+}
+
 #[component]
 pub fn Departments() -> impl IntoView {
     let ctx = use_list();
@@ -104,6 +153,7 @@ pub fn Departments() -> impl IntoView {
                     <button type="submit" class="button" disabled=is_empty>"Hinzufügen"</button>
                 </form>
             </section>
+            <Staples />
             <KnownArticles />
         </div>
     }

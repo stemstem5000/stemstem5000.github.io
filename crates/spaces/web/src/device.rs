@@ -102,14 +102,19 @@ pub fn clear_access() {
 
 // What this device has seen, to notice files that were reset or forged later.
 
-fn revision_key(space_id: &str) -> String {
-    app().key(&format!("revision:{space_id}"))
+fn revision_key(app: &SpaceApp, space_id: &str) -> String {
+    app.key(&format!("revision:{space_id}"))
 }
 
 /// The highest revision of the space this device has seen. Bound to the
 /// key's salt: a space set up anew starts counting again.
 pub fn load_seen_revision(space_id: &str, salt: &str) -> u64 {
-    let Some(raw) = load_setting(&revision_key(space_id)) else { return 0 };
+    load_seen_revision_of(app(), space_id, salt)
+}
+
+/// The same for a space of any app.
+pub fn load_seen_revision_of(app: &SpaceApp, space_id: &str, salt: &str) -> u64 {
+    let Some(raw) = load_setting(&revision_key(app, space_id)) else { return 0 };
     let Ok(raw) = serde_json::from_str::<serde_json::Value>(&raw) else { return 0 };
     if raw["salt"].as_str() == Some(salt) { raw["revision"].as_u64().unwrap_or(0) } else { 0 }
 }
@@ -120,7 +125,7 @@ pub fn store_seen_revision(space_id: &str, salt: &str, revision: u64) {
     }
     let value = serde_json::json!({ "salt": salt, "revision": revision });
     // Storage full or disabled: the check is weaker, the app still works.
-    store_setting(&revision_key(space_id), &value.to_string());
+    store_setting(&revision_key(app(), space_id), &value.to_string());
 }
 
 // Who uses this device, and when its tokens expire. Shared by all apps.

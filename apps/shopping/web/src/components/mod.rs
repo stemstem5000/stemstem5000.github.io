@@ -6,3 +6,4 @@ pub mod local_workspace;
 pub mod parts;
 pub mod shared_workspace;
 pub mod start_screen;
+pub mod take_dialog;

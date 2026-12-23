@@ -131,6 +131,7 @@ name = "backen-core"
 version = "0.1.0"
 dependencies = [
  "futures-util",
+ "recipes",
  "serde",
  "serde_json",
  "serde_path_to_error",
@@ -148,6 +149,7 @@ dependencies = [
  "futures-util",
  "js-sys",
  "leptos",
+ "recipes",
  "serde",
  "serde_json",
  "spaces-core",
@@ -539,6 +541,9 @@ dependencies = [
 name = "einkaufen-core"
 version = "0.1.0"
 dependencies = [
+ "backen-core",
+ "mahlzeiten-core",
+ "recipes",
  "serde",
  "serde_json",
  "serde_path_to_error",
@@ -549,10 +554,13 @@ dependencies = [
 name = "einkaufen-web"
 version = "0.1.0"
 dependencies = [
+ "backen-core",
  "console_error_panic_hook",
  "einkaufen-core",
  "js-sys",
  "leptos",
+ "mahlzeiten-core",
+ "recipes",
  "serde",
  "serde_json",
  "spaces-core",
@@ -1260,6 +1268,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "futures-util",
+ "recipes",
  "serde",
  "serde_json",
  "serde_path_to_error",
@@ -1277,6 +1286,7 @@ dependencies = [
  "js-sys",
  "leptos",
  "mahlzeiten-core",
+ "recipes",
  "serde",
  "serde_json",
  "spaces-core",
@@ -1634,6 +1644,10 @@ dependencies = [
  "quote",
  "syn 2.0.119",
 ]
+
+[[package]]
+name = "recipes"
+version = "0.1.0"
 
 [[package]]
 name = "regex"

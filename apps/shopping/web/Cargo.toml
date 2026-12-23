@@ -8,6 +8,9 @@ publish.workspace = true
 
 [dependencies]
 einkaufen-core.workspace = true
+mahlzeiten-core.workspace = true
+backen-core.workspace = true
+recipes.workspace = true
 spaces-core.workspace = true
 spaces-web.workspace = true
 serde.workspace = true

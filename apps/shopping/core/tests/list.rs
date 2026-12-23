@@ -245,3 +245,28 @@ fn a_downloaded_copy_opens_as_a_new_file() {
     assert_eq!(document.name, "Zuhause");
     assert_eq!(latest_revision(&document).list, list);
 }
+
+#[test]
+fn a_remark_belongs_to_the_line() {
+    let mut list = list_with("2 l Milch, 1 l Milch, Brot");
+    set_note(&mut list, "milch", false, "  nur Bio ");
+    assert_eq!(groups(&list, false)[0].note, "nur Bio");
+    // What somebody else noted on the same article is not lost.
+    list.items[1].note = "die grosse Packung".into();
+    assert_eq!(groups(&list, false)[0].note, "nur Bio · die grosse Packung");
+    edit_group(&mut list, "milch", false, "Milch", Some("4 l"));
+    assert_eq!(groups(&list, false)[0].note, "nur Bio · die grosse Packung");
+    assert_eq!(validate_list(&list).unwrap(), list);
+    set_note(&mut list, "milch", false, "");
+    assert_eq!(groups(&list, false)[0].note, "");
+}
+
+#[test]
+fn a_remark_and_a_tick_at_the_same_time_both_stay() {
+    let base = list_with("Milch");
+    let (mut mine, mut theirs) = (base.clone(), base.clone());
+    set_note(&mut mine, "milch", false, "nur Bio");
+    set_done(&mut theirs, "milch", true);
+    let merged = merge_lists(&base, &mine, &theirs);
+    assert_eq!((merged.items[0].note.as_str(), merged.items[0].done), ("nur Bio", true));
+}

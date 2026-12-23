@@ -3,9 +3,9 @@
 use crate::catalog::article_key;
 use crate::model::{Article, Department, Item, OTHER, ShoppingList};
 use crate::quantity::{parse_entry, parse_quantity};
-use crate::validation::{MAX_ARTICLES, MAX_NAME_LENGTH, MAX_UNIT_LENGTH};
+use crate::validation::{MAX_ARTICLES, MAX_NAME_LENGTH, MAX_NOTE_LENGTH, MAX_UNIT_LENGTH};
 
-fn shortened(text: &str, max: usize) -> String {
+pub(crate) fn shortened(text: &str, max: usize) -> String {
     text.chars().take(max).collect::<String>().trim().to_owned()
 }
 
@@ -36,7 +36,15 @@ pub fn add_entries(list: &mut ShoppingList, text: &str, mut new_id: impl FnMut()
             already.push(name);
             continue;
         }
-        list.items.push(Item { id: new_id(), name, amount: quantity.amount, unit: quantity.unit, done: false });
+        list.items.push(Item {
+            id: new_id(),
+            name,
+            amount: quantity.amount,
+            unit: quantity.unit,
+            done: false,
+            note: String::new(),
+            origin: None,
+        });
     }
     already
 }
@@ -52,12 +60,39 @@ pub fn remove_group(list: &mut ShoppingList, key: &str, done: bool) {
     list.items.retain(|i| i.done != done || i.key() != key);
 }
 
+/// The remarks of several items as one text, each only once.
+pub(crate) fn joined_notes<'a>(items: impl Iterator<Item = &'a Item>) -> String {
+    let mut notes: Vec<&str> = vec![];
+    for note in items.map(|i| i.note.as_str()).filter(|n| !n.is_empty()) {
+        if !notes.contains(&note) {
+            notes.push(note);
+        }
+    }
+    notes.join(" · ")
+}
+
+/// Sets the remark of a line; empty takes it away.
+pub fn set_note(list: &mut ShoppingList, key: &str, done: bool, note: &str) {
+    let mut note = shortened(note, MAX_NOTE_LENGTH);
+    for item in list.items.iter_mut().filter(|i| i.done == done && i.key() == key) {
+        // On the first item, so it is there once.
+        item.note = std::mem::take(&mut note);
+    }
+}
+
 /// Changes a line. A new quantity stands for all of its items, so they become one.
 pub fn edit_group(list: &mut ShoppingList, key: &str, done: bool, name: &str, quantity: Option<&str>) {
     let name = shortened(name, MAX_NAME_LENGTH);
     let in_group = |i: &Item| i.done == done && i.key() == key;
     let Some(first) = list.items.iter().find(|i| in_group(i)).map(|i| i.id.clone()) else { return };
     if quantity.is_some() {
+        // The new quantity is no longer the one of a single dish.
+        let several = list.items.iter().filter(|i| in_group(i)).count() > 1;
+        let note = joined_notes(list.items.iter().filter(|i| in_group(i)));
+        if several && let Some(item) = list.items.iter_mut().find(|i| i.id == first) {
+            item.origin = None;
+            item.note = shortened(&note, MAX_NOTE_LENGTH);
+        }
         list.items.retain(|i| !in_group(i) || i.id == first);
     }
     for item in list.items.iter_mut().filter(|i| i.done == done && i.key() == key) {
@@ -75,7 +110,7 @@ pub fn edit_group(list: &mut ShoppingList, key: &str, done: bool, name: &str, qu
 fn article_mut<'a>(list: &'a mut ShoppingList, name: &str) -> &'a mut Article {
     let key = article_key(name);
     let index = list.articles.iter().position(|a| article_key(&a.name) == key).unwrap_or_else(|| {
-        list.articles.push(Article { name: name.trim().to_owned(), department: None, bought: 0 });
+        list.articles.push(Article { name: name.trim().to_owned(), department: None, bought: 0, staple: None });
         list.articles.len() - 1
     });
     &mut list.articles[index]
@@ -85,6 +120,13 @@ fn article_mut<'a>(list: &'a mut ShoppingList, name: &str) -> &'a mut Article {
 pub fn set_department(list: &mut ShoppingList, name: &str, department: &str) {
     if list.department_id(name) != department {
         article_mut(list, name).department = Some(department.to_owned());
+    }
+}
+
+/// Whether an article is always in the house, from now on.
+pub fn set_staple(list: &mut ShoppingList, name: &str, staple: bool) {
+    if list.is_staple(name) != staple {
+        article_mut(list, name).staple = Some(staple);
     }
 }
 
@@ -101,7 +143,7 @@ pub fn finish_shopping(list: &mut ShoppingList) {
     list.items.retain(|i| !i.done);
     // Far beyond what a household buys; the rarest go first.
     if list.articles.len() > MAX_ARTICLES {
-        list.articles.sort_by_key(|a| std::cmp::Reverse((a.department.is_some(), a.bought)));
+        list.articles.sort_by_key(|a| std::cmp::Reverse((a.department.is_some() || a.staple.is_some(), a.bought)));
         list.articles.truncate(MAX_ARTICLES);
     }
 }
@@ -142,5 +184,5 @@ pub fn remove_department(list: &mut ShoppingList, id: &str) {
             article.department = None;
         }
     }
-    list.articles.retain(|a| a.bought > 0 || a.department.is_some());
+    list.articles.retain(Article::says_something);
 }

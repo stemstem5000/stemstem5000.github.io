@@ -3,18 +3,23 @@
 //! Rust and tested with `cargo test`.
 
 pub mod catalog;
+pub mod dishes;
 pub mod edits;
+pub mod ingredients;
 pub mod merge;
 pub mod model;
 pub mod quantity;
 pub mod storage;
+pub mod take;
 pub mod validation;
 pub mod view;
 
+pub use dishes::*;
 pub use edits::*;
 pub use merge::merge_lists;
 pub use model::*;
 pub use spaces_core::links;
+pub use take::*;
 pub use validation::{ValidationIssue, ValidationResult, validate_list, validate_list_value};
 pub use view::*;
 

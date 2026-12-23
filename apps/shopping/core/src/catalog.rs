@@ -59,6 +59,9 @@ const ARTICLES: &[(&str, &str)] = &[
     ),
 ];
 
+/// In every kitchen, unless somebody says otherwise. Water comes from the tap.
+pub const STAPLES: [&str; 6] = ["Salz", "Pfeffer", "Öl", "Olivenöl", "Rapsöl", "Wasser"];
+
 struct Entry {
     name: &'static str,
     department: &'static str,
@@ -101,6 +104,11 @@ pub fn article_key(name: &str) -> String {
         Some(index) => catalog().entries[*index].name.to_lowercase(),
         None => name,
     }
+}
+
+/// Whether the catalog has exactly this name, in any of its spellings.
+pub fn is_known(name: &str) -> bool {
+    catalog().spellings.contains_key(&clean(name))
 }
 
 /// The names of all known articles.

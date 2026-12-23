@@ -31,6 +31,15 @@ const UNITS: &[(&str, &str, &[&str])] = &[
     ("Scheibe", "Scheiben", &["tranche", "tranchen"]),
     ("Zehe", "Zehen", &[]),
     ("Prise", "Prisen", &[]),
+    ("Msp", "Msp", &["messerspitze", "messerspitzen"]),
+    ("Schuss", "Schuss", &[]),
+    ("Spritzer", "Spritzer", &[]),
+    ("Handvoll", "Handvoll", &[]),
+    ("Tasse", "Tassen", &[]),
+    ("Zweig", "Zweige", &["zweiglein"]),
+    ("Blatt", "Blätter", &[]),
+    ("Stange", "Stangen", &[]),
+    ("Würfel", "Würfel", &[]),
 ];
 
 /// Units that can be converted: their base unit and how much of it one is.
@@ -42,11 +51,13 @@ fn base_of(unit: &str) -> Option<(&'static str, f64)> {
         "cl" => Some(("ml", 10.0)),
         "dl" => Some(("ml", 100.0)),
         "l" => Some(("ml", 1000.0)),
+        // «2 Stück Zwiebeln» and «1 Zwiebel» are three.
+        "Stück" => Some(("", 1.0)),
         _ => None,
     }
 }
 
-fn known_unit(word: &str) -> Option<&'static str> {
+pub(crate) fn known_unit(word: &str) -> Option<&'static str> {
     let word = word.trim_end_matches('.').to_lowercase();
     UNITS
         .iter()
@@ -77,7 +88,7 @@ fn vulgar(text: &str) -> Option<(f64, &str)> {
 }
 
 /// The number a text starts with and what follows it: «1.5», «1,5», «1/2», «½», «1½», «1 ½».
-fn leading_number(text: &str) -> Option<(f64, &str)> {
+pub(crate) fn leading_number(text: &str) -> Option<(f64, &str)> {
     let digits = |t: &str| t.bytes().take_while(u8::is_ascii_digit).count();
     let whole = digits(text);
     if whole == 0 {

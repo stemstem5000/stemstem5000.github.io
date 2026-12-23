@@ -1,6 +1,6 @@
 //! Changing one line of the list: name, quantity, department.
 
-use einkaufen_core::{Group, edit_group, remove_group, set_department};
+use einkaufen_core::{Group, edit_group, remove_group, set_department, set_note, set_staple};
 use leptos::prelude::*;
 
 use super::parts::{CloseButton, Modal};
@@ -11,12 +11,23 @@ pub fn ItemDialog(group: Group, #[prop(into)] on_close: Callback<()>) -> impl In
     let ctx = use_list();
     let name = RwSignal::new(group.name.clone());
     let quantity = RwSignal::new(group.quantity.clone());
+    let note = RwSignal::new(group.note.clone());
     // Until somebody chooses one, the department follows the name.
     let chosen = RwSignal::new(None::<String>);
     let department =
         move || chosen.get().unwrap_or_else(|| ctx.list.with(|list| name.with(|n| list.department_id(n).to_owned())));
     let departments = ctx.list.with_untracked(|list| list.departments.clone());
     let has_name = move || name.with(|n| !n.trim().is_empty());
+
+    // Until somebody changes it, it follows the name, like the department.
+    let staple = RwSignal::new(None::<bool>);
+    let is_staple = move || staple.get().unwrap_or_else(|| ctx.list.with(|list| name.with(|n| list.is_staple(n))));
+    let origins = group
+        .origins
+        .iter()
+        .map(|o| view! { <li><strong>{o.label()}</strong> ": " {o.line.clone()}</li> })
+        .collect_view();
+    let has_origins = !group.origins.is_empty();
 
     let group = StoredValue::new(group);
     let save = move |ev: leptos::ev::SubmitEvent| {
@@ -27,11 +38,18 @@ pub fn ItemDialog(group: Group, #[prop(into)] on_close: Callback<()>) -> impl In
         let group = group.get_value();
         let (name, quantity) = (name.get_untracked(), quantity.get_untracked());
         ctx.edit_step(|list| {
+            let note = note.get_untracked();
+            if note.trim() != group.note {
+                set_note(list, &group.key, group.done, &note);
+            }
             // An unchanged sum leaves the quantities it is made of alone.
             let quantity = (quantity.trim() != group.quantity).then_some(quantity.as_str());
             edit_group(list, &group.key, group.done, &name, quantity);
             if let Some(department) = chosen.get_untracked() {
                 set_department(list, &name, &department);
+            }
+            if let Some(staple) = staple.get_untracked() {
+                set_staple(list, &name, staple);
             }
         });
         on_close.run(());
@@ -63,11 +81,26 @@ pub fn ItemDialog(group: Group, #[prop(into)] on_close: Callback<()>) -> impl In
                     <input maxlength="40" autocomplete="off" placeholder="z. B. 2 l, 500 g oder ein paar" prop:value=move || quantity.get()
                         on:input=move |ev| quantity.set(event_target_value(&ev)) />
                 </label>
+                <label class="field field--text">
+                    <span class="field__label">"Kommentar"</span>
+                    <input maxlength="200" autocomplete="off" placeholder="z. B. die grosse Packung" prop:value=move || note.get()
+                        on:input=move |ev| note.set(event_target_value(&ev)) />
+                </label>
                 <label class="field">
                     <span class="field__label">"Abteilung"</span>
                     <select on:change=move |ev| chosen.set(Some(event_target_value(&ev)))>{options}</select>
                     <span class="field__hint">"Die Liste merkt sich die Abteilung für das nächste Mal."</span>
                 </label>
+                <label class="checkbox">
+                    <input type="checkbox" prop:checked=is_staple on:change=move |ev| staple.set(Some(event_target_checked(&ev))) />
+                    "Immer im Haus (aus Rezepten nicht übernehmen)"
+                </label>
+                {has_origins.then(|| view! {
+                    <div class="field">
+                        <span class="field__label">"Für"</span>
+                        <ul class="origins">{origins}</ul>
+                    </div>
+                })}
                 <div class="modal__actions">
                     <button type="submit" class="button button--primary" disabled=move || !has_name()>"Fertig"</button>
                     <button type="button" class="button button--ghost button--danger" on:click=remove>"Von der Liste nehmen"</button>

@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 use serde::de::DeserializeOwned;
 use serde_json::Value;
+use spaces_core::dates::is_iso_date;
 
 use crate::catalog::article_key;
 use crate::model::{OTHER, ShoppingList};
@@ -12,6 +13,10 @@ pub const MAX_NAME_LENGTH: usize = 100;
 pub const MAX_UNIT_LENGTH: usize = 40;
 pub const MAX_ITEMS: usize = 2_000;
 pub const MAX_ARTICLES: usize = 2_000;
+pub const MAX_NOTE_LENGTH: usize = 200;
+/// A recipe line kept with an item is cut to this.
+pub const MAX_LINE_LENGTH: usize = 200;
+pub const MAX_TAKEN: usize = 1_000;
 pub const MAX_DEPARTMENTS: usize = 50;
 
 pub use spaces_core::{ValidationIssue, js_length};
@@ -108,6 +113,11 @@ pub(crate) fn check_list(list: &ShoppingList, prefix: &str, issues: &mut Issues)
         if item.amount.is_some_and(|a| !a.is_finite() || a <= 0.0) {
             issues.add(path("amount"), "Menge ungültig");
         }
+        issues.max_length(path("note"), &item.note, MAX_NOTE_LENGTH);
+        if let Some(origin) = &item.origin {
+            issues.max_length(path("origin.dish"), &origin.dish, MAX_LINE_LENGTH);
+            issues.max_length(path("origin.line"), &origin.line, MAX_LINE_LENGTH);
+        }
     }
     let mut keys = HashSet::new();
     for (i, article) in list.articles.iter_mut().enumerate() {
@@ -116,6 +126,10 @@ pub(crate) fn check_list(list: &ShoppingList, prefix: &str, issues: &mut Issues)
     }
     // No error: a newer catalog may take two names for the same article.
     list.articles.retain(|a| keys.insert(article_key(&a.name)));
+    // Only a reminder: what is wrong or too much is left out, not an error.
+    let mut seen = HashSet::new();
+    list.taken.retain(|t| is_iso_date(&t.date) && seen.insert(t.clone()));
+    list.taken.truncate(MAX_TAKEN);
     let mut ids = HashSet::new();
     for (i, department) in list.departments.iter_mut().enumerate() {
         let path = |field: &str| join(prefix, &format!("departments.{i}.{field}"));

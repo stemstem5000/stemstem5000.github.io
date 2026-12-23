@@ -143,7 +143,7 @@ input:disabled { opacity: 0.5; }
 .mode-note { font-size: 0.85rem; margin: 20px 0 0; }
 .mode-note a { color: inherit; }
 .signed-out { margin-bottom: 20px; }
-.signed-out a.button { text-decoration: none; }
+a.button { text-decoration: none; }
 
 /* Phones */
 @media (max-width: 600px) {
@@ -364,7 +364,9 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 .item__check { flex: 1; min-width: 0; min-height: 48px; display: flex; align-items: center; gap: 12px; padding: 8px 0; border: 0; background: none; font: inherit; font-size: 1.05rem; color: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .item__check:focus-visible, .item__edit:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
 .item__box { flex: none; width: 24px; height: 24px; border: 2px solid var(--axis); border-radius: 50%; display: grid; place-items: center; font-size: 0.85rem; font-weight: 700; color: var(--accent-ink); }
-.item__name { min-width: 0; overflow-wrap: anywhere; }
+.item__name { min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.item__note { font-size: 0.88rem; line-height: 1.3; }
+.item__origin { font-size: 0.8rem; color: var(--text-secondary); line-height: 1.3; }
 .item__quantity { margin-left: auto; padding-left: 8px; text-align: right; color: var(--text-secondary); font-size: 0.95rem; font-variant-numeric: tabular-nums; }
 .item__edit { flex: none; width: 44px; margin-right: -10px; border: 0; background: none; font: inherit; font-size: 1.2rem; color: var(--text-muted); cursor: pointer; }
 @media (hover: hover) {
@@ -372,7 +374,7 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
   .item__edit:hover { color: var(--text-primary); }
 }
 .item--done .item__box { background: var(--accent); border-color: var(--accent); }
-.item--done .item__name { text-decoration: line-through; color: var(--text-secondary); }
+.item--done .item__title { text-decoration: line-through; color: var(--text-secondary); }
 
 .item-form { display: flex; flex-direction: column; gap: 14px; padding: 18px 22px 22px; }
 .item-form h2 { padding-right: 52px; min-height: 40px; display: flex; align-items: center; }
@@ -385,3 +387,27 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 .known__item { display: inline-flex; align-items: center; padding-left: 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-1); font-size: 0.9rem; }
 .known__forget { border: 0; background: none; font: inherit; color: var(--text-muted); min-width: 34px; min-height: 32px; cursor: pointer; }
 .known__forget:hover { color: var(--critical); }
+
+/* Taking ingredients over from Kochen and Backen. */
+.take-open { align-self: stretch; min-height: 44px; }
+.sent-note { max-width: 640px; margin: 16px auto 0; }
+.take { display: flex; flex-direction: column; }
+.take > h2 { margin: 0; padding: 18px 70px 10px 22px; min-height: 58px; }
+.take__body { margin: 0; padding: 4px 22px 18px; display: flex; flex-direction: column; gap: 18px; }
+.take__body h3 { margin: 0 0 6px; font-size: 0.95rem; }
+.take__body section .muted { margin: 0 0 4px; }
+.take__all { width: 100%; min-height: 44px; margin-bottom: 6px; }
+.take__foot { position: sticky; bottom: 0; display: flex; gap: 8px; padding: 12px 22px; background: var(--surface-1); border-top: 1px solid var(--grid); }
+.take__foot .button { min-height: 44px; }
+.take__foot .button--primary { flex: 1; }
+.picks { list-style: none; margin: 0; padding: 0; }
+.picks > li + li { border-top: 1px solid var(--grid); }
+.pick { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 6px 0; }
+label.pick { cursor: pointer; }
+.pick--off { color: var(--text-secondary); cursor: default; }
+.pick input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+.pick__text { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.pick__hint { font-size: 0.8rem; color: var(--text-secondary); line-height: 1.3; }
+.pick__side { text-align: right; color: var(--text-secondary); font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+.origins { list-style: none; margin: 0; padding: 0; font-size: 0.9rem; display: flex; flex-direction: column; gap: 2px; }
+.origins strong { font-weight: 600; }

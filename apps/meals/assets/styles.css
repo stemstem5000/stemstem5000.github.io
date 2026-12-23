@@ -200,7 +200,7 @@ input:disabled { opacity: 0.5; }
 .mode-note { font-size: 0.85rem; margin: 20px 0 0; }
 .mode-note a { color: inherit; }
 .signed-out { margin-bottom: 20px; }
-.signed-out a.button { text-decoration: none; }
+a.button { text-decoration: none; }
 
 /* Phones */
 @media (max-width: 600px) {
@@ -241,6 +241,7 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 /* Plan */
 .plan-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .plan-head .muted { margin: 0; }
+.plan-head__text { flex: 1 1 240px; }
 .days { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; }
 .week-divider { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); padding: 14px 0 6px; border-bottom: 1px solid var(--axis); }
 .week-divider:first-child { padding-top: 0; }

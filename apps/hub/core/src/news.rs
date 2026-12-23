@@ -16,6 +16,21 @@ pub struct News {
 pub const NEWS: &[News] = &[
     News {
         date: "2026-12-23",
+        app: "Kochen und Backen und Einkaufen",
+        title: "Zutaten direkt auf die Einkaufsliste",
+        text: "In Kochen schickst du mit einem Knopf alles Geplante auf die Einkaufsliste, in Kochen und Backen auch einzelne \
+               Rezepte. Oder du holst dir in Einkaufen, was du brauchst. Vorher siehst du alle Zutaten zusammengezählt und \
+               nimmst weg, was noch da ist.",
+    },
+    News {
+        date: "2026-12-23",
+        app: "Einkaufen",
+        title: "Kommentare auf der Einkaufsliste",
+        text: "Zu jedem Artikel kannst du etwas dazuschreiben, zum Beispiel «die grosse Packung». Tippe dafür auf «⋯» beim \
+               Artikel.",
+    },
+    News {
+        date: "2026-12-23",
         app: "Einkaufen",
         title: "Neue App: Einkaufen",
         text: "Schreib auf, was fehlt, zum Beispiel «2 l Milch, Brot». Die Liste ordnet alles nach Abteilung und zählt \

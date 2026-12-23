@@ -1,6 +1,6 @@
 # Konzept: Einkaufen
 
-Stand 23. Dezember 2026. Etappe 1 ist gebaut (`apps/shopping`), Etappen 2 und 3 sind offen.
+Stand 23. Dezember 2026. Etappen 1 und 2 sind gebaut (`apps/shopping`), Etappe 3 ist offen.
 
 ## Worum es geht
 
@@ -24,6 +24,12 @@ doppelt auf die Liste kommt.
 **Aus einem Rezept.** In Kochen und Backen steht beim Rezept «Auf die Einkaufsliste». Der Knopf öffnet
 Einkaufen mit derselben Übersicht.
 
+**Alles Geplante.** Ein Knopf nimmt alles Geplante auf einmal, in Kochen beim Plan und in Einkaufen. In
+Einkaufen lassen sich auch ungeplante Gerichte und alle Rezepte aus Backen wählen, nur nach Namen: Angeschaut
+werden Rezepte in ihrer App.
+
+**Kommentar.** Zu jedem Artikel, zum Beispiel «die grosse Packung».
+
 **Mehr.** Abteilungen ordnen und umbenennen, «Immer im Haus», Leute einladen, Verlauf, Datei herunterladen; wie
 in den anderen Apps.
 
@@ -37,7 +43,9 @@ in Menge, Einheit und Artikel:
 | `200 g Mehl` und `0,5 kg Mehl` | Mehl, 700 g |
 | `1 Zwiebel, gehackt` und `2 Zwiebeln` | Zwiebeln, 3 |
 | `2 EL Olivenöl` und `1 dl Olivenöl` | Olivenöl, 2 EL + 1 dl |
-| `Salz und Pfeffer nach Geschmack` | bleibt, wie es dasteht |
+| `Salz und Pfeffer nach Geschmack` | Salz, Pfeffer |
+| `1-2 x Zwiebeln` | Zwiebeln, 2 (die höhere Zahl) |
+| `2 Dosen à 400 g Pelati` | bleibt, wie es dasteht |
 
 - Umgerechnet wird nur Sicheres: g/kg und ml/cl/dl/l. Anderes steht nebeneinander.
 - Lieber zwei Zeilen als eine falsche Summe: Was die App nicht sicher erkennt, bleibt unverändert stehen.
@@ -79,7 +87,7 @@ Alle Apps teilen Anmeldung und Konto mit den Schlüsseln, `open_data_store_of` g
 nur Einkaufen. Das geht nur online angemeldet; für lokale Dateien bleibt das Einfügen von Text.
 
 **Gemeinsamer Code.** `recipe_text.rs` ist in Kochen und Backen heute identisch. Es zieht in ein neues Crate
-`crates/recipes`, zusammen mit dem Zerlegen der Zutatenzeilen.
+`crates/recipes`. Das Zerlegen der Zutatenzeilen steht in Einkaufen, weil es das Verzeichnis der Artikel braucht.
 
 **Abgleich.** Heute speichert ein fertiger Schritt nach 5 Sekunden und die App schaut alle 30 Sekunden nach
 Neuem. Im Laden zu zweit ist das träge. Vorschlag: Abfrage in dieser App alle 10 Sekunden, solange sie offen
@@ -98,8 +106,8 @@ wohl ein bis zwei Dutzend kleine.
 
 ## Risiken
 
-- **Zerlegen der Zutaten.** Der heikelste Teil. Vor Etappe 2 an euren echten Rezepten prüfen, wie viele Zeilen
-  richtig erkannt werden.
+- **Zerlegen der Zutaten.** Der heikelste Teil. Geprüft an den veröffentlichten Rezepten: 59 von 60 Zutatenzeilen richtig
+  zerlegt, eine mit zwei Varianten bleibt absichtlich stehen. Die nicht veröffentlichten sind verschlüsselt und ungeprüft.
 - **Einladen.** Bereiche gelten pro App: Wer im Haushalt ist, muss in die Liste nochmals eingeladen werden, bis
   Etappe 3 das abnimmt.
 

@@ -17,6 +17,7 @@ members = [
     "apps/meals/web",
     "apps/shopping/core",
     "apps/shopping/web",
+    "crates/recipes",
     "crates/spaces/core",
     "crates/spaces/web",
 ]
@@ -34,6 +35,8 @@ backen-core = { path = "apps/baking/core" }
 budget-core = { path = "apps/budget/core" }
 finanzapp-core = { path = "apps/finance/core" }
 einkaufen-core = { path = "apps/shopping/core" }
+# Reading recipe texts, used by meals, baking and shopping.
+recipes = { path = "crates/recipes" }
 # Shared encrypted spaces (crates/spaces), used by meals, baking, budget, finance and shopping.
 spaces-core = { path = "crates/spaces/core" }
 spaces-web = { path = "crates/spaces/web" }

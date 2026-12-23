@@ -2,6 +2,7 @@ pub mod access;
 pub mod admin;
 pub mod date_field;
 pub mod gate;
+pub mod handover;
 pub mod info;
 pub mod invitations;
 pub mod login_gate;

@@ -4,6 +4,7 @@
 use backen_core::{RecipeBook, SharedRecipe, apply_recipe_updates};
 use leptos::prelude::*;
 use spaces_web::components::gate::Opened;
+use spaces_web::components::handover::provide_handover;
 use spaces_web::components::workspace::{fold, more_tab, sync_notices, sync_status};
 
 use super::editor::{BookEditor, download_book_copy, today_signal};
@@ -30,6 +31,7 @@ pub fn SharedWorkspace(
     #[prop(into)] on_home: Callback<()>,
 ) -> impl IntoView {
     let editor = opened.editor();
+    provide_handover(editor);
     let Opened { store, space, .. } = opened;
     let today = today_signal();
     let ctx = BookCtx::new(editor.draft, editor.validation, today, Some(Callback::new(move |()| editor.step_done())));

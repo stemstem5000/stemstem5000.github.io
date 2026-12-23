@@ -3,7 +3,8 @@
 use std::collections::HashSet;
 
 use crate::catalog::{self, article_key, department_of};
-use crate::model::{Article, Department, Item, OTHER, ShoppingList};
+use crate::edits::joined_notes;
+use crate::model::{Article, Department, Item, OTHER, Origin, ShoppingList};
 use crate::quantity::{Quantity, sum_quantities};
 
 impl Item {
@@ -24,6 +25,10 @@ pub struct Group {
     /// All quantities together, as text; empty if none was given.
     pub quantity: String,
     pub done: bool,
+    /// The remarks on it.
+    pub note: String,
+    /// The dishes it is for; empty for what somebody typed.
+    pub origins: Vec<Origin>,
 }
 
 impl ShoppingList {
@@ -42,6 +47,35 @@ impl ShoppingList {
             .unwrap_or(OTHER)
     }
 
+    /// Whether it is always in the house: as chosen, else as in the catalog.
+    /// «frischer Pfeffer» is Pfeffer, but «Thon in Öl» is no oil.
+    pub fn is_staple(&self, name: &str) -> bool {
+        let words: Vec<&str> = name.split_whitespace().collect();
+        let plain = match words.split_last() {
+            Some((last, before)) if before.iter().all(|w| w.starts_with(char::is_lowercase)) => last,
+            _ => name,
+        };
+        let chosen = |name: &str| self.article(name).and_then(|a| a.staple);
+        chosen(name).or_else(|| chosen(plain)).unwrap_or_else(|| {
+            let key = article_key(plain);
+            catalog::STAPLES.iter().any(|s| article_key(s) == key)
+        })
+    }
+
+    /// Everything that is always in the house, by name.
+    pub fn staples(&self) -> Vec<String> {
+        let chosen = self.articles.iter().filter(|a| a.staple == Some(true)).map(|a| a.name.clone());
+        let mut names: Vec<String> =
+            catalog::STAPLES.iter().filter(|s| self.is_staple(s)).map(|s| (*s).to_owned()).collect();
+        for name in chosen {
+            if !names.iter().any(|n| article_key(n) == article_key(&name)) {
+                names.push(name);
+            }
+        }
+        names.sort_by_key(|n| n.to_lowercase());
+        names
+    }
+
     pub fn is_open(&self, name: &str) -> bool {
         let key = article_key(name);
         self.items.iter().any(|i| !i.done && i.key() == key)
@@ -51,12 +85,20 @@ impl ShoppingList {
 /// The lines that are open (or in the cart), in the order they were added.
 pub fn groups(list: &ShoppingList, done: bool) -> Vec<Group> {
     let mut found: Vec<(Group, Vec<Quantity>)> = vec![];
+    let note = |key: &str| joined_notes(list.items.iter().filter(|i| i.done == done && i.key() == key));
     for item in list.items.iter().filter(|i| i.done == done) {
         let key = item.key();
         match found.iter_mut().find(|(group, _)| group.key == key) {
-            Some((_, quantities)) => quantities.push(item.quantity()),
-            None => found
-                .push((Group { key, name: item.name.clone(), quantity: String::new(), done }, vec![item.quantity()])),
+            Some((group, quantities)) => {
+                quantities.push(item.quantity());
+                group.origins.extend(item.origin.clone());
+            }
+            None => {
+                let origins = item.origin.iter().cloned().collect();
+                let (name, note) = (item.name.clone(), note(&key));
+                let group = Group { key, name, quantity: String::new(), done, note, origins };
+                found.push((group, vec![item.quantity()]));
+            }
         }
     }
     found.into_iter().map(|(group, quantities)| Group { quantity: sum_quantities(&quantities), ..group }).collect()

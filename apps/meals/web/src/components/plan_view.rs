@@ -8,6 +8,8 @@ use mahlzeiten_core::{
     EntryContent, EntryKind, IsoDate, MealPlan, SlotRef, find_entry, plan_dates, reroll_slot, rules_for_date,
     set_entry, suggest_plan, swap_entries, toggle_pinned,
 };
+use recipes::shopping_link::ToShopping;
+use spaces_web::components::handover::{HandoverLink, use_handover};
 use spaces_web::components::info::Info;
 
 use super::parts::{MealPhoto, PhotoOf};
@@ -401,6 +403,17 @@ pub fn PlanView(#[prop(into)] on_go_to_meals: Callback<()>) -> impl IntoView {
         };
         format!("{open}{suggested}")
     };
+    // Einkaufen reads the online plan and takes over what is not on the list yet.
+    let to_list = move || {
+        let handover = use_handover()?;
+        let is_planned = ctx.today.with(|today| {
+            ctx.plan.with(|p| p.entries.iter().any(|e| e.date >= *today && e.kind == EntryKind::Meal))
+        });
+        is_planned.then(|| {
+            let href = ToShopping::Planned { space: handover.space_id.get_value() }.href();
+            view! { <HandoverLink handover href label="Alles auf die Einkaufsliste" /> }
+        })
+    };
     let suggest = move |_| {
         let today = ctx.today.get_untracked();
         let seed = random_seed();
@@ -430,6 +443,7 @@ pub fn PlanView(#[prop(into)] on_go_to_meals: Callback<()>) -> impl IntoView {
                     </button>
                 }.into_any()
             }}
+            {to_list}
         </section>
 
         {move || moves.notice.get().map(|notice| view! {

@@ -4,6 +4,8 @@ use backen_core::recipe_text::MAX_INGREDIENTS_LENGTH;
 use backen_core::validation::{MAX_NOTE_LENGTH, MAX_RECIPE_LENGTH, MAX_SHORT_LENGTH};
 use backen_core::{CATEGORIES, Category, Recipe, parse_tags, remove_recipe, update_recipe};
 use leptos::prelude::*;
+use recipes::shopping_link::ToShopping;
+use spaces_web::components::handover::{HandoverLink, use_handover};
 use leptos::task::spawn_local;
 use spaces_web::components::date_field::SwissDateInput;
 use wasm_bindgen::JsCast;
@@ -58,6 +60,18 @@ pub fn RecipeDetail(
             ingredient_photos=r.ingredient_photos.clone() recipe_photos=r.recipe_photos.clone() empty /> {note} }
         })
     };
+    // Einkaufen reads the ingredients from the online book.
+    let to_list = {
+        let id = id.clone();
+        move || {
+            let handover = use_handover()?;
+            recipe.with(|r| r.as_ref().is_some_and(|r| !r.ingredients.trim().is_empty())).then(|| {
+                let (space, id) = (handover.space_id.get_value(), id.clone());
+                let href = ToShopping::Recipe { app: "baking".into(), space, id }.href();
+                view! { <HandoverLink handover href label="Auf die Einkaufsliste" /> }
+            })
+        }
+    };
     let toggle_favorite = {
         let id = id.clone();
         move |()| ctx.edit_step(|b| update_recipe(b, &id, |r| r.set_favorite(!r.is_favorite())))
@@ -86,6 +100,7 @@ pub fn RecipeDetail(
                 <PublishPanel recipe />
                 <div class="modal__actions">
                     <button type="button" class="button button--primary" on:click=move |_| on_edit.run(())>"Bearbeiten"</button>
+                    {to_list}
                     <button type="button" class="button" disabled=baked_today on:click=baked>
                         {move || if baked_today() { "Heute gebacken ✓" } else { "Heute gebacken" }}
                     </button>

@@ -200,7 +200,7 @@ input:disabled { opacity: 0.5; }
 .mode-note { font-size: 0.85rem; margin: 20px 0 0; }
 .mode-note a { color: inherit; }
 .signed-out { margin-bottom: 20px; }
-.signed-out a.button { text-decoration: none; }
+a.button { text-decoration: none; }
 
 /* Phones */
 @media (max-width: 600px) {

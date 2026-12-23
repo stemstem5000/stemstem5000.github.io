@@ -4,6 +4,7 @@
 use leptos::prelude::*;
 use mahlzeiten_core::{MealPlan, SharedRecipe, apply_recipe_updates};
 use spaces_web::components::gate::Opened;
+use spaces_web::components::handover::provide_handover;
 use spaces_web::components::workspace::{fold, more_tab, sync_notices, sync_status};
 
 use super::plan_editor::{PlanEditor, download_plan_copy, today_signal};
@@ -30,6 +31,7 @@ pub fn SharedWorkspace(
     #[prop(into)] on_home: Callback<()>,
 ) -> impl IntoView {
     let editor = opened.editor();
+    provide_handover(editor);
     let Opened { store, space: household, .. } = opened;
     let today = today_signal();
     let ctx = PlanCtx::new(editor.draft, editor.validation, today, Some(Callback::new(move |()| editor.step_done())));
