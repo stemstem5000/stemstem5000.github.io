@@ -1,7 +1,7 @@
 //! The online part of an app's start page. Without access: pasting the
 //! person's access link, or asking for one. With it but not signed in:
 //! creating the account, or signing in. Signed in: the account's spaces,
-//! creating a new one, pasting an invitation.
+//! creating a new one, the invitations that wait.
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -9,27 +9,28 @@ use spaces_core::account::{MAX_USERNAME, new_password_problem};
 use spaces_core::crypto::{new_random_key, random_key_params};
 use spaces_core::device::KnownSpace;
 use spaces_core::links::{
-    DeviceAccess, MAX_REQUEST_MESSAGE, MAX_REQUEST_NAME, SpaceRequest, parse_access, parse_invite, request_link,
+    DeviceAccess, MAX_REQUEST_MESSAGE, MAX_REQUEST_NAME, SpaceRequest, is_old_invite, parse_access, request_link,
 };
 use spaces_core::space::{MAX_NAME, create_space_with, new_space_id};
 use spaces_core::Error;
 use wasm_bindgen::JsCast;
 
 use super::gate::Starter;
+use super::invitations::own_waiting_cards;
 use super::switcher::space_name;
+use super::workspace::fold;
 use crate::account::{
-    add_space, cached_member, create as create_account, recover_with, sign_in_by_name, sign_in_with,
+    add_space, create as create_account, recover_with, sign_in_by_name, sign_in_with,
     signed_in_user, token_owner,
 };
 use crate::browser::{app_url, can_share, copy_to_clipboard, now_iso, share, window};
 use crate::config::app;
 use crate::device::{load_access, load_own_access, store_grant, store_key, suggested_username};
 use crate::editor::Doc;
+use crate::invites::own_member;
 use crate::state::Spaces;
 use crate::store::open_data_store;
 use crate::web_crypto::WebCrypto;
-
-const NEEDS_ACCESS: &str = "Für eine Einladung brauchst du zuerst deinen eigenen Zugangslink vom Admin.";
 
 fn select_on_focus(ev: leptos::ev::FocusEvent) {
     if let Some(t) = ev.target().and_then(|t| t.dyn_into::<web_sys::HtmlTextAreaElement>().ok()) {
@@ -95,7 +96,7 @@ fn create_card<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callback<St
             let result = async {
                 let kdf = random_key_params(&WebCrypto);
                 let (raw, key) = new_random_key(&WebCrypto).await?;
-                let members: Vec<_> = cached_member().into_iter().collect();
+                let members: Vec<_> = own_member().await.into_iter().collect();
                 // A new id is free, unless chance strikes: then another one.
                 for _ in 0..3 {
                     let space = spaces_core::Space { id: new_space_id(&WebCrypto), key: key.clone() };
@@ -480,45 +481,70 @@ pub fn gear_icon() -> impl IntoView {
     }
 }
 
-/// Paste an invitation to a space, e.g. in the app on the home screen, which
-/// a tapped link does not reach on the iPhone. A new access link (the old one
-/// expired) is taken too; without access there is no such card: an access
-/// link is opened, and signing in needs only username and password.
-fn paste_card(spaces: Spaces, on_access: Callback<()>, on_open: Callback<String>) -> impl IntoView {
+/// For a new access link when the old one expired, e.g. in the app on the home
+/// screen, which a tapped link does not reach on the iPhone. Without access
+/// there is no such card: an access link is opened, and signing in needs only
+/// username and password.
+fn paste_card(spaces: Spaces, on_access: Callback<()>) -> impl IntoView {
     let text = RwSignal::new(String::new());
     let error = RwSignal::new(None::<String>);
+    let done = RwSignal::new(false);
     let submit = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
         let pasted = text.get_untracked();
-        if parse_invite(&pasted).is_some() {
-            match spaces.join_link(&pasted) {
-                Some(id) => on_open.run(id),
-                None => error.set(Some(NEEDS_ACCESS.into())),
-            }
+        if is_old_invite(&pasted) {
+            text.set(String::new());
+            spaces.old_link.set(true);
         } else if let Some(grant) = parse_access(&pasted) {
             store_grant(&grant);
             text.set(String::new());
+            done.set(true);
             on_access.run(());
         } else {
             error.set(Some("Das ist kein gültiger Link.".into()));
         }
     };
-    let intro = format!("Hat dich jemand zu {} eingeladen? ", app().words.a_space);
+    let user = signed_in_user();
     view! {
-        <form class="card start-card" on:submit=submit>
-            <h2>"Einladung einfügen"</h2>
+        <section class="card start-card stack">
+            <h2>"Eingeladen werden"</h2>
             <p class="muted">
-                {intro}
-                "Öffne den Link, den du bekommen hast, oder füge ihn hier ein – z. B. in der App auf dem Home-Bildschirm."
+                "Sag der Person deinen Benutzernamen" {user.map(|user| view! { ": " <strong>{user}</strong> })}
+                ". Lädt sie dich ein, erscheint die Einladung hier und auf der Startseite aller Apps."
             </p>
-            <label class="field">
-                <span class="field__label">"Link"</span>
-                <textarea rows="3" spellcheck="false" prop:value=move || text.get()
-                    on:input=move |ev| { text.set(event_target_value(&ev)); error.set(None); }></textarea>
-            </label>
-            <button type="submit" class="button button--primary" disabled=move || text.with(|t| t.trim().is_empty())>"Weiter"</button>
-            {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
-        </form>
+            {fold("Neuen Zugangslink einfügen", "wenn der alte abgelaufen ist".to_owned(), view! {
+                <form class="stack" on:submit=submit>
+                    <label class="field">
+                        <span class="field__label">"Zugangslink vom Admin"</span>
+                        <textarea rows="3" spellcheck="false" prop:value=move || text.get()
+                            on:input=move |ev| { text.set(event_target_value(&ev)); error.set(None); done.set(false); }></textarea>
+                    </label>
+                    <div>
+                        <button type="submit" class="button" disabled=move || text.with(|t| t.trim().is_empty())>"Übernehmen"</button>
+                    </div>
+                    {move || done.get().then(|| view! { <p class="banner" role="status">"Dein neuer Zugang ist gespeichert."</p> })}
+                    {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
+                </form>
+            })}
+        </section>
+    }
+}
+
+/// After opening an invitation link of earlier versions.
+fn old_link_note(spaces: Spaces) -> impl IntoView {
+    move || {
+        spaces.old_link.get().then(|| view! {
+            <section class="card start-card stack">
+                <h2>"Dieser Einladungslink gilt nicht mehr"</h2>
+                <p class="muted">
+                    "Eingeladen wird jetzt mit dem Benutzernamen: Bitte die Person, dich unter «Mehr» noch einmal einzuladen. "
+                    "Die Einladung erscheint dann hier. Warst du schon dabei, bleibt alles, wie es ist."
+                </p>
+                <div>
+                    <button type="button" class="button button--ghost" on:click=move |_| spaces.old_link.set(false)>"Verstanden"</button>
+                </div>
+            </section>
+        })
     }
 }
 
@@ -599,17 +625,24 @@ pub fn online_cards<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callba
             // Two stacks, not four grid cells: the cards differ a lot in
             // height, and in a grid row the short ones leave holes.
             <div class="start-stack">
+                {old_link_note(spaces)}
+                {own_waiting_cards(spaces, false, on_open)}
                 <super::settings::LoginReminder />
                 {move || spaces_card(spaces.list.with(|l| l.spaces.clone()), on_open)}
                 {create_card(spaces, starter, on_open)}
             </div>
             <div class="start-stack">
-                {paste_card(spaces, on_access, on_open)}
+                {paste_card(spaces, on_access)}
             </div>
         }
         .into_any(),
-        (true, None) => account_card(spaces).into_any(),
+        (true, None) => view! {
+            {old_link_note(spaces)}
+            {account_card(spaces)}
+        }
+        .into_any(),
         (false, _) => view! {
+            {old_link_note(spaces)}
             <NameSignIn on_signed_in=move |user: String| {
                 has_access.set(true);
                 spaces.signed_in(user);

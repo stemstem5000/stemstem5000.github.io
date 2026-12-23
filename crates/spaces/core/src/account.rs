@@ -34,6 +34,7 @@ use serde_json::Value;
 use crate::Error;
 use crate::crypto::{Crypto, KdfParams, decrypt_text, encrypt_text, new_kdf_params};
 use crate::encoding::{base64_to_bytes, bytes_to_base64, hex, is_base64};
+use crate::invites::{KnownPerson, merge_people};
 use crate::space::{Cipher, Member};
 use crate::store::DataStore;
 use crate::validation::is_hex_id;
@@ -152,6 +153,9 @@ pub struct Keyring {
     /// The recovery key, so the person can look it up again (see [`show_recovery_key`]).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub recovery_key: String,
+    /// The public keys of people this account dealt with (see [`crate::invites`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub people: Vec<KnownPerson>,
 }
 
 impl Keyring {
@@ -210,6 +214,7 @@ pub fn merge_keyrings(theirs: &Keyring, mine: &Keyring) -> Keyring {
     if merged.account_id.is_empty() {
         merged.account_id = mine.account_id.clone();
     }
+    merged.people = merge_people(&theirs.people, &mine.people);
     merged
 }
 
@@ -277,7 +282,7 @@ impl<K> Account<K> {
     /// How the account appears in a space's list of members; None before it has an id.
     pub fn member(&self) -> Option<Member> {
         (!self.keyring.account_id.is_empty())
-            .then(|| Member { id: self.keyring.account_id.clone(), name: self.username.clone() })
+            .then(|| Member { id: self.keyring.account_id.clone(), name: self.username.clone(), key: None })
     }
 }
 

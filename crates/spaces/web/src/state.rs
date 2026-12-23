@@ -6,21 +6,20 @@
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use spaces_core::device::{KnownSpace, SpaceList};
-use spaces_core::links::{DeviceAccess, invite_expiry, invite_key, invite_name, parse_access, parse_invite};
+use spaces_core::links::{DeviceAccess, INVITATIONS_HASH, is_old_invite, parse_access};
 
 use spaces_core::AppMode;
 use spaces_core::account::Keyring;
 
 use crate::account::{current, noted_apps, remove_space, rename_space, signed_in_user};
-use crate::browser::{load_setting, location_hash, remove_setting, replace_url, store_setting, window};
+use crate::browser::{is_visible, load_setting, location_hash, remove_setting, replace_url, store_setting, window};
 use crate::components::gate::{Opened, Starter, space_gate};
+use crate::components::invitations::load_waiting;
 use crate::config::app;
-use crate::device::{
-    clear_key, load_access, load_own_access, load_spaces, store_access, store_grant, store_invite_key, store_spaces,
-    store_token_expiry,
-};
+use crate::device::{clear_key, load_access, load_spaces, store_grant, store_spaces};
 use crate::editor::Doc;
-use crate::mode::set_mode;
+use crate::invites::Waiting;
+use crate::mode::{is_online, set_mode};
 use crate::offline::clear_copy;
 
 /// Adds the keyring's spaces of one app (`data_dir`) a device list lacks and
@@ -69,19 +68,36 @@ pub struct Spaces {
     pub list: RwSignal<SpaceList>,
     /// Who is signed in on this device; online spaces need an account.
     pub user: RwSignal<Option<String>>,
-}
-
-fn pending_invite_key() -> String {
-    app().key("pending-invite")
+    /// Invitations this person has not answered yet, to spaces of any app.
+    pub waiting: RwSignal<Vec<Waiting>>,
+    /// A link of earlier versions with a space's key was opened: says that it is no use any more.
+    pub old_link: RwSignal<bool>,
 }
 
 impl Spaces {
     /// Loads the list and provides it as context (the editor keeps names up to
     /// date through it). With an account, brings the list up to date with it.
     pub fn load() -> Self {
-        let spaces = Spaces { list: RwSignal::new(load_spaces()), user: RwSignal::new(signed_in_user()) };
+        let spaces = Spaces {
+            list: RwSignal::new(load_spaces()),
+            user: RwSignal::new(signed_in_user()),
+            waiting: RwSignal::new(Vec::new()),
+            old_link: RwSignal::new(false),
+        };
         provide_context(spaces);
+        // Left by earlier versions: invitation links with a space's key.
+        remove_setting(&app().key("pending-invite"));
+        for space in spaces.all() {
+            remove_setting(&app().key(&format!("invite-key:{}", space.id)));
+        }
         spaces.sync();
+        spaces.look_for_invitations();
+        let back = window_event_listener_untyped("visibilitychange", move |_| {
+            if is_visible() {
+                spaces.look_for_invitations();
+            }
+        });
+        on_cleanup(move || back.remove());
         spaces
     }
 
@@ -104,14 +120,18 @@ impl Spaces {
         });
     }
 
-    /// After signing in: shows the account's spaces and joins an invitation that waited for it.
+    /// Reads which invitations wait, unless the app works locally here.
+    pub fn look_for_invitations(&self) {
+        if is_online() {
+            load_waiting(self.waiting);
+        }
+    }
+
+    /// After signing in: shows the account's spaces and the invitations that wait.
     pub fn signed_in(&self, username: String) {
         self.user.set(Some(username));
-        if let Some(invite) = load_setting(&pending_invite_key()) {
-            remove_setting(&pending_invite_key());
-            self.join_link(&invite);
-        }
         self.sync();
+        self.look_for_invitations();
     }
 
     fn change(&self, change: impl FnOnce(&mut SpaceList)) {
@@ -119,47 +139,7 @@ impl Spaces {
         store_spaces(&self.list.get_untracked());
     }
 
-    /// Adds the space of an invitation and opens it, with this device's own
-    /// access. An invitation of earlier versions brings a token, used if the
-    /// device has none. False if the device has no access at all.
-    pub fn join(&self, access: &DeviceAccess) -> bool {
-        if load_access().is_none() && !access.token.is_empty() {
-            store_access(&access.token);
-        }
-        let Some(token) = load_own_access().or_else(load_access) else { return false };
-        self.change(|l| l.add(&DeviceAccess { space_id: access.space_id.clone(), token }));
-        true
-    }
-
-    /// Joins the space of an invitation link (or its fragment) with what the
-    /// link tells: the space's name and when the token expires. Its id; None
-    /// if it is no invitation or the device has no access yet.
-    pub fn join_link(&self, text: &str) -> Option<String> {
-        let access = parse_invite(text)?;
-        if let Some(expires) = invite_expiry(text).filter(|_| !access.token.is_empty()) {
-            store_token_expiry(&access.token, &expires);
-        }
-        // The space opens with the key once (see the gate), which then goes into the account.
-        if let Some(key) = invite_key(text) {
-            store_invite_key(&access.space_id, &key);
-        }
-        self.join_named(&access, invite_name(text).as_deref()).then_some(access.space_id)
-    }
-
-    /// Like [`Spaces::join`], with the name the invitation gave, until the space tells its own.
-    pub fn join_named(&self, access: &DeviceAccess, name: Option<&str>) -> bool {
-        if !self.join(access) {
-            return false;
-        }
-        if let Some(name) = name
-            && self.list.with_untracked(|l| l.get(&access.space_id).is_some_and(|k| k.label.is_empty()))
-        {
-            self.set_label(&access.space_id, name);
-        }
-        true
-    }
-
-    /// Adds a space this device just created, under its name, and opens it.
+    /// Adds a space just created or accepted, under its name, and opens it.
     pub fn add_created(&self, access: &DeviceAccess, name: &str) {
         self.change(|l| {
             l.add(access);
@@ -210,33 +190,23 @@ pub fn path_only() -> String {
     format!("{}{}", location.pathname().unwrap_or_default(), location.search().unwrap_or_default())
 }
 
-/// What a link opened in the browser brought.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Arrival {
-    /// An invitation: the space was added and is the open one now.
-    Invite,
-    /// Access for this person: they can create spaces now.
-    Access,
-}
-
-/// Takes an invite or access link from the address bar (removing the secret
-/// from it). An invitation that arrives before the device has access waits
-/// until the person signed in. Whoever opens such a link wants to work online,
-/// so an app set to local is set back.
-pub fn take_link_from_url(spaces: Spaces) -> Option<Arrival> {
+/// Takes a link from the address bar: access for this person (removing the
+/// secret from it), or the way to the invitations that wait. True if there was
+/// one; it leads to the start page. Whoever opens such a link wants to work
+/// online, so an app set to local is set back.
+pub fn take_link_from_url(spaces: Spaces) -> bool {
     let hash = location_hash();
-    let arrival = if parse_invite(&hash).is_some() {
-        if spaces.user.get_untracked().is_none() || spaces.join_link(&hash).is_none() {
-            store_setting(&pending_invite_key(), &hash);
-        }
-        Arrival::Invite
-    } else {
-        store_grant(&parse_access(&hash)?);
-        Arrival::Access
-    };
+    let old = is_old_invite(&hash);
+    if let Some(grant) = parse_access(&hash) {
+        store_grant(&grant);
+    } else if !old && hash != INVITATIONS_HASH {
+        return false;
+    }
+    spaces.old_link.set(old);
     set_mode(app(), AppMode::Online);
     replace_url(&path_only());
-    Some(arrival)
+    spaces.look_for_invitations();
+    true
 }
 
 /// The open space of `spaces`: its gate, then its workspace. Built anew when

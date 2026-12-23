@@ -17,6 +17,21 @@ pub const NEWS: &[News] = &[
     News {
         date: "2026-12-23",
         app: "Alle Apps",
+        title: "Einladen mit dem Benutzernamen",
+        text: "Unter «Mehr» lädst du jemanden mit dem Benutzernamen ein, ohne Link. Die Einladung erscheint auf der \
+               Startseite und in der App, und nur diese Person kann sie öffnen. Wer sichergehen will, vergleicht zwölf Emojis. Einladungslinks von früher gelten \
+               nicht mehr; wer schon dabei ist, bleibt es.",
+    },
+    News {
+        date: "2026-12-23",
+        app: "Alle Apps",
+        title: "Einzelne Leute entfernen",
+        text: "Soll jemand nicht mehr dabei sein, entfernst du nur diese Person. Alle anderen bekommen den neuen \
+               Schlüssel von selbst und müssen nichts tun.",
+    },
+    News {
+        date: "2026-12-23",
+        app: "Alle Apps",
         title: "Online oder lokal",
         text: "In den Einstellungen wählst du pro App, ob sie online arbeitet oder lokal mit einer Datei auf deinem \
                Gerät. Der Start der App zeigt nur noch das Gewählte. Ohne eigene Wahl ist es online; arbeitest du mit \

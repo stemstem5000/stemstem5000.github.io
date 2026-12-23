@@ -23,7 +23,7 @@ use spaces_web::components::admin::AdminView;
 use spaces_web::components::gate::Starter;
 use spaces_web::components::switcher::{SpaceNav, SpaceSwitcher, provide_space_nav};
 use spaces_web::mode::is_online;
-use spaces_web::state::{Arrival, Spaces, active_space, path_only, take_link_from_url};
+use spaces_web::state::{Spaces, active_space, path_only, take_link_from_url};
 
 use browser::{load_setting, location_hash, now_iso, replace_url, store_setting};
 use components::local_workspace::LocalWorkspace;
@@ -53,15 +53,13 @@ fn admin_view() -> Option<View> {
     parse_request(&hash).map(|request| View::Admin(Some(request)))
 }
 
-/// Where the app opens: the admin area, a fresh invitation, the online book last used, or the start page.
+/// Where the app opens: the admin area, the start page for a link, the online book last used, or the start page.
 fn initial_view(spaces: Spaces) -> View {
     if let Some(admin) = admin_view() {
         return admin;
     }
-    match take_link_from_url(spaces) {
-        Some(Arrival::Invite) => return View::Shared,
-        Some(Arrival::Access) => return View::Start,
-        None => {}
+    if take_link_from_url(spaces) {
+        return View::Start;
     }
     if is_online() && spaces.active().is_some() && load_setting(LAST_MODE_KEY).as_deref() != Some("local") {
         View::Shared
@@ -85,8 +83,8 @@ fn App() -> impl IntoView {
     let on_hash = window_event_listener_untyped("hashchange", move |_| {
         if let Some(admin) = admin_view() {
             view.set(admin);
-        } else if let Some(arrival) = take_link_from_url(spaces) {
-            view.set(if arrival == Arrival::Invite { View::Shared } else { View::Start });
+        } else if take_link_from_url(spaces) {
+            view.set(View::Start);
         }
     });
     on_cleanup(move || on_hash.remove());

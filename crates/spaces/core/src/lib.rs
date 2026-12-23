@@ -4,7 +4,7 @@
 //! uses it or a whole household only depends on who was invited. An app
 //! describes what it keeps in a space through [`SpaceDocument`]; this crate
 //! does the rest: file format, encryption,
-//! saving with three-way merge, repair after tampering, invitation links and
+//! saving with three-way merge, repair after tampering, invitations and
 //! the list of spaces a device knows.
 //!
 //! Encryption and the repository are reached through the traits [`Crypto`]
@@ -18,6 +18,8 @@ pub mod dates;
 pub mod device;
 pub mod encoding;
 mod error;
+pub mod invites;
+pub mod keypair;
 pub mod links;
 pub mod merge;
 pub mod offline;

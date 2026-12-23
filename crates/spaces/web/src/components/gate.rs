@@ -8,7 +8,6 @@ use std::rc::Rc;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use spaces_core::crypto::{new_random_key, random_key_params};
-use spaces_core::links::{invite_key, parse_invite};
 use spaces_core::device::KnownSpace;
 use spaces_core::offline::open_copy;
 use spaces_core::space::{
@@ -18,16 +17,16 @@ use spaces_core::space::{
 use spaces_core::{Crypto, DataStore, Error, KdfParams, Space, Synced};
 use web_sys::CryptoKey;
 
+use super::invitations::{ask_for_invitation, own_waiting_cards};
 use super::switcher::space_name;
-use crate::account::{add_space, cached_member, derive_space_key, holds_space, key_from_account};
+use crate::account::{add_space, derive_space_key, holds_space, key_from_account, reload};
 use crate::browser::now_iso;
 use crate::config::app;
-use crate::device::{
-    StoredKey, clear_invite_key, clear_key, load_access, load_invite_key, load_key, load_seen_revision, store_invite_key,
-    store_key,
-};
+use crate::device::{StoredKey, clear_key, load_access, load_key, load_seen_revision, store_key};
 use crate::editor::{Doc, SpaceEditor};
+use crate::invites::{last_members, own_member, renewed_key};
 use crate::offline::load_copy;
+use crate::state::Spaces;
 use crate::store::{Store, open_data_store};
 use crate::web_crypto::WebCrypto;
 
@@ -59,7 +58,7 @@ impl Damage {
             Damage::Invalid => format!("Die Datei {of} im Repository ist beschädigt."),
             Damage::Foreign => format!(
                 "Die Datei {of} lässt sich mit deinem Schlüssel nicht mehr öffnen. Entweder hat jemand, der dabei ist, \
-                 den Schlüssel erneuert – dann brauchst du einen neuen Einladungslink –, oder die Datei wurde ersetzt."
+                 den Schlüssel erneuert – dann brauchst du eine neue Einladung –, oder die Datei wurde ersetzt."
             ),
             Damage::Rollback => format!(
                 "Im Repository liegt eine ältere Version {of} als die, die dieses Gerät schon kannte – jemand hat sie zurückgesetzt."
@@ -81,8 +80,6 @@ enum Phase<D> {
         entry: SpaceEntry,
         file: SpaceFile,
         sha: String,
-        /// An invitation brought a key, and it did not open the space.
-        bad_link: bool,
     },
     Damaged {
         entry: SpaceEntry,
@@ -105,8 +102,8 @@ impl<D: Clone> Clone for Phase<D> {
                 Phase::Error { message: message.clone(), access_problem: *access_problem }
             }
             Phase::Setup(entry) => Phase::Setup(entry.clone()),
-            Phase::Unlock { entry, file, sha, bad_link } => {
-                Phase::Unlock { entry: entry.clone(), file: file.clone(), sha: sha.clone(), bad_link: *bad_link }
+            Phase::Unlock { entry, file, sha } => {
+                Phase::Unlock { entry: entry.clone(), file: file.clone(), sha: sha.clone() }
             }
             Phase::Damaged { entry, damage, sha } => {
                 Phase::Damaged { entry: entry.clone(), damage: *damage, sha: sha.clone() }
@@ -161,14 +158,7 @@ impl<D: Doc> Opened<D> {
         editor.offline.set(self.offline);
         // Files from before the name was listed in plain text get it now, for the admin;
         // and the space's list of members gets whoever opens it.
-        let joining = editor.set_member(cached_member());
-        let save = self.synced.needs_listed_name() || joining;
-        if self.from_copy {
-            // Shown from the copy: the newest state follows, and a needed save after it.
-            editor.catch_up(save);
-        } else if !self.offline && save {
-            editor.save_now();
-        }
+        editor.start(self.from_copy, self.offline);
         editor
     }
 }
@@ -194,7 +184,7 @@ async fn resolve<D: Doc>(store: &Rc<Store>, known: &KnownSpace, unlock: bool) ->
             return Ok(Phase::Damaged { entry, damage: Damage::Deleted, sha: None });
         }
         return Ok(Phase::Error {
-            message: format!("{} gibt es nicht (mehr). Bitte um einen neuen Einladungslink.", app().words.this_space),
+            message: format!("{} gibt es nicht (mehr). Bitte darum, neu eingeladen zu werden.", app().words.this_space),
             access_problem: true,
         });
     };
@@ -220,37 +210,22 @@ async fn resolve<D: Doc>(store: &Rc<Store>, known: &KnownSpace, unlock: bool) ->
         stored = Some(from_account);
     }
     let held = holds_space(&entry.id).await;
-    // An invitation brought the key: it opens the space once and then lives in the account.
-    let mut bad_link = false;
-    if (unlock || held == Some(false) || stored.as_ref().is_none_or(|s| s.salt != file.kdf.salt))
-        && let Some(raw) = load_invite_key(&entry.id)
-    {
-        clear_invite_key(&entry.id);
-        let key = WebCrypto.import_key(&raw).await?;
-        let space = Space { id: entry.id.clone(), key: key.clone() };
-        let seen = load_seen_revision(&entry.id, &file.kdf.salt);
-        match open_space_file::<_, D>(&WebCrypto, &space, &file, &remote.sha, seen).await {
-            Ok(synced) => {
-                remember(&entry.id, &file.kdf, &key, &raw, &name_of(&entry, Some(&synced))).await;
-                return Ok(Phase::Ready(Opened { store: store.clone(), entry, space, synced, offline: false, from_copy: false }));
-            }
-            Err(Error::Decryption) => bad_link = true,
-            Err(Error::Rollback { .. }) => {
-                remember(&entry.id, &file.kdf, &key, &raw, &name_of::<D>(&entry, None)).await;
-                return Ok(Phase::Damaged { entry, damage: Damage::Rollback, sha: Some(remote.sha) });
-            }
-            Err(Error::Deleted) => {
-                remember(&entry.id, &file.kdf, &key, &raw, &name_of::<D>(&entry, None)).await;
-                return Ok(Phase::Gone { entry, sha: Some(remote.sha) });
-            }
-            Err(error) => return Err(error),
+    // Not in the account yet: an invitation or (older spaces) the passphrase once puts it there.
+    if unlock || held == Some(false) {
+        return Ok(Phase::Unlock { entry, file, sha: remote.sha });
+    }
+    let Some(mut stored) = stored else { return Ok(Phase::Unlock { entry, file, sha: remote.sha }) };
+    // Someone in the space gave it a new key: this person got it, too, unless they were taken out.
+    if stored.salt != file.kdf.salt {
+        let members = last_members::<D>(&entry.id, &stored).await;
+        let mut renewed = renewed_key(&entry.id, &file.kdf.salt, &members).await?;
+        if renewed.is_none() {
+            // The open editor or another device may have been faster.
+            reload().await?;
+            renewed = key_from_account(&entry.id).await.filter(|k| k.salt == file.kdf.salt);
         }
+        stored = renewed.unwrap_or(stored);
     }
-    // Not in the account yet: an invitation with the key, or (older spaces) the passphrase once puts it there.
-    if unlock || held == Some(false) || bad_link {
-        return Ok(Phase::Unlock { entry, file, sha: remote.sha, bad_link });
-    }
-    let Some(stored) = stored else { return Ok(Phase::Unlock { entry, file, sha: remote.sha, bad_link }) };
     // This device opened the space before: the file must still open with the same key and must not be older.
     if stored.salt != file.kdf.salt {
         // A new key made by one of its people, most likely; else the file was replaced.
@@ -283,7 +258,6 @@ async fn from_copy<D: Doc>(store: &Rc<Store>, entry: SpaceEntry) -> Result<Phase
 /// Keeps the key on this device and, with its raw bytes, in the account.
 /// Without IndexedDB the passphrase is asked each time on this device.
 async fn remember(space_id: &str, kdf: &KdfParams, key: &CryptoKey, raw: &[u8], name: &str) {
-    clear_invite_key(space_id);
     store_key(space_id, &kdf.salt, key).await;
     let _ = add_space(space_id, raw, &kdf.salt, name).await;
 }
@@ -315,72 +289,36 @@ impl<D: Doc> Gate<D> {
     }
 }
 
-/// Pasting an invitation with the space's key, e.g. after the key was renewed.
-fn invite_paste<D: Doc>(gate: Gate<D>, space_id: String, on_retry: impl Fn() + Copy + 'static) -> impl IntoView {
-    let text = RwSignal::new(String::new());
-    let error = RwSignal::new(None::<String>);
-    let space_id = StoredValue::new(space_id);
-    let submit = move |ev: leptos::ev::SubmitEvent| {
-        ev.prevent_default();
-        let pasted = text.get_untracked();
-        let id = space_id.get_value();
-        match (parse_invite(&pasted), invite_key(&pasted)) {
-            (Some(access), Some(key)) if access.space_id == id => {
-                store_invite_key(&id, &key);
-                gate.phase.set(Phase::Loading);
-                on_retry();
-            }
-            (Some(access), _) if access.space_id != id => {
-                error.set(Some(format!("Dieser Link gehört zu einem anderen {}.", app().words.space)));
-            }
-            (Some(_), None) => error.set(Some("Dieser Link enthält keinen Schlüssel – er ist von früher.".into())),
-            _ => error.set(Some("Das ist kein Einladungslink.".into())),
-        }
-    };
-    view! {
-        <form class="stack" on:submit=submit>
-            <label class="field">
-                <span class="field__label">"Einladungslink"</span>
-                <textarea rows="3" spellcheck="false" prop:value=move || text.get()
-                    on:input=move |ev| { text.set(event_target_value(&ev)); error.set(None); }></textarea>
-            </label>
-            <div>
-                <button type="submit" class="button" disabled=move || text.with(|t| t.trim().is_empty())>"Mit Link öffnen"</button>
-            </div>
-            {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
-        </form>
-    }
+/// The invitations that wait, inside the gate: the one to this space opens it.
+fn waiting_here(on_retry: impl Fn() + Copy + Send + Sync + 'static) -> impl IntoView {
+    use_context::<Spaces>().map(|spaces| {
+        spaces.look_for_invitations();
+        own_waiting_cards(spaces, true, Callback::new(move |_| on_retry()))
+    })
 }
 
-/// A space with a random key opens only with an invitation that carries it.
+/// A space with a random key opens only with an invitation.
 fn needs_invite_card<D: Doc>(
     gate: Gate<D>,
     entry: SpaceEntry,
     sha: String,
-    bad_link: bool,
-    on_retry: impl Fn() + Copy + 'static,
+    on_retry: impl Fn() + Copy + Send + Sync + 'static,
 ) -> impl IntoView {
     let words = app().words;
     let title = format!("{} öffnen", space_name(&entry.label, &entry.id));
-    let data = StoredValue::new((entry.clone(), sha));
+    let data = StoredValue::new((entry, sha));
     let repair = move |_| {
         let (entry, sha) = data.get_value();
         gate.phase.set(Phase::Damaged { entry, damage: Damage::Foreign, sha: Some(sha) });
     };
     view! {
+        {waiting_here(on_retry)}
         <section class="card start-card stack">
             <h2>{title}</h2>
-            {bad_link.then(|| view! {
-                <p class="banner banner--error" role="alert">
-                    "Der Schlüssel aus dem Einladungslink passt nicht (mehr). Vermutlich wurde er inzwischen erneuert."
-                </p>
-            })}
             <p class="muted">
-                {words.this_space} " hat keine Passphrase. Du kommst mit einem Einladungslink hinein, der den Schlüssel "
-                "enthält: Bitte jemanden, der dabei ist, ihn dir zu schicken (unter «Mehr» → «Einladungslink kopieren»). "
-                "Danach liegt der Schlüssel in deinem Konto."
+                {words.this_space} " hat keine Passphrase, und dein Konto hat den Schlüssel nicht."
             </p>
-            {invite_paste(gate, entry.id, on_retry)}
+            {ask_for_invitation()}
             <p class="muted">
                 "Sollte es eigentlich gehen? Dann wurde die Datei vielleicht ersetzt. "
                 <button type="button" class="link-button" on:click=repair>"Aus dem Verlauf wiederherstellen"</button>
@@ -394,13 +332,11 @@ fn unlock_form<D: Doc>(
     entry: SpaceEntry,
     file: SpaceFile,
     sha: String,
-    bad_link: bool,
-    on_retry: impl Fn() + Copy + 'static,
+    on_retry: impl Fn() + Copy + Send + Sync + 'static,
 ) -> impl IntoView {
     if file.kdf.random {
-        return needs_invite_card(gate, entry, sha, bad_link, on_retry).into_any();
+        return needs_invite_card(gate, entry, sha, on_retry).into_any();
     }
-    let paste_id = entry.id.clone();
     let failed = RwSignal::new(false);
     let passphrase = RwSignal::new(String::new());
     let busy = RwSignal::new(false);
@@ -463,16 +399,12 @@ fn unlock_form<D: Doc>(
     };
 
     view! {
+        {waiting_here(on_retry)}
         <form class="card start-card" on:submit=submit>
             <h2>{title}</h2>
-            {bad_link.then(|| view! {
-                <p class="banner banner--error" role="alert">
-                    "Der Schlüssel aus dem Einladungslink passt nicht (mehr). Vermutlich wurde er inzwischen erneuert."
-                </p>
-            })}
             <p class="muted">
-                "Gib die Passphrase " {app().words.of_space} " einmal ein, oder füge unten einen Einladungslink mit "
-                "Schlüssel ein. Danach liegt der Schlüssel in deinem Konto, und alle deine Geräte öffnen es ohne Passphrase."
+                "Gib die Passphrase " {app().words.of_space} " einmal ein, oder lass dich von jemandem, der dabei ist, "
+                "neu einladen. Danach liegt der Schlüssel in deinem Konto, und alle deine Geräte öffnen es ohne Passphrase."
             </p>
             <label class="field">
                 <span class="field__label">"Passphrase"</span>
@@ -490,7 +422,6 @@ fn unlock_form<D: Doc>(
                 </p>
             </Show>
         </form>
-        <section class="card start-card">{invite_paste(gate, paste_id, on_retry)}</section>
     }
     .into_any()
 }
@@ -537,7 +468,7 @@ fn setup_form<D: Doc>(
                 let (raw, key) = new_random_key(&WebCrypto).await?;
                 let space = Space { id: entry.id.clone(), key: key.clone() };
                 let document = (starter.document)(starter.option.is_some() && with_option);
-                let members = cached_member().into_iter().collect();
+                let members = own_member().await.into_iter().collect();
                 let synced = create_space_with(
                     &*store, &WebCrypto, &space, &kdf, &entry.label, document, members, &now_iso(),
                 )
@@ -586,7 +517,7 @@ fn repair_form<D: Doc>(
     entry: SpaceEntry,
     damage: Damage,
     sha: Option<String>,
-    on_retry: impl Fn() + Copy + 'static,
+    on_retry: impl Fn() + Copy + Send + Sync + 'static,
     on_unlock_instead: impl Fn() + Copy + 'static,
     on_leave: Callback<()>,
 ) -> impl IntoView {
@@ -701,7 +632,7 @@ fn repair_form<D: Doc>(
                 </button>
                 {(damage == Damage::Foreign).then(|| view! {
                     <button type="button" class="button button--ghost" on:click=move |_| on_unlock_instead()>
-                        "Mit Einladungslink oder Passphrase öffnen"
+                        "Mit Einladung oder Passphrase öffnen"
                     </button>
                 })}
             </div>
@@ -725,13 +656,7 @@ fn repair_form<D: Doc>(
             </Show>
             {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
         </form>
-        {(damage == Damage::Foreign).then(|| view! {
-            <section class="card start-card stack">
-                <h2>"Neuer Einladungslink?"</h2>
-                <p class="muted">"Wurde der Schlüssel erneuert, schickt dir jemand, der dabei ist, einen neuen Link. Füge ihn hier ein."</p>
-                {invite_paste(gate, data.with_value(|(e, _)| e.id.clone()), on_retry)}
-            </section>
-        })}
+        {(damage == Damage::Foreign).then(|| waiting_here(on_retry))}
     }
 }
 
@@ -741,33 +666,33 @@ fn rekeyed_card<D: Doc>(
     gate: Gate<D>,
     entry: SpaceEntry,
     sha: Option<String>,
-    on_retry: impl Fn() + Copy + 'static,
+    on_retry: impl Fn() + Copy + Send + Sync + 'static,
     on_leave: Callback<()>,
 ) -> impl IntoView {
     let words = app().words;
     let title = format!("{}: neuer Schlüssel", space_name(&entry.label, &entry.id));
-    let data = StoredValue::new((entry.clone(), sha));
+    let data = StoredValue::new((entry, sha));
     let repair = move |_| {
         let (entry, sha) = data.get_value();
         gate.phase.set(Phase::Damaged { entry, damage: Damage::Foreign, sha });
     };
     let leave = move |_| {
         if crate::browser::confirm(&format!(
-            "{} aus deinem Konto entfernen? Mit einem neuen Einladungslink kommst du wieder hinein.",
+            "{} aus deinem Konto entfernen? Mit einer neuen Einladung kommst du wieder hinein.",
             words.this_space
         )) {
             on_leave.run(());
         }
     };
     view! {
+        {waiting_here(on_retry)}
         <section class="card start-card stack">
             <h2>{title}</h2>
             <p class="muted">
                 "Jemand, der dabei ist, hat den Schlüssel " {words.of_space} " erneuert. Dein bisheriger öffnet "
-                {words.content} " nicht mehr. Sollst du weiter dabei sein, bekommst du einen neuen "
-                "Einladungslink – füge ihn hier ein."
+                {words.content} " nicht mehr. Wartet oben kein neuer auf dich, bist du vielleicht nicht mehr dabei."
             </p>
-            {invite_paste(gate, entry.id, on_retry)}
+            {ask_for_invitation()}
             <div class="button-row">
                 <button type="button" class="button button--ghost" on:click=leave>"Aus meinem Konto entfernen"</button>
             </div>
@@ -834,9 +759,9 @@ pub fn space_gate<D: Doc, V: IntoView + 'static>(
         gate.unlock.set_value(false);
         spawn_local(async move {
             // A space this device has a copy of shows at once; the repository is checked meanwhile.
-            // Not when an invitation or the passphrase is to be used: that goes through the check.
+            // Not when another way in was asked for: that goes through the check.
             let mut shown = false;
-            if !unlock && load_invite_key(&known.id).is_none() {
+            if !unlock {
                 let entry = SpaceEntry { id: known.id.clone(), label: known.label.clone() };
                 if let Ok(Phase::Ready(opened)) = from_copy::<D>(&store, entry).await {
                     shown = gate.phase.try_set(Phase::Ready(Opened { offline: false, from_copy: true, ..opened })).is_none();
@@ -899,7 +824,7 @@ pub fn space_gate<D: Doc, V: IntoView + 'static>(
         }
         .into_any(),
         Phase::Setup(entry) => setup_form(gate, entry, starter, check).into_any(),
-        Phase::Unlock { entry, file, sha, bad_link } => unlock_form(gate, entry, file, sha, bad_link, check).into_any(),
+        Phase::Unlock { entry, file, sha } => unlock_form(gate, entry, file, sha, check).into_any(),
         Phase::Damaged { entry, damage: Damage::Rekeyed, sha } => {
             rekeyed_card(gate, entry, sha, check, on_leave).into_any()
         }

@@ -24,6 +24,7 @@ use spaces_web::mode::ModeCard;
 use spaces_web::state::fill_space_lists;
 use spaces_web::browser::{app_url, location_hash, replace_url, scroll_to_top, window};
 use spaces_web::components::admin::{AccessLinkForm, AccountOverview, AdminGate, SpaceOverview};
+use spaces_web::components::invitations::{load_waiting, waiting_cards};
 use spaces_web::components::settings::{AccountSettings, LoginReminder};
 use spaces_web::components::start::{AccountForm, NameSignIn, RequestCard, gear_icon, mark_hub_shown};
 use spaces_web::device::{load_own_access, store_grant};
@@ -273,6 +274,29 @@ fn chevron() -> impl IntoView {
     }
 }
 
+/// The invitations to spaces of any app; accepting one leads to its app.
+fn invitations() -> impl IntoView {
+    let waiting = RwSignal::new(Vec::new());
+    load_waiting(waiting);
+    let accepted = RwSignal::new(None::<(&'static SpaceApp, String)>);
+    let on_accepted = Callback::new(move |(app, _, name): (&'static SpaceApp, String, String)| {
+        leptos::task::spawn_local(async move {
+            // The app then shows the new space at once.
+            fill_space_lists().await;
+            accepted.try_set(Some((app, name)));
+        });
+    });
+    view! {
+        {move || accepted.get().map(|(app, name)| view! {
+            <p class="banner" role="status">
+                "«" {name} "» ist jetzt in deinem Konto. "
+                <a href=format!("/{}/", app.data_dir)>{app.title} " öffnen"</a>
+            </p>
+        })}
+        {waiting_cards(waiting, SPACE_APPS.to_vec(), false, on_accepted)}
+    }
+}
+
 #[component]
 fn Home() -> impl IntoView {
     let user = signed_in_user();
@@ -301,7 +325,7 @@ fn Home() -> impl IntoView {
                 }}
             </header>
             <Show when=move || signed_in_user().is_some()>
-                <div class="admin login-hint"><LoginReminder /></div>
+                <div class="admin login-hint">{invitations()}<LoginReminder /></div>
             </Show>
             <nav class="apps" aria-label="Applikationen">
                 {APPS

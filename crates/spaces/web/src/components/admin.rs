@@ -10,6 +10,7 @@
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use spaces_core::account::{ACCOUNTS_DIR, account_path, list_accounts, parse_account_file};
+use spaces_core::invites::forget_person;
 use spaces_core::dates::{format_swiss_date, parse_swiss_date};
 use spaces_core::links::{AccessGrant, MAX_PERSON_NAME, SpaceRequest, access_link};
 use spaces_core::restore::{Removed, find_removed, restore_removed};
@@ -390,7 +391,7 @@ pub fn AccessLinkForm(
     let link_ready = move || has_token() && expiry_settled();
     view! {
         <section class="card stack">
-            <h2>"Person einladen"</h2>
+            <h2>"Zugang geben"</h2>
             <p class="muted">
                 "Jede Person bekommt ihren eigenen Token als persönlichen Zugangslink. Damit legt sie einmal ihr Konto "
                 "an (Benutzername und Passwort) und danach eigene Bereiche, in allen Apps. Lesen kann sie nur Bereiche, "
@@ -531,6 +532,7 @@ pub fn AccountOverview(
             };
             match result {
                 Ok(()) => {
+                    let _ = forget_person(&*store, &username).await;
                     accounts.try_update(|l| {
                         if let Some(l) = l {
                             l.retain(|a| a.username != username);

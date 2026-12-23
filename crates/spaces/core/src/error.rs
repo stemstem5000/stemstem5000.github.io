@@ -41,7 +41,7 @@ impl fmt::Display for Error {
             Error::Access => write!(
                 f,
                 "Kein Zugriff auf die Daten: Der Zugangsschlüssel (Token) ist ungültig oder abgelaufen. \
-                 Bitte um einen neuen Einladungslink."
+                 Bitte den Admin um einen neuen Zugangslink."
             ),
             Error::Remote(message) | Error::InvalidContent(message) | Error::Other(message) => write!(f, "{message}"),
             Error::Offline => write!(f, "Keine Verbindung zu GitHub"),

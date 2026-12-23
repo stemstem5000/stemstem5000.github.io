@@ -17,8 +17,8 @@ use spaces_core::account::{
     recover_account, renew_recovery_key, save_account, show_recovery_key, sign_in,
 };
 use spaces_core::links::AccessGrant;
-use spaces_core::crypto::{Crypto, DEFAULT_ITERATIONS, KdfParams};
-use spaces_core::encoding::base64_to_bytes;
+use spaces_core::crypto::{Crypto, DEFAULT_ITERATIONS, KdfParams, PublicJwk};
+use spaces_core::invites::move_person;
 use spaces_core::space::Member;
 use spaces_core::device::SpaceList;
 use wasm_bindgen::JsCast;
@@ -30,7 +30,7 @@ use crate::device::{
     StoredKey, clear_own_access, load_own_access, load_spaces, store_grant, store_key, token_expiry,
 };
 use crate::idb::KeyValueDb;
-use crate::store::{Store, fetch_published_login, open_account_store};
+use crate::store::{Store, fetch_published_login, open_account_store, open_ticket_store};
 use crate::web_crypto::WebCrypto;
 
 const USER_KEY: &str = "spaces:user";
@@ -213,6 +213,10 @@ pub async fn set_new_username(app: &'static SpaceApp, password: &str, new_name: 
         change_username(&*store_of(app)?, &WebCrypto, &username, password, new_name, DEFAULT_ITERATIONS).await?;
     if account.username != username {
         let _ = account_keys().delete(&username).await;
+        // Without it the person gets a new key pair, and others are warned once.
+        if let Some(token) = load_own_access() {
+            let _ = move_person(&*open_ticket_store(app, &token), &username, &account.username).await;
+        }
     }
     Ok(remember(account).await)
 }
@@ -301,12 +305,6 @@ pub fn cached_member() -> Option<Member> {
     CURRENT.with(|c| c.borrow().as_ref().and_then(Account::member))
 }
 
-/// The raw key of a space of this app, from the account (for an invitation).
-pub async fn space_raw_key(id: &str) -> Option<Vec<u8>> {
-    let account = current().await.ok()??;
-    base64_to_bytes(&account.keyring.get(app().data_dir, id)?.key)
-}
-
 /// The keyring as last read on this page, without asking the repository.
 pub fn cached_keyring() -> Option<Keyring> {
     CURRENT.with(|c| c.borrow().as_ref().map(|a| a.keyring.clone()))
@@ -329,6 +327,44 @@ pub async fn derive_space_key(passphrase: &str, kdf: &KdfParams) -> Result<(Cryp
 pub async fn add_space(id: &str, raw_key: &[u8], salt: &str, name: &str) -> Result<(), Error> {
     let entry = keyring_entry(app().data_dir, id, raw_key, salt, name, &now_iso());
     update(move |k| k.put(entry.clone())).await
+}
+
+/// Puts a space someone invited this person to into the account, and remembers who that was.
+pub async fn accept_space(
+    data_dir: &str,
+    id: &str,
+    raw_key: &[u8],
+    salt: &str,
+    name: &str,
+    from: &str,
+    sender: &PublicJwk,
+) -> Result<(), Error> {
+    let now = now_iso();
+    let entry = keyring_entry(data_dir, id, raw_key, salt, name, &now);
+    update(move |k| {
+        k.put(entry.clone());
+        k.remember_person(from, sender, &now);
+    })
+    .await
+}
+
+/// Remembers the public key of someone this person invited.
+pub async fn remember_person(name: &str, key: &PublicJwk) -> Result<(), Error> {
+    if cached_keyring().is_some_and(|k| k.people.iter().any(|p| p.name == name && p.key == *key)) {
+        return Ok(());
+    }
+    let now = now_iso();
+    update(move |k| k.remember_person(name, key, &now)).await
+}
+
+/// Reads the account again, e.g. for a key another device just put there.
+pub async fn reload() -> Result<(), Error> {
+    let before = CURRENT.with(|c| c.borrow_mut().take());
+    let result = current().await;
+    if result.is_err() {
+        CURRENT.with(|c| *c.borrow_mut() = before);
+    }
+    result.map(|_| ())
 }
 
 /// Takes a space of this app out of the account, on every device of the person.

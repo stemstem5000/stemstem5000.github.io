@@ -104,11 +104,11 @@ fn the_admins_key_is_made_once_and_a_replaced_one_comes_back() {
     // Someone puts their own public key there.
     let file = block_on(store.read(ADMIN_FILE)).unwrap().unwrap();
     let (_, other) = block_on(crypto.generate_agreement_key()).unwrap();
-    let forged = file.text.replace(&first.public.x, &other.x).replace(&first.public.y, &other.y);
+    let forged = file.text.replace(&first.pair.public.x, &other.x).replace(&first.pair.public.y, &other.y);
     block_on(store.write(ADMIN_FILE, &forged, Some(&file.sha), "x")).unwrap();
     assert_eq!(block_on(recipients(&store)).unwrap()[0].key, other);
     assert_eq!(admin(&store, &crypto).admin.unwrap(), first);
-    assert_eq!(block_on(recipients(&store)).unwrap()[0].key, first.public);
+    assert_eq!(block_on(recipients(&store)).unwrap()[0].key, first.pair.public);
 
     // Or removes the file.
     let file = block_on(store.read(ADMIN_FILE)).unwrap().unwrap();

@@ -154,9 +154,16 @@ pub const TOPICS: &[Topic] = &[
             text(
                 "Budgets, Pläne, Rezeptbücher",
                 "Jedes hat einen eigenen, zufälligen Schlüssel. Er liegt nur in den Konten derer, die dabei sind. \
-                 Ein Einladungslink trägt ihn im Teil nach dem «#»: Diesen Teil schickt der Browser nie an einen \
-                 Server. Mit «Schlüssel erneuern» wird alles mit einem neuen Schlüssel verschlüsselt, und wer den \
-                 alten hatte, ist draussen.",
+                 Entfernt ihr jemanden, wird alles mit einem neuen Schlüssel verschlüsselt, den nur die \
+                 Verbleibenden bekommen.",
+            ),
+            text(
+                "Einladungen",
+                "Jedes Konto hat ein Schlüsselpaar: Der öffentliche Teil verschlüsselt, nur der private öffnet \
+                 wieder. Eine Einladung enthält den Schlüssel des Budgets, Plans oder Rezeptbuchs und ist mit dem \
+                 öffentlichen Schlüssel der eingeladenen Person verschlüsselt (ECDH mit P-256 und AES-GCM). Dein \
+                 Konto merkt sich die öffentlichen Schlüssel der Leute, mit denen du zu tun hast, und warnt, wenn \
+                 sich einer ändert. Wer ganz sicher sein will, vergleicht den Prüfcode: Beide sehen dieselben zwölf Emojis.",
             ),
             text(
                 "Dein Konto",
@@ -176,7 +183,9 @@ pub const TOPICS: &[Topic] = &[
             ),
             text(
                 "Wo die Grenzen sind",
-                "Wer einen Zugang hat, sieht Benutzernamen, die Namen der Bereiche und wer wann etwas geändert hat. \
+                "Wer einen Zugang hat, sieht Benutzernamen, die Namen der Bereiche und wer wann etwas geändert hat, und \
+                 für wen eine Einladung bereitliegt, aber nicht wozu und von wem. Wer entfernt wurde, könnte ältere \
+                 Versionen im Verlauf weiterhin lesen. \
                  Mit einem Zugang lassen sich Dateien auch löschen, ihr Verlauf bleibt aber bei GitHub. Und die \
                  Kontodateien lassen sich damit lesen, um darin Passwörter durchzuprobieren. Darum verlangt die App ein Passwort, das schwer zu erraten ist. Wer \
                  dein entsperrtes Gerät in der Hand hat, kommt an deine Daten: Abmelden löscht die Schlüssel vom \
@@ -192,8 +201,9 @@ pub const TOPICS: &[Topic] = &[
         blocks: &[
             text(
                 "Einladen",
-                "Unter «Mehr» in der App erstellst du einen Einladungslink. Schick ihn nur über einen verschlüsselten \
-                 Messenger, denn er enthält den Schlüssel. Wer mitmacht, braucht einen eigenen Zugang und ein Konto.",
+                "Unter «Mehr» in der App gibst du den Benutzernamen ein. Die andere Person sieht die Einladung auf \
+                 der Startseite und in der App und nimmt sie an oder lehnt ab. Sie braucht einen eigenen Zugang und \
+                 ein Konto. Bis sie angenommen hat, kannst du die Einladung zurückziehen.",
             ),
             text(
                 "Gleichzeitig arbeiten",
@@ -202,8 +212,8 @@ pub const TOPICS: &[Topic] = &[
             ),
             text(
                 "Jemanden ausschliessen",
-                "Mit «Schlüssel erneuern» unter «Mehr» sind alle anderen draussen, bis sie einen neuen \
-                 Einladungslink von dir haben.",
+                "Unter «Mehr» steht, wer dabei ist, mit «Entfernen» daneben. Alle anderen bleiben dabei und merken \
+                 nichts. Entfernen können alle, die dabei sind.",
             ),
         ],
     },

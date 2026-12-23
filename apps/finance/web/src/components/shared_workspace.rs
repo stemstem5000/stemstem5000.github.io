@@ -6,7 +6,6 @@ use finanzapp_core::{FinancialPlan, is_blank};
 use finanzapp_core::storage::{create_document, file_name_for, latest_revision, parse_document, serialize_document};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use spaces_core::links::DeviceAccess;
 use spaces_web::components::gate::Opened;
 use spaces_web::components::switcher::SpaceSwitcher;
 use spaces_web::components::workspace::{fold, more_tab, sync_notices, sync_status};
@@ -25,7 +24,6 @@ enum Tab {
     More,
 }
 
-/// The token the store was opened with, for invitations.
 /// The current state as a plan file, like the ones opened from this device.
 fn download_copy(name: String, plan: FinancialPlan) {
     let document = create_document(&name, plan, "Kopie des Online-Finanzplans", &now_iso());
@@ -99,7 +97,6 @@ pub fn SharedWorkspace(
     #[prop(into)] on_home: Callback<()>,
 ) -> impl IntoView {
     let editor = opened.editor();
-    let access = StoredValue::new(DeviceAccess { space_id: opened.space.id.clone(), token: opened.store.token() });
     let plan = PlanDraft::new(editor.draft, opened.synced.document.clone());
     let is_empty = move || editor.draft.with(is_blank);
     let tab = RwSignal::new(Tab::Plan(if is_empty() { PlanView::Inputs } else { PlanView::Overview }));
@@ -154,7 +151,7 @@ pub fn SharedWorkspace(
         let view = match tab.get() {
         Tab::Plan(view) => plan_view(plan, view),
         Tab::More => view! {
-            {more_tab(editor, access.get_value(), on_leave, view! {
+            {more_tab(editor, on_leave, view! {
                 {fold("Assistent", "alles neu abfragen".to_owned(), view! {
                     <p class="muted">"Fragt alles neu ab und ersetzt danach den aktuellen Stand."</p>
                     <div class="button-row">

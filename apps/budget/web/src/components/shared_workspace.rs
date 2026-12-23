@@ -9,7 +9,6 @@ use spaces_web::tabs::slide_marker;
 
 use super::wizard::BudgetWizard;
 use leptos::task::spawn_local;
-use spaces_core::links::DeviceAccess;
 use spaces_web::components::gate::Opened;
 use spaces_web::components::switcher::SpaceSwitcher;
 use spaces_web::components::workspace::{fold, more_tab, sync_notices, sync_status};
@@ -29,7 +28,6 @@ enum Tab {
 
 const TABS: [(Tab, &str); 3] = [(Tab::Overview, "Übersicht"), (Tab::Inputs, "Eingaben"), (Tab::More, "Mehr")];
 
-/// The token the store was opened with, for invitations.
 /// The current state as a budget file, like the ones the local mode opens and saves.
 fn download_copy(name: String, budget: Budget) {
     let document = create_document(&name, budget, "Kopie aus gemeinsamem Budget", &now_iso());
@@ -100,7 +98,6 @@ pub fn SharedWorkspace(
     #[prop(into)] on_home: Callback<()>,
 ) -> impl IntoView {
     let editor = opened.editor();
-    let access = StoredValue::new(DeviceAccess { space_id: opened.space.id.clone(), token: opened.store.token() });
     let fallback = opened.synced.document.clone();
     let starts_empty = fallback.incomes.is_empty();
     let inputs =
@@ -157,7 +154,7 @@ pub fn SharedWorkspace(
         Tab::Overview => overview_tab(inputs).into_any(),
         Tab::Inputs => inputs_tab(inputs).into_any(),
         Tab::More => view! {
-            {more_tab(editor, access.get_value(), on_leave, view! {
+            {more_tab(editor, on_leave, view! {
                 {fold("Assistent", "alles neu abfragen".to_owned(), view! {
                     <p class="muted">"Fragt alles neu ab und ersetzt danach den aktuellen Stand."</p>
                     <div class="button-row">

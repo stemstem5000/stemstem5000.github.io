@@ -356,6 +356,13 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 
 /* On the home screen: the reminder to set up signing in without a link. */
 .login-hint { width: 100%; max-width: 34rem; margin: 0 auto 2.5rem; }
+.login-hint { display: flex; flex-direction: column; gap: 1rem; }
+.login-hint .button--primary { border-color: var(--text-primary); }
+.login-hint a { color: inherit; }
+.login-hint summary { cursor: pointer; }
+.login-hint .fold__detail { margin-left: 0.5rem; color: var(--text-secondary); font-size: 0.9rem; }
+.login-hint .fold__content { display: flex; flex-direction: column; gap: 0.5rem; padding-top: 0.5rem; }
+.safety-code { display: grid; grid-template-columns: repeat(4, 2.75rem); margin: 0; font-size: 1.75rem; line-height: 1.6; }
 .login-hint:empty { display: none; }
 .login-hint .card { display: flex; flex-direction: column; gap: 0.75rem; }
 .login-hint h2 { margin: 0; font-size: 1.05rem; }

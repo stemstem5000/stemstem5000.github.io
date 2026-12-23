@@ -1936,6 +1936,7 @@ dependencies = [
 name = "spaces-web"
 version = "0.1.0"
 dependencies = [
+ "futures-util",
  "js-sys",
  "leptos",
  "serde",

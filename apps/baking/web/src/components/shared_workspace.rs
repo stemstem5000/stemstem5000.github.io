@@ -1,7 +1,6 @@
 //! Everything for one online recipe book: recipes, sharing and this device.
 //! Saving, versions and invitations come from `spaces-web`.
 
-use backen_core::links::DeviceAccess;
 use backen_core::{RecipeBook, SharedRecipe, apply_recipe_updates};
 use leptos::prelude::*;
 use spaces_web::components::gate::Opened;
@@ -32,7 +31,6 @@ pub fn SharedWorkspace(
 ) -> impl IntoView {
     let editor = opened.editor();
     let Opened { store, space, .. } = opened;
-    let access = DeviceAccess { space_id: space.id.clone(), token: store.token() };
     let today = today_signal();
     let ctx = BookCtx::new(editor.draft, editor.validation, today, Some(Callback::new(move |()| editor.step_done())));
     let photos = PhotoSource::Shared { store: store.clone(), space: space.clone() };
@@ -59,7 +57,7 @@ pub fn SharedWorkspace(
             invalid_note="Gespeichert wird erst, wenn alle Eingaben gültig sind:" on_close=on_home
             bar=move || sync_notices(editor) status=move || sync_status(editor)
             more=move || view! {
-                {more_tab(editor, access.clone(), on_leave, view! {
+                {more_tab(editor, on_leave, view! {
                     <BackupCopy label=editor.name.get_untracked() book=editor.draft photos=more_photos.get_value() />
                 })}
             } />

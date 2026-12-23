@@ -21,12 +21,12 @@
 
 use futures_util::future::join_all;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 use crate::Error;
 use crate::account::{ADMINS, Wrapped};
 use crate::crypto::{Crypto, PublicJwk, decrypt_text, encrypt_text, new_random_key};
 use crate::encoding::{base64_to_bytes, bytes_to_base64};
+use crate::keypair::{KeyPair, KeyPlace, open_pair, public_key, shared_key};
 use crate::store::{DataStore, EntryType};
 use crate::validation::is_hex_id;
 
@@ -148,8 +148,7 @@ pub struct Viewer<K> {
 #[derive(Clone, Debug, PartialEq)]
 pub struct AdminKey {
     pub username: String,
-    pub public: PublicJwk,
-    private: Value,
+    pub pair: KeyPair,
 }
 
 /// An admin private tickets are encrypted for.
@@ -190,16 +189,6 @@ struct AdminCopy {
     key: Wrapped,
 }
 
-#[derive(Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct AdminKeyFile {
-    format: String,
-    format_version: u32,
-    public: PublicJwk,
-    /// The private key as JWK, encrypted with the admin's account key.
-    private: Wrapped,
-}
-
 fn ticket_path(id: &str) -> String {
     format!("{TICKETS_DIR}/{id}.json")
 }
@@ -226,76 +215,22 @@ fn admin_context(id: &str, ephemeral: &PublicJwk, admin: &PublicJwk) -> String {
     format!("{TICKET_FORMAT}:v{FORMAT_VERSION}:{id}:admin:{}:{}", ephemeral.key_id(), admin.key_id())
 }
 
-fn admin_key_context(username: &str, public: &PublicJwk) -> String {
-    format!("{ADMIN_KEY_FORMAT}:v{FORMAT_VERSION}:{username}:{}", public.key_id())
-}
-
 // The admins' keys
 
-async fn read_admin_key_file<C: Crypto>(crypto: &C, username: &str, key: &C::Key, text: &str) -> Option<AdminKey> {
-    let file = parse_admin_key(text)?;
-    let context = admin_key_context(username, &file.public);
-    let private = decrypt_text(crypto, key, &file.private.iv, &file.private.data, &context).await.ok()?;
-    let private: Value = serde_json::from_str(&private).ok()?;
-    Some(AdminKey { username: username.to_owned(), public: file.public, private })
-}
-
-fn parse_admin_key(text: &str) -> Option<AdminKeyFile> {
-    let file: AdminKeyFile = serde_json::from_str(text).ok()?;
-    (file.format == ADMIN_KEY_FORMAT && file.format_version == FORMAT_VERSION && file.public.is_valid()).then_some(file)
-}
-
-/// The admin's key pair; `key` is the key of their account. If the file is
-/// gone or was changed, the newest version that `key` opens comes back from
-/// the history. Only if there is none, a new pair is made.
+/// The admin's key pair (see [`crate::keypair`]); `key` is the key of their account.
 pub async fn open_admin_key<C: Crypto>(
     store: &impl DataStore,
     crypto: &C,
     username: &str,
     key: &C::Key,
 ) -> Result<AdminKey, Error> {
-    let path = admin_key_path(username);
-    // Again after a conflict: another device of the admin was faster.
-    for _ in 0..3 {
-        let current = store.read(&path).await?;
-        if let Some(file) = &current
-            && let Some(found) = read_admin_key_file(crypto, username, key, &file.text).await
-        {
-            return Ok(found);
-        }
-        let sha = current.as_ref().map(|f| f.sha.as_str());
-        let mut restored = None;
-        for commit in store.history(&path, 1).await? {
-            // At a commit that removed the file there is nothing to read.
-            let Some(text) = store.read_at(&path, &commit.sha).await? else { continue };
-            if let Some(found) = read_admin_key_file(crypto, username, key, &text).await {
-                restored = Some((found, text));
-                break;
-            }
-        }
-        let (admin, text, message) = match restored {
-            Some((admin, text)) => (admin, text, format!("Ticket-Schlüssel von {username} wiederhergestellt")),
-            None => {
-                let (private, public) = crypto.generate_agreement_key().await?;
-                let context = admin_key_context(username, &public);
-                let sealed = encrypt_text(crypto, key, &private.to_string(), &context).await?;
-                let file = AdminKeyFile {
-                    format: ADMIN_KEY_FORMAT.into(),
-                    format_version: FORMAT_VERSION,
-                    public: public.clone(),
-                    private: Wrapped { iv: sealed.iv, data: sealed.data },
-                };
-                let admin = AdminKey { username: username.to_owned(), public, private };
-                (admin, to_text(&file), format!("Ticket-Schlüssel von {username} angelegt"))
-            }
-        };
-        match store.write(&path, &text, sha, &message).await {
-            Ok(_) => return Ok(admin),
-            Err(Error::Conflict) => continue,
-            Err(error) => return Err(error),
-        }
-    }
-    Err(Error::Conflict)
+    let place = KeyPlace {
+        path: admin_key_path(username),
+        format: ADMIN_KEY_FORMAT,
+        owner: username,
+        label: format!("Ticket-Schlüssel von {username}"),
+    };
+    Ok(AdminKey { username: username.to_owned(), pair: open_pair(store, crypto, &place, key).await? })
 }
 
 /// The admins private tickets go to. Empty until an admin has opened the hub.
@@ -303,22 +238,14 @@ pub async fn recipients(store: &impl DataStore) -> Result<Vec<Recipient>, Error>
     let mut found = Vec::new();
     for username in ADMINS {
         let Some(file) = store.read(&admin_key_path(username)).await? else { continue };
-        if let Some(file) = parse_admin_key(&file.text) {
-            found.push(Recipient { username: username.to_owned(), key: file.public });
+        if let Some(key) = public_key(ADMIN_KEY_FORMAT, &file.text) {
+            found.push(Recipient { username: username.to_owned(), key });
         }
     }
     Ok(found)
 }
 
 // Private tickets
-
-/// The key both ends reach: from the ephemeral private and the admin's public
-/// key, or the other way round.
-async fn shared_key<C: Crypto>(crypto: &C, private: &Value, public: &PublicJwk, context: &str) -> Result<C::Key, Error> {
-    let mut input = format!("{context}:").into_bytes();
-    input.extend(crypto.agree(private, public).await?);
-    crypto.import_key(&crypto.sha256(&input).await?).await
-}
 
 async fn wrap<C: Crypto>(crypto: &C, key: &C::Key, raw: &[u8], context: &str) -> Result<Wrapped, Error> {
     let encrypted = encrypt_text(crypto, key, &bytes_to_base64(raw), context).await?;
@@ -359,8 +286,8 @@ fn content_text(ticket: &Ticket) -> String {
 async fn ticket_key<C: Crypto>(crypto: &C, viewer: &Viewer<C::Key>, id: &str, sealed: &Sealed) -> Result<C::Key, Error> {
     if let Some(admin) = &viewer.admin {
         for copy in sealed.admins.iter().filter(|c| c.admin == admin.username && c.ephemeral.is_valid()) {
-            let context = admin_context(id, &copy.ephemeral, &admin.public);
-            let Ok(shared) = shared_key(crypto, &admin.private, &copy.ephemeral, &context).await else { continue };
+            let context = admin_context(id, &copy.ephemeral, &admin.pair.public);
+            let Ok(shared) = shared_key(crypto, &admin.pair.private, &copy.ephemeral, &context).await else { continue };
             if let Ok(key) = unwrap(crypto, &shared, &copy.key, &context).await {
                 return Ok(key);
             }

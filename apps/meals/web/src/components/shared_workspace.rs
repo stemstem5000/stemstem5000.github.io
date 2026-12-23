@@ -2,7 +2,6 @@
 //! Saving, versions and invitations come from `spaces-web`.
 
 use leptos::prelude::*;
-use mahlzeiten_core::links::DeviceAccess;
 use mahlzeiten_core::{MealPlan, SharedRecipe, apply_recipe_updates};
 use spaces_web::components::gate::Opened;
 use spaces_web::components::workspace::{fold, more_tab, sync_notices, sync_status};
@@ -12,7 +11,6 @@ use crate::photos::PhotoSource;
 use crate::plan_ctx::PlanCtx;
 use crate::public_api::{PublicRecipes, PublicState};
 
-/// The token the store was opened with, for invitations.
 #[component]
 fn BackupCopy(label: String, plan: RwSignal<MealPlan>, photos: PhotoSource) -> impl IntoView {
     let photos = StoredValue::new_local(photos);
@@ -33,7 +31,6 @@ pub fn SharedWorkspace(
 ) -> impl IntoView {
     let editor = opened.editor();
     let Opened { store, space: household, .. } = opened;
-    let access = DeviceAccess { space_id: household.id.clone(), token: store.token() };
     let today = today_signal();
     let ctx = PlanCtx::new(editor.draft, editor.validation, today, Some(Callback::new(move |()| editor.step_done())));
     let photos = PhotoSource::Shared { store: store.clone(), household: household.clone() };
@@ -60,7 +57,7 @@ pub fn SharedWorkspace(
             invalid_note="Gespeichert wird erst, wenn alle Eingaben gültig sind:" on_close=on_home
             bar=move || sync_notices(editor) status=move || sync_status(editor)
             more=move || view! {
-                {more_tab(editor, access.clone(), on_leave, view! {
+                {more_tab(editor, on_leave, view! {
                     <BackupCopy label=editor.name.get_untracked() plan=editor.draft photos=more_photos.get_value() />
                 })}
             } />

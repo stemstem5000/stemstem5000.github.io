@@ -1,99 +1,40 @@
 //! Links that carry data in their fragment (never sent to any server):
-//! access for a person (a token for all apps), invitations to a space, and
-//! requests for access.
+//! access for a person (a token for all apps) and requests for access.
 
 use serde_json::{Value, json};
 
 use crate::dates::is_iso_date;
-use crate::encoding::{from_base64_url, base64_url_to_bytes, to_base64_url, bytes_to_base64_url};
-use crate::validation::{is_hex_id, js_length};
+use crate::encoding::{from_base64_url, to_base64_url};
+use crate::validation::js_length;
 
 /// What a device needs to open a shared space.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeviceAccess {
     pub space_id: String,
-    /// The token of an invitation from before accounts; empty in invitations
-    /// that share only the space (the device uses its own access).
+    /// The token this device reads and writes with.
     pub token: String,
 }
 
 const JOIN_PREFIX: &str = "#join=";
 
-/// `base` is the address of the app, e.g. `https://example.org/app/`.
-pub fn invite_link(access: &DeviceAccess, base: &str) -> String {
-    named_invite_link(access, "", base)
+/// Whether this is an invitation link of earlier versions. It carried the
+/// space's key, so whoever got hold of it was in; people are invited by their
+/// username now (see [`crate::invites`]).
+pub fn is_old_invite(text: &str) -> bool {
+    text.contains(JOIN_PREFIX)
 }
 
-/// An invitation that also carries the space's name, so it shows before the
-/// space is unlocked. The link goes only to the person invited.
-pub fn named_invite_link(access: &DeviceAccess, name: &str, base: &str) -> String {
-    invite_link_with(access, name, None, base)
-}
-
-/// Like [`named_invite_link`], with the day the token expires (`YYYY-MM-DD`),
-/// so the invited device can warn in time.
-pub fn invite_link_with(access: &DeviceAccess, name: &str, expires: Option<&str>, base: &str) -> String {
-    format!("{base}{JOIN_PREFIX}{}", to_base64_url(&invite_data(access, name, expires).to_string()))
-}
-
-/// An invitation that carries the space's key (32 bytes): whoever opens it
-/// with an account of their own is in, without a passphrase. Like the key
-/// itself, it belongs only in an end-to-end encrypted message.
-pub fn invite_link_with_key(access: &DeviceAccess, name: &str, key: &[u8], base: &str) -> String {
-    let mut data = invite_data(access, name, None);
-    data["k"] = bytes_to_base64_url(key).into();
-    format!("{base}{JOIN_PREFIX}{}", to_base64_url(&data.to_string()))
-}
-
-/// The space's key in an invitation, if it carries one.
-pub fn invite_key(text: &str) -> Option<Vec<u8>> {
-    let raw = payload(text, JOIN_PREFIX)?;
-    let key = base64_url_to_bytes(raw.get("k")?.as_str()?)?;
-    (key.len() == 32).then_some(key)
-}
-
-fn invite_data(access: &DeviceAccess, name: &str, expires: Option<&str>) -> Value {
-    let mut data = json!({ "h": access.space_id });
-    if !access.token.is_empty() {
-        data["t"] = access.token.clone().into();
-    }
-    if !name.trim().is_empty() {
-        data["n"] = name.trim().into();
-    }
-    if let Some(expires) = expires.filter(|e| is_iso_date(e)) {
-        data["e"] = expires.into();
-    }
-    data
-}
-
-/// The day the token of an invitation expires, if the link says.
-pub fn invite_expiry(text: &str) -> Option<String> {
-    expiry_of(&payload(text, JOIN_PREFIX)?)
-}
+/// Opens the app where invitations wait. Tells nothing, so it can be sent any way.
+pub const INVITATIONS_HASH: &str = "#einladung";
 
 fn expiry_of(raw: &Value) -> Option<String> {
     raw.get("e")?.as_str().filter(|e| is_iso_date(e)).map(str::to_owned)
-}
-
-/// The name in an invitation, if it has one.
-pub fn invite_name(text: &str) -> Option<String> {
-    let raw = payload(text, JOIN_PREFIX)?;
-    let name = raw.get("n")?.as_str()?.trim();
-    (!name.is_empty() && js_length(name) <= 100).then(|| name.to_owned())
 }
 
 fn payload(text: &str, prefix: &str) -> Option<Value> {
     let index = text.find(prefix)?;
     let decoded = from_base64_url(text[index + prefix.len()..].trim())?;
     serde_json::from_str(&decoded).ok()
-}
-
-/// Reads a full invite link or just its fragment; None if it is not one.
-pub fn parse_invite(text: &str) -> Option<DeviceAccess> {
-    let raw = payload(text, JOIN_PREFIX)?;
-    let space_id = raw.get("h")?.as_str()?;
-    let token = raw.get("t").and_then(Value::as_str).unwrap_or_default().trim();
-    is_hex_id(space_id).then(|| DeviceAccess { space_id: space_id.to_owned(), token: token.to_owned() })
 }
 
 const ACCESS_PREFIX: &str = "#access=";

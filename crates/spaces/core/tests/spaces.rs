@@ -7,9 +7,8 @@ use spaces_core::crypto::{encrypt_text, new_kdf_params, new_random_key, random_k
 use spaces_core::device::{KnownSpace, SpaceList};
 use spaces_core::encoding::{from_base64_url, to_base64_url};
 use spaces_core::links::{
-    AccessGrant, Commit, DeviceAccess, SESSION_GAP_MS, SpaceRequest, access_link, days_until, group_commits,
-    invite_expiry, invite_key, invite_link, invite_link_with, invite_link_with_key, invite_name, message_author,
-    named_invite_link, parse_access, parse_invite, parse_request, request_link, sign_message,
+    AccessGrant, Commit, DeviceAccess, SESSION_GAP_MS, SpaceRequest, access_link, days_until, group_commits, is_old_invite,
+    message_author, parse_access, parse_request, request_link, sign_message,
 };
 use spaces_core::space::{
     Cipher, Member, SpaceContent, SpaceFile, create_space, create_space_with, delete_space, deleted_on_purpose,
@@ -188,6 +187,7 @@ fn reads_files_without_a_name() {
         revision: 1,
         deleted: false,
         members: Vec::new(),
+        invited: vec![],
     };
     let file = block_on(encrypt_space(&crypto, &space.key, &kdf, ID, &content)).unwrap();
     overwrite(&store, &space_path(ID), &serialize_space_file(&file));
@@ -366,6 +366,7 @@ fn a_file_without_the_name_in_plain_text_needs_it() {
         revision: 1,
         deleted: false,
         members: Vec::new(),
+        invited: vec![],
     };
     let mut file = block_on(encrypt_space(&crypto, &space.key, &kdf, ID, &content)).unwrap();
     file.name = None; // as written before names were listed
@@ -421,6 +422,7 @@ fn ignores_files_made_with_another_passphrase_and_broken_files() {
         revision: 99,
         deleted: false,
         members: Vec::new(),
+        invited: vec![],
     };
     let forged = block_on(encrypt_space(&t.crypto, &intruder.key, &intruder_kdf, ID, &content)).unwrap();
     overwrite(&t.store, &path, &serialize_space_file(&forged));
@@ -522,6 +524,7 @@ fn a_version_marked_as_deleted_does_not_open() {
         revision: 4,
         deleted: true,
         members: Vec::new(),
+        invited: vec![],
     };
     let marked = block_on(encrypt_space(&t.crypto, &t.space.key, &t.kdf, ID, &content)).unwrap();
     overwrite(&t.store, &path, &serialize_space_file(&marked));
@@ -574,8 +577,6 @@ fn access_links_carry_the_token() {
     assert_eq!(parse_access(&link), Some(grant.clone()));
     assert_eq!(parse_access(&link["https://example.org/budget/".len()..]), Some(grant));
     assert_eq!(parse_access("https://example.org/#join=abc"), None);
-    let invite = invite_link(&DeviceAccess { space_id: ID.into(), token: "t".into() }, "https://example.org/");
-    assert_eq!(parse_access(&invite), None);
 }
 
 #[test]
@@ -591,12 +592,7 @@ fn access_links_may_carry_expiry_and_person() {
 }
 
 #[test]
-fn invitations_pass_on_when_the_token_expires() {
-    let access = DeviceAccess { space_id: ID.into(), token: "t".into() };
-    let link = invite_link_with(&access, "Ferien", Some("2027-03-01"), "");
-    assert_eq!(parse_invite(&link), Some(access.clone()));
-    assert_eq!(invite_expiry(&link).as_deref(), Some("2027-03-01"));
-    assert_eq!(invite_expiry(&named_invite_link(&access, "Ferien", "")), None);
+fn days_until_a_token_expires() {
     assert_eq!(days_until("2027-03-01", "2027-02-27"), Some(2));
     assert_eq!(days_until("2027-01-01", "2026-12-31"), Some(1));
     assert_eq!(days_until("2026-12-01", "2026-12-18"), Some(-17));
@@ -616,38 +612,16 @@ fn commits_tell_who_saved() {
 }
 
 #[test]
-fn invitations_may_carry_the_name() {
-    let access = DeviceAccess { space_id: ID.into(), token: "t".into() };
-    let named = named_invite_link(&access, " Ferien ", "https://example.org/");
-    assert_eq!(parse_invite(&named), Some(access.clone()));
-    assert_eq!(invite_name(&named).as_deref(), Some("Ferien"));
-    assert_eq!(invite_name(&invite_link(&access, "https://example.org/")), None);
+fn broken_requests_are_no_requests() {
     assert_eq!(parse_request("#request=kaputt"), None);
     assert_eq!(parse_request(&request_link(&SpaceRequest { name: "   ".into(), message: String::new() }, "")), None);
     assert_eq!(parse_request(&request_link(&SpaceRequest { name: "x".repeat(101), message: String::new() }, "")), None);
 }
 
 #[test]
-fn invitations_carry_space_and_token() {
-    let access = DeviceAccess { space_id: ID.into(), token: "github_pat_ÄÖ+/=".into() };
-    let link = invite_link(&access, "https://example.org/app/");
-    assert!(
-        link["https://example.org/app/#join=".len()..]
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-    );
-    assert_eq!(parse_invite(&link), Some(access));
-    assert_eq!(parse_invite("#join=e30"), None);
-}
-
-#[test]
-fn invitations_can_share_the_space_alone() {
-    let access = DeviceAccess { space_id: ID.into(), token: String::new() };
-    let link = invite_link_with(&access, "Ferien", None, "https://example.org/app/");
-    let payload = from_base64_url(&link["https://example.org/app/#join=".len()..]).unwrap();
-    assert!(!payload.contains("\"t\""), "{payload}");
-    assert_eq!(parse_invite(&link), Some(access));
-    assert_eq!(invite_name(&link).as_deref(), Some("Ferien"));
+fn links_with_a_key_are_recognized_as_old() {
+    assert!(is_old_invite("https://example.org/budget/#join=eyJoIjoi"));
+    assert!(!is_old_invite("https://example.org/budget/#einladung"));
 }
 
 #[test]
@@ -896,7 +870,7 @@ fn random_space(crypto: &TestCrypto, id: &str) -> (KdfParams, Space<Key>, Vec<u8
 }
 
 fn member(id: &str, name: &str) -> Member {
-    Member { id: id.into(), name: name.into() }
+    Member { id: id.into(), name: name.into(), key: None }
 }
 
 #[test]
@@ -909,18 +883,6 @@ fn a_space_with_a_random_key_opens_with_no_passphrase() {
     assert_eq!(load(&store, &crypto, &space, 0).unwrap().document, Notes::of(&["x"]));
     let found = block_on(find_by_passphrase::<_, Notes>(&store, &crypto, "", &[])).unwrap();
     assert!(found.is_empty());
-}
-
-#[test]
-fn an_invitation_can_carry_the_key() {
-    let crypto = TestCrypto::new();
-    let (_, _, raw) = random_space(&crypto, ID);
-    let access = DeviceAccess { space_id: ID.into(), token: String::new() };
-    let link = invite_link_with_key(&access, "WG", &raw, "https://example.org/app/");
-    assert_eq!(parse_invite(&link).unwrap().space_id, ID);
-    assert_eq!(invite_name(&link).as_deref(), Some("WG"));
-    assert_eq!(invite_key(&link), Some(raw));
-    assert_eq!(invite_key(&named_invite_link(&access, "WG", "https://example.org/app/")), None);
 }
 
 #[test]
@@ -983,9 +945,9 @@ fn a_new_key_locks_out_the_old_one() {
 
     let (_, new_key) = block_on(new_random_key(&crypto)).unwrap();
     let new_kdf = random_key_params(&crypto);
-    let anna = Some(member("aaaaaaaaaaaaaaaa", "anna"));
+    let anna = vec![member("aaaaaaaaaaaaaaaa", "anna")];
     let (next, synced) =
-        block_on(rekey_space(&store, &crypto, &space, &base, new_key, &new_kdf, anna.clone(), NOW)).unwrap();
+        block_on(rekey_space(&store, &crypto, &space, &base, new_key, &new_kdf, anna.clone(), vec![], NOW)).unwrap();
     assert_eq!(synced.members.len(), 1);
     assert_eq!(synced.kdf.salt, new_kdf.salt);
     assert_eq!(synced.revision, base.revision + 1);
@@ -993,6 +955,6 @@ fn a_new_key_locks_out_the_old_one() {
     assert_eq!(load(&store, &crypto, &space, 0).unwrap_err(), Error::Decryption);
     // Based on an old version: someone saved meanwhile.
     let (_, other_key) = block_on(new_random_key(&crypto)).unwrap();
-    let stale = block_on(rekey_space(&store, &crypto, &next, &base, other_key, &new_kdf, anna, NOW));
+    let stale = block_on(rekey_space(&store, &crypto, &next, &base, other_key, &new_kdf, anna, vec![], NOW));
     assert_eq!(stale.unwrap_err(), Error::Conflict);
 }

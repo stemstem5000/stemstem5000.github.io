@@ -9,16 +9,40 @@ kennen und oben in der App zwischen ihnen wechseln.
 
 **Schlüssel der Bereiche** (seit 2026-12-19): Ein neuer Bereich bekommt einen zufälligen
 Schlüssel, keine Passphrase. Er liegt im Konto der Person, also geschützt durch ihr Passwort.
-Geteilt wird mit einem **Einladungslink, der den Schlüssel enthält** (nur über einen
-Ende-zu-Ende-verschlüsselten Messenger schicken). Die Datei sagt mit `kdf.random: true`, dass
+Geteilt wird mit einer **Einladung an den Benutzernamen** (siehe unten). Die Datei sagt mit `kdf.random: true`, dass
 keine Passphrase sie öffnet; der Salt benennt dann nur den Schlüssel. Im verschlüsselten Inhalt
-steht, **wer dabei ist** (`members`: Konto-Id und Benutzername), eingetragen beim Öffnen.
-**Schlüssel erneuern** (unter «Mehr») verschlüsselt den Bereich mit einem neuen Schlüssel:
-Alle anderen sind draussen, bis sie einen neuen Einladungslink bekommen; ihre Geräte erkennen
-den Wechsel an der Commit-Nachricht («… mit neuem Schlüssel») und bitten um den Link. Ältere
+steht, **wer dabei ist** (`members`: Konto-Id, Benutzername und öffentlicher Schlüssel),
+eingetragen beim Öffnen, und wer eingeladen ist (`invited`).
+**Entfernen** (unter «Mehr», alle dürfen es) verschlüsselt den Bereich mit einem neuen Schlüssel
+und schickt ihn allen, die bleiben. Ältere
 Versionen im Verlauf bleiben mit dem alten Schlüssel lesbar. Bereiche von früher behalten ihre
-Passphrase: Wer sie noch nicht im Konto hat, gibt sie beim Öffnen einmal ein (oder nimmt einen
-Einladungslink). Sie lassen sich ebenso per Link teilen und erneuern.
+Passphrase: Wer sie noch nicht im Konto hat, gibt sie beim Öffnen einmal ein (oder lässt sich
+einladen). Einladen und Entfernen geht dort genauso.
+
+### Einladungen
+
+Seit 2026-12-23, `spaces_core::invites`. Einladungslinks mit Schlüssel (`#join=…`) nimmt die App
+nicht mehr an; sie verweist auf die Einladung mit Benutzernamen. Der Schlüssel in einem alten Link
+bleibt gültig, bis der Bereich einen neuen hat («Schlüssel erneuern» oder jemanden entfernen).
+
+- **Schlüsselpaar pro Konto** (ECDH P-256) in `keys/<benutzername>.json`: der öffentliche Teil
+  lesbar, der private mit dem Kontoschlüssel verschlüsselt. Es entsteht, wenn jemand Hub oder App
+  angemeldet öffnet; vorher lässt sich die Person nicht einladen. Ersetzt jemand die Datei, holt
+  das Gerät der Person die echte aus dem Verlauf zurück (`keypair.rs`, auch für die Ticket-Schlüssel).
+- **Einladung** in `invites/<benutzername>/<id>.json`: App, Bereich, Schlüssel, Name und Absender.
+  Die äussere Schicht (Wegwerf-Schlüsselpaar mit dem Schlüssel der eingeladenen Person) verbirgt,
+  von wem sie ist; die innere entsteht aus den Schlüsseln beider Personen und beweist den Absender.
+  Sichtbar bleibt, für wen eine Einladung bereitliegt und seit wann. Annehmen legt den Schlüssel ins
+  Konto; Annehmen und Ablehnen entfernen die Datei.
+- **Bekannte Schlüssel**: Der Schlüsselbund merkt sich die öffentlichen Schlüssel der Leute
+  (`people`) und warnt, wenn sich einer ändert. Der **Prüfcode** (zwölf Emojis aus 256, mit PBKDF2 aus beiden
+  öffentlichen Schlüsseln) ist bei beiden gleich, wenn niemand einen Schlüssel ausgetauscht hat.
+- **Neuer Schlüssel** (`renewal`): Wer bleibt, bekommt ihn auf demselben Weg. Die Geräte übernehmen
+  ihn ohne Rückfrage, aber nur von jemandem, der nach ihrem letzten Stand dabei war. Wer noch keinen
+  öffentlichen Schlüssel hat oder dessen Schlüssel nicht passt, wird vorher genannt und braucht eine
+  neue Einladung.
+- **Zurückziehen** hilft nur, solange die Person die Einladung nicht geöffnet hat; danach hilft
+  Entfernen oder ein neuer Schlüssel.
 
 **Zugang und Konto** (seit 2026-12-18): Der Admin erstellt pro Person einen eigenen Token für
 das Daten-Repository und schickt ihn als persönlichen Zugangslink (`#admin` im Hub oder in
@@ -52,19 +76,18 @@ kommen damit an den Kontoschlüssel und bleiben angemeldet.
   und wenn der Token abgelaufen ist; er geht weiterhin auch auf einem neuen Gerät.
 - **Neuer Token** (abgelaufen): mit Benutzername und Passwort anmelden, der neue Fingerabdruck
   kommt dazu. Ein Token gehört zu höchstens einem Konto.
-- **Teilen**: Ein Einladungslink enthält den Bereich und seinen Schlüssel, keinen Token. Wer
-  eingeladen ist, braucht ein eigenes Konto; danach liegt der Schlüssel in seinem Konto.
+- **Teilen**: Wer eingeladen wird, braucht ein eigenes Konto; danach liegt der Schlüssel darin.
 - **Anmelden im Hub** (`#anmelden`, Knopf oben rechts) und auf den Startseiten der Apps:
   mit Benutzername und Passwort. Einen Zugangslink fügt man nicht ein, man öffnet ihn (seit
   2026-12-22 gibt es kein Feld mehr dafür); er führt direkt zu «Konto anlegen» oder «Anmelden».
   Wer die App auf dem iPhone-Home-Bildschirm hat (eigener Speicher), legt das Konto im Browser
   an und meldet sich danach in der App mit Benutzername und Passwort an. Ein neuer Zugangslink
-  nach Ablauf lässt sich in der App weiterhin ins Feld «Einladung einfügen» geben.
+  nach Ablauf lässt sich in der App unter «Neuen Zugangslink einfügen» übernehmen.
 - **Einstellungen** (Hub, `#einstellungen`; das Zahnrad oben rechts im Hub und auf den
   Startseiten der Apps): Wiederherstellungsschlüssel anzeigen oder neu
   erzeugen, Passwort ändern, Benutzername ändern. Alles fragt nach dem Passwort. Ein neues
   Passwort lässt die anderen Geräte angemeldet (der Kontoschlüssel bleibt); ein neuer
-  Benutzername verschiebt die Datei, die anderen Geräte finden sie über ihren Token wieder.
+  Benutzername verschiebt die Datei samt Schlüsselpaar und Einladungen, die anderen Geräte finden sie über ihren Token wieder.
   Admin-Konten (`ADMINS`) behalten ihren Namen. Abmelden geht ebenfalls dort.
 - **Passwort vergessen**: Beim Anmelden «Passwort vergessen?», mit dem
   Wiederherstellungsschlüssel ein neues setzen. Ohne Passwort und ohne ihn sind Bereiche, die
@@ -117,8 +140,7 @@ liest keine App mehr.
   Admin trägt es deshalb beim Zugangslink ein. Ab 30 Tagen vorher
   erinnert die App daran, um einen neuen Zugangslink zu bitten.
 - **Links** (alles im Fragment, nie an einen Server): Zugang (Token, Ablaufdatum, Vorschlag für
-  den Benutzernamen), Einladungen (Bereich und Name, ältere auch mit Token) und Anfragen für
-  einen Zugang.
+  den Benutzernamen) und Anfragen für einen Zugang. `#einladung` öffnet nur die Startseite.
 - **Gerät**: Liste der Bereiche mit Token und Namen, offener Bereich. Den einzelnen Zugang
   früherer Versionen übernimmt sie automatisch.
 - **Ohne Verbindung**: Jedes Gerät hält pro Bereich eine verschlüsselte Kopie (IndexedDB
@@ -127,7 +149,7 @@ liest keine App mehr.
   denen anderer Geräte zusammengeführt), sobald die Verbindung wieder da ist.
 - **Oberfläche** (`spaces-web`): automatisch speichernder Editor, Entsperren, Einrichten,
   Reparieren, Einladen, Umbenennen, Verlassen, Löschen, Umschalter, Startkarten
-  (Konto anlegen, Anmelden, Bereiche, neu anlegen, Einladung einfügen, Zugang anfragen),
+  (Konto anlegen, Anmelden, Bereiche, neu anlegen, Einladungen, Zugang anfragen),
   Admin-Bereich (Zugangslinks, Konten).
 
 ## Aufbau

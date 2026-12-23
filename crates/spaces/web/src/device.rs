@@ -68,11 +68,6 @@ pub fn load_access_of(app: &SpaceApp) -> Option<String> {
     })
 }
 
-/// A token of an invitation from before accounts.
-pub fn store_access(token: &str) {
-    store_setting(ACCESS_KEY, token.trim());
-}
-
 /// Forgets the person's own token, e.g. one a failed sign-in by name just stored.
 pub fn clear_own_access() {
     remove_setting(OWN_TOKEN_KEY);
@@ -211,22 +206,4 @@ pub async fn load_key(space_id: &str) -> Option<StoredKey> {
 
 pub async fn clear_key(space_id: &str) {
     let _ = keys().delete(space_id).await;
-}
-
-// The key an invitation brought, until the space opened with it.
-
-fn invite_key_key(space_id: &str) -> String {
-    app().key(&format!("invite-key:{space_id}"))
-}
-
-pub fn store_invite_key(space_id: &str, raw: &[u8]) {
-    store_setting(&invite_key_key(space_id), &spaces_core::encoding::bytes_to_base64(raw));
-}
-
-pub fn load_invite_key(space_id: &str) -> Option<Vec<u8>> {
-    load_setting(&invite_key_key(space_id)).and_then(|k| spaces_core::encoding::base64_to_bytes(&k))
-}
-
-pub fn clear_invite_key(space_id: &str) {
-    remove_setting(&invite_key_key(space_id));
 }

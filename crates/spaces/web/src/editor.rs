@@ -9,13 +9,17 @@ use std::time::Duration;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use spaces_core::offline::{Pending, make_copy, open_copy, reapply};
-use spaces_core::space::{Member, leave_space, load_space, save_space, with_member};
+use spaces_core::space::{
+    Invited, Member, change_people, leave_space, load_space, open_space_file, read_space_file, save_space, with_member,
+};
 use spaces_core::{Error, Space, SpaceDocument, Synced, ValidationIssue};
 use web_sys::CryptoKey;
 
+use crate::account::{key_from_account, reload};
 use crate::browser::{clear_after_a_moment, is_visible, now_iso, pause, set_unsaved_work};
 use crate::device::store_seen_revision;
 use crate::history::History;
+use crate::invites::{own_member, renewed_key};
 use crate::offline::{load_copy, store_copy};
 use crate::store::Store;
 use crate::web_crypto::WebCrypto;
@@ -227,21 +231,9 @@ impl<D: Doc> SpaceEditor<D> {
         editor
     }
 
-    /// Notes who uses this device; true if the space's list of members lacks them (then save once).
-    pub fn set_member(&self, member: Option<Member>) -> bool {
-        self.member.set_value(member);
-        self.missing_member(&self.synced.get_untracked()).is_some()
-    }
-
     /// The list of members with this device's person in it, if they are missing.
     fn missing_member(&self, synced: &Synced<D>) -> Option<Vec<Member>> {
         self.member.with_value(|m| m.as_ref().and_then(|m| with_member(&synced.members, m)))
-    }
-
-    /// The space has a new key (see `rekey_space`): what is saved from now on uses it.
-    pub fn rekeyed(&self, space: Space<CryptoKey>, synced: Synced<D>) {
-        self.space.set_value(space);
-        self.synced.set(synced);
     }
 
     /// A step is finished (dialog closed, click in the plan): save soon instead of waiting.
@@ -353,20 +345,6 @@ impl<D: Doc> SpaceEditor<D> {
         spawn_local(async move { editor.save().await });
     }
 
-    /// Opened from the copy on this device: loads the newest state, then saves
-    /// once if `save` (see [`crate::components::gate::Opened::editor`]).
-    pub(crate) fn catch_up(&self, save: bool) {
-        let editor = *self;
-        spawn_local(async move {
-            editor.load_latest().await;
-            let reached = editor.offline.try_get_untracked() == Some(false)
-                && editor.error.try_with_untracked(Option::is_none) == Some(true);
-            if save && reached {
-                editor.save().await;
-            }
-        });
-    }
-
     pub fn refresh(&self) {
         let editor = *self;
         spawn_local(async move { editor.load_latest().await });
@@ -376,6 +354,33 @@ impl<D: Doc> SpaceEditor<D> {
     pub fn rename(&self, name: &str) {
         self.name.set(name.trim().to_owned());
         self.step_done.set(true);
+    }
+
+    /// The salt that names the space's key.
+    pub fn salt(&self) -> String {
+        self.synced.with_untracked(|s| s.kdf.salt.clone())
+    }
+
+    /// Opened in the gate: loads the newest state if it came from the copy on
+    /// this device, then saves once if the file lacks something, e.g. this
+    /// person in the list of members.
+    pub(crate) fn start(self, from_copy: bool, offline: bool) {
+        spawn_local(async move {
+            if from_copy {
+                self.load_latest().await;
+            }
+            let member = own_member().await;
+            if self.synced.try_with_untracked(|_| ()).is_none() {
+                return; // closed meanwhile
+            }
+            self.member.set_value(member);
+            let reached = !offline
+                && self.offline.try_get_untracked() == Some(false)
+                && self.error.try_with_untracked(Option::is_none) == Some(true);
+            if reached {
+                self.save().await;
+            }
+        });
     }
 
     async fn save(self) {
@@ -418,15 +423,15 @@ impl<D: Doc> SpaceEditor<D> {
                     self.notice.set(Some(Notice::Merged));
                 }
             }
-            Err(error) => self.failed(error),
+            Err(error) => self.recover(error).await,
         }
         self.busy.set_value(false);
         self.saving.set(false);
     }
 
-    /// Takes `me` out of the space, after sending what is not saved yet. The
-    /// editor does nothing any more then: it is about to be closed.
-    pub async fn leave(self, me: &Member) -> Result<(), Error> {
+    /// Waits for a save or load under way and sends what is not saved yet.
+    /// Then nothing else reads or writes until `busy` is false again.
+    async fn settle(self) -> Result<(), Error> {
         // Saving or loading may be under way: that comes first.
         for _ in 0..40 {
             if !self.busy.get_value() {
@@ -446,6 +451,13 @@ impl<D: Doc> SpaceEditor<D> {
             return Err(Error::Other(format!("Deine letzten Änderungen sind noch nicht gespeichert. {reason}")));
         }
         self.busy.set_value(true);
+        Ok(())
+    }
+
+    /// Takes `me` out of the space, after sending what is not saved yet. The
+    /// editor does nothing any more then: it is about to be closed.
+    pub async fn leave(self, me: &Member) -> Result<(), Error> {
+        self.settle().await?;
         let (store, space) = (self.store.get_value(), self.space.get_value());
         let revision = self.synced.with_untracked(|s| s.revision);
         let result = leave_space::<_, D>(&*store, &WebCrypto, &space, revision, me, &now_iso()).await;
@@ -453,6 +465,103 @@ impl<D: Doc> SpaceEditor<D> {
             self.busy.try_set_value(false);
         }
         result
+    }
+
+    /// Changes who is in the space or invited, after sending what is not saved yet.
+    pub async fn change_people(self, change: impl Fn(&mut Vec<Member>, &mut Vec<Invited>)) -> Result<(), Error> {
+        self.settle().await?;
+        let (store, space) = (self.store.get_value(), self.space.get_value());
+        let revision = self.synced.with_untracked(|s| s.revision);
+        let result = change_people::<_, D>(&*store, &WebCrypto, &space, revision, &now_iso(), |members, invited| {
+            change(members, invited);
+            Ok(())
+        })
+        .await;
+        let result = result.map(|latest| self.take(latest));
+        self.busy.try_set_value(false);
+        result
+    }
+
+    /// Runs `work`, which gives the space a new key (see `rekey_space`), after
+    /// sending what is not saved yet; it gets the space and the revision seen.
+    /// What is saved from then on uses the new key. The space's name.
+    pub async fn with_repository(
+        self,
+        work: impl AsyncFnOnce(Space<CryptoKey>, u64) -> Result<(Space<CryptoKey>, Synced<D>), Error>,
+    ) -> Result<String, Error> {
+        self.settle().await?;
+        let revision = self.synced.with_untracked(|s| s.revision);
+        let result = work(self.space.get_value(), revision).await.map(|(space, synced)| {
+            let name = synced.name.clone();
+            self.space.try_set_value(space);
+            self.take(synced);
+            name
+        });
+        self.busy.try_set_value(false);
+        result
+    }
+
+    /// Shows `latest` from the repository; edits not saved yet stay on top.
+    fn take(self, latest: Synced<D>) {
+        let Some(before) = self.synced.try_get_untracked() else { return };
+        self.draft.update(|draft| {
+            *draft = if *draft == before.document {
+                latest.document.clone()
+            } else {
+                D::merge(&before.document, draft, &latest.document)
+            };
+            self.history.rebase(draft);
+        });
+        if self.name.with_untracked(|n| n.trim() == before.name) {
+            self.name.set(latest.name.clone());
+        }
+        self.synced.set(latest);
+    }
+
+    /// The file does not open any more: someone in the space gave it a new
+    /// key. If this person got it, the editor goes on with it.
+    async fn adopt_new_key(self) -> Result<(), Error> {
+        let (store, id) = (self.store.get_value(), self.space.with_value(|s| s.id.clone()));
+        let current = self.synced.get_untracked();
+        let (file, sha) = read_space_file::<D>(&*store, &id).await?.ok_or(Error::MissingSpace)?;
+        let salt = file.kdf.salt.clone();
+        if salt == current.kdf.salt {
+            return Err(Error::Decryption);
+        }
+        // Another device of this person may have taken it already.
+        reload().await?;
+        let mut found = key_from_account(&id).await.filter(|k| k.salt == salt);
+        if found.is_none() {
+            found = renewed_key(&id, &salt, &current.members).await?;
+        }
+        let Some(found) = found else {
+            return Err(Error::Other(
+                "Jemand, der dabei ist, hat den Schlüssel erneuert, und du hast den neuen nicht bekommen. Lade die \
+                 Seite neu für mehr dazu."
+                    .into(),
+            ));
+        };
+        let space = Space { id, key: found.key };
+        let latest = open_space_file::<_, D>(&WebCrypto, &space, &file, &sha, current.revision).await?;
+        self.space.try_set_value(space);
+        self.take(latest);
+        Ok(())
+    }
+
+    /// What to do about a failed save or load.
+    async fn recover(self, error: Error) {
+        let error = match error {
+            Error::Decryption => match self.adopt_new_key().await {
+                Ok(()) => {
+                    self.error.try_set(None);
+                    self.offline.try_set(false);
+                    return;
+                }
+                Err(error) => error,
+            },
+            error => error,
+        };
+        self.failed(error);
     }
 
     /// Loads changes made elsewhere, unless there is unsaved work (which is merged when it is saved).
@@ -483,7 +592,7 @@ impl<D: Doc> SpaceEditor<D> {
                 self.error.set(None);
                 self.offline.set(false);
             }
-            Err(error) => self.failed(error),
+            Err(error) => self.recover(error).await,
         }
         self.busy.set_value(false);
     }
@@ -491,11 +600,11 @@ impl<D: Doc> SpaceEditor<D> {
     /// No connection is not an error: the edits wait on this device.
     fn failed(self, error: Error) {
         if error == Error::Offline {
-            self.offline.set(true);
-            self.error.set(None);
+            self.offline.try_set(true);
+            self.error.try_set(None);
         } else {
-            self.offline.set(false);
-            self.error.set(Some(error.to_string()));
+            self.offline.try_set(false);
+            self.error.try_set(Some(error.to_string()));
         }
     }
 }
