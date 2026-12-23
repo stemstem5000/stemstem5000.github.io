@@ -570,3 +570,8 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 .login-gate input { width: 100%; }
 .login-gate input[readonly] { opacity: 0.7; }
 .login-gate__skip { font: inherit; padding: 0; border: 0; background: none; color: inherit; text-decoration: underline; cursor: pointer; }
+
+/* A new access link (spaces-web, access.rs) */
+.access-form { align-self: stretch; }
+.access-form input { width: 100%; }
+.access-form textarea { width: 100%; font: inherit; color: var(--text-primary); background: var(--page); border: 1px solid var(--axis, var(--border)); border-radius: 8px; padding: 6px 8px; resize: vertical; }

@@ -1,7 +1,7 @@
 //! Entry point: open a budget file, create a new budget or resume unsaved work.
 
 use budget_core::storage::{InvalidDocument, latest_revision, parse_document};
-use budget_core::{Budget, create_empty_budget};
+use budget_core::{Budget, create_empty_budget, suggested_name};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use wasm_bindgen::JsValue;
@@ -12,7 +12,7 @@ use spaces_web::components::start::{AccountCorner, BackToApps, online_cards};
 use spaces_web::mode::{ModeNote, SignedOutNote, use_mode};
 use spaces_web::state::Spaces;
 
-use crate::browser::{confirm, describe_js_error, format_date_time};
+use crate::browser::{confirm, describe_js_error, format_date_time, now_iso};
 use crate::editor::Session;
 use crate::file_access::{OpenedFile, can_overwrite_files, pick_file_to_open, read_chosen_file};
 use crate::working_copy::{WorkingCopy, clear_working_copy};
@@ -82,7 +82,7 @@ fn OpenFileCard(on_start: Callback<Session>) -> impl IntoView {
 
 #[component]
 fn NewBudgetCard(on_create_empty: Callback<(String, Budget)>, on_start_wizard: Callback<String>) -> impl IntoView {
-    let name = RwSignal::new(String::new());
+    let name = RwSignal::new(suggested_name(&now_iso()));
     let has_name = move || !name.with(|n| n.trim().is_empty());
     let start_wizard = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();

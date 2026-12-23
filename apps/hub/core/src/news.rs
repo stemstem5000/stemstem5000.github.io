@@ -17,6 +17,14 @@ pub const NEWS: &[News] = &[
     News {
         date: "2026-12-23",
         app: "Alle Apps",
+        title: "Aufgeräumte Startseite",
+        text: "Das Feld für einen neuen Zugangslink steht nicht mehr bei «Eingeladen werden». Es erscheint nur noch, wenn \
+               du es wirklich brauchst. Und ein neues Budget heisst von selbst «Budget 2027», ein neuer Finanzplan wie \
+               du; beides kannst du ändern.",
+    },
+    News {
+        date: "2026-12-23",
+        app: "Alle Apps",
         title: "Anmelden mit Passwort für alle",
         text: "Angemeldet wird jetzt überall mit Benutzername und Passwort. Ist dein Konto noch nicht umgestellt, fragt \
                dich die App beim Öffnen einmal nach deinem Passwort. Ist es zu leicht zu erraten, wählst du dort gleich \

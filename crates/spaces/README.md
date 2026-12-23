@@ -84,7 +84,10 @@ kommen damit an den Kontoschlüssel und bleiben angemeldet.
   2026-12-22 gibt es kein Feld mehr dafür); er führt direkt zu «Konto anlegen» oder «Anmelden».
   Wer die App auf dem iPhone-Home-Bildschirm hat (eigener Speicher), legt das Konto im Browser
   an und meldet sich danach in der App mit Benutzername und Passwort an. Ein neuer Zugangslink
-  nach Ablauf lässt sich in der App unter «Neuen Zugangslink einfügen» übernehmen.
+  nach Ablauf lässt sich in der App einfügen, zusammen mit dem Passwort: So kommt der neue Token
+  ins Konto und in das `login` (`components/access.rs`). Das Feld zeigt sich ab 30 Tagen vor dem
+  Ablauf, danach, und wenn GitHub den Token ablehnt; in den Einstellungen des Hubs immer, wenn es
+  ein Ablaufdatum gibt. Wer einen Zugang ohne Ablauf hat, sieht nichts davon.
 - **Einstellungen** (Hub, `#einstellungen`; das Zahnrad oben rechts im Hub und auf den
   Startseiten der Apps): Wiederherstellungsschlüssel anzeigen oder neu
   erzeugen, Passwort ändern, Benutzername ändern. Alles fragt nach dem Passwort. Ein neues

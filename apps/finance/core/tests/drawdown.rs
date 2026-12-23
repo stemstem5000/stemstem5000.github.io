@@ -210,3 +210,10 @@ fn the_wizard_makes_a_valid_plan_for_retired_people() {
     assert_eq!(plan.assets.len(), 2);
     assert!(evaluate_plan(&plan, JANUARY).drawdown.is_some());
 }
+
+#[test]
+fn a_new_plan_is_named_after_its_person() {
+    assert_eq!(finanzapp_core::person_name("anna"), "Anna");
+    assert_eq!(finanzapp_core::person_name("anna.b2"), "anna.b2");
+    assert_eq!(finanzapp_core::person_name(""), "");
+}

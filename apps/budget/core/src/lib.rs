@@ -72,9 +72,17 @@ pub const SPACE_APP: SpaceApp = SpaceApp {
         spaces: "Budgets",
         of_space: "des Budgets",
         content: "das Budget",
-        example: "Haushalt Bern",
+        example: "Budget 2027",
         this_space: "Dieses Budget",
         a_new_space: "ein neues Budget",
         a_space: "einem Budget",
     },
 };
+
+/// A name for a new budget: this year's, from October on the next one's.
+/// `today` is `YYYY-MM-DD`.
+pub fn suggested_name(today: &str) -> String {
+    let mut parts = today.split('-').map(|p| p.parse::<u32>().unwrap_or(0));
+    let (year, month) = (parts.next().unwrap_or(0), parts.next().unwrap_or(0));
+    format!("Budget {}", if month >= 10 { year + 1 } else { year })
+}

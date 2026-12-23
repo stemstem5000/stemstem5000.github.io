@@ -13,7 +13,7 @@ pub struct Words {
     pub of_space: &'static str,
     /// What is kept, with article (accusative): «euren Plan», «das Budget»
     pub content: &'static str,
-    /// A name for a new space, as an example: «WG Bern», «Budget Familie»
+    /// A name for a new space, as an example: «Anna und Ben», «Budget 2027»
     pub example: &'static str,
     /// Demonstrative, nominative: «Dieser Haushalt», «Dieses Budget»
     pub this_space: &'static str,

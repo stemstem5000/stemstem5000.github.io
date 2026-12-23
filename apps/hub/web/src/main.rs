@@ -25,6 +25,7 @@ use spaces_web::state::fill_space_lists;
 use spaces_web::browser::{app_url, location_hash, replace_url, scroll_to_top, window};
 use spaces_web::components::admin::{AccessLinkForm, AccountOverview, AdminGate, SpaceOverview};
 use spaces_web::components::invitations::{load_waiting, waiting_cards};
+use spaces_web::components::access::AccessCard;
 use spaces_web::components::login_gate::LoginGate;
 use spaces_web::components::settings::{AccountSettings, SignOutCard};
 use spaces_web::components::start::{AccountForm, NameSignIn, RequestCard, gear_icon, mark_hub_shown};
@@ -169,6 +170,8 @@ fn SignIn(welcomed: RwSignal<bool>, #[prop(into)] on_back: Callback<()>) -> impl
                 if signed_in_user().is_some() {
                     view! {
                         <p class="banner">"Du bist schon angemeldet als " <strong>{signed_in_user()}</strong> "."</p>
+                        // A new access link, opened while signed in.
+                        <AccessCard />
                     }
                     .into_any()
                 } else if has_access() {
@@ -205,6 +208,7 @@ fn Settings(#[prop(into)] on_back: Callback<()>) -> impl IntoView {
                 <h1>"Einstellungen"</h1>
             </header>
             <ModeCard apps=&SPACE_APPS />
+            <AccessCard always=true />
             <AccountSettings app=SPACE_APPS[0] />
             <Show when=admin>
                 <section class="card stack">
@@ -355,7 +359,7 @@ fn Home() -> impl IntoView {
                 }}
             </header>
             <Show when=move || signed_in_user().is_some()>
-                <div class="admin login-hint">{invitations()}</div>
+                <div class="admin login-hint"><AccessCard />{invitations()}</div>
             </Show>
             <nav class="apps" aria-label="Applikationen">
                 {APPS

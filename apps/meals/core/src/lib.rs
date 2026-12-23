@@ -41,7 +41,7 @@ pub const SPACE_APP: SpaceApp = SpaceApp {
         spaces: "Haushalte",
         of_space: "eures Haushalts",
         content: "euren Plan",
-        example: "WG Bern",
+        example: "Anna und Ben",
         this_space: "Dieser Haushalt",
         a_new_space: "einen neuen Haushalt",
         a_space: "einem Haushalt",

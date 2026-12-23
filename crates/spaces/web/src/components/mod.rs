@@ -1,3 +1,4 @@
+pub mod access;
 pub mod admin;
 pub mod date_field;
 pub mod gate;

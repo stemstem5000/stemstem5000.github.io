@@ -14,7 +14,7 @@ use spaces_core::Error;
 use spaces_core::account::{
     Account, Keyring, LoginSecret, change_password, change_username, create_account, enable_login, entry_key,
     find_account, keyring_entry, load_account, login_name, normalize_username, open_published_login,
-    recover_account, renew_recovery_key, save_account, show_recovery_key, sign_in,
+    recover_account, renew_recovery_key, save_account, show_recovery_key, sign_in, token_fingerprint,
 };
 use spaces_core::links::AccessGrant;
 use spaces_core::crypto::{Crypto, DEFAULT_ITERATIONS, KdfParams, PublicJwk};
@@ -27,7 +27,7 @@ use web_sys::CryptoKey;
 use crate::browser::{load_setting, now_iso, remove_setting, setting_keys, store_setting};
 use crate::config::{SpaceApp, app};
 use crate::device::{
-    StoredKey, clear_own_access, load_own_access, load_spaces, store_grant, store_key, token_expiry,
+    StoredKey, access_expiry, clear_own_access, load_own_access, load_spaces, store_grant, store_key, token_expiry,
 };
 use crate::idb::KeyValueDb;
 use crate::store::{Store, fetch_published_login, open_account_store, open_ticket_store};
@@ -157,6 +157,55 @@ pub async fn recover_with(username: &str, recovery_key: &str, new_password: &str
         recover_account(&*store, &WebCrypto, username, recovery_key, new_password, own_login()?, DEFAULT_ITERATIONS)
             .await?;
     Ok(remember(account).await)
+}
+
+/// What to do about this device's access.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AccessState {
+    /// It has an end: the day and the days left.
+    Expires(String, i64),
+    /// The repository no longer takes it.
+    Refused,
+    /// A new access link was opened, but the account does not know it yet.
+    NotInAccount,
+}
+
+/// None if there is nothing to say: the access has no end and works, or
+/// nobody is signed in.
+pub async fn access_state() -> Option<AccessState> {
+    signed_in_user()?;
+    let token = load_own_access()?;
+    match current().await {
+        Err(Error::Access) => return Some(AccessState::Refused),
+        Ok(Some(account)) => {
+            let fingerprint = token_fingerprint(&WebCrypto, &token).await.ok()?;
+            if !account.tokens.contains(&fingerprint) {
+                return Some(AccessState::NotInAccount);
+            }
+        }
+        _ => {}
+    }
+    let today: String = now_iso().chars().take(10).collect();
+    access_expiry(&today).map(|(day, days)| AccessState::Expires(day, days))
+}
+
+/// Takes the person's new access (`grant`, or the one already on this device)
+/// into the account, so other devices get it with the password too. If that
+/// fails, the device keeps the access it had.
+pub async fn renew_access(grant: Option<&AccessGrant>, password: &str) -> Result<(), Error> {
+    let username = signed_in_or_fail()?;
+    let before = load_own_access();
+    if let Some(grant) = grant {
+        store_grant(&AccessGrant { name: None, ..grant.clone() });
+    }
+    let result = sign_in_with(&username, password).await;
+    if result.is_err()
+        && grant.is_some()
+        && let Some(token) = before
+    {
+        store_grant(&AccessGrant { expires: token_expiry(&token), token, name: None });
+    }
+    result.map(|_| ())
 }
 
 /// Whether new browsers can sign in to this account by name (None if unknown, e.g. offline).

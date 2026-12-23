@@ -432,6 +432,9 @@ pub struct Starter<D> {
     pub option: Option<&'static str>,
     /// The first document, given whether the option is checked.
     pub document: fn(bool) -> D,
+    /// A name to start with, from the username and today (`YYYY-MM-DD`); not
+    /// used if the person has a space of that name already.
+    pub suggest: Option<fn(&str, &str) -> String>,
 }
 
 impl<D> Clone for Starter<D> {
@@ -814,6 +817,7 @@ pub fn space_gate<D: Doc, V: IntoView + 'static>(
             <section class="card start-card">
                 <h2>"Das hat nicht geklappt"</h2>
                 <p class="banner banner--error" role="alert">{message}</p>
+                {access_problem.then(|| super::access::renew_form(true))}
                 <div class="button-row">
                     <button type="button" class="button button--primary" on:click=move |_| check()>"Erneut versuchen"</button>
                     <button type="button" class="button button--ghost" on:click=move |_| on_leave.run(())>

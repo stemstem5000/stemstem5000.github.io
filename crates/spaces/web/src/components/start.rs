@@ -8,7 +8,7 @@ use spaces_core::account::{MAX_USERNAME, new_password_problem};
 use spaces_core::crypto::{new_random_key, random_key_params};
 use spaces_core::device::KnownSpace;
 use spaces_core::links::{
-    DeviceAccess, MAX_REQUEST_MESSAGE, MAX_REQUEST_NAME, SpaceRequest, is_old_invite, parse_access, request_link,
+    DeviceAccess, MAX_REQUEST_MESSAGE, MAX_REQUEST_NAME, SpaceRequest, request_link,
 };
 use spaces_core::space::{MAX_NAME, create_space_with, new_space_id};
 use spaces_core::Error;
@@ -17,14 +17,13 @@ use wasm_bindgen::JsCast;
 use super::gate::Starter;
 use super::invitations::own_waiting_cards;
 use super::switcher::space_name;
-use super::workspace::fold;
 use crate::account::{
     add_space, create as create_account, recover_with, sign_in_by_name, sign_in_with,
     signed_in_user, token_owner,
 };
 use crate::browser::{app_url, can_share, copy_to_clipboard, now_iso, share, window};
 use crate::config::app;
-use crate::device::{load_access, load_own_access, store_grant, store_key, suggested_username};
+use crate::device::{load_access, load_own_access, store_key, suggested_username};
 use crate::editor::Doc;
 use crate::invites::own_member;
 use crate::state::Spaces;
@@ -79,6 +78,17 @@ fn create_card<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callback<St
     let error = RwSignal::new(None::<String>);
     let ready = move || !name.with(|n| n.trim().is_empty());
     let words = app().words;
+    let typed = RwSignal::new(false);
+    // The list may arrive later: a name that is taken is not suggested.
+    Effect::new(move |_| {
+        let user = spaces.user.get().unwrap_or_default();
+        let today: String = now_iso().chars().take(10).collect();
+        let suggestion = starter.suggest.map(|f| f(&user, &today)).unwrap_or_default();
+        let taken = spaces.list.with(|l| l.spaces.iter().any(|s| s.label.trim() == suggestion));
+        if !typed.get_untracked() {
+            name.set(if taken { String::new() } else { suggestion });
+        }
+    });
 
     let submit = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
@@ -143,7 +153,8 @@ fn create_card<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callback<St
             <label class="field">
                 <span class="field__label">"Name"</span>
                 <input maxlength=MAX_NAME.to_string() placeholder=format!("z. B. {}", words.example)
-                    prop:value=move || name.get() on:input=move |ev| name.set(event_target_value(&ev)) />
+                    prop:value=move || name.get()
+                    on:input=move |ev| { typed.set(true); name.set(event_target_value(&ev)); } />
                 <span class="field__hint">"Der Name ist nicht verschlüsselt: Der Admin und alle mit einem Zugangslink können ihn sehen, den Inhalt nicht."</span>
             </label>
             {starter.option.map(|label| view! {
@@ -475,29 +486,8 @@ pub fn gear_icon() -> impl IntoView {
     }
 }
 
-/// For a new access link when the old one expired, e.g. in the app on the home
-/// screen, which a tapped link does not reach on the iPhone. Without access
-/// there is no such card: an access link is opened, and signing in needs only
-/// username and password.
-fn paste_card(spaces: Spaces, on_access: Callback<()>) -> impl IntoView {
-    let text = RwSignal::new(String::new());
-    let error = RwSignal::new(None::<String>);
-    let done = RwSignal::new(false);
-    let submit = move |ev: leptos::ev::SubmitEvent| {
-        ev.prevent_default();
-        let pasted = text.get_untracked();
-        if is_old_invite(&pasted) {
-            text.set(String::new());
-            spaces.old_link.set(true);
-        } else if let Some(grant) = parse_access(&pasted) {
-            store_grant(&grant);
-            text.set(String::new());
-            done.set(true);
-            on_access.run(());
-        } else {
-            error.set(Some("Das ist kein gültiger Link.".into()));
-        }
-    };
+/// How to get into someone else's space.
+fn invited_card() -> impl IntoView {
     let user = signed_in_user();
     view! {
         <section class="card start-card stack">
@@ -506,20 +496,6 @@ fn paste_card(spaces: Spaces, on_access: Callback<()>) -> impl IntoView {
                 "Sag der Person deinen Benutzernamen" {user.map(|user| view! { ": " <strong>{user}</strong> })}
                 ". Lädt sie dich ein, erscheint die Einladung hier und auf der Startseite aller Apps."
             </p>
-            {fold("Neuen Zugangslink einfügen", "wenn der alte abgelaufen ist".to_owned(), view! {
-                <form class="stack" on:submit=submit>
-                    <label class="field">
-                        <span class="field__label">"Zugangslink vom Admin"</span>
-                        <textarea rows="3" spellcheck="false" prop:value=move || text.get()
-                            on:input=move |ev| { text.set(event_target_value(&ev)); error.set(None); done.set(false); }></textarea>
-                    </label>
-                    <div>
-                        <button type="submit" class="button" disabled=move || text.with(|t| t.trim().is_empty())>"Übernehmen"</button>
-                    </div>
-                    {move || done.get().then(|| view! { <p class="banner" role="status">"Dein neuer Zugang ist gespeichert."</p> })}
-                    {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
-                </form>
-            })}
         </section>
     }
 }
@@ -610,7 +586,6 @@ pub fn RequestCard(subject: &'static str) -> impl IntoView {
 pub fn online_cards<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callback<String>) -> impl IntoView {
     // Only the person's own access link leads to an account.
     let has_access = RwSignal::new(load_own_access().is_some());
-    let on_access = Callback::new(move |()| has_access.set(true));
     if spaces.user.get_untracked().is_none() && signed_in_user().is_some() {
         spaces.user.set(signed_in_user());
     }
@@ -619,13 +594,14 @@ pub fn online_cards<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callba
             // Two stacks, not four grid cells: the cards differ a lot in
             // height, and in a grid row the short ones leave holes.
             <div class="start-stack">
+                <super::access::AccessCard />
                 {old_link_note(spaces)}
                 {own_waiting_cards(spaces, false, on_open)}
                 {move || spaces_card(spaces.list.with(|l| l.spaces.clone()), on_open)}
                 {create_card(spaces, starter, on_open)}
             </div>
             <div class="start-stack">
-                {paste_card(spaces, on_access)}
+                {invited_card()}
             </div>
         }
         .into_any(),

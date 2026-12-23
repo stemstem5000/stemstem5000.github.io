@@ -152,22 +152,24 @@ pub fn store_grant(grant: &AccessGrant) {
     store_setting(OWN_TOKEN_KEY, grant.token.trim());
     if let Some(expires) = &grant.expires {
         store_token_expiry(&grant.token, expires);
+    } else {
+        // Without an end: an earlier date for the same token no longer counts.
+        let mut all = expiries();
+        if all.remove(&token_tag(&grant.token)).is_some() {
+            store_setting(EXPIRY_KEY, &serde_json::to_string(&all).unwrap_or_default());
+        }
     }
     if let Some(name) = &grant.name {
         store_person(name);
     }
 }
 
-/// The soonest expiry among the tokens this device uses, as day and days from
-/// `today`; None if no access link told this device.
+/// When this device's access expires, as day and days from `today`; None for
+/// one without an end. A new access replaces the spaces' older tokens.
 pub fn access_expiry(today: &str) -> Option<(String, i64)> {
-    let mut tokens: Vec<String> = load_access().into_iter().collect();
-    tokens.extend(load_spaces().spaces.into_iter().map(|s| s.token).filter(|t| !t.is_empty()));
-    tokens
-        .iter()
-        .filter_map(|t| token_expiry(t))
-        .filter_map(|day| Some((day.clone(), days_until(&day, today)?)))
-        .min_by_key(|(_, days)| *days)
+    let day = token_expiry(&load_access()?)?;
+    let days = days_until(&day, today)?;
+    Some((day, days))
 }
 
 /// Like [`access_expiry`], only if it is near or past.

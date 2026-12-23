@@ -24,6 +24,9 @@ const fn steps(heading: &'static str, steps: &'static [&'static str]) -> Block {
     Block { heading, text: "", steps }
 }
 
+/// Only for those whose access has an end.
+pub const EXPIRY_HEADING: &str = "Zugang läuft ab";
+
 pub const TOPICS: &[Topic] = &[
     Topic {
         title: "Als App installieren",
@@ -100,9 +103,10 @@ pub const TOPICS: &[Topic] = &[
                  dann nicht helfen.",
             ),
             text(
-                "Zugang läuft ab",
-                "Ein Zugangslink kann ein Ablaufdatum haben. Du siehst es in jeder App unter «Mehr», und die App \
-                 erinnert dich 30 Tage vorher. Mit einem neuen Link vom Admin geht es im gleichen Konto weiter.",
+                EXPIRY_HEADING,
+                "Dein Zugang hat ein Ablaufdatum. Du siehst es in jeder App unter «Mehr», und die App erinnert dich 30 \
+                 Tage vorher. Den neuen Link vom Admin fügst du auf der Startseite oder in den Einstellungen ein; im \
+                 gleichen Konto geht es weiter.",
             ),
         ],
     },

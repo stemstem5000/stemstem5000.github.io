@@ -95,9 +95,18 @@ pub const SPACE_APP: SpaceApp = SpaceApp {
         spaces: "Finanzpläne",
         of_space: "des Finanzplans",
         content: "den Finanzplan",
-        example: "Vorsorge Anna",
+        example: "Anna",
         this_space: "Dieser Finanzplan",
         a_new_space: "einen neuen Finanzplan",
         a_space: "einem Finanzplan",
     },
 };
+
+/// A plan is about one person: their username as a name, «anna» as «Anna».
+pub fn person_name(username: &str) -> String {
+    if !username.chars().all(char::is_alphabetic) {
+        return username.to_owned();
+    }
+    let mut chars = username.chars();
+    chars.next().map(|c| c.to_uppercase().chain(chars).collect()).unwrap_or_default()
+}

@@ -105,12 +105,13 @@ fn expiry_notice() -> Option<String> {
     let (day, days) = expiring_access(&today)?;
     let date = format_day(&day);
     Some(if days < 0 {
-        format!("Dein Zugang ist am {date} abgelaufen. Bitte den Admin um einen neuen Zugangslink.")
+        format!("Dein Zugang ist am {date} abgelaufen. Bitte den Admin um einen neuen Zugangslink und füg ihn auf der Startseite ein.")
     } else if days == 0 {
-        "Dein Zugang läuft heute ab. Bitte den Admin um einen neuen Zugangslink.".to_owned()
+        "Dein Zugang läuft heute ab. Bitte den Admin um einen neuen Zugangslink und füg ihn auf der Startseite ein.".to_owned()
     } else {
         format!(
-            "Dein Zugang läuft am {date} ab (in {days} Tagen). Bitte den Admin rechtzeitig um einen neuen Zugangslink."
+            "Dein Zugang läuft am {date} ab (in {days} Tagen). Bitte den Admin rechtzeitig um einen neuen \
+             Zugangslink und füg ihn auf der Startseite ein."
         )
     })
 }
@@ -159,22 +160,22 @@ pub fn more_tab<D: Doc>(
                 }}
             </section>
             <section class="card">
-                <h2>"Dein Zugang"</h2>
+                <h2>"Dein Konto"</h2>
                 {access_section()}
             </section>
         </div>
     }
 }
 
-/// Who is signed in and until when the access is valid.
+/// Who is signed in, and until when if the access has an end.
 fn access_section() -> impl IntoView {
     let today: String = now_iso().chars().take(10).collect();
     let validity = match access_expiry(&today) {
-        Some((day, days)) if days < 0 => format!("Abgelaufen am {}.", format_day(&day)),
-        Some((_, 0)) => "Läuft heute ab.".to_owned(),
-        Some((day, 1)) => format!("Gültig bis {} (noch 1 Tag).", format_day(&day)),
-        Some((day, days)) => format!("Gültig bis {} (noch {days} Tage).", format_day(&day)),
-        None => "Dein Zugang ist unbegrenzt gültig.".to_owned(),
+        Some((day, days)) if days < 0 => format!("Zugang abgelaufen am {}.", format_day(&day)),
+        Some((_, 0)) => "Dein Zugang läuft heute ab.".to_owned(),
+        Some((day, 1)) => format!("Dein Zugang gilt bis {} (noch 1 Tag).", format_day(&day)),
+        Some((day, days)) => format!("Dein Zugang gilt bis {} (noch {days} Tage).", format_day(&day)),
+        None => String::new(),
     };
     let renew = expiring_access(&today).is_some().then_some(" Bitte den Admin um einen neuen Zugangslink.");
     view! {
@@ -186,7 +187,7 @@ fn access_section() -> impl IntoView {
 }
 
 /// `2027-03-01` → `1.3.2027`
-fn format_day(day: &str) -> String {
+pub(super) fn format_day(day: &str) -> String {
     let parts: Vec<&str> = day.split('-').collect();
     match parts.as_slice() {
         [y, m, d] => format!("{}.{}.{y}", d.trim_start_matches('0'), m.trim_start_matches('0')),

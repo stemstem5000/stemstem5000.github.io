@@ -31,7 +31,8 @@ use components::wizard::NewClientWizard;
 use components::workspace::DocumentWorkspace;
 use editor::Session;
 
-const STARTER: Starter<FinancialPlan> = Starter { option: None, document: |_| create_empty_plan(today().year) };
+const STARTER: Starter<FinancialPlan> =
+    Starter { option: None, document: |_| create_empty_plan(today().year), suggest: Some(|user, _| finanzapp_core::person_name(user)) };
 
 const LAST_MODE_KEY: &str = "finanzapp:last-mode";
 

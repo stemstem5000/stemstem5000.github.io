@@ -106,3 +106,9 @@ fn issues_are_described_in_the_words_of_the_form() {
     assert_eq!(describe("categories.7.amount"), "Kategorie 8 – Betrag");
     assert_eq!(describe("something.else"), "something.else");
 }
+
+#[test]
+fn a_new_budget_is_named_after_its_year() {
+    assert_eq!(budget_core::suggested_name("2027-03-01"), "Budget 2027");
+    assert_eq!(budget_core::suggested_name("2026-12-23T10:00:00.000Z"), "Budget 2027");
+}

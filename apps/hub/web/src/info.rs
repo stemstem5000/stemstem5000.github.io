@@ -2,8 +2,10 @@
 //! account and the data. The texts are in `hub_core`; the topics fold open.
 
 use hub_core::APPS;
-use hub_core::about::{Block, TOPICS, Topic};
+use hub_core::about::{Block, EXPIRY_HEADING, TOPICS, Topic};
 use leptos::prelude::*;
+use spaces_web::browser::now_iso;
+use spaces_web::device::access_expiry;
 
 pub const HASH: &str = "#info";
 
@@ -49,6 +51,9 @@ pub fn InfoPage(#[prop(into)] on_back: Callback<()>) -> impl IntoView {
 }
 
 fn topic(topic: &'static Topic) -> impl IntoView {
+    let today: String = now_iso().chars().take(10).collect();
+    let expires = access_expiry(&today).is_some();
+    let blocks = topic.blocks.iter().filter(move |b| expires || b.heading != EXPIRY_HEADING);
     view! {
         <details class="card info__topic">
             <summary>
@@ -58,7 +63,7 @@ fn topic(topic: &'static Topic) -> impl IntoView {
                 </span>
                 {crate::chevron()}
             </summary>
-            <div class="info__blocks">{topic.blocks.iter().map(block).collect_view()}</div>
+            <div class="info__blocks">{blocks.map(block).collect_view()}</div>
         </details>
     }
 }
