@@ -155,7 +155,7 @@ pub const TOPICS: &[Topic] = &[
                  Gerechnet wird mit der eingebauten Kryptografie des Browsers (Web Crypto).",
             ),
             text(
-                "Budgets, Pläne, Rezeptbücher",
+                "Budgets, Pläne, Rezeptbücher, Einkaufslisten",
                 "Jedes hat einen eigenen, zufälligen Schlüssel. Er liegt nur in den Konten derer, die dabei sind. \
                  Entfernt ihr jemanden, wird alles mit einem neuen Schlüssel verschlüsselt, den nur die \
                  Verbleibenden bekommen.",
@@ -200,7 +200,7 @@ pub const TOPICS: &[Topic] = &[
     },
     Topic {
         title: "Gemeinsam nutzen",
-        hint: "Budget, Essensplan oder Rezeptbuch teilen",
+        hint: "Budget, Essensplan, Rezeptbuch oder Einkaufsliste teilen",
         blocks: &[
             text(
                 "Einladen",

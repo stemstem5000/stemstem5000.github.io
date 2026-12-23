@@ -50,4 +50,11 @@ pub const APPS: &[App] = &[
         href: "https://stemstem5000.github.io/baking/",
         icon: "./icons/backen.png",
     },
+    App {
+        name: "Einkaufen",
+        hint: "Gemeinsame Einkaufsliste",
+        about: "Eine Einkaufsliste für alle im Haushalt, sortiert nach Abteilung. Im Laden hakst du ab, auch ohne Empfang, und siehst, was die anderen noch dazuschreiben.",
+        href: "https://stemstem5000.github.io/shopping/",
+        icon: "./icons/einkaufen.png",
+    },
 ];

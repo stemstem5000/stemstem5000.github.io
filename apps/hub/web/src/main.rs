@@ -32,8 +32,13 @@ use spaces_web::components::start::{AccountForm, NameSignIn, RequestCard, gear_i
 use spaces_web::device::{drop_old_tokens, load_own_access, store_grant};
 
 /// The apps with shared spaces. The first one (Budget) also opens the admin area, so it stays first.
-static SPACE_APPS: [&SpaceApp; 4] =
-    [&budget_core::SPACE_APP, &finanzapp_core::SPACE_APP, &mahlzeiten_core::SPACE_APP, &backen_core::SPACE_APP];
+static SPACE_APPS: [&SpaceApp; 5] = [
+    &budget_core::SPACE_APP,
+    &finanzapp_core::SPACE_APP,
+    &mahlzeiten_core::SPACE_APP,
+    &backen_core::SPACE_APP,
+    &einkaufen_core::SPACE_APP,
+];
 
 fn main() {
     console_error_panic_hook::set_once();

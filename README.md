@@ -9,6 +9,7 @@ Website mit eigener Adresse, eigenem Symbol auf dem Home-Bildschirm und eigenem 
 | Home (Startbildschirm) | https://stemstem5000.github.io/ | [`apps/hub`](apps/hub) |
 | Kochen (Mahlzeitenplan) | https://stemstem5000.github.io/meals/ | [`apps/meals`](apps/meals) |
 | Backen (Backrezepte) | https://stemstem5000.github.io/baking/ | [`apps/baking`](apps/baking) |
+| Einkaufen (Einkaufsliste) | https://stemstem5000.github.io/shopping/ | [`apps/shopping`](apps/shopping) |
 | Budget | https://stemstem5000.github.io/budget/ | [`apps/budget`](apps/budget) |
 | Finanzen (Finanzplan) | https://stemstem5000.github.io/finance/ | [`apps/finance`](apps/finance) |
 
@@ -20,7 +21,7 @@ Die Daten liegen nicht hier, sondern verschlüsselt im privaten Repository
 | Ordner | Inhalt |
 |---|---|
 | `apps/<app>/` | eine App: `core/` (reines Rust, getestet), `web/` (Oberfläche), `assets/`, `index.html`, `Trunk.toml`, eigene README |
-| `crates/spaces/` | gemeinsame, verschlüsselte Bereiche (Speichern, Teilen, Zusammenführen, ohne Verbindung) für Kochen, Backen, Budget und Finanzen |
+| `crates/spaces/` | gemeinsame, verschlüsselte Bereiche (Speichern, Teilen, Zusammenführen, ohne Verbindung) für Kochen, Backen, Budget, Finanzen und Einkaufen |
 | `shared/` | was alle Apps gleich haben: Service Worker (`sw.js`, App ohne Verbindung), `update.js` (neue Versionen laden sich selbst) und `cache-bust.sh` (Versionsnummern der Dateien) |
 | `scripts/build.sh` | baut die ganze Website nach `dist/`: Home im Hauptordner, jede App in `dist/<ordner>/`; `build-app.sh` baut eine einzelne |
 

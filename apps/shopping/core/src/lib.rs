@@ -1,0 +1,40 @@
+//! Einkaufen (the shopping list): data model, quantities, departments, merging
+//! and storage formats, without any user interface. Everything here is plain
+//! Rust and tested with `cargo test`.
+
+pub mod catalog;
+pub mod edits;
+pub mod merge;
+pub mod model;
+pub mod quantity;
+pub mod storage;
+pub mod validation;
+pub mod view;
+
+pub use edits::*;
+pub use merge::merge_lists;
+pub use model::*;
+pub use spaces_core::links;
+pub use validation::{ValidationIssue, ValidationResult, validate_list, validate_list_value};
+pub use view::*;
+
+use spaces_core::{SpaceApp, Words};
+
+/// How this app keeps its shared spaces (crate spaces).
+pub const SPACE_APP: SpaceApp = SpaceApp {
+    title: "Einkaufen",
+    storage_prefix: "einkaufen-app",
+    repo_owner: "stemstem5000",
+    repo_name: "app-data",
+    data_dir: "shopping",
+    words: Words {
+        space: "Liste",
+        spaces: "Listen",
+        of_space: "eurer Liste",
+        content: "eure Liste",
+        example: "Wocheneinkauf",
+        this_space: "Diese Liste",
+        a_new_space: "eine neue Liste",
+        a_space: "einer Liste",
+    },
+};

@@ -15,5 +15,6 @@ budget-core.workspace = true
 finanzapp-core.workspace = true
 mahlzeiten-core.workspace = true
 backen-core.workspace = true
+einkaufen-core.workspace = true
 leptos = { version = "0.8", features = ["csr"] }
 console_error_panic_hook = "0.1"

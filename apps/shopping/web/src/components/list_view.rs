@@ -1,0 +1,173 @@
+//! The list itself: adding, ticking off by department, and the cart.
+
+use einkaufen_core::quantity::{format_quantity, parse_entry};
+use einkaufen_core::{Group, add_entries, finish_shopping, frequent, groups, open_by_department, set_done, suggest};
+use leptos::html;
+use leptos::prelude::*;
+
+use super::item_dialog::ItemDialog;
+use crate::browser::{clear_after_a_moment, random_id};
+use crate::list_ctx::use_list;
+
+const SUGGESTIONS: usize = 6;
+const FREQUENT: usize = 8;
+
+/// What was typed before the last comma, and the entry being typed after it.
+fn last_entry(typed: &str) -> (&str, &str) {
+    match typed.rfind(", ") {
+        Some(at) => (&typed[..at + 2], &typed[at + 2..]),
+        None => ("", typed),
+    }
+}
+
+/// What was typed with its last article replaced by a suggestion: «2 l mi» becomes «2 l Milch».
+fn completed(typed: &str, suggestion: &str) -> String {
+    let (before, entry) = last_entry(typed);
+    let quantity = format_quantity(&parse_entry(entry).0);
+    format!("{before}{quantity} {suggestion}")
+}
+
+#[component]
+fn AddForm() -> impl IntoView {
+    let ctx = use_list();
+    let typed = RwSignal::new(String::new());
+    let notice = RwSignal::new(None::<String>);
+    Effect::new(move |_| {
+        if notice.with(Option::is_some) {
+            clear_after_a_moment(notice);
+        }
+    });
+    let input = NodeRef::<html::Input>::new();
+
+    let add = move |text: String| {
+        let mut already = vec![];
+        ctx.edit_step(|list| already = add_entries(list, &text, random_id));
+        typed.set(String::new());
+        notice.set((!already.is_empty()).then(|| {
+            let verb = if already.len() == 1 { "steht" } else { "stehen" };
+            format!("«{}» {verb} schon auf der Liste.", already.join("», «"))
+        }));
+    };
+    let submit = move |ev: leptos::ev::SubmitEvent| {
+        ev.prevent_default();
+        let text = typed.get_untracked();
+        if !text.trim().is_empty() {
+            add(text);
+        }
+        if let Some(input) = input.get_untracked() {
+            let _ = input.focus();
+        }
+    };
+    let chips = move || {
+        let text = typed.get();
+        let often = text.trim().is_empty();
+        let names = ctx.list.with(|list| {
+            if often {
+                frequent(list, FREQUENT)
+            } else {
+                suggest(list, &parse_entry(last_entry(&text).1).1, SUGGESTIONS)
+            }
+        });
+        (!names.is_empty()).then(|| {
+            let chips = names
+                .into_iter()
+                .map(|name| {
+                    let label = name.clone();
+                    view! {
+                        // The field keeps the focus, so the keyboard stays open for the next article.
+                        <button type="button" class="chip" on:mousedown=move |ev| ev.prevent_default()
+                            on:click=move |_| add(completed(&typed.get_untracked(), &name))>
+                            "+ " {label}
+                        </button>
+                    }
+                })
+                .collect_view();
+            view! {
+                <div class="chips" aria-label=if often { "Oft gekauft" } else { "Vorschläge" } role="group">
+                    {often.then(|| view! { <span class="chips__label">"Oft gekauft"</span> })}
+                    {chips}
+                </div>
+            }
+        })
+    };
+    view! {
+        <section class="card add">
+            <form class="add__row" on:submit=submit>
+                <input node_ref=input aria-label="Was fehlt?" placeholder="Was fehlt? Z. B. 2 l Milch, Brot" maxlength="500"
+                    autocomplete="off" enterkeyhint="done"
+                    prop:value=move || typed.get() on:input=move |ev| typed.set(event_target_value(&ev)) />
+                <button type="submit" class="button button--primary" disabled=move || typed.with(|t| t.trim().is_empty())>
+                    "Hinzufügen"
+                </button>
+            </form>
+            {chips}
+            <p class="add__notice" role="status">{move || notice.get()}</p>
+        </section>
+    }
+}
+
+#[component]
+fn Row(group: Group, on_edit: Callback<Group>) -> impl IntoView {
+    let ctx = use_list();
+    let done = group.done;
+    let key = group.key.clone();
+    let edit_label = format!("{} bearbeiten", group.name);
+    let (name, quantity) = (group.name.clone(), group.quantity.clone());
+    view! {
+        <li class="item" class:item--done=done>
+            <button type="button" class="item__check" role="checkbox" aria-checked=done.to_string()
+                on:click=move |_| ctx.edit_step(|list| set_done(list, &key, !done))>
+                <span class="item__box" aria-hidden="true">{done.then_some("✓")}</span>
+                <span class="item__name">{name}</span>
+                <span class="item__quantity">{quantity}</span>
+            </button>
+            <button type="button" class="item__edit" aria-label=edit_label on:click=move |_| on_edit.run(group.clone())>"⋯"</button>
+        </li>
+    }
+}
+
+#[component]
+pub fn ListView() -> impl IntoView {
+    let ctx = use_list();
+    let editing = RwSignal::new(None::<Group>);
+    let on_edit = Callback::new(move |group| editing.set(Some(group)));
+    // Only what changes the view draws it again, not every edit.
+    let open = Memo::new(move |_| ctx.list.with(open_by_department));
+    let cart = Memo::new(move |_| ctx.list.with(|list| groups(list, true)));
+    let rows = move |groups: Vec<Group>| {
+        view! { <ul class="items">{groups.into_iter().map(|group| view! { <Row group on_edit /> }).collect_view()}</ul> }
+    };
+
+    view! {
+        <div class="shopping">
+            <AddForm />
+            {move || {
+                let open = open.get();
+                if open.is_empty() {
+                    let text = if cart.with(Vec::is_empty) { "Die Liste ist leer." } else { "Alles im Wagen." };
+                    view! { <p class="empty">{text}</p> }.into_any()
+                } else {
+                    open.into_iter().map(|(department, groups)| view! {
+                        <section class="card department">
+                            <h2>{department.name}</h2>
+                            {rows(groups)}
+                        </section>
+                    }).collect_view().into_any()
+                }
+            }}
+            {move || {
+                let cart = cart.get();
+                (!cart.is_empty()).then(|| view! {
+                    <section class="card department department--cart">
+                        <div class="card__head">
+                            <h2>{format!("Im Wagen ({})", cart.len())}</h2>
+                            <button type="button" class="button" on:click=move |_| ctx.edit_step(finish_shopping)>"Einkauf fertig"</button>
+                        </div>
+                        {rows(cart)}
+                    </section>
+                })
+            }}
+            {move || editing.get().map(|group| view! { <ItemDialog group on_close=move || editing.set(None) /> })}
+        </div>
+    }
+}

@@ -1,0 +1,51 @@
+# Einkaufen
+
+Die gemeinsame Einkaufsliste, in Rust als WebAssembly im Browser. Was noch kommt (Zutaten aus
+Kochen und Backen übernehmen), steht in [`PLAN-einkaufen.md`](../../PLAN-einkaufen.md).
+
+**Website:** https://stemstem5000.github.io/shopping/
+
+## Was die App kann
+
+- **Zwei Arten, eine Liste zu führen**: *online*, verschlüsselt im privaten Repository
+  `stemstem5000/app-data` (Ordner `shopping/`), allein oder geteilt; oder als *Datei auf diesem
+  Gerät*, ohne Konto. Zugang, Konto und Einladungen sind dieselben wie in den anderen Apps
+  ([`crates/spaces`](../../crates/spaces)).
+- **Eintippen**: «2 l Milch», «Milch 2 l», «500g Mehl, Brot, 6 Eier» (mehrere mit Komma). Beim
+  Tippen kommen Vorschläge: zuerst, was oft gekauft wird, dann aus dem eingebauten Verzeichnis.
+- **Zusammenzählen**: Der gleiche Artikel ist eine Zeile («Zwiebel» und «Zwiebeln» auch). Umgerechnet
+  werden nur g/kg und ml/cl/dl/l, anderes steht nebeneinander («2 EL + 1 dl»).
+- **Abteilungen** in der Reihenfolge des Ladens, umbenennbar und verschiebbar. Wer einen Artikel in
+  eine andere Abteilung nimmt, tut es für alle und dauerhaft.
+- **Abhaken**: Was im Wagen ist, rutscht nach unten; «Einkauf fertig» räumt es weg und merkt sich,
+  was gekauft wurde.
+- **Zu zweit und ohne Empfang**: Die offene App schaut alle 10 Sekunden nach Neuem (die anderen Apps alle
+  30). Änderungen werden zusammengeführt. Schreibt jemand Milch dazu, während sie im Laden abgehakt
+  wird, bleibt die neue offen: Auf der Liste steht jede Eingabe für sich, erst die Anzeige fasst
+  gleiche Artikel zusammen.
+
+## Aufbau
+
+| Ordner | Inhalt |
+|---|---|
+| `core/` | Datenmodell, Mengen (`quantity.rs`), Verzeichnis der Artikel (`catalog.rs`), Anzeige und Vorschläge (`view.rs`), Zusammenführen, Dateiformat. Reines Rust, Tests in `core/tests/`. |
+| `web/` | Oberfläche mit [Leptos](https://leptos.dev) (CSR). Entsperren, Speichern, Einladen, Umschalter und Admin kommen aus `spaces-web`. |
+| `assets/` | Stylesheet, Icons, Manifest und `boot.js`. Die SVG-Quelle des Icons liegt in `apps/hub/assets/icons/src/einkaufen.svg`. |
+
+Formate: Online-Datei `shopping-space` (Inhalt unter `list`), Datei auf dem Gerät `einkaufen-app`,
+heruntergeladene Kopie `einkaufen-export`. Daten im Browser liegen unter `einkaufen-app:…`.
+
+## Entwickeln
+
+```bash
+# im Ordner apps/shopping
+cargo test -p einkaufen-core   # Tests dieser App
+trunk serve                    # http://localhost:8080
+```
+
+Im Entwicklungs-Build gibt es einen Speicher im Browser statt GitHub: unter `#admin` mit dem Token
+`dev` einen Zugangslink erstellen und öffnen.
+
+## Veröffentlichen
+
+Mit allen Apps zusammen, siehe [README im Hauptordner](../../README.md).

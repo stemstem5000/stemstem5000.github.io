@@ -87,6 +87,7 @@ trunk serve          # http://localhost:8080
 | Finanzen   | https://stemstem5000.github.io/finance/    |
 | Kochen     | https://stemstem5000.github.io/meals/      |
 | Backen     | https://stemstem5000.github.io/baking/     |
+| Einkaufen  | https://stemstem5000.github.io/shopping/   |
 
 ## Neue App hinzufügen
 

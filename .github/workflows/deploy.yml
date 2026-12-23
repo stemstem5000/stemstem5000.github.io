@@ -1,5 +1,5 @@
 # Tests all apps and publishes them to GitHub Pages on every push to main:
-# the hub at /, each app under its own path (/meals/, /baking/, /budget/, /finance/).
+# the hub at /, each app under its own path (/meals/, /baking/, /budget/, /finance/, /shopping/).
 # A pull request (e.g. from Dependabot) runs the tests, Clippy and the build
 # only, so a broken update shows in the pull request; nothing is published.
 #
@@ -54,7 +54,7 @@ jobs:
     strategy:
       matrix:
         # Every folder in apps/; the job «site» fails if one is missing here.
-        app: [baking, budget, finance, hub, meals]
+        app: [baking, budget, finance, hub, meals, shopping]
         include:
           # The hub also calculates with the core of every app.
           - app: hub

@@ -16,6 +16,13 @@ pub struct News {
 pub const NEWS: &[News] = &[
     News {
         date: "2026-12-23",
+        app: "Einkaufen",
+        title: "Neue App: Einkaufen",
+        text: "Schreib auf, was fehlt, zum Beispiel «2 l Milch, Brot». Die Liste ordnet alles nach Abteilung und zählt \
+               gleiche Artikel zusammen. Im Laden hakst du ab, auch ohne Empfang. Unter «Mehr» lädst du die anderen ein.",
+    },
+    News {
+        date: "2026-12-23",
         app: "Alle Apps",
         title: "Aufgeräumte Startseite",
         text: "Das Feld für einen neuen Zugangslink steht nicht mehr bei «Eingeladen werden». Es erscheint nur noch, wenn \

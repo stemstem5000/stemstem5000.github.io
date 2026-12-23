@@ -1,0 +1,44 @@
+[package]
+name = "einkaufen-web"
+description = "Oberfläche der Einkaufsliste (Leptos, läuft als WebAssembly im Browser)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+einkaufen-core.workspace = true
+spaces-core.workspace = true
+spaces-web.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+leptos = { version = "0.8", features = ["csr"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+console_error_panic_hook = "0.1"
+
+[dependencies.web-sys]
+version = "0.3"
+features = [
+  "Blob",
+  "BlobPropertyBag",
+  "Crypto",
+  "Document",
+  "Element",
+  "Event",
+  "EventTarget",
+  "File",
+  "FileList",
+  "FilePropertyBag",
+  "HtmlAnchorElement",
+  "HtmlDialogElement",
+  "HtmlElement",
+  "HtmlInputElement",
+  "HtmlSelectElement",
+  "MediaQueryList",
+  "MouseEvent",
+  "Navigator",
+  "Url",
+  "Window",
+]

@@ -1,0 +1,127 @@
+//! Everything both storage modes share: header with tabs, the list of invalid
+//! inputs and the list. The mode adds its status bar and the content of the
+//! «Mehr» tab (versions, sharing, file).
+
+use einkaufen_core::storage::document::export_list;
+use einkaufen_core::{ShoppingList, ValidationIssue};
+use leptos::prelude::*;
+use spaces_web::components::switcher::SpaceSwitcher;
+use spaces_web::tabs::slide_marker;
+
+use super::departments::Departments;
+use super::list_view::ListView;
+use crate::browser::{now_iso, scroll_to_top};
+use crate::file_access::download;
+use crate::list_ctx::ListCtx;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tab {
+    List,
+    Departments,
+    More,
+}
+
+const TABS: [(Tab, &str); 3] = [(Tab::List, "Liste"), (Tab::Departments, "Abteilungen"), (Tab::More, "Mehr")];
+
+/// Turns «departments.3.name» into «Abteilungen › 4. Zeile» so issues can be found.
+fn describe_issue(issue: &ValidationIssue) -> String {
+    let mut parts = issue.path.split('.');
+    let (section, index) = (parts.next(), parts.next());
+    let position: usize = index.and_then(|i| i.parse().ok()).unwrap_or(0);
+    match section {
+        Some("departments") => format!("Abteilungen › {}. Zeile: {}", position + 1, issue.message),
+        Some("items") => format!("Liste › {}. Artikel: {}", position + 1, issue.message),
+        _ => issue.message.clone(),
+    }
+}
+
+/// The file name for a list's name, without characters file systems refuse.
+fn safe_file_name(name: &str) -> String {
+    let cleaned: String = name.chars().map(|c| if r#"\/:*?"<>|"#.contains(c) { '-' } else { c }).collect();
+    format!("{cleaned}.json")
+}
+
+/// Downloads a readable copy of the list, e.g. as a backup or to move it to the other mode.
+pub fn download_list_copy(name: &str, list: &ShoppingList) {
+    let _ = download(&safe_file_name(name), &export_list(name, list, &now_iso()));
+}
+
+#[component]
+pub fn ListEditor(
+    #[prop(into)] title: Signal<String>,
+    /// Small label next to the title, e.g. «Datei».
+    mode_label: &'static str,
+    /// Shows the menu to switch between lists instead of the title.
+    #[prop(optional)]
+    switcher: bool,
+    ctx: ListCtx,
+    /// What is invalid and when it is saved.
+    invalid_note: &'static str,
+    /// Back to the start page.
+    #[prop(into)]
+    on_close: Callback<()>,
+    /// Messages of the mode under the header: saving, conflicts, notices.
+    #[prop(into)]
+    bar: ViewFn,
+    /// Small save indicator at the right of the header (online mode).
+    #[prop(optional, into)]
+    status: Option<ViewFn>,
+    /// Content of the «Mehr» tab.
+    #[prop(into)]
+    more: ViewFn,
+) -> impl IntoView {
+    provide_context(ctx);
+    let tab = RwSignal::new(Tab::List);
+    let issues = move || ctx.issues();
+
+    // The marker slides to the chosen tab; a new tab fades in.
+    let tab_row = NodeRef::<leptos::html::Nav>::new();
+    slide_marker(move || tab_row.get().map(Into::into), move || tab.track());
+    let content = move || match tab.get() {
+        Tab::List => view! { <ListView /> }.into_any(),
+        Tab::Departments => view! { <Departments /> }.into_any(),
+        Tab::More => view! { <div class="stack">{more.run()}</div> }.into_any(),
+    };
+
+    view! {
+        <main class="app">
+            <header class="header">
+                <div class="header__title">
+                    <button type="button" class="button button--ghost" on:click=move |_| on_close.run(())>"← Start"</button>
+                    {if switcher {
+                        view! { <h1 class="header__switcher"><SpaceSwitcher /></h1> }.into_any()
+                    } else {
+                        view! { <h1>{move || title.get()}</h1> }.into_any()
+                    }}
+                    {match status {
+                        Some(status) => view! { <span class="header__status">{status.run()}</span> }.into_any(),
+                        None => view! { <span class="tag">{mode_label}</span> }.into_any(),
+                    }}
+                </div>
+                <nav class="tabs" role="tablist" node_ref=tab_row>
+                    {TABS.into_iter().map(|(id, label)| view! {
+                        <button type="button" role="tab" aria-selected=move || (tab.get() == id).to_string()
+                            class="tab" class:tab--active=move || tab.get() == id on:click=move |_| { tab.set(id); scroll_to_top(); }>
+                            {label}
+                        </button>
+                    }).collect_view()}
+                </nav>
+            </header>
+            {bar.run()}
+            {move || {
+                let issues = issues();
+                (!issues.is_empty()).then(|| {
+                    let items =
+                        issues.iter().take(5).map(|issue| view! { <li>{describe_issue(issue)}</li> }).collect_view();
+                    view! {
+                        <div class="banner" role="status">
+                            <p>{invalid_note}</p>
+                            <ul class="issues">{items}</ul>
+                        </div>
+                    }
+                })
+            }}
+            {move || view! { <div class="tab-panel">{content()}</div> }}
+        </main>
+    }
+}

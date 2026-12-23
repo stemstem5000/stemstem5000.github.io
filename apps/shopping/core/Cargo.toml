@@ -1,0 +1,16 @@
+[package]
+name = "einkaufen-core"
+description = "Datenmodell, Mengen, Abteilungen, Zusammenführen und Dateiformat der Einkaufsliste (ohne Oberfläche)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+spaces-core.workspace = true
+serde_path_to_error = "0.1"
+
+[dev-dependencies]
+spaces-core = { workspace = true, features = ["test-support"] }
