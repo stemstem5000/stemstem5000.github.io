@@ -17,7 +17,7 @@ use super::retirement::{
 };
 use super::scenarios::ScenariosCard;
 use spaces_web::tabs::slide_marker;
-use super::wealth_chart::{BASE, WealthChart};
+use super::wealth_chart::{BASE, CaseTabs, WealthChart};
 use super::yearly_charts::{GoalCard, GrowthCard, NeedCard};
 use crate::browser::{confirm, focus_field, format_date_time, today};
 use crate::draft::PlanDraft;
@@ -121,6 +121,7 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
         PlanView::Projection => view! {
             <CloseYearDialog plan />
             <ChecksPanel checks issues on_show_issue year_over on_close_year />
+            <CaseTabs active=case />
             <WealthChart evaluated=plan.evaluated active=case />
             {move || match drawdown.get() {
                 Some(drawdown) => view! {

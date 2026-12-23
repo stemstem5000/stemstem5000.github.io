@@ -16,6 +16,14 @@ pub struct News {
 pub const NEWS: &[News] = &[
     News {
         date: "2026-12-23",
+        app: "Finanzen",
+        title: "Projektion aufgeräumt",
+        text: "Bear, Base und Bull wählst du unter «Projektion» jetzt einmal oben für alle Diagramme. «Weg zum Ziel» \
+               beschriftet auch auf dem Handy ein Viertel, die Hälfte und drei Viertel der Zeit; die Liste darunter \
+               erscheint nur noch, wenn im Diagramm der Platz fehlt.",
+    },
+    News {
+        date: "2026-12-23",
         app: "Budget",
         title: "Budget pro Monat oder pro Jahr",
         text: "In der Übersicht wechselst du jetzt zwischen «Pro Monat» und «Pro Jahr». Das Jahr zeigt auch Löhne, \

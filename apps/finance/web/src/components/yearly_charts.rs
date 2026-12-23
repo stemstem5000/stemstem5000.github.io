@@ -10,9 +10,7 @@ use leptos::prelude::*;
 
 use super::info::Info;
 use super::scenarios::name;
-use super::wealth_chart::{
-    BOTTOM, CaseTabs, LEFT, RIGHT, TOP, follow_case, label_step, observe_width, tooltip_position,
-};
+use super::wealth_chart::{BOTTOM, LEFT, RIGHT, TOP, follow_case, label_step, observe_width, tooltip_position};
 use crate::browser::{format_chf, format_compact, format_percent, format_whole_percent};
 
 const HEIGHT: f64 = 240.0;
@@ -232,6 +230,12 @@ fn StackedBars(#[prop(into)] label: String, bars: Vec<Bar>) -> impl IntoView {
     }
 }
 
+/// Which case a chart shows; it is chosen above all charts.
+#[component]
+fn CaseName(active: RwSignal<usize>) -> impl IntoView {
+    view! { <p class="muted" aria-live="polite">{move || name(Scenario::CASES[active.get()])}</p> }
+}
+
 /// How the wealth grows each year: what is paid in and what the returns bring; one per case.
 #[component]
 pub fn GrowthCard(cases: [Vec<YearGrowth>; 3], active: RwSignal<usize>) -> impl IntoView {
@@ -246,7 +250,7 @@ pub fn GrowthCard(cases: [Vec<YearGrowth>; 3], active: RwSignal<usize>) -> impl 
                         "Um wie viel dein Vermögen im Jahr wächst, in Franken des jeweiligen Jahres. Vergangene Jahre rechnen mit "
                         "den Werten aus der Historie, ab dem laufenden Jahr gilt dein Plan. Verluste gehen nach unten."
                     </Info></h2>
-                    <CaseTabs active />
+                    <CaseName active />
                 </div>
                 <CaseSlides active slide=move |i| cases.with_value(|cases| growth_chart(&cases[i])) />
             </section>
@@ -307,7 +311,7 @@ pub fn GoalCard(cases: [Projection; 3], retirement_year: i32, active: RwSignal<u
                         "auch erreichst, wenn du danach nichts mehr einzahlst: Was schon da ist, bringt bis dahin weiter Rendite. "
                         "Darum zählt früh Gespartes mehr. Im Bear und Bull Case ist das Ziel, was du dort bei der Pensionierung hast."
                     </Info></h2>
-                    <CaseTabs active />
+                    <CaseName active />
                 </div>
                 <CaseSlides active slide=move |i| {
                     cases.with_value(|cases| goal_chart(cases[i].clone(), retirement_year, Scenario::CASES[i])).into_any()
@@ -317,7 +321,41 @@ pub fn GoalCard(cases: [Projection; 3], retirement_year: i32, active: RwSignal<u
     })
 }
 
-/// The sentence, curve and table of [`GoalCard`] for one case.
+/// How much text the points of the goal curve have room for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Naming {
+    /// «¼ der Zeit» and «2033: 54%».
+    Long,
+    /// «¼ · 2033» and «54%», on phones.
+    Short,
+    /// «¼» and «54%»: the years do not fit and are listed below the curve.
+    Tiny,
+}
+
+impl Naming {
+    /// For points at these places from left to right: every text stands left of its point
+    /// and must end before the one to its left.
+    fn for_points(places: &[f64]) -> Self {
+        let gap = places.windows(2).map(|pair| pair[1] - pair[0]).fold(f64::INFINITY, f64::min);
+        if gap > 90.0 {
+            Self::Long
+        } else if gap >= 48.0 {
+            Self::Short
+        } else {
+            Self::Tiny
+        }
+    }
+}
+
+/// A point named in the goal curve.
+#[derive(Clone, Copy)]
+struct Mark {
+    index: usize,
+    long: &'static str,
+    short: &'static str,
+}
+
+/// The sentence and curve of [`GoalCard`] for one case, with a table if the curve has no room for all names.
 fn goal_chart(projection: Projection, retirement_year: i32, scenario: Scenario) -> Option<AnyView> {
     let half_year = halfway_year(&projection);
     let quarter_years = quarter_years(&projection);
@@ -333,15 +371,21 @@ fn goal_chart(projection: Projection, retirement_year: i32, scenario: Scenario) 
     let points: Vec<f64> = rows.iter().map(|r| r.goal_progress.max(0.0)).collect();
     let position = |year: Option<i32>| rows.iter().position(|r| Some(r.year) == year);
     let half = position(half_year);
-    // The points named in the curve, the most telling first: it keeps its name when two are too close.
-    let marks: Vec<(usize, &'static str)> = [
-        (half, "Halbzeit"),
-        (quarter_years.and_then(|(q, _)| position(Some(q))), "¼ der Zeit"),
-        (quarter_years.and_then(|(_, tq)| position(Some(tq))), "¾ der Zeit"),
-    ]
-    .into_iter()
-    .filter_map(|(i, name)| Some((i?, name)))
-    .collect();
+    let quarters = quarter_years.map_or((None, None), |(q, tq)| (position(Some(q)), position(Some(tq))));
+    // The points named in the curve, from left to right.
+    let marks: Vec<Mark> = [(quarters.0, "¼ der Zeit", "¼"), (half, "Halbzeit", "½"), (quarters.1, "¾ der Zeit", "¾")]
+        .into_iter()
+        .filter_map(|(index, long, short)| Some(Mark { index: index?, long, short }))
+        .collect();
+    let container = NodeRef::<Div>::new();
+    let width = observe_width(container);
+    let count = rows.len();
+    let places: Vec<usize> = std::iter::once(now).chain(marks.iter().map(|m| m.index)).collect();
+    let naming_at = move |scale: Scale| Naming::for_points(&places.iter().map(|i| scale.x(*i)).collect::<Vec<_>>());
+    let naming = {
+        let naming_at = naming_at.clone();
+        Memo::new(move |_| naming_at(Scale { width: width.get().max(200.0), count, low: 0.0, high: 1.0, slots: false }))
+    };
     let last = rows.len() - 1;
     // The years to stop paying in that are worth a line below the curve, with what they stand for.
     let mut stops = vec![(now, "dieses Jahr".to_owned())];
@@ -354,17 +398,21 @@ fn goal_chart(projection: Projection, retirement_year: i32, scenario: Scenario) 
         stops.push((last, "bis zur Pensionierung".to_owned()));
     }
     stops.sort_by_key(|(i, _)| *i);
-    let stop_rows = stops
-        .into_iter()
-        .map(|(i, meaning)| {
-            view! {
-                <tr>
-                    <td>"Ende " {rows[i].year} <span class="cell-detail">{meaning}</span></td>
-                    <td class="num strong">{format_whole_percent(rows[i].goal_progress)}</td>
-                </tr>
-            }
-        })
-        .collect_view();
+    let stop_rows = StoredValue::new(
+        stops
+            .into_iter()
+            .map(|(i, meaning)| (rows[i].year, meaning, format_whole_percent(rows[i].goal_progress)))
+            .collect::<Vec<_>>(),
+    );
+    let stop_row = |(year, meaning, share): &(i32, String, String)| {
+        view! {
+            <tr>
+                <td>"Ende " {*year} <span class="cell-detail">{meaning.clone()}</span></td>
+                <td class="num strong">{share.clone()}</td>
+            </tr>
+        }
+    };
+    let has_marks = !marks.is_empty();
     let chart_years: Vec<i32> = rows.iter().map(|r| r.year).collect();
     let rows = StoredValue::new(rows);
 
@@ -374,26 +422,24 @@ fn goal_chart(projection: Projection, retirement_year: i32, scenario: Scenario) 
         let zero = scale.y(0.0);
         let area = format!("{line}L{:.2},{zero:.2}L{:.2},{zero:.2}Z", curve[curve.len() - 1].0, curve[0].0);
         let (x, y) = curve[now];
-        // Each mark is named on its left above the curve, without room there on its right below. A mark
-        // too close to this year's point or to one named before keeps only a small point.
-        let mut named = vec![x];
+        let naming = naming_at(scale);
+        // Each mark is named on its left above the curve, or on its right below it where the chart ends above.
         let mark_views = marks
             .iter()
-            .map(|&(i, name)| {
-                let (x, y) = curve[i];
-                if named.iter().any(|n| (x - n).abs() <= 90.0) {
-                    return view! { <circle class="chart__goal-quarter" cx=x cy=y r="3.5"></circle> }.into_any();
-                }
-                named.push(x);
-                let (anchor, dx, dy) = if x > LEFT + 90.0 { ("end", -10.0, -8.0) } else { ("start", 10.0, 36.0) };
+            .map(|mark| {
+                let (x, y) = curve[mark.index];
+                let (year, share) = (chart_years[mark.index], format_whole_percent(points[mark.index]));
+                let (title, value) = match naming {
+                    Naming::Long => (mark.long.to_owned(), format!("{year}: {share}")),
+                    Naming::Short => (format!("{} · {year}", mark.short), share),
+                    Naming::Tiny => (mark.short.to_owned(), share),
+                };
+                let (anchor, dx, dy) = if y >= TOP + 28.0 { ("end", -7.0, -8.0) } else { ("start", 8.0, 36.0) };
                 view! {
                     <circle class="chart__goal-point" cx=x cy=y r="5"></circle>
-                    <text class="chart__goal-name" x=x + dx y=y + dy - 16.0 text-anchor=anchor>{name}</text>
-                    <text class="chart__goal-label" x=x + dx y=y + dy text-anchor=anchor>
-                        {format!("{}: {}", chart_years[i], format_whole_percent(points[i]))}
-                    </text>
+                    <text class="chart__goal-name" x=x + dx y=y + dy - 16.0 text-anchor=anchor>{title}</text>
+                    <text class="chart__goal-label" x=x + dx y=y + dy text-anchor=anchor>{value}</text>
                 }
-                .into_any()
             })
             .collect_view();
         // Below the curve, which rises to the right, but above the axis; left of the point if there is no room.
@@ -439,12 +485,18 @@ fn goal_chart(projection: Projection, retirement_year: i32, scenario: Scenario) 
         <p class="chart-case">
             {opening} <strong>{format_chf(target_wealth)}</strong> " bei der Pensionierung " {retirement_year}
             ". Die Kurve zeigt, wie viel davon du auch erreichst, wenn du schon früher mit Einzahlen aufhörst."
+            {move || (has_marks && naming.get() != Naming::Long)
+                .then_some(" ¼, ½ und ¾ stehen für die Zeit bis zur Pensionierung.")}
         </p>
-        <YearFrame label="Anteil am Ziel pro Jahr" years ticks format_tick=format_percent slots=false draw tooltip />
-        <table class="table goal-stops">
-            <thead><tr><th>"Du zahlst ein bis"</th><th class="num">"So viel vom Ziel"</th></tr></thead>
-            <tbody>{stop_rows}</tbody>
-        </table>
+        <div node_ref=container>
+            <YearFrame label="Anteil am Ziel pro Jahr" years ticks format_tick=format_percent slots=false draw tooltip />
+        </div>
+        <Show when=move || naming.get() == Naming::Tiny>
+            <table class="table goal-stops">
+                <thead><tr><th>"Du zahlst ein bis"</th><th class="num">"So viel vom Ziel"</th></tr></thead>
+                <tbody>{stop_rows.with_value(|stops| stops.iter().map(stop_row).collect_view())}</tbody>
+            </table>
+        </Show>
     }
     .into_any())
 }
@@ -500,5 +552,26 @@ fn CaseSlides(active: RwSignal<usize>, slide: impl Fn(usize) -> AnyView + 'stati
         <div class="chart__slides" node_ref=slides on:scroll=on_scroll>
             {(0..Scenario::CASES.len()).map(|i| view! { <div class="chart__slide">{slide(i)}</div> }).collect_view()}
         </div>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The places of now, ¼, ½ and ¾ in a chart of this width over 28 years, after `past` years of history.
+    fn naming(width: f64, past: usize) -> Naming {
+        let scale = Scale { width, count: past + 29, low: 0.0, high: 1.0, slots: false };
+        Naming::for_points(&[0, 7, 14, 21].map(|i| scale.x(past + i)))
+    }
+
+    #[test]
+    fn the_goal_curve_names_its_points_as_long_as_there_is_room() {
+        assert_eq!(naming(720.0, 2), Naming::Long);
+        assert_eq!(naming(321.0, 2), Naming::Short);
+        assert_eq!(naming(306.0, 2), Naming::Short);
+        assert_eq!(naming(266.0, 2), Naming::Tiny);
+        // One point alone has all the room.
+        assert_eq!(Naming::for_points(&[64.0]), Naming::Long);
     }
 }

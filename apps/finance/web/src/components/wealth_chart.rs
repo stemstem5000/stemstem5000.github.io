@@ -356,7 +356,6 @@ pub fn WealthChart(
                     <h2>"Vermögensentwicklung"</h2>
                     <p class="muted">"Jahresendbestand pro Anlage, gestapelt (nominal)"</p>
                 </div>
-                <CaseTabs active />
             </div>
             <p class="chart-case" aria-live="polite">
                 {move || {
@@ -437,13 +436,13 @@ pub fn follow_case(active: RwSignal<usize>, slides: NodeRef<Div>, width: Signal<
     on_scroll
 }
 
-/// Bear, base and bull to choose from; the choice holds for all charts of the projection.
+/// Bear, base and bull to choose from, once above the charts of the projection: the choice holds for all.
 #[component]
 pub fn CaseTabs(active: RwSignal<usize>) -> impl IntoView {
     let row = NodeRef::<Div>::new();
     slide_marker(move || row.get().map(Into::into), move || active.track());
     view! {
-        <div class="tabs" role="group" aria-label="Szenario im Diagramm" node_ref=row>
+        <div class="tabs tabs--case" role="group" aria-label="Szenario der Diagramme" node_ref=row>
             {Scenario::CASES.into_iter().enumerate().map(|(i, scenario)| view! {
                 <button type="button" class="tab" class:tab--active=move || active.get() == i
                     aria-pressed=move || (active.get() == i).to_string() on:click=move |_| active.set(i)>
