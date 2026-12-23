@@ -95,6 +95,9 @@ liest keine App mehr.
   Admin die Bereiche auseinanderhält; lesen kann ihn jede Person mit Zugang zum Repository.
   Massgebend für die Leute im Bereich bleibt der verschlüsselte. Dateien ohne lesbaren Namen
   bekommen ihn, sobald jemand den Bereich öffnet.
+- **Verlassen**: Wer geht, trägt sich aus der Liste der Leute aus; der Bereich verschwindet aus
+  dem eigenen Konto. Ist sonst niemand eingetragen, lässt sich ein Bereich nur löschen, damit
+  keiner zurückbleibt, den niemand mehr öffnen kann.
 - **Löschen**: Wer dabei ist, löscht einen Bereich unter «Mehr» für alle (Name zur Bestätigung
   eintippen). Vorher wird eine letzte Version verschlüsselt als gelöscht markiert: Die Geräte der
   anderen erkennen daran ein absichtliches Löschen (statt einer von Fremden entfernten Datei),
@@ -123,7 +126,7 @@ liest keine App mehr.
   erreichbar, öffnet sich der Bereich aus der Kopie; die Änderungen werden gesendet (und mit
   denen anderer Geräte zusammengeführt), sobald die Verbindung wieder da ist.
 - **Oberfläche** (`spaces-web`): automatisch speichernder Editor, Entsperren, Einrichten,
-  Reparieren, Einladen, Umbenennen, aus dem Konto entfernen, Löschen, Umschalter, Startkarten
+  Reparieren, Einladen, Umbenennen, Verlassen, Löschen, Umschalter, Startkarten
   (Konto anlegen, Anmelden, Bereiche, neu anlegen, Einladung einfügen, Zugang anfragen),
   Admin-Bereich (Zugangslinks, Konten).
 

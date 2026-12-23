@@ -77,8 +77,17 @@ pub struct Member {
     pub name: String,
 }
 
+/// Whether nobody but `me` is in the space. Such a space is deleted, not left:
+/// it would stay behind with nobody who can open it.
+pub fn is_alone(members: &[Member], me: Option<&Member>) -> bool {
+    match me {
+        Some(me) => members.iter().all(|m| m.id == me.id),
+        None => members.len() <= 1,
+    }
+}
+
 /// Both lists in one: everyone in either; for someone in both, the name `mine` gives.
-pub fn merge_members(theirs: &[Member], mine: &[Member]) -> Vec<Member> {
+fn merge_members(theirs: &[Member], mine: &[Member]) -> Vec<Member> {
     let mut merged: Vec<Member> = theirs.iter().filter(|t| !mine.iter().any(|m| m.id == t.id)).cloned().collect();
     merged.extend(mine.iter().cloned());
     merged.sort_by(|a, b| a.name.cmp(&b.name));
@@ -379,6 +388,8 @@ pub struct SaveResult<D> {
 
 /// Saves `document` under `name` on top of `base`. Changed elsewhere in the
 /// meantime: both changes are merged; the name only if it was changed here.
+/// `joining` is added to the members, if missing.
+#[allow(clippy::too_many_arguments)]
 pub async fn save_space<C: Crypto, D: SpaceDocument>(
     store: &impl DataStore,
     crypto: &C,
@@ -386,12 +397,15 @@ pub async fn save_space<C: Crypto, D: SpaceDocument>(
     base: &Synced<D>,
     name: &str,
     document: D,
+    joining: Option<&Member>,
     now: &str,
 ) -> Result<SaveResult<D>, Error> {
+    let with_joining =
+        |members: &[Member]| joining.and_then(|m| with_member(members, m)).unwrap_or_else(|| members.to_vec());
     let mut current = base.clone();
     let mut next = document;
     let mut name = name.trim().to_owned();
-    let mut members = base.members.clone();
+    let mut members = with_joining(&base.members);
     let mut merged = false;
     let path = space_path(&space.id);
     let message = format!("Bereich {} aktualisiert", space.id);
@@ -427,10 +441,46 @@ pub async fn save_space<C: Crypto, D: SpaceDocument>(
                 if name == current.name {
                     name = latest.name.clone();
                 }
-                members = merge_members(&latest.members, &members);
+                // Not the ones known here: someone may have left meanwhile.
+                members = with_joining(&latest.members);
                 current = latest;
                 merged = true;
             }
+            Err(error) => return Err(error),
+        }
+    }
+    unreachable!("the loop returns")
+}
+
+/// Takes `me` out of the space's members, so the others see who is still in it.
+/// `Error::LastMember` if nobody else is (any more).
+pub async fn leave_space<C: Crypto, D: SpaceDocument>(
+    store: &impl DataStore,
+    crypto: &C,
+    space: &Space<C::Key>,
+    min_revision: u64,
+    me: &Member,
+    now: &str,
+) -> Result<(), Error> {
+    for attempt in 1.. {
+        // Always from the newest version: another one may just have left, too.
+        let current = load_space::<C, D>(store, crypto, space, min_revision).await?.ok_or(Error::MissingSpace)?;
+        if is_alone(&current.members, Some(me)) {
+            return Err(Error::LastMember);
+        }
+        let content = SpaceContent {
+            document: current.document,
+            name: current.name,
+            saved_at: now.to_owned(),
+            revision: current.revision + 1,
+            deleted: false,
+            members: current.members.into_iter().filter(|m| m.id != me.id).collect(),
+        };
+        let file = encrypt_space(crypto, &space.key, &current.kdf, &space.id, &content).await?;
+        let message = format!("Bereich {} aktualisiert", space.id);
+        match store.write(&space_path(&space.id), &serialize_space_file(&file), Some(&current.sha), &message).await {
+            Ok(_) => return Ok(()),
+            Err(Error::Conflict) if attempt < MAX_ATTEMPTS => {}
             Err(error) => return Err(error),
         }
     }

@@ -16,6 +16,14 @@ pub struct News {
 pub const NEWS: &[News] = &[
     News {
         date: "2026-12-23",
+        app: "Alle Apps",
+        title: "Nichts bleibt verwaist zurück",
+        text: "Bist du allein in einem Haushalt, Budget, Plan oder Rezeptbuch, lässt es sich unter «Mehr» nur noch \
+               löschen, nicht mehr verlassen. Sind andere dabei, trägt dich «Verlassen» aus der Liste aus, und sie \
+               sehen, wer noch dabei ist.",
+    },
+    News {
+        date: "2026-12-23",
         app: "Kochen und Backen",
         title: "Rezepte sind schneller da",
         text: "Die Apps zeigen sofort, was schon auf dem Gerät ist, und holen nur noch neue und geänderte Rezepte. \

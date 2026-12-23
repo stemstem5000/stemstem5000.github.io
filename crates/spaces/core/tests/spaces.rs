@@ -8,12 +8,13 @@ use spaces_core::device::{KnownSpace, SpaceList};
 use spaces_core::encoding::{from_base64_url, to_base64_url};
 use spaces_core::links::{
     AccessGrant, Commit, DeviceAccess, SESSION_GAP_MS, SpaceRequest, access_link, days_until, group_commits,
-    invite_expiry, invite_key, invite_link, invite_link_with, invite_link_with_key, invite_name, message_author, named_invite_link, parse_access,
-    parse_invite, parse_request, request_link, sign_message,
+    invite_expiry, invite_key, invite_link, invite_link_with, invite_link_with_key, invite_name, message_author,
+    named_invite_link, parse_access, parse_invite, parse_request, request_link, sign_message,
 };
 use spaces_core::space::{
-    Cipher, Member, SpaceContent, SpaceFile, create_space, create_space_with, delete_space, deleted_on_purpose, encrypt_space, find_by_passphrase,
-    find_restorable, load_space, load_version, rekey_space, restore_space, save_space, serialize_space_file, space_path, with_member,
+    Cipher, Member, SpaceContent, SpaceFile, create_space, create_space_with, delete_space, deleted_on_purpose,
+    encrypt_space, find_by_passphrase, find_restorable, is_alone, leave_space, load_space, load_version, rekey_space,
+    restore_space, save_space, serialize_space_file, space_path, with_member,
 };
 use spaces_core::testing::{TestCrypto, block_on};
 use spaces_core::{
@@ -198,9 +199,9 @@ fn a_rename_survives_a_save_from_another_device() {
     let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
     let (kdf, space) = setup(&crypto, ID, "geheim");
     let base = block_on(create_space(&store, &crypto, &space, &kdf, "Alt", Notes::of(&["a"]), NOW)).unwrap();
-    block_on(save_space(&store, &crypto, &space, &base, "Neu", base.document.clone(), NOW)).unwrap();
+    block_on(save_space(&store, &crypto, &space, &base, "Neu", base.document.clone(), None, NOW)).unwrap();
     // The other device did not rename: it keeps the new name while merging its change.
-    let other = block_on(save_space(&store, &crypto, &space, &base, "Alt", Notes::of(&["a", "b"]), NOW)).unwrap();
+    let other = block_on(save_space(&store, &crypto, &space, &base, "Alt", Notes::of(&["a", "b"]), None, NOW)).unwrap();
     assert!(other.merged);
     assert_eq!(load(&store, &crypto, &space, 0).unwrap().name, "Neu");
 }
@@ -238,9 +239,9 @@ fn merges_changes_made_on_two_devices_at_the_same_time() {
     let base = block_on(create_space(&store, &crypto, &space, &kdf, "Notizen", Notes::of(&["a", "b"]), NOW)).unwrap();
 
     let first = base.document.clone().with("n0", "A");
-    block_on(save_space(&store, &crypto, &space, &base, "Notizen", first, NOW)).unwrap();
+    block_on(save_space(&store, &crypto, &space, &base, "Notizen", first, None, NOW)).unwrap();
     let second = base.document.clone().with("n1", "B").with("n9", "neu");
-    let result = block_on(save_space(&store, &crypto, &space, &base, "Notizen", second, NOW)).unwrap();
+    let result = block_on(save_space(&store, &crypto, &space, &base, "Notizen", second, None, NOW)).unwrap();
 
     assert!(result.merged);
     let latest = load(&store, &crypto, &space, 0).unwrap().document;
@@ -253,7 +254,7 @@ fn keeps_every_version_readable() {
     let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
     let (kdf, space) = setup(&crypto, ID, "geheim");
     let first = block_on(create_space(&store, &crypto, &space, &kdf, "Notizen", Notes::of(&["a"]), NOW)).unwrap();
-    block_on(save_space(&store, &crypto, &space, &first, "Notizen", Notes::of(&["a", "b"]), NOW)).unwrap();
+    block_on(save_space(&store, &crypto, &space, &first, "Notizen", Notes::of(&["a", "b"]), None, NOW)).unwrap();
     let history: Vec<Commit> = block_on(store.history(&space_path(ID), 1)).unwrap();
     let (newest, oldest) = (&history[0], &history[1]);
     let old = block_on(load_version::<_, Notes>(&store, &crypto, &space, &oldest.sha)).unwrap().unwrap();
@@ -278,9 +279,12 @@ fn three_versions() -> ThreeVersions {
     let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
     let (kdf, space) = setup(&crypto, ID, "geheim");
     let v1 = block_on(create_space(&store, &crypto, &space, &kdf, "Notizen", Notes::of(&["a"]), NOW)).unwrap();
-    let v2 = block_on(save_space(&store, &crypto, &space, &v1, "Notizen", Notes::of(&["a", "b"]), NOW)).unwrap().synced;
-    let v3 =
-        block_on(save_space(&store, &crypto, &space, &v2, "Notizen", Notes::of(&["a", "b", "c"]), NOW)).unwrap().synced;
+    let v2 = block_on(save_space(&store, &crypto, &space, &v1, "Notizen", Notes::of(&["a", "b"]), None, NOW))
+        .unwrap()
+        .synced;
+    let v3 = block_on(save_space(&store, &crypto, &space, &v2, "Notizen", Notes::of(&["a", "b", "c"]), None, NOW))
+        .unwrap()
+        .synced;
     let texts = store.versions(&space_path(ID)).into_iter().map(|v| v.text).collect();
     ThreeVersions { crypto, store, kdf, space, versions: [v1, v2, v3], texts }
 }
@@ -311,7 +315,7 @@ fn does_not_merge_an_old_version_written_back_while_saving() {
     let t = three_versions();
     overwrite(&t.store, &space_path(ID), &t.texts[0]);
     let next = t.versions[2].document.clone().with("n9", "neu");
-    let saved = block_on(save_space(&t.store, &t.crypto, &t.space, &t.versions[2], "Notizen", next, NOW));
+    let saved = block_on(save_space(&t.store, &t.crypto, &t.space, &t.versions[2], "Notizen", next, None, NOW));
     assert!(matches!(saved, Err(Error::Rollback { .. })));
 }
 
@@ -346,7 +350,7 @@ fn the_name_is_readable_in_the_file_and_follows_a_rename() {
     let raw: Value = serde_json::from_str(&read(&store, &space_path(ID)).text).unwrap();
     assert_eq!(raw["name"], "Notizen");
     assert!(!created.needs_listed_name());
-    block_on(save_space(&store, &crypto, &space, &created, "Neuer Name", Notes::default(), NOW)).unwrap();
+    block_on(save_space(&store, &crypto, &space, &created, "Neuer Name", Notes::default(), None, NOW)).unwrap();
     let raw: Value = serde_json::from_str(&read(&store, &space_path(ID)).text).unwrap();
     assert_eq!(raw["name"], "Neuer Name");
 }
@@ -368,8 +372,16 @@ fn a_file_without_the_name_in_plain_text_needs_it() {
     overwrite(&store, &space_path(ID), &serialize_space_file(&file));
     let loaded = load(&store, &crypto, &space, 0).unwrap();
     assert!(loaded.needs_listed_name());
-    let saved =
-        block_on(save_space(&store, &crypto, &space, &loaded, &loaded.name.clone(), loaded.document.clone(), NOW));
+    let saved = block_on(save_space(
+        &store,
+        &crypto,
+        &space,
+        &loaded,
+        &loaded.name.clone(),
+        loaded.document.clone(),
+        None,
+        NOW,
+    ));
     assert!(!saved.unwrap().synced.needs_listed_name());
 }
 
@@ -494,7 +506,7 @@ fn a_file_removed_by_someone_else_was_not_deleted_on_purpose() {
 fn deleting_works_after_a_save_elsewhere() {
     let t = three_versions();
     let next = t.versions[2].document.clone().with("n9", "neu");
-    block_on(save_space(&t.store, &t.crypto, &t.space, &t.versions[2], "Notizen", next, NOW)).unwrap();
+    block_on(save_space(&t.store, &t.crypto, &t.space, &t.versions[2], "Notizen", next, None, NOW)).unwrap();
     block_on(delete_space(&t.store, &t.crypto, &t.space, &t.versions[2], NOW)).unwrap();
     assert!(block_on(t.store.read(&space_path(ID))).unwrap().is_none());
 }
@@ -769,7 +781,7 @@ fn offline_edits_are_merged_with_what_others_saved_meanwhile() {
     assert_eq!(reapply(&base, offline.clone(), &base), offline);
 
     let other = base.document.clone().with("n1", "B");
-    let current = block_on(save_space(&store, &crypto, &space, &base, "Umbenannt", other, NOW)).unwrap().synced;
+    let current = block_on(save_space(&store, &crypto, &space, &base, "Umbenannt", other, None, NOW)).unwrap().synced;
     let merged = reapply(&base, offline, &current);
     assert_eq!(merged.document, Notes::of(&["A", "B"]));
     assert_eq!(merged.name, "Umbenannt");
@@ -916,18 +928,16 @@ fn members_are_kept_and_merged() {
     let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
     let (kdf, space, _) = random_space(&crypto, ID);
     let anna = member("aaaaaaaaaaaaaaaa", "anna");
-    let base = block_on(create_space_with(
-        &store, &crypto, &space, &kdf, "WG", Notes::default(), vec![anna.clone()], NOW,
-    ))
-    .unwrap();
+    let base =
+        block_on(create_space_with(&store, &crypto, &space, &kdf, "WG", Notes::default(), vec![anna.clone()], NOW))
+            .unwrap();
     assert_eq!(base.members, std::slice::from_ref(&anna));
     assert_eq!(with_member(&base.members, &anna), None);
 
     // Berta joins while Anna edits: both changes stay.
-    let mut joined = base.clone();
-    joined.members = with_member(&base.members, &member("bbbbbbbbbbbbbbbb", "berta")).unwrap();
-    block_on(save_space(&store, &crypto, &space, &joined, "WG", Notes::default(), NOW)).unwrap();
-    block_on(save_space(&store, &crypto, &space, &base, "WG", Notes::of(&["a"]), NOW)).unwrap();
+    let berta = member("bbbbbbbbbbbbbbbb", "berta");
+    block_on(save_space(&store, &crypto, &space, &base, "WG", Notes::default(), Some(&berta), NOW)).unwrap();
+    block_on(save_space(&store, &crypto, &space, &base, "WG", Notes::of(&["a"]), None, NOW)).unwrap();
     let latest = load(&store, &crypto, &space, 0).unwrap();
     assert_eq!(latest.members.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), ["anna", "berta"]);
     assert_eq!(latest.document, Notes::of(&["a"]));
@@ -935,6 +945,32 @@ fn members_are_kept_and_merged() {
     // A new username replaces the old one.
     let renamed = with_member(&latest.members, &member("bbbbbbbbbbbbbbbb", "berta.b")).unwrap();
     assert_eq!(renamed.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), ["anna", "berta.b"]);
+}
+
+#[test]
+fn only_a_space_with_others_in_it_can_be_left() {
+    let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
+    let (kdf, space, _) = random_space(&crypto, ID);
+    let (anna, berta) = (member("aaaaaaaaaaaaaaaa", "anna"), member("bbbbbbbbbbbbbbbb", "berta"));
+    let members = vec![anna.clone(), berta.clone()];
+    let base =
+        block_on(create_space_with(&store, &crypto, &space, &kdf, "WG", Notes::of(&["a"]), members, NOW)).unwrap();
+    assert!(!is_alone(&base.members, Some(&anna)));
+
+    let leave = |me: &Member| block_on(leave_space::<_, Notes>(&store, &crypto, &space, base.revision, me, NOW));
+    leave(&berta).unwrap();
+    // Anna saves on top of the version before: Berta stays out, nothing else is lost.
+    block_on(save_space(&store, &crypto, &space, &base, "WG", Notes::of(&["a", "b"]), None, NOW)).unwrap();
+    let latest = load(&store, &crypto, &space, 0).unwrap();
+    assert_eq!(latest.members, std::slice::from_ref(&anna));
+    assert_eq!(latest.document, Notes::of(&["a", "b"]));
+
+    // Now Anna is the last one, also if her device still showed both.
+    assert!(is_alone(&latest.members, Some(&anna)));
+    assert_eq!(leave(&anna).unwrap_err(), Error::LastMember);
+    assert_eq!(load(&store, &crypto, &space, 0).unwrap().revision, latest.revision);
+    // Without knowing who asks, one entry or none counts as alone.
+    assert!(is_alone(&[], None) && is_alone(&latest.members, None) && !is_alone(&base.members, None));
 }
 
 #[test]

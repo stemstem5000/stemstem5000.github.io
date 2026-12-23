@@ -1,14 +1,14 @@
 //! The parts of a shared workspace every app has: save status,
-//! invitation, leaving this device and deleting the space.
+//! invitation, leaving and deleting the space.
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use spaces_core::Error;
 use spaces_core::crypto::{new_random_key, random_key_params};
 use spaces_core::links::{DeviceAccess, invite_link_with, invite_link_with_key};
-use spaces_core::space::{delete_space, rekey_space};
+use spaces_core::space::{delete_space, is_alone, rekey_space};
 
-use crate::account::{add_space, cached_member, signed_in_user, space_raw_key};
+use crate::account::{add_space, cached_member, current, signed_in_user, space_raw_key};
 use crate::browser::{app_url, confirm, copy_to_clipboard, format_date_time, format_short_time, now_iso};
 use crate::config::app;
 use crate::device::{access_expiry, expiring_access, store_key};
@@ -139,6 +139,8 @@ pub fn more_tab<D: Doc>(
     extras: impl IntoView,
 ) -> impl IntoView {
     let label = Signal::derive(move || editor.name.get());
+    // A memo: what is typed to confirm stays when the space is saved.
+    let alone = Memo::new(move |_| editor.synced.with(|s| is_alone(&s.members, cached_member().as_ref())));
     view! {
         <div class="stack">
             <section class="card stack">
@@ -152,10 +154,15 @@ pub fn more_tab<D: Doc>(
                 <h2>{app().words.space}</h2>
                 {name_section(editor)}
                 {extras}
-                {fold("Entfernen oder löschen", "nur für dich oder für alle".to_owned(), view! {
-                    {leave_section(label, on_leave)}
-                    {delete_section(editor, on_leave)}
-                })}
+                {move || if alone.get() {
+                    fold("Löschen", "niemand sonst ist dabei".to_owned(), delete_section(editor, true, on_leave)).into_any()
+                } else {
+                    fold("Verlassen oder löschen", "nur für dich oder für alle".to_owned(), view! {
+                        {leave_section(editor, on_leave)}
+                        {delete_section(editor, false, on_leave)}
+                    })
+                    .into_any()
+                }}
             </section>
             <section class="card">
                 <h2>"Dein Zugang"</h2>
@@ -445,33 +452,61 @@ fn name_section<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
     fold("Name", Signal::derive(move || editor.name.get()), content)
 }
 
-/// Take this space out of the person's account (on all their devices).
-fn leave_section(label: Signal<String>, on_leave: Callback<()>) -> impl IntoView {
+/// Take the person out of the space, and the space out of their account (on
+/// all their devices). Only while others are in it: see [`is_alone`].
+fn leave_section<D: Doc>(editor: SpaceEditor<D>, on_leave: Callback<()>) -> impl IntoView {
     let words = app().words;
+    let busy = RwSignal::new(false);
+    let error = RwSignal::new(None::<String>);
     let leave = move |_| {
-        if confirm(&format!(
-            "«{}» aus deinem Konto entfernen? Es verschwindet auf allen deinen Geräten; die Daten bleiben für die \
-             anderen erhalten. Zurück kommst du mit einem neuen Einladungslink.",
-            label.get_untracked()
-        )) {
-            on_leave.run(());
+        if busy.get_untracked()
+            || !confirm(&format!(
+                "«{}» verlassen? Es verschwindet auf allen deinen Geräten; die Daten bleiben für die anderen erhalten. \
+                 Zurück kommst du mit einem neuen Einladungslink.",
+                editor.name.get_untracked()
+            ))
+        {
+            return;
         }
+        busy.set(true);
+        error.set(None);
+        spawn_local(async move {
+            let result = async {
+                let me = current().await?.and_then(|account| account.member()).ok_or(Error::Access)?;
+                editor.leave(&me).await
+            }
+            .await;
+            match result {
+                // Already deleted by someone else: nothing left to leave.
+                Ok(()) | Err(Error::MissingSpace | Error::Deleted) => on_leave.run(()),
+                Err(e) => {
+                    error.try_set(Some(e.to_string()));
+                    busy.try_set(false);
+                    if e == Error::LastMember {
+                        editor.refresh(); // then only deleting is offered
+                    }
+                }
+            }
+        });
     };
     view! {
         <div class="stack">
             <p class="muted">
-                "Entfernen nimmt " {words.content} " aus deinem Konto, auf all deinen Geräten. Die Daten bleiben erhalten, für dich und alle anderen, die dabei sind."
+                "Verlassen nimmt " {words.content} " aus deinem Konto, auf all deinen Geräten. Für die anderen bleibt alles, wie es ist."
             </p>
             <div>
-                <button type="button" class="button button--ghost button--danger" on:click=leave>"Aus meinem Konto entfernen"</button>
+                <button type="button" class="button button--ghost button--danger" disabled=move || busy.get() on:click=leave>
+                    {format!("{} verlassen", words.space)}
+                </button>
             </div>
+            {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
         </div>
     }
 }
 
 /// Delete the space for everyone in it; the name must be typed to confirm.
-/// `on_deleted` removes it from this device.
-fn delete_section<D: Doc>(editor: SpaceEditor<D>, on_deleted: Callback<()>) -> impl IntoView {
+/// `on_deleted` removes it from this device. `alone`: nobody else is in it.
+fn delete_section<D: Doc>(editor: SpaceEditor<D>, alone: bool, on_deleted: Callback<()>) -> impl IntoView {
     let words = app().words;
     let open = RwSignal::new(false);
     let typed = RwSignal::new(String::new());
@@ -506,11 +541,25 @@ fn delete_section<D: Doc>(editor: SpaceEditor<D>, on_deleted: Callback<()>) -> i
     };
     view! {
         <div class="stack">
-            <p class="muted">
-                "Löscht " {words.content} " für alle, die dabei sind – nicht nur auf diesem Gerät. "
-                "Ihre Geräte zeigen danach, dass gelöscht wurde. Wer dabei war, kann die letzte Version "
-                "noch zurückholen."
-            </p>
+            {if alone {
+                view! {
+                    <p class="muted">
+                        "Ausser dir ist niemand eingetragen. Darum kannst du " {words.content} " nur löschen, nicht verlassen: "
+                        "Sonst bliebe etwas zurück, das niemand mehr öffnen kann. Auch wer eingeladen ist, aber noch nie "
+                        "geöffnet hat, kommt danach nicht mehr hinein. Brauchst du die Daten noch, lade vorher eine Kopie herunter."
+                    </p>
+                }
+                .into_any()
+            } else {
+                view! {
+                    <p class="muted">
+                        "Löscht " {words.content} " für alle, die dabei sind – nicht nur auf diesem Gerät. "
+                        "Ihre Geräte zeigen danach, dass gelöscht wurde. Wer dabei war, kann die letzte Version "
+                        "noch zurückholen."
+                    </p>
+                }
+                .into_any()
+            }}
             <Show when=move || open.get() fallback=move || view! {
                 <button type="button" class="button button--ghost button--danger" on:click=move |_| open.set(true)>
                     {format!("{} löschen …", words.space)}

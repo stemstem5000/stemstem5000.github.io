@@ -4,7 +4,7 @@ use std::cell::Cell;
 use std::time::Duration;
 
 use js_sys::{Array, Date, Function, Intl, Object, Promise, Reflect};
-use leptos::prelude::{RwSignal, Set, on_cleanup, set_interval_with_handle};
+use leptos::prelude::{RwSignal, Set, on_cleanup, set_interval_with_handle, set_timeout};
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
@@ -254,4 +254,17 @@ pub fn install_unload_warning() {
     });
     window().add_event_listener_with_callback("beforeunload", handler.as_ref().unchecked_ref()).expect("listener");
     handler.forget(); // lives as long as the page
+}
+
+/// Waits this long.
+pub async fn pause(duration: Duration) {
+    let promise = Promise::new(&mut |resolve, _| {
+        set_timeout(
+            move || {
+                let _ = resolve.call0(&JsValue::NULL);
+            },
+            duration,
+        );
+    });
+    let _ = JsFuture::from(promise).await;
 }
