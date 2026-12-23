@@ -28,6 +28,9 @@ Eure Backrezepte gesammelt, in Rust als WebAssembly im Browser. Gebaut wie
   verbunden, neue Versionen kommen von selbst; Notiz und «zuletzt gebacken» bleiben eigene) oder
   **als Kopie** übernehmen. Jedes Rezeptbuch signiert seine Rezepte; Geändertes wird mit «Fertig» im
   Bearbeiten nachveröffentlicht. Ablage im Repository unter `baking/public/…`.
+- **Schnell laden**: Die veröffentlichten Rezepte zeigt die App vom Gerät und prüft sie mit einer
+  Anfrage (alle Dateien unter `public/` mit ihrer Version). Gelesen wird nur, was neu oder geändert
+  ist. Fehlende Fotos kommen im Hintergrund, vier aufs Mal.
 - **Ohne Verbindung**: wie die anderen Apps (Service Worker und verschlüsselte Kopie pro Rezeptbuch).
 - **Admin** (`#admin`): Zugangslinks erstellen, wie in jeder App.
 

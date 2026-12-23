@@ -437,6 +437,9 @@ impl DataStore for Deleted<'_> {
     async fn list(&self, dir: &str) -> Result<Vec<DirEntry>, Error> {
         self.0.list(dir).await
     }
+    async fn tree(&self, dir: &str) -> Result<Vec<spaces_core::TreeFile>, Error> {
+        self.0.tree(dir).await
+    }
     async fn remove(&self, path: &str, sha: &str, message: &str) -> Result<(), Error> {
         self.0.remove(path, sha, message).await
     }

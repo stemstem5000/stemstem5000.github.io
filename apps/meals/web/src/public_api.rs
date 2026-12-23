@@ -8,8 +8,8 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use mahlzeiten_core::storage::Crypto;
 use mahlzeiten_core::storage::public_recipes::{
-    ListedRecipe, RecipePhotos, ensure_signing_key, first_public_key, list_recipes, publish_recipe,
-    publishing_households, rename_author, withdraw_recipe,
+    ListedRecipe, RecipePhotos, ensure_signing_key, first_public_key, list_recipes, public_files, publish_recipe,
+    rename_author, withdraw_recipe,
 };
 use mahlzeiten_core::{Meal, Publication, changed_since_published, update_meal};
 use serde::{Deserialize, Serialize};
@@ -19,7 +19,7 @@ use web_sys::CryptoKey;
 
 use crate::browser::{compare_names, now_iso};
 use crate::device::{load_key_pins, load_public_list, store_key_pin, store_public_list};
-use crate::photos::{PhotoSource, cached_photo, warm_cached_photos};
+use crate::photos::{PhotoSource, mark_public, prefetch_photos, warm_cached_photos};
 use crate::plan_ctx::PlanCtx;
 use spaces_web::store::Store;
 use spaces_web::web_crypto::WebCrypto;
@@ -51,6 +51,8 @@ pub enum ChangeStatus {
 pub struct PublicRecipes {
     household_id: StoredValue<String>,
     pub state: RwSignal<PublicState>,
+    /// Why the list shown could not be checked again.
+    pub outdated: RwSignal<Option<String>>,
     labels: RwSignal<HashMap<String, String>>,
     round: RwSignal<u32>,
     sign_key: StoredValue<Option<CryptoKey>, LocalStorage>,
@@ -87,41 +89,32 @@ fn kept_listing(own: &str) -> Option<KeptListing> {
     Some(kept)
 }
 
-/// Loads the photos of the published recipes into this device's cache, one
-/// after the other in the background, so they show at once next time.
-fn prefetch_photos(photos: PhotoSource, ids: Vec<String>) {
-    spawn_local(async move {
-        for id in &ids {
-            if cached_photo(id).await.is_none() {
-                let _ = photos.load(id).await;
-            }
-        }
-        warm_cached_photos(ids);
-    });
+/// All photos of these recipes are public, so they are looked for there first.
+fn mark_photos(entries: &[PublicEntry]) {
+    mark_public(entries.iter().flat_map(|e| {
+        let recipe = &e.listed.public.recipe;
+        recipe.photo_id.iter().chain(&recipe.ingredient_photos).chain(&recipe.recipe_photos).cloned()
+    }));
 }
 
 /// Each household's key: the one this device saw first, otherwise the first one stored in the repository.
 async fn trusted_keys(store: &Store, household_ids: &[String]) -> HashMap<String, CryptoKey> {
     let pins = load_key_pins();
-    let mut keys = HashMap::new();
-    for id in household_ids {
-        let jwk = match pins.get(id) {
-            Some(jwk) => Some(jwk.clone()),
-            None => {
-                let jwk = first_public_key(store, id).await.ok().flatten();
-                if let Some(jwk) = &jwk {
-                    store_key_pin(id, jwk);
+    let keys = household_ids.iter().map(|id| {
+        let pin = pins.get(id).cloned();
+        async move {
+            let jwk = match pin {
+                Some(jwk) => jwk,
+                None => {
+                    let jwk = first_public_key(store, id).await.ok().flatten()?;
+                    store_key_pin(id, &jwk);
+                    jwk
                 }
-                jwk
-            }
-        };
-        if let Some(jwk) = jwk
-            && let Ok(key) = WebCrypto.import_verify_key(&jwk).await
-        {
-            keys.insert(id.clone(), key);
+            };
+            Some((id.clone(), WebCrypto.import_verify_key(&jwk).await.ok()?))
         }
-    }
-    keys
+    });
+    futures_util::future::join_all(keys).await.into_iter().flatten().collect()
 }
 
 /// What was published of a meal; a failed attempt is shown until this changes.
@@ -150,10 +143,14 @@ impl PublicRecipes {
     ) -> Self {
         // What this device listed last time shows at once; the list is then checked again.
         let kept = kept_listing(&household.id);
-        // Their photos come from this device's cache too, before the list is first opened.
+        // The photos come from this device's cache too, before a list is first opened.
+        let mut photo_ids: Vec<String> =
+            plan.plan.with_untracked(|b| b.meals.iter().filter_map(|r| r.photo_id.clone()).collect());
         if let Some(k) = &kept {
-            warm_cached_photos(k.entries.iter().filter_map(|e| e.listed.public.recipe.photo_id.clone()).collect());
+            mark_photos(&k.entries);
+            photo_ids.extend(k.entries.iter().filter_map(|e| e.listed.public.recipe.photo_id.clone()));
         }
+        warm_cached_photos(photo_ids);
         let (state, labels) = match kept {
             Some(k) => (PublicState::Ready { entries: k.entries, rejected: k.rejected }, k.labels),
             None => (PublicState::Loading, HashMap::new()),
@@ -161,6 +158,7 @@ impl PublicRecipes {
         let api = PublicRecipes {
             household_id: StoredValue::new(household.id.clone()),
             state: RwSignal::new(state),
+            outdated: RwSignal::new(None),
             labels: RwSignal::new(labels),
             round: RwSignal::new(0),
             sign_key: StoredValue::new_local(None),
@@ -231,69 +229,108 @@ impl PublicRecipes {
         self.household_id.get_value()
     }
 
+    /// Without a connection, what was listed last stays.
+    fn load_failed(self, message: String) {
+        if self.state.with_untracked(|s| matches!(s, PublicState::Ready { .. })) {
+            self.outdated.set(Some(message));
+        } else {
+            self.state.set(PublicState::Error(message));
+        }
+    }
+
     fn load(self) {
         if !matches!(self.state.get_untracked(), PublicState::Ready { .. }) {
             self.state.set(PublicState::Loading);
         }
-        let store = self.store.get_value();
-        let own = self.household_id();
-        let device_labels: Vec<(String, String)> = self
-            .spaces
-            .map(|spaces| spaces.all().into_iter().filter(|k| !k.label.is_empty()).map(|k| (k.id, k.label)).collect())
-            .unwrap_or_default();
+        let round = self.round.get_untracked();
         spawn_local(async move {
-            // Every household with a public key may publish (everyone here got access from the admin).
-            let ids = match publishing_households(&*store).await {
-                Ok(ids) => ids,
-                Err(error) => {
-                    self.state.set(PublicState::Error(error.to_string()));
-                    return;
-                }
-            };
-            // Names of the authors: the households on this device, else the name in plain text in their files.
-            let mut labels: HashMap<String, String> =
-                listed_names(&*store, &ids).await.unwrap_or_default().into_iter().collect();
-            labels.extend(device_labels);
-            let keys = trusted_keys(&store, &ids).await;
-            match list_recipes(&*store, &WebCrypto, &keys).await {
-                Ok(listing) => {
-                    let mut entries: Vec<PublicEntry> = listing
-                        .recipes
-                        .into_iter()
-                        .map(|listed| {
-                            let id = &listed.public.recipe.household_id;
-                            let signed = &listed.public.author;
-                            PublicEntry {
-                                author: if signed.is_empty() {
-                                    labels.get(id).cloned().unwrap_or_else(|| "einem anderen Haushalt".into())
-                                } else {
-                                    signed.clone()
-                                },
-                                own: *id == own,
-                                listed,
-                            }
-                        })
-                        .collect();
-                    entries.sort_by(|a, b| compare_names(&a.listed.public.recipe.name, &b.listed.public.recipe.name));
-                    let kept = KeptListing { entries, rejected: listing.rejected, labels };
-                    if let Ok(json) = serde_json::to_string(&kept) {
-                        store_public_list(&json);
-                    }
-                    prefetch_photos(
-                        self.photos.get_value(),
-                        kept.entries.iter().filter_map(|e| e.listed.public.recipe.photo_id.clone()).collect(),
-                    );
-                    let changed = self.state.with_untracked(|s| {
-                        !matches!(s, PublicState::Ready { entries, rejected } if *entries == kept.entries && *rejected == kept.rejected)
-                    });
-                    self.labels.set(kept.labels);
-                    if changed {
-                        self.state.set(PublicState::Ready { entries: kept.entries, rejected: kept.rejected });
-                    }
-                }
-                Err(error) => self.state.set(PublicState::Error(error.to_string())),
+            let result = self.check_listing().await;
+            // Closed, or loading again already: that one knows better.
+            if self.round.try_get_untracked() != Some(round) {
+                return;
+            }
+            match result {
+                Ok(kept) => self.show_listing(kept),
+                Err(error) => self.load_failed(error),
             }
         });
+    }
+
+    /// The published recipes as they are now; those already listed in the same version are not read again.
+    async fn check_listing(self) -> Result<KeptListing, String> {
+        let store = self.store.get_value();
+        let own = self.household_id();
+        let known: Vec<ListedRecipe> = self.state.with_untracked(|s| match s {
+            PublicState::Ready { entries, .. } => entries.iter().map(|e| e.listed.clone()).collect(),
+            _ => vec![],
+        });
+        let mut labels = self.labels.get_untracked();
+        if let Some(spaces) = self.spaces {
+            labels.extend(spaces.all().into_iter().filter(|k| !k.label.is_empty()).map(|k| (k.id, k.label)));
+        }
+        // Whose names may be shown: the authors of the meals taken over, and of what is listed below.
+        let mut authors: Vec<String> = self
+            .plan
+            .plan
+            .with_untracked(|b| b.meals.iter().filter_map(|r| Some(r.source.as_ref()?.household_id.clone())).collect());
+
+        // Every household with a public key may publish (everyone here got access from the admin).
+        let files = public_files(&*store).await.map_err(|e| e.to_string())?;
+        let keys = trusted_keys(&store, &files.publishers).await;
+        let listing = list_recipes(&*store, &WebCrypto, &files, &keys, &known).await.map_err(|e| e.to_string())?;
+
+        // Recipes carry their author's name. Only for those without one, the name in plain text in the household's file is read.
+        let signed = |id: &String| {
+            listing.recipes.iter().any(|l| l.public.recipe.household_id == *id && !l.public.author.is_empty())
+        };
+        authors.extend(
+            listing.recipes.iter().filter(|l| l.public.author.is_empty()).map(|l| l.public.recipe.household_id.clone()),
+        );
+        authors.retain(|id| !labels.contains_key(id) && !signed(id));
+        authors.sort();
+        authors.dedup();
+        labels.extend(listed_names(&*store, &authors).await.unwrap_or_default());
+
+        let mut entries: Vec<PublicEntry> = listing
+            .recipes
+            .into_iter()
+            .map(|listed| {
+                let id = &listed.public.recipe.household_id;
+                let signed = &listed.public.author;
+                PublicEntry {
+                    author: if signed.is_empty() {
+                        labels.get(id).cloned().unwrap_or_else(|| "einem anderen Haushalt".into())
+                    } else {
+                        signed.clone()
+                    },
+                    own: *id == own,
+                    listed,
+                }
+            })
+            .collect();
+        entries.sort_by(|a, b| compare_names(&a.listed.public.recipe.name, &b.listed.public.recipe.name));
+        Ok(KeptListing { entries, rejected: listing.rejected, labels })
+    }
+
+    fn show_listing(self, kept: KeptListing) {
+        if let Ok(json) = serde_json::to_string(&kept) {
+            store_public_list(&json);
+        }
+        mark_photos(&kept.entries);
+        // Photos not on this device yet, the own meals first.
+        let mut photo_ids: Vec<String> =
+            self.plan.plan.with_untracked(|b| b.meals.iter().filter_map(|r| r.photo_id.clone()).collect());
+        photo_ids.extend(kept.entries.iter().filter_map(|e| e.listed.public.recipe.photo_id.clone()));
+        prefetch_photos(self.photos.get_value(), photo_ids);
+
+        self.outdated.set(None);
+        let changed = self.state.with_untracked(|s| {
+            !matches!(s, PublicState::Ready { entries, rejected } if *entries == kept.entries && *rejected == kept.rejected)
+        });
+        self.labels.set(kept.labels);
+        if changed {
+            self.state.set(PublicState::Ready { entries: kept.entries, rejected: kept.rejected });
+        }
     }
 
     pub fn reload(&self) {

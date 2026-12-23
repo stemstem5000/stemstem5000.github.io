@@ -196,6 +196,9 @@ pub fn PublicRecipeList(
                     </div>
                 </div>
                 <CategoryChips used=used_categories filter />
+                {move || api.outdated.get().map(|reason| view! {
+                    <p class="muted" role="status">"Das ist der letzte Stand auf diesem Gerät. " {reason}</p>
+                })}
                 {list}
                 {rejected_note}
             }

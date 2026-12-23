@@ -36,6 +36,9 @@ erzeugt hat (`core/tests/compat.rs`).
   Fixieren, neu würfeln, verschieben (ziehen oder antippen), Verlauf der letzten 14 Tage.
 - **Veröffentlichte Rezepte**: Haushalte können Rezepte signiert veröffentlichen. Andere
   nehmen sie mit dem Stern zu ihren Favoriten (verknüpft) oder machen eine eigene Kopie daraus.
+- **Schnell laden**: Die veröffentlichten Rezepte zeigt die App vom Gerät und prüft sie mit einer
+  Anfrage (alle Dateien unter `public/` mit ihrer Version). Gelesen wird nur, was neu oder geändert
+  ist. Fehlende Fotos kommen im Hintergrund, vier aufs Mal.
 - **Ohne Verbindung**: Ein Service Worker (`assets/sw.js`) hält die App auf dem Gerät, sie
   startet auch offline. Haushalte, die das Gerät schon einmal geöffnet hat, öffnen sich aus
   einer verschlüsselten Kopie; Änderungen werden gesendet, sobald wieder Verbindung besteht.

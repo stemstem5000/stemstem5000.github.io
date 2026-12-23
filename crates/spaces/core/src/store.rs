@@ -30,6 +30,15 @@ pub struct DirEntry {
     pub kind: EntryType,
 }
 
+/// A file somewhere below a folder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TreeFile {
+    /// Its path in the folder, e.g. `recipes/0123/4567.json`.
+    pub path: String,
+    /// The version of the file, as [`RemoteFile::sha`].
+    pub sha: String,
+}
+
 /// Where the files of the spaces are kept. Implemented by GitHub; tests use [`MemoryStore`].
 #[allow(async_fn_in_trait)]
 pub trait DataStore {
@@ -41,6 +50,9 @@ pub trait DataStore {
     async fn read_at(&self, path: &str, commit_sha: &str) -> Result<Option<String>, Error>;
     /// The files and folders directly in a folder; empty if it does not exist.
     async fn list(&self, dir: &str) -> Result<Vec<DirEntry>, Error>;
+    /// All files in a folder and its subfolders with their versions, in one
+    /// request; empty if it does not exist. Tells what changed without reading it.
+    async fn tree(&self, dir: &str) -> Result<Vec<TreeFile>, Error>;
     /// Deletes the file. `Error::Conflict` if it changed meanwhile.
     async fn remove(&self, path: &str, sha: &str, message: &str) -> Result<(), Error>;
     /// Files that were directly in `dir` and are gone now, each with the
@@ -129,6 +141,12 @@ pub fn list_of<'a>(paths: impl Iterator<Item = &'a str>, dir: &str) -> Vec<DirEn
     entries.into_iter().map(|(name, kind)| DirEntry { name, kind }).collect()
 }
 
+/// The files below `dir`, from a list of paths with their versions.
+pub fn tree_of<'a>(files: impl Iterator<Item = (&'a str, String)>, dir: &str) -> Vec<TreeFile> {
+    let prefix = format!("{}/", dir.trim_end_matches('/'));
+    files.filter_map(|(path, sha)| Some(TreeFile { path: path.strip_prefix(&prefix)?.to_owned(), sha })).collect()
+}
+
 /// One page of the history, newest first.
 pub fn history_page(versions: &[StoredVersion], page: usize) -> Vec<Commit> {
     versions
@@ -201,6 +219,11 @@ impl DataStore for MemoryStore {
         let files = self.files.borrow();
         let paths = files.iter().filter(|(_, v)| live(v).is_some()).map(|(p, _)| p.as_str());
         Ok(list_of(paths, dir))
+    }
+
+    async fn tree(&self, dir: &str) -> Result<Vec<TreeFile>, Error> {
+        let files = self.files.borrow();
+        Ok(tree_of(files.iter().filter_map(|(p, v)| Some((p.as_str(), live(v)?.sha))), dir))
     }
 
     async fn remove(&self, path: &str, sha: &str, message: &str) -> Result<(), Error> {

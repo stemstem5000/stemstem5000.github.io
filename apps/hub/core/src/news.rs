@@ -16,6 +16,13 @@ pub struct News {
 pub const NEWS: &[News] = &[
     News {
         date: "2026-12-23",
+        app: "Kochen und Backen",
+        title: "Rezepte sind schneller da",
+        text: "Die Apps zeigen sofort, was schon auf dem Gerät ist, und holen nur noch neue und geänderte Rezepte. \
+               Fotos kommen schneller, auch bei den Favoriten. Ohne Verbindung bleibt die letzte Liste stehen.",
+    },
+    News {
+        date: "2026-12-23",
         app: "Finanzen",
         title: "Projektion aufgeräumt",
         text: "Bear, Base und Bull wählst du unter «Projektion» jetzt einmal oben für alle Diagramme. «Weg zum Ziel» \

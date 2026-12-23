@@ -22,7 +22,7 @@ use super::Error;
 use super::crypto::{Crypto, PublicJwk, decrypt_text, encrypt_text};
 use super::encoding::{base64_to_bytes, bytes_to_base64, hex};
 use super::photos::is_photo_data_url;
-use super::store::{DataStore, EntryType};
+use super::store::DataStore;
 use crate::dates::{is_iso_datetime, iso_datetime_millis};
 use crate::model::{Category, Recipe, SharedRecipe};
 use crate::recipe_text::MAX_INGREDIENTS_LENGTH;
@@ -56,6 +56,8 @@ fn format_version_of(recipe: &SharedRecipe) -> u64 {
 /// Longest book name, as in the spaces.
 const MAX_AUTHOR: usize = 100;
 
+/// Everything published: `keys`, `recipes` and `photos`.
+const PUBLIC_DIR: &str = "public";
 pub const RECIPES_DIR: &str = "public/recipes";
 /// Public keys of the books that publish, one file per book.
 pub const KEYS_DIR: &str = "public/keys";
@@ -343,59 +345,75 @@ pub struct RecipeListing {
     pub rejected: usize,
 }
 
-fn recipe_id_of(file_name: &str) -> Option<&str> {
+/// The id in a file name such as `0123456789abcdef.json`.
+fn id_of_file(file_name: &str) -> Option<&str> {
     file_name.strip_suffix(".json").filter(|id| is_hex_id(id))
 }
 
-/// The books that have a public key, so their recipes can be checked.
-pub async fn publishing_books(store: &impl DataStore) -> Result<Vec<String>, Error> {
-    Ok(store
-        .list(KEYS_DIR)
-        .await?
-        .into_iter()
-        .filter(|e| e.kind == EntryType::File)
-        .filter_map(|e| e.name.strip_suffix(".json").filter(|id| is_hex_id(id)).map(str::to_owned))
-        .collect())
+/// What is published, without the content: from one request.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PublicFiles {
+    /// The books that have a public key, so their recipes can be checked.
+    pub publishers: Vec<String>,
+    recipes: Vec<RecipeFile>,
 }
 
-/// All published recipes of the books whose keys are given.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct RecipeFile {
+    space_id: String,
+    recipe_id: String,
+    sha: String,
+}
+
+pub async fn public_files(store: &impl DataStore) -> Result<PublicFiles, Error> {
+    let mut files = PublicFiles::default();
+    for file in store.tree(PUBLIC_DIR).await? {
+        match file.path.split('/').collect::<Vec<_>>()[..] {
+            ["keys", name] => files.publishers.extend(id_of_file(name).map(str::to_owned)),
+            ["recipes", space_id, name] => files.recipes.extend(id_of_file(name).map(|recipe_id| RecipeFile {
+                space_id: space_id.to_owned(),
+                recipe_id: recipe_id.to_owned(),
+                sha: file.sha.clone(),
+            })),
+            _ => {}
+        }
+    }
+    Ok(files)
+}
+
+/// All published recipes of the books whose keys are given. Only what is not
+/// among the `known` ones in the same version is read (and checked) again.
 pub async fn list_recipes<C: Crypto>(
     store: &impl DataStore,
     crypto: &C,
+    files: &PublicFiles,
     keys: &HashMap<String, C::VerifyKey>,
+    known: &[ListedRecipe],
 ) -> Result<RecipeListing, Error> {
-    let dirs: Vec<String> = store
-        .list(RECIPES_DIR)
-        .await?
-        .into_iter()
-        .filter(|e| e.kind == EntryType::Dir && keys.contains_key(&e.name))
-        .map(|e| e.name)
-        .collect();
-    let per_book = futures_util::future::join_all(dirs.iter().map(|space_id| async move {
-        let files = store.list(&format!("{RECIPES_DIR}/{space_id}")).await?;
-        let key = &keys[space_id];
-        let found = futures_util::future::join_all(files.iter().map(|file| async move {
-            let Some(recipe_id) = recipe_id_of(&file.name).filter(|_| file.kind == EntryType::File) else {
-                return Ok(None);
-            };
-            let Some(remote) = store.read(&recipe_path(space_id, recipe_id)).await? else { return Ok(None) };
-            match verify_recipe(crypto, &remote.text, space_id, recipe_id, key).await {
-                Ok(public) => Ok(Some(Ok(ListedRecipe { public, sha: remote.sha }))),
-                Err(Error::InvalidContent(_)) => Ok(Some(Err(()))),
-                Err(error) => Err(error),
-            }
-        }))
-        .await;
-        found.into_iter().collect::<Result<Vec<_>, Error>>()
+    let found = futures_util::future::join_all(files.recipes.iter().map(|file| async move {
+        let RecipeFile { space_id, recipe_id, sha } = file;
+        let Some(key) = keys.get(space_id) else { return Ok(None) };
+        let same = |k: &&ListedRecipe| {
+            let recipe = &k.public.recipe;
+            k.sha == *sha && recipe.space_id == *space_id && recipe.recipe_id == *recipe_id
+        };
+        if let Some(listed) = known.iter().find(same) {
+            return Ok(Some(Ok(listed.clone())));
+        }
+        let Some(remote) = store.read(&recipe_path(space_id, recipe_id)).await? else { return Ok(None) };
+        match verify_recipe(crypto, &remote.text, space_id, recipe_id, key).await {
+            Ok(public) => Ok(Some(Ok(ListedRecipe { public, sha: remote.sha }))),
+            Err(Error::InvalidContent(_)) => Ok(Some(Err(()))),
+            Err(error) => Err(error),
+        }
     }))
     .await;
     let mut listing = RecipeListing::default();
-    for result in per_book {
-        for found in result?.into_iter().flatten() {
-            match found {
-                Ok(recipe) => listing.recipes.push(recipe),
-                Err(()) => listing.rejected += 1,
-            }
+    for result in found {
+        match result? {
+            Some(Ok(recipe)) => listing.recipes.push(recipe),
+            Some(Err(())) => listing.rejected += 1,
+            None => {}
         }
     }
     Ok(listing)

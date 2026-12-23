@@ -9,9 +9,9 @@ use spaces_core::encoding::{base64_to_bytes, bytes_to_base64};
 use spaces_core::links::{Commit, message_author, message_title, sign_message};
 use spaces_core::store::{
     EntryType, HISTORY_PAGE_SIZE, RemovedFile, StoredVersion, history_page, list_of, live, may_remove, read_version,
-    removed_of,
+    removed_of, tree_of,
 };
-use spaces_core::{DataStore, DirEntry, Error, RemoteFile};
+use spaces_core::{DataStore, DirEntry, Error, RemoteFile, TreeFile};
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{Headers, RequestCache, RequestInit, Response};
@@ -401,6 +401,42 @@ impl DataStore for Store {
                 let paths: Vec<String> =
                     dev_paths(self.app).into_iter().filter(|p| live(&dev_versions(self.app, p)).is_some()).collect();
                 Ok(list_of(paths.iter().map(String::as_str), dir))
+            }
+        }
+    }
+
+    async fn tree(&self, dir: &str) -> Result<Vec<TreeFile>, Error> {
+        match &self.backend {
+            Backend::Github { token } => {
+                let folder = format!("{REPO_BRANCH}:{}", repo_path(self.app, dir.trim_end_matches('/')));
+                let url = format!("{}/git/trees/{}?recursive=1", base_url(self.app), encode(&folder));
+                let response = call(token, &url, "GET", None).await?;
+                if response.status() == 404 {
+                    ensure_repo_access(self.app, token).await?;
+                    return Ok(Vec::new());
+                }
+                if !response.ok() {
+                    return Err(failure(&response).await);
+                }
+                let body = json_of(&response).await.unwrap_or_default();
+                // GitHub cuts the answer off at 100'000 files: better an error than files that seem deleted.
+                if body["truncated"].as_bool() != Some(false) {
+                    return Err(Error::Remote("Unerwartete Antwort von GitHub".into()));
+                }
+                let entries = body["tree"].as_array().map(Vec::as_slice).unwrap_or_default();
+                Ok(entries
+                    .iter()
+                    .filter(|e| e["type"].as_str() == Some("blob"))
+                    .filter_map(|e| {
+                        Some(TreeFile { path: e["path"].as_str()?.to_owned(), sha: e["sha"].as_str()?.to_owned() })
+                    })
+                    .collect())
+            }
+            Backend::Browser { .. } => {
+                dev_offline(self.app)?;
+                let paths = dev_paths(self.app);
+                let files = paths.iter().filter_map(|p| Some((p.as_str(), live(&dev_versions(self.app, p))?.sha)));
+                Ok(tree_of(files, dir))
             }
         }
     }

@@ -33,5 +33,5 @@ pub use app::{SpaceApp, Words};
 pub use crypto::{Crypto, KdfParams, PublicJwk};
 pub use error::Error;
 pub use space::{Space, SpaceDocument, Synced};
-pub use store::{DataStore, DirEntry, MemoryStore, RemoteFile};
+pub use store::{DataStore, DirEntry, MemoryStore, RemoteFile, TreeFile};
 pub use validation::{ValidationIssue, is_hex_id, js_length};

@@ -2,13 +2,14 @@
 //! and where each storage mode keeps them. Components only see a [`PhotoSource`].
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use backen_core::storage::Crypto;
 use backen_core::storage::document::Photos;
 use backen_core::storage::photos::{is_photo_data_url, read_shared_photo, write_shared_photo};
 use backen_core::storage::public::read_public_photo;
+use futures_util::StreamExt;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use serde_json::Value;
@@ -123,12 +124,20 @@ impl PhotoSource {
         }
         let PhotoSource::Shared { store, space } = self else { return Ok(None) };
         // A photo of the book, or else of a published recipe it took over.
-        let own = read_shared_photo(&**store, &WebCrypto, &space.key, &space.id, photo_id).await;
-        let data_url = match own {
-            Ok(Some(url)) => Some(url),
-            Ok(None) => read_public_photo(&**store, photo_id).await.map_err(|e| e.to_string())?,
-            Err(error) => return Err(error.to_string()),
-        };
+        // Looking in the wrong place first costs two more requests.
+        let public = PUBLIC.with(|p| p.borrow().contains(photo_id));
+        let mut data_url = None;
+        for look_public in [public, !public] {
+            data_url = if look_public {
+                read_public_photo(&**store, photo_id).await
+            } else {
+                read_shared_photo(&**store, &WebCrypto, &space.key, &space.id, photo_id).await
+            }
+            .map_err(|e| e.to_string())?;
+            if data_url.is_some() {
+                break;
+            }
+        }
         if let Some(url) = &data_url {
             cache_photo(photo_id, url).await;
         }
@@ -183,6 +192,13 @@ pub enum PhotoState {
 thread_local! {
     /// Loaded photos for this page, so lists and dialogs do not ask twice.
     static MEMORY: RefCell<HashMap<String, ArcRwSignal<PhotoState>>> = RefCell::new(HashMap::new());
+    /// Photos known to belong to published recipes.
+    static PUBLIC: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
+}
+
+/// These photos belong to published recipes: [`PhotoSource::load`] looks for them there first.
+pub fn mark_public(photo_ids: impl IntoIterator<Item = String>) {
+    PUBLIC.with(|p| p.borrow_mut().extend(photo_ids));
 }
 
 /// The state of a photo, loaded once per page.
@@ -190,21 +206,45 @@ pub fn photo_state(photo_id: &str, source: PhotoSource) -> ArcRwSignal<PhotoStat
     if let Some(state) = MEMORY.with(|m| m.borrow().get(photo_id).cloned()) {
         return state;
     }
+    let state = announce(photo_id);
+    let (id, target) = (photo_id.to_owned(), state.clone());
+    spawn_local(async move { load_into(&source, &id, target).await });
+    state
+}
+
+/// From now on, everyone asking for the photo waits for this one signal.
+fn announce(photo_id: &str) -> ArcRwSignal<PhotoState> {
     let state = ArcRwSignal::new(PhotoState::Loading);
     MEMORY.with(|m| m.borrow_mut().insert(photo_id.to_owned(), state.clone()));
-    let id = photo_id.to_owned();
-    let target = state.clone();
-    spawn_local(async move {
-        match source.load(&id).await.ok().flatten() {
-            Some(url) => target.set(PhotoState::Ready(display_url(url).await)),
-            None => {
-                // A failed load (e.g. offline) is tried again next time.
-                MEMORY.with(|m| m.borrow_mut().remove(&id));
-                target.set(PhotoState::Missing);
-            }
-        }
-    });
     state
+}
+
+async fn load_into(source: &PhotoSource, photo_id: &str, target: ArcRwSignal<PhotoState>) {
+    match source.load(photo_id).await.ok().flatten() {
+        Some(url) => target.set(PhotoState::Ready(display_url(url).await)),
+        None => {
+            // A failed load (e.g. offline) is tried again next time.
+            MEMORY.with(|m| m.borrow_mut().remove(photo_id));
+            target.set(PhotoState::Missing);
+        }
+    }
+}
+
+/// How many photos are loaded ahead at the same time; those on the screen do not wait for them.
+const PREFETCH_AT_ONCE: usize = 4;
+
+/// Loads these photos in the background, onto this device and into this
+/// page's memory, so they show at once. Skips those loaded or loading already.
+pub fn prefetch_photos(source: PhotoSource, photo_ids: Vec<String>) {
+    spawn_local(async move {
+        let source = &source;
+        let loads = photo_ids.into_iter().map(|id| async move {
+            if MEMORY.with(|m| !m.borrow().contains_key(&id)) {
+                load_into(source, &id, announce(&id)).await;
+            }
+        });
+        futures_util::stream::iter(loads).buffer_unordered(PREFETCH_AT_ONCE).collect::<Vec<()>>().await;
+    });
 }
 
 /// Reads the photos with these ids from this device's cache into this page's

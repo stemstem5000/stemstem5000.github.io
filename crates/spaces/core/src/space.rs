@@ -126,13 +126,12 @@ pub fn listed_name(text: &str) -> Option<String> {
 
 /// The plain-text names of these spaces, as far as their files have one.
 pub async fn listed_names(store: &impl DataStore, ids: &[String]) -> Result<Vec<(String, String)>, Error> {
-    let mut names = Vec::new();
-    for id in ids {
-        if let Some(name) = store.read(&space_path(id)).await?.and_then(|f| listed_name(&f.text)) {
-            names.push((id.clone(), name));
-        }
-    }
-    Ok(names)
+    let reads = ids.iter().map(|id| async move {
+        let file = store.read(&space_path(id)).await?;
+        Ok(file.and_then(|f| listed_name(&f.text)).map(|name| (id.clone(), name)))
+    });
+    let names: Result<Vec<_>, Error> = futures_util::future::join_all(reads).await.into_iter().collect();
+    Ok(names?.into_iter().flatten().collect())
 }
 
 fn invalid(path: &str, message: &str) -> Error {
