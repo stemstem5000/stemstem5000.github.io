@@ -36,8 +36,8 @@ pub enum PlanView {
 
 pub const PLAN_TABS: [(PlanView, &str); 4] = [
     (PlanView::Overview, "Übersicht"),
-    (PlanView::Inputs, "Plan"),
     (PlanView::Projection, "Projektion"),
+    (PlanView::Inputs, "Plan"),
     (PlanView::Returns, "Rendite"),
 ];
 
