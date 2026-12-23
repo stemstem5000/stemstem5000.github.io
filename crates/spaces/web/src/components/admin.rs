@@ -455,13 +455,15 @@ pub fn AccessLinkForm(
     }
 }
 
-/// An account in the repository: who, since when, how many tokens.
+/// An account in the repository: who, since when, how many tokens, and whether
+/// it signs in with username and password on new devices (None if unreadable).
 #[derive(Clone, Debug, PartialEq)]
 struct ListedAccount {
     username: String,
     changed: String,
     changed_by: String,
     tokens: usize,
+    switched: Option<bool>,
 }
 
 async fn list_all_accounts(app: &'static SpaceApp, token: &str) -> Result<Vec<ListedAccount>, Error> {
@@ -470,12 +472,13 @@ async fn list_all_accounts(app: &'static SpaceApp, token: &str) -> Result<Vec<Li
     for username in list_accounts(&*store).await? {
         let path = account_path(&username);
         let last = store.history(&path, 1).await?.into_iter().next().unwrap_or_default();
-        let tokens = match store.read(&path).await? {
-            Some(file) => parse_account_file(&file.text, &username).map(|f| f.tokens.len()).unwrap_or(0),
-            None => 0,
-        };
-        listed.push(ListedAccount { username, changed: last.date, changed_by: last.author, tokens });
+        let file = store.read(&path).await?.and_then(|file| parse_account_file(&file.text, &username).ok());
+        let tokens = file.as_ref().map_or(0, |f| f.tokens.len());
+        let switched = file.map(|f| f.login.is_some_and(|l| l.is_published()));
+        listed.push(ListedAccount { username, changed: last.date, changed_by: last.author, tokens, switched });
     }
+    // Those still to switch first.
+    listed.sort_by_key(|a| a.switched == Some(true));
     Ok(listed)
 }
 
@@ -569,9 +572,25 @@ pub fn AccountOverview(
             {move || accounts.get().map(|list| if list.is_empty() {
                 view! { <p class="muted">"Noch keine."</p> }.into_any()
             } else {
+                let (all, done) = (list.len(), list.iter().filter(|a| a.switched == Some(true)).count());
                 view! {
+                    <p>
+                        {if done == all {
+                            "Alle Konten sind auf die Anmeldung mit Passwort umgestellt.".to_owned()
+                        } else {
+                            format!(
+                                "Auf die Anmeldung mit Passwort umgestellt: {done} von {all} Konten. Die übrigen fragt \
+                                 die App beim nächsten Öffnen."
+                            )
+                        }}
+                    </p>
                     <ul class="space-overview">
                         {list.into_iter().map(|account| {
+                            let state = match account.switched {
+                                Some(true) => "✓ Umgestellt",
+                                Some(false) => "Noch nicht umgestellt",
+                                None => "Datei nicht lesbar",
+                            };
                             let changed = if account.changed.is_empty() { "unbekannt".to_owned() } else { format_date_time(&account.changed) };
                             let by = if account.changed_by.is_empty() { String::new() } else { format!(" von {}", account.changed_by) };
                             let tokens = if account.tokens == 1 { "1 Token".to_owned() } else { format!("{} Tokens", account.tokens) };
@@ -581,6 +600,7 @@ pub fn AccountOverview(
                                     <div>
                                         <strong>{account.username.clone()}</strong>
                                         <div class="muted">"Zuletzt geändert: " {changed} {by} " · " {tokens}</div>
+                                        <div class="muted">{state}</div>
                                     </div>
                                     <button type="button" class="button button--ghost button--danger"
                                         on:click=move |_| delete(username.clone())>"Löschen"</button>

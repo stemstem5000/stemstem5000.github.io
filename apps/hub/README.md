@@ -16,7 +16,7 @@ Daten-Repository über GitHub direkt lesen und ändern.
 
 Unter `https://stemstem5000.github.io/#admin` erstellst du persönliche Zugangslinks (ein Token
 pro Person; der Link öffnet den Hub, der den Zugang für alle Apps speichert). Darunter stehen die
-Konten (`users/`) und alle Bereiche aller Apps im Daten-Repository: pro App mit Namen und letzter
+Konten (`users/`), je mit dem Stand der Umstellung auf die Anmeldung mit Passwort, und alle Bereiche aller Apps im Daten-Repository: pro App mit Namen und letzter
 Änderung. Vergessene Bereiche und Konten lassen sich dort löschen, gelöschte unter «Gelöschte
 anzeigen» wiederherstellen. Ohne
 eingetippten Token gilt der Zugang dieses Geräts. Die Apps stehen in `SPACE_APPS` in
