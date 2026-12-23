@@ -8,7 +8,7 @@ use spaces_core::space::{delete_space, is_alone};
 
 use super::invitations::{people_section, waiting_notice};
 use crate::account::{cached_member, current, signed_in_user};
-use crate::browser::{confirm, format_date_time, format_short_time, now_iso};
+use crate::browser::{confirm, format_date_time, now_iso};
 use crate::config::app;
 use crate::device::{access_expiry, expiring_access};
 use crate::editor::{Doc, SpaceEditor, SyncStatus};
@@ -43,18 +43,15 @@ fn status_text<D: Doc>(editor: SpaceEditor<D>) -> String {
     }
 }
 
-/// A word or a time, for the small indicator in the header.
-fn short_text<D: Doc>(editor: SpaceEditor<D>) -> String {
+/// A word for the small indicator in the header; nothing while all is saved, the green dot says so.
+fn short_text<D: Doc>(editor: SpaceEditor<D>) -> Option<&'static str> {
     match editor.status.get() {
-        SyncStatus::Saving => "Speichert …".into(),
-        SyncStatus::Pending => "Ungespeichert".into(),
-        SyncStatus::Invalid => "Unvollständig".into(),
-        SyncStatus::Error => "Fehler".into(),
-        SyncStatus::Offline => "Offline".into(),
-        SyncStatus::Saved => editor.synced.with(|s| {
-            let time = format_short_time(&s.saved_at);
-            if time.is_empty() { "Gespeichert".into() } else { time }
-        }),
+        SyncStatus::Saving => Some("Speichert …"),
+        SyncStatus::Pending => Some("Ungespeichert"),
+        SyncStatus::Invalid => Some("Unvollständig"),
+        SyncStatus::Error => Some("Fehler"),
+        SyncStatus::Offline => Some("Offline"),
+        SyncStatus::Saved => None,
     }
 }
 
@@ -93,7 +90,7 @@ pub fn sync_status<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
             title=hint aria-label=hint on:click=action
             disabled=move || matches!(editor.status.get(), SyncStatus::Saving | SyncStatus::Invalid)>
             <span class="syncpill__dot" aria-hidden="true"></span>
-            <span class="syncpill__text" aria-hidden="true">{move || short_text(editor)}</span>
+            {move || short_text(editor).map(|text| view! { <span class="syncpill__text" aria-hidden="true">{text}</span> })}
             <span class="syncpill__icon" aria-hidden="true">"↻"</span>
         </button>
     }

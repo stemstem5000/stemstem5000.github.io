@@ -1,7 +1,7 @@
 /* What every app with online spaces shows the same way (crate spaces-web).
    Uses the colour variables of the app's own styles.css. */
 
-/* Save indicator at the right of the header: dot, time or word, refresh. */
+/* Save indicator at the right of the header: dot, a word unless all is saved, refresh. */
 .header__status { margin-left: auto; display: flex; align-items: center; gap: 6px; }
 .history { display: inline-flex; gap: 2px; }
 .history__button {
