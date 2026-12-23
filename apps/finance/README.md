@@ -52,8 +52,8 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
   anderes einträgt; Pläne von früher behalten ihres.
 - **Auswertung**: Zuoberst, ob die Vorsorgelücke geschlossen ist: wie viel Prozent des
   Bedarfs gedeckt sind (AHV + PK und eigenes Vermögen als Balken) und, falls nicht, wie viel
-  zusätzliches Sparen pro Monat oder Vermögen sie schliessen würde. Unter «Plan»
-  steht nur, was dafür noch fehlt. Dazu Kennzahlen und die
+  zusätzliches Sparen pro Monat oder Vermögen sie schliessen würde. Dieselbe Angabe steht als
+  Zeile über den Eingaben und ändert sich beim Tippen. Dazu Kennzahlen und die
   Anlagen. Unter «Projektion» der Weg dorthin: Vermögensentwicklung, Zuwachs pro Jahr (Sparen und
   Rendite), Weg zum Ziel als Kurve und alle Zahlen als zugeklappte Tabelle; im Ruhestand, wer den Bedarf deckt.
   Unter «Rendite» die erzielte Rendite aus der Historie (Modified Dietz).

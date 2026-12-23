@@ -5,7 +5,7 @@ use finanzapp_core::{Asset, Drawdown, PlanSummary, RowKind, retire, retirement_r
 use leptos::prelude::*;
 
 use super::info::{Info, More};
-use super::overview::{coverage_bar, mix_bar, need_share};
+use super::overview::{StatusIcon, coverage_bar, mix_bar, need_share};
 use super::wealth_chart::asset_color;
 use crate::browser::{format_amount, format_chf, format_percent, format_whole_percent, today};
 use crate::draft::PlanDraft;
@@ -110,6 +110,28 @@ pub fn DrawdownStatus(drawdown: Drawdown, wealth: f64) -> impl IntoView {
             })}
             {next}
         </section>
+    }
+    .into_any()
+}
+
+/// One line for the inputs tab, so every change shows at once whether the money lasts.
+#[component]
+pub fn DrawdownBadge(drawdown: Drawdown) -> impl IntoView {
+    if drawdown.need_monthly <= 0.0 {
+        return view! {
+            <p class="pension-badge" role="status">
+                <span>"Trag deinen Bedarf pro Monat ein, dann zeigt sich, wie lange das Geld reicht."</span>
+            </p>
+        }
+        .into_any();
+    }
+    let lasts = drawdown.runs_out.is_none();
+    let text = format!("{} · höchstens {} pro Monat", verdict(&drawdown), format_chf(drawdown.max_monthly));
+    view! {
+        <p class=if lasts { "pension-badge pension-badge--good" } else { "pension-badge pension-badge--gap" } role="status">
+            <StatusIcon passed=lasts />
+            <span>{text}</span>
+        </p>
     }
     .into_any()
 }
