@@ -332,25 +332,6 @@ input:disabled { opacity: 0.5; }
   .savebar--sync .savebar__status { width: auto; flex: 1; min-width: 0; font-size: 0.82rem; }
   .savebar--sync .button { padding: 4px 8px; font-size: 0.82rem; }
 }
-.header__switcher { margin: 0; font-size: 1.2rem; min-width: 0; }
-.space-switcher { position: relative; display: inline-flex; min-width: 0; max-width: 100%; }
-.space-switcher__name {
-  font-weight: 700; color: var(--text-primary); border: 1px solid transparent; border-radius: 10px;
-  padding: 2px 28px 2px 6px; margin-left: -6px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
-  background-position: right 12px center, right 7px center; background-size: 5px 5px; background-repeat: no-repeat;
-}
-/* The menu itself, invisible over the name: a click opens it. */
-.space-switcher__select {
-  position: absolute; inset: 0 0 0 -6px; width: calc(100% + 6px); opacity: 0; font: inherit; cursor: pointer;
-  appearance: none; -webkit-appearance: none;
-}
-.space-switcher:hover .space-switcher__name, .space-switcher:has(.space-switcher__select:focus-visible) .space-switcher__name {
-  border-color: var(--border); background-color: var(--surface-1);
-}
-.space-list { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
-.member-list { margin: 0; padding-left: 1.2rem; }
-@media (max-width: 640px) { .header__switcher { font-size: 1.05rem; } }
 .start-intro { margin: -4px 0 12px; }
 
 /* Rename an online space: field and button in one row. */

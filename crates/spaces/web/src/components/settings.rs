@@ -1,4 +1,4 @@
-//! The account's settings (in the hub, at `#einstellungen`): show or renew
+//! The account's settings (at `#einstellungen`, see `account_pages`): show or renew
 //! the recovery key, a new password, a new username. Each asks for the
 //! password: the device keeps the account's key, but not the password, and
 //! someone who picks up an unlocked phone should not get the recovery key.
@@ -13,6 +13,7 @@ use crate::account::{
 use crate::components::start::password_hint;
 use crate::browser::{confirm, copy_to_clipboard, window};
 use crate::config::SpaceApp;
+use crate::state::path_only;
 
 pub(super) fn password_input(value: RwSignal<String>, label: &'static str, autocomplete: &'static str) -> impl IntoView {
     view! {
@@ -271,7 +272,7 @@ pub fn SignOutCard() -> impl IntoView {
         }
         spawn_local(async move {
             sign_out().await;
-            let _ = window().location().assign("/");
+            let _ = window().location().assign(&path_only());
         });
     };
     signed_in_user().is_some().then(|| {

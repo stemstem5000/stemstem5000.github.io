@@ -88,10 +88,13 @@ kommen damit an den Kontoschlüssel und bleiben angemeldet.
   ins Konto und in das `login` (`components/access.rs`). Auf den anderen Geräten genügt dann das
   Passwort, sie holen den Token aus dem `login`. Beim Start ersetzt der eigene Token die älteren,
   die der Browser noch bei den Bereichen hat (`drop_old_tokens`). Das Feld zeigt sich ab 30 Tagen vor dem
-  Ablauf, danach, und wenn GitHub den Token ablehnt; in den Einstellungen des Hubs immer, wenn es
+  Ablauf, danach, und wenn GitHub den Token ablehnt; in den Einstellungen immer, wenn es
   ein Ablaufdatum gibt. Wer einen Zugang ohne Ablauf hat, sieht nichts davon.
-- **Einstellungen** (Hub, `#einstellungen`; das Zahnrad oben rechts im Hub und auf den
-  Startseiten der Apps): Wiederherstellungsschlüssel anzeigen oder neu
+- **Menü** (`components/app_menu.rs`): Das App-Symbol oben links wechselt zwischen den Bereichen, führt zur
+  Startseite der App, zu den Einstellungen und zu den anderen Apps. Einzeln installiert fehlen die anderen Apps
+  (`launch.rs`: als App gestartet und in diesem Tab nie im Hub gewesen).
+- **Einstellungen** (`#einstellungen`, im Hub und in jeder App selbst, `components/account_pages.rs`; ebenso
+  `#anmelden` und `#zugang`): Wiederherstellungsschlüssel anzeigen oder neu
   erzeugen, Passwort ändern, Benutzername ändern. Alles fragt nach dem Passwort. Ein neues
   Passwort lässt die anderen Geräte angemeldet (der Kontoschlüssel bleibt); ein neuer
   Benutzername verschiebt die Datei samt Schlüsselpaar und Einladungen, die anderen Geräte finden sie über ihren Token wieder.

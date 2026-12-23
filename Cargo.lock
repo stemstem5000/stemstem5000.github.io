@@ -154,6 +154,7 @@ dependencies = [
  "serde_json",
  "spaces-core",
  "spaces-web",
+ "take-over",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
@@ -565,6 +566,7 @@ dependencies = [
  "serde_json",
  "spaces-core",
  "spaces-web",
+ "take-over",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
@@ -908,6 +910,9 @@ dependencies = [
 [[package]]
 name = "hub-core"
 version = "0.1.0"
+dependencies = [
+ "spaces-core",
+]
 
 [[package]]
 name = "hub-web"
@@ -1291,6 +1296,7 @@ dependencies = [
  "serde_json",
  "spaces-core",
  "spaces-web",
+ "take-over",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
@@ -2072,6 +2078,22 @@ dependencies = [
  "send_wrapper",
  "slotmap",
  "throw_error",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "take-over"
+version = "0.1.0"
+dependencies = [
+ "backen-core",
+ "einkaufen-core",
+ "js-sys",
+ "leptos",
+ "mahlzeiten-core",
+ "recipes",
+ "spaces-core",
+ "spaces-web",
  "wasm-bindgen",
  "web-sys",
 ]

@@ -20,6 +20,7 @@ members = [
     "crates/recipes",
     "crates/spaces/core",
     "crates/spaces/web",
+    "crates/take-over",
 ]
 
 [workspace.package]
@@ -40,6 +41,8 @@ recipes = { path = "crates/recipes" }
 # Shared encrypted spaces (crates/spaces), used by meals, baking, budget, finance and shopping.
 spaces-core = { path = "crates/spaces/core" }
 spaces-web = { path = "crates/spaces/web" }
+# Putting ingredients on the shopping list, used by meals, baking and shopping.
+take-over = { path = "crates/take-over" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 

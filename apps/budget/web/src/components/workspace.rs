@@ -4,6 +4,7 @@ use budget_core::describe_path;
 use budget_core::storage::{Revision, latest_revision};
 use leptos::prelude::*;
 use spaces_web::tabs::slide_marker;
+use spaces_web::components::app_menu::AppMenu;
 use spaces_web::components::info::Info;
 use spaces_web::history::{History, history_buttons, keep_mine};
 
@@ -233,7 +234,7 @@ pub fn DocumentWorkspace(session: Session, #[prop(into)] on_close: Callback<()>)
     let history = History::new(editor.draft, keep_mine);
     let tab = RwSignal::new(if is_empty_new { Tab::Inputs } else { Tab::Overview });
 
-    let close = move |_| {
+    let close = move |()| {
         let message = "Es gibt Änderungen, die noch nicht in der Datei gespeichert sind. Trotzdem schliessen? \
                        Sie bleiben als Zwischenstand in diesem Browser erhalten.";
         if !editor.has_unsaved_work.get_untracked() {
@@ -258,8 +259,7 @@ pub fn DocumentWorkspace(session: Session, #[prop(into)] on_close: Callback<()>)
         <main class="app">
             <header class="header">
                 <div class="header__title">
-                    <button type="button" class="button button--ghost" on:click=close>"← Schliessen"</button>
-                    <h1>{move || editor.document.with(|d| d.name.clone())}</h1>
+                    <AppMenu title=Signal::derive(move || editor.document.with(|d| d.name.clone())) on_start=close start_label="Schliessen, zur Startseite" spaces=false />
                     <span class="header__status">{history_buttons(history, None)}</span>
                 </div>
                 <nav class="tabs" role="tablist" node_ref=tab_row>

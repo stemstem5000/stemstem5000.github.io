@@ -6,7 +6,8 @@ use leptos::task::spawn_local;
 use mahlzeiten_core::recipe_text::card_excerpt;
 use mahlzeiten_core::{CATEGORIES, Category, Meal, MealPlan, detach_meal, import_recipe, imported_meal, update_meal};
 use recipes::shopping_link::ToShopping;
-use spaces_web::components::handover::{HandoverLink, use_handover};
+use take_over::send::ToListButton;
+use spaces_web::components::handover::use_handover;
 
 use super::parts::{
     CategoryChips, CloseButton, FavoriteButton, MealPhoto, Modal, PhotoOf, RecipeView, excerpt_or_photos, nothing_found,
@@ -277,11 +278,10 @@ fn PublicRecipeDetail(
     // An own one whose original is gone here has nothing to put the star on.
     let has_star = !entry.own || own_id.is_some();
     let own = entry.own;
-    // Einkaufen reads the published recipe itself.
     let to_list = use_handover().filter(|_| !recipe.ingredients.trim().is_empty()).map(|handover| {
         let (space, id) = (recipe.household_id.clone(), recipe.recipe_id.clone());
-        let href = ToShopping::Published { app: "meals".into(), space, id }.href();
-        view! { <HandoverLink handover href label="Auf die Einkaufsliste" /> }
+        let what = ToShopping::Published { app: "meals".into(), space, id };
+        view! { <ToListButton what handover label="Auf die Einkaufsliste" /> }
     });
     view! {
         <Modal label=recipe.name.clone() on_close>

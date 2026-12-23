@@ -37,6 +37,33 @@ pub struct SpaceApp {
     pub words: Words,
 }
 
+/// Where an app is on the site, for the menu that leads from one to another.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AppLink {
+    pub title: &'static str,
+    /// Its path and its [`SpaceApp::data_dir`], without slashes.
+    pub dir: &'static str,
+}
+
+/// All apps, in the order of the home screen (a test in `hub-core` compares them).
+pub const ALL_APPS: [AppLink; 5] = [
+    AppLink { title: "Budget", dir: "budget" },
+    AppLink { title: "Finanzen", dir: "finance" },
+    AppLink { title: "Kochen", dir: "meals" },
+    AppLink { title: "Backen", dir: "baking" },
+    AppLink { title: "Einkaufen", dir: "shopping" },
+];
+
+impl AppLink {
+    pub fn href(&self) -> String {
+        format!("/{}/", self.dir)
+    }
+
+    pub fn icon(&self) -> String {
+        format!("/{}/icon-192.png", self.dir)
+    }
+}
+
 /// How an app works on a device: chosen per app, online unless chosen otherwise.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AppMode {

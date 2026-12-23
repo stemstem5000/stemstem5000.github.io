@@ -7,8 +7,9 @@ use einkaufen_core::{ShoppingList, create_empty_list};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use spaces_core::AppMode;
+use spaces_web::components::app_menu::AppMenu;
 use spaces_web::components::gate::Starter;
-use spaces_web::components::start::{AccountCorner, BackToApps, online_cards};
+use spaces_web::components::start::{AccountCorner, online_cards};
 use spaces_web::mode::{ModeNote, SignedOutNote, use_mode};
 use spaces_web::state::Spaces;
 use wasm_bindgen::JsCast;
@@ -183,8 +184,7 @@ pub fn StartScreen(
         <main class="app">
             <header class="header">
                 <div class="header__title">
-                    <BackToApps />
-                    <h1>"Einkaufen"</h1>
+                    <AppMenu title=Signal::stored("Einkaufen".to_owned()) />
                 </div>
                 <AccountCorner />
             </header>

@@ -77,6 +77,11 @@ pub fn app_url() -> String {
     format!("{}{}", location.origin().unwrap_or_default(), location.pathname().unwrap_or_default())
 }
 
+/// The address of the hub, on the same site.
+pub fn hub_url() -> String {
+    format!("{}/", window().location().origin().unwrap_or_default())
+}
+
 pub fn location_hash() -> String {
     window().location().hash().unwrap_or_default()
 }

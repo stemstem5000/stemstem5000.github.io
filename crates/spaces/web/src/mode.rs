@@ -1,5 +1,5 @@
 //! Whether an app works online or with a file on this device: chosen per app
-//! in the hub's settings, kept on this device. The app's start page shows only
+//! in the settings, kept on this device. The app's start page shows only
 //! the chosen way. While nobody is signed in, every app works locally.
 
 use leptos::prelude::*;
@@ -57,15 +57,10 @@ pub fn use_mode(spaces: Spaces) -> Signal<AppMode> {
     Memo::new(move |_| if spaces.user.with(Option::is_none) { AppMode::Local } else { chosen.get() }).into()
 }
 
-/// Where the hub signs people in, and where they ask for access; from an app,
-/// it leads back there afterwards.
+/// The pages of the account, in the hub and in every app (see `components::account_pages`).
+pub const SETTINGS_HASH: &str = "#einstellungen";
 pub const SIGN_IN_HASH: &str = "#anmelden";
 pub const REQUEST_HASH: &str = "#zugang";
-
-/// The page of the hub at `hash`, opened from the running app.
-pub fn hub_link(hash: &str) -> String {
-    format!("/{hash}/{}", app().data_dir)
-}
 
 /// On top of the start page while nobody is signed in: that the app works
 /// locally, and how to work online.
@@ -86,8 +81,8 @@ pub fn SignedOutNote(spaces: Spaces) -> impl IntoView {
                         " Mit einem Konto hast du alles verschlüsselt auf allen Geräten und kannst es mit anderen teilen."
                     </p>
                     <div class="button-row">
-                        <a class="button" href=hub_link(SIGN_IN_HASH)>"Anmelden"</a>
-                        <a class="button button--ghost" href=hub_link(REQUEST_HASH)>"Zugang anfragen"</a>
+                        <a class="button" href=SIGN_IN_HASH>"Anmelden"</a>
+                        <a class="button button--ghost" href=REQUEST_HASH>"Zugang anfragen"</a>
                     </div>
                 </section>
             }
@@ -106,7 +101,7 @@ pub fn ModeNote(spaces: Spaces, #[prop(into)] mode: Signal<AppMode>) -> impl Int
                         AppMode::Online => "Lieber mit einer Datei auf diesem Gerät arbeiten? Stell die App in den ",
                         AppMode::Local => "Diese App arbeitet lokal, nur mit Dateien auf diesem Gerät. Stell sie in den ",
                     }}
-                    <a href="/#einstellungen">"Einstellungen"</a>
+                    <a href=SETTINGS_HASH>"Einstellungen"</a>
                     {move || match mode.get() {
                         AppMode::Online => " auf lokal.",
                         AppMode::Local => " auf online, um sie auf allen Geräten oder mit anderen zu nutzen.",
@@ -117,10 +112,10 @@ pub fn ModeNote(spaces: Spaces, #[prop(into)] mode: Signal<AppMode>) -> impl Int
     }
 }
 
-/// In the hub's settings: a switch for each of `apps`, on is online. Without
-/// an account there is nothing to switch.
+/// In the settings: a switch for each of `apps` (in an app only itself), on is
+/// online. Without an account there is nothing to switch.
 #[component]
-pub fn ModeCard(apps: &'static [&'static SpaceApp]) -> impl IntoView {
+pub fn ModeCard(apps: Vec<&'static SpaceApp>) -> impl IntoView {
     if signed_in_user().is_none() {
         return view! {
             <section class="card stack">
@@ -139,8 +134,8 @@ pub fn ModeCard(apps: &'static [&'static SpaceApp]) -> impl IntoView {
     }
     let failed = RwSignal::new(false);
     let rows = apps
-        .iter()
-        .map(|&app| {
+        .into_iter()
+        .map(|app| {
             let online = RwSignal::new(mode_of(app) == AppMode::Online);
             let toggle = move |ev: leptos::ev::Event| {
                 let on = event_target_checked(&ev);

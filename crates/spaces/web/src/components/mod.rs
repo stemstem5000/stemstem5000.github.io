@@ -1,5 +1,7 @@
 pub mod access;
+pub mod account_pages;
 pub mod admin;
+pub mod app_menu;
 pub mod date_field;
 pub mod gate;
 pub mod handover;

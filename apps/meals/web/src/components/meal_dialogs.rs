@@ -2,7 +2,8 @@
 
 use leptos::prelude::*;
 use recipes::shopping_link::ToShopping;
-use spaces_web::components::handover::{HandoverLink, use_handover};
+use take_over::send::ToListButton;
+use spaces_web::components::handover::use_handover;
 use leptos::task::spawn_local;
 use mahlzeiten_core::labels::{EFFORTS, FREQUENCIES};
 use mahlzeiten_core::recipe_text::MAX_INGREDIENTS_LENGTH;
@@ -88,13 +89,14 @@ pub fn MealDetail(
     let favorite = Signal::derive(move || meal.with(|m| m.as_ref().is_some_and(Meal::is_favorite)));
     let meal_id = id.clone();
     let toggle_favorite = move |()| ctx.edit_step(|p| update_meal(p, &id, |m| m.set_favorite(!m.is_favorite())));
-    // Einkaufen reads the ingredients from the online plan.
+    // A memo, so the open dialog stays when something else changes.
+    let has_ingredients = Memo::new(move |_| meal.with(|m| m.as_ref().is_some_and(|m| !m.ingredients.trim().is_empty())));
     let to_list = move || {
         let handover = use_handover()?;
-        meal.with(|m| m.as_ref().is_some_and(|m| !m.ingredients.trim().is_empty())).then(|| {
+        has_ingredients.get().then(|| {
             let (space, id) = (handover.space_id.get_value(), meal_id.clone());
-            let href = ToShopping::Recipe { app: "meals".into(), space, id }.href();
-            view! { <HandoverLink handover href label="Auf die Einkaufsliste" /> }
+            let what = ToShopping::Recipe { app: "meals".into(), space, id };
+            view! { <ToListButton what handover label="Auf die Einkaufsliste" /> }
         })
     };
     let edit_label = move || {

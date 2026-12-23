@@ -17,9 +17,11 @@ use finanzapp_core::{FinancialPlan, create_empty_plan};
 use leptos::prelude::*;
 use spaces_core::links::{SpaceRequest, parse_request};
 use spaces_web::browser::{location_hash, replace_url};
+use spaces_web::components::account_pages::AppShell;
+use spaces_web::components::app_menu::AppMenu;
 use spaces_web::components::admin::AdminView;
 use spaces_web::components::gate::Starter;
-use spaces_web::components::switcher::{SpaceNav, SpaceSwitcher, provide_space_nav};
+use spaces_web::components::switcher::{SpaceNav, provide_space_nav};
 use spaces_web::components::login_gate::LoginGate;
 use spaces_web::mode::is_online;
 use spaces_web::state::{Spaces, active_space, path_only, take_link_from_url};
@@ -106,7 +108,6 @@ fn App() -> impl IntoView {
     provide_space_nav(SpaceNav {
         list: spaces.list.into(),
         select: Callback::new(open_shared),
-        add: Callback::new(move |()| to_start()),
     });
 
     let start = move || {
@@ -132,8 +133,7 @@ fn App() -> impl IntoView {
         view! {
             <header class="header">
                 <div class="header__title">
-                    <button type="button" class="button button--ghost" on:click=move |_| to_start()>"← Start"</button>
-                    <h1 class="header__switcher"><SpaceSwitcher /></h1>
+                    <AppMenu on_start=move |()| to_start() />
                 </div>
             </header>
         }
@@ -171,5 +171,5 @@ fn main() {
     console_error_panic_hook::set_once();
     spaces_web::configure(&finanzapp_core::SPACE_APP);
     browser::install_unload_warning();
-    leptos::mount::mount_to_body(|| view! { <App /><LoginGate only_online=true /> });
+    leptos::mount::mount_to_body(|| view! { <AppShell><App /></AppShell><LoginGate only_online=true /> });
 }

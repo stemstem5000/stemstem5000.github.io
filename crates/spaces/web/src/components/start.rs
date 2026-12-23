@@ -21,11 +21,12 @@ use crate::account::{
     add_space, create as create_account, recover_with, sign_in_by_name, sign_in_with,
     signed_in_user, token_owner,
 };
-use crate::browser::{app_url, can_share, copy_to_clipboard, now_iso, share, window};
+use crate::browser::{can_share, copy_to_clipboard, hub_url, now_iso, share};
 use crate::config::app;
 use crate::device::{load_access, load_own_access, store_key, suggested_username};
 use crate::editor::Doc;
 use crate::invites::own_member;
+use crate::mode::SETTINGS_HASH;
 use crate::state::Spaces;
 use crate::store::open_data_store;
 use crate::web_crypto::WebCrypto;
@@ -271,7 +272,7 @@ fn account_form(on_signed_in: Callback<String>) -> impl IntoView {
             an, ohne Link. Niemand sonst kann das Konto lesen, auch der Admin nicht."
             .to_owned(),
         Mode::Recover => "Passwort vergessen? Mit deinem Wiederherstellungsschlüssel setzt du ein neues. Du findest \
-            ihn dort, wo du ihn aufgeschrieben hast (angezeigt wird er auf der Startseite unter «Einstellungen»)."
+            ihn dort, wo du ihn aufgeschrieben hast (angezeigt wird er unter «Einstellungen»)."
             .to_owned(),
         Mode::SignIn => match owner.get() {
             Some(name) => format!("Dein Zugang gehört zum Konto «{name}». Gib dein Passwort ein."),
@@ -330,7 +331,7 @@ fn account_form(on_signed_in: Callback<String>) -> impl IntoView {
             <Show when=creating>
                 <p class="muted">
                     "Für den Fall, dass du das Passwort vergisst, bekommt dein Konto einen Wiederherstellungsschlüssel: "
-                    "Auf der Startseite unter «Einstellungen» kannst du ihn anzeigen und aufschreiben. Ohne Passwort und "
+                    "Unter «Einstellungen» kannst du ihn anzeigen und aufschreiben. Ohne Passwort und "
                     "ohne ihn kommt niemand mehr an deine Bereiche."
                 </p>
             </Show>
@@ -423,41 +424,8 @@ pub fn NameSignIn(#[prop(into)] on_signed_in: Callback<String>) -> impl IntoView
     }
 }
 
-/// Set by the hub in this tab: the pages send no referrer, so this is how an
-/// app knows that going back leads to the hub and not off the site.
-const FROM_HUB: &str = "spaces.fromHub";
-
-/// For the hub: marks this tab as having shown it.
-pub fn mark_hub_shown() {
-    if let Ok(Some(storage)) = window().session_storage() {
-        let _ = storage.set_item(FROM_HUB, "1");
-    }
-}
-
-/// «← Alle Apps» in the header of the start page: goes back like the browser's
-/// own back button when the app was opened from the hub in this tab, so the
-/// hub keeps its scroll position. Opened directly (Home Screen, bookmark, a
-/// new tab), there is nothing of ours to go back to, so it opens the hub.
-#[component]
-pub fn BackToApps() -> impl IntoView {
-    let back = move |_| {
-        let window = window();
-        let from_hub = window
-            .session_storage()
-            .ok()
-            .flatten()
-            .is_some_and(|s| s.get_item(FROM_HUB).ok().flatten().is_some());
-        let went_back =
-            from_hub && window.history().is_ok_and(|h| h.length().unwrap_or(0) > 1 && h.back().is_ok());
-        if !went_back {
-            let _ = window.location().assign("/");
-        }
-    };
-    view! { <button type="button" class="button button--ghost" on:click=back>"← Alle Apps"</button> }
-}
-
 /// For the right of an app's header: who is signed in, and the gear that
-/// opens the account's settings in the hub (also where to sign out).
+/// opens the settings (also where to sign out).
 #[component]
 pub fn AccountCorner() -> impl IntoView {
     let user = use_context::<Spaces>().map(|s| s.user).unwrap_or_else(|| RwSignal::new(signed_in_user()));
@@ -466,7 +434,7 @@ pub fn AccountCorner() -> impl IntoView {
             view! {
                 <div class="account-corner">
                     <span class="account-corner__user muted">"Angemeldet als " <strong>{user}</strong></span>
-                    <a class="account-corner__settings" href="/#einstellungen" aria-label="Einstellungen" title="Einstellungen">
+                    <a class="account-corner__settings" href=SETTINGS_HASH aria-label="Einstellungen" title="Einstellungen">
                         {gear_icon()}
                     </a>
                 </div>
@@ -519,7 +487,7 @@ fn old_link_note(spaces: Spaces) -> impl IntoView {
 }
 
 /// Without access: a request the admin answers with an access link. `subject`
-/// is what the access is for; the link opens this page.
+/// is what the access is for; the link opens the admin area of the hub.
 #[component]
 pub fn RequestCard(subject: &'static str) -> impl IntoView {
     let name = RwSignal::new(String::new());
@@ -529,7 +497,7 @@ pub fn RequestCard(subject: &'static str) -> impl IntoView {
     let submit = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
         let request = SpaceRequest { name: name.get_untracked(), message: message.get_untracked() };
-        let url = request_link(&request, &app_url());
+        let url = request_link(&request, &hub_url());
         link.set(Some(url.clone()));
         copied.set(false);
         let text = format!("Zugang für {subject}: {}", request.name.trim());

@@ -19,7 +19,7 @@ use spaces_core::account::{
 use spaces_core::links::AccessGrant;
 use spaces_core::crypto::{Crypto, DEFAULT_ITERATIONS, KdfParams, PublicJwk};
 use spaces_core::invites::move_person;
-use spaces_core::space::{Member, Space, SpaceDocument, load_space};
+use spaces_core::space::{Member, Space, SpaceDocument, load_space, save_space};
 use spaces_core::device::SpaceList;
 use wasm_bindgen::JsCast;
 use web_sys::CryptoKey;
@@ -262,7 +262,7 @@ pub async fn turn_on_login(app: &'static SpaceApp, password: &str) -> Result<(),
     Ok(())
 }
 
-// Settings (in the hub). Each needs the password and works on the newest
+// Settings. Each needs the password and works on the newest
 // version of the account; `app` gives the data repository.
 
 fn signed_in_or_fail() -> Result<String, Error> {
@@ -537,6 +537,28 @@ pub async fn read_spaces_of<D: SpaceDocument>(
         }
     });
     Ok(futures_util::future::join_all(reads).await)
+}
+
+/// Changes a space of another app in the account, e.g. puts ingredients on the
+/// shopping list. `change` works on its newest version; what others save at
+/// the same moment is merged.
+pub async fn change_space_of<D: SpaceDocument>(
+    other: &'static SpaceApp,
+    id: &str,
+    change: impl FnOnce(&mut D),
+) -> Result<(), Error> {
+    let (Some(account), Some(token)) = (current().await?, load_own_access()) else {
+        return Err(Error::Other("Dafür musst du angemeldet sein.".into()));
+    };
+    let entry = account.keyring.get(other.data_dir, id).ok_or(Error::MissingSpace)?;
+    let store = open_data_store_of(other, &token);
+    let space = Space { id: entry.id.clone(), key: entry_key(&WebCrypto, entry).await? };
+    let seen = load_seen_revision_of(other, &entry.id, &entry.salt);
+    let base = load_space::<_, D>(&*store, &WebCrypto, &space, seen).await?.ok_or(Error::MissingSpace)?;
+    let mut document = base.document.clone();
+    change(&mut document);
+    save_space(&*store, &WebCrypto, &space, &base, &base.name, document, None, &now_iso()).await?;
+    Ok(())
 }
 
 /// Signs this device out of the account and every app: forgets the token,

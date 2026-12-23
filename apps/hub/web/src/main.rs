@@ -20,16 +20,17 @@ use leptos::prelude::*;
 use spaces_core::links::{SpaceRequest, parse_access, parse_request};
 use spaces_web::SpaceApp;
 use spaces_web::account::{note_app, signed_in_user};
-use spaces_web::mode::{ModeCard, REQUEST_HASH, SIGN_IN_HASH};
+use spaces_web::launch::mark_hub_shown;
+use spaces_web::mode::{REQUEST_HASH, SIGN_IN_HASH};
 use spaces_web::state::fill_space_lists;
 use spaces_web::browser::{app_url, location_hash, replace_url, scroll_to_top, window};
 use spaces_web::components::admin::{AccessLinkForm, AccountOverview, AdminGate, SpaceOverview};
 use spaces_web::components::invitations::{load_waiting, waiting_cards};
 use spaces_web::components::access::AccessCard;
 use spaces_web::components::login_gate::LoginGate;
-use spaces_web::components::settings::{AccountSettings, SignOutCard};
-use spaces_web::components::start::{AccountForm, NameSignIn, RequestCard, gear_icon, mark_hub_shown};
-use spaces_web::device::{drop_old_tokens, load_own_access, store_grant};
+use spaces_web::components::account_pages::{RequestPage, SettingsPage, SignInPage};
+use spaces_web::components::start::gear_icon;
+use spaces_web::device::{drop_old_tokens, store_grant};
 
 /// The apps with shared spaces. The first one (Budget) also opens the admin area, so it stays first.
 static SPACE_APPS: [&SpaceApp; 5] = [
@@ -42,7 +43,7 @@ static SPACE_APPS: [&SpaceApp; 5] = [
 
 fn main() {
     console_error_panic_hook::set_once();
-    // «← Alle Apps» in the apps goes back here instead of opening the hub anew.
+    // The apps opened from here lead to each other, also when the hub is installed.
     mark_hub_shown();
     // Signing in here works like in Budget: same accounts, same data repository.
     spaces_web::configure(SPACE_APPS[0]);
@@ -120,8 +121,11 @@ fn Root() -> impl IntoView {
     move || match current.get() {
         Page::Admin => view! { <Admin request on_back=leave /> }.into_any(),
         Page::Settings => view! { <Settings on_back=leave /> }.into_any(),
-        Page::SignIn => view! { <SignIn welcomed on_back=leave /> }.into_any(),
-        Page::Request => view! { <Request on_back=leave /> }.into_any(),
+        Page::SignIn => {
+            let next = came_from().map_or("/".to_owned(), |app| format!("/{}/", app.data_dir));
+            view! { <SignInPage welcomed next on_back=leave /> }.into_any()
+        }
+        Page::Request => view! { <RequestPage on_back=leave /> }.into_any(),
         Page::Tickets => view! { <tickets::TicketsPage on_back=leave /> }.into_any(),
         Page::News => view! { <news::NewsPage on_back=leave /> }.into_any(),
         Page::Info => view! { <info::InfoPage on_back=leave /> }.into_any(),
@@ -129,93 +133,20 @@ fn Root() -> impl IntoView {
     }
 }
 
-/// The app someone came from to sign in: `#anmelden/<folder>`.
+/// The app someone came from to sign in: `#anmelden/<folder>`, from apps of before they had the page themselves.
 fn came_from() -> Option<&'static SpaceApp> {
     let hash = location_hash();
     let (_, folder) = hash.split_once('/')?;
     SPACE_APPS.into_iter().find(|app| app.data_dir == folder)
 }
 
-/// Asking for access, e.g. from an app nobody is signed in to.
-#[component]
-fn Request(#[prop(into)] on_back: Callback<()>) -> impl IntoView {
-    let back = move |_| on_back.run(());
-    view! {
-        <main class="screen admin settings">
-            <header class="admin__header">
-                <button type="button" class="button button--ghost" on:click=back>"← Zurück"</button>
-                <h1>"Zugang anfragen"</h1>
-            </header>
-            <RequestCard subject="alle Apps" />
-            <p class="muted">"Schon ein Konto? " <a href=SIGN_IN_HASH>"Anmelden"</a></p>
-        </main>
-    }
-}
-
-/// Signing in with username and password; with an access link just opened,
-/// creating the account (or signing in with the link's token).
-#[component]
-fn SignIn(welcomed: RwSignal<bool>, #[prop(into)] on_back: Callback<()>) -> impl IntoView {
-    let back = move |_| on_back.run(());
-    let has_access = move || welcomed.get() || load_own_access().is_some();
-    let next = came_from().map_or("/".to_owned(), |app| format!("/{}/", app.data_dir));
-    let done = Callback::new(move |_user: String| {
-        let next = next.clone();
-        leptos::task::spawn_local(async move {
-            fill_space_lists().await;
-            let _ = window().location().assign(&next);
-        });
-    });
-    view! {
-        <main class="screen admin settings">
-            <header class="admin__header">
-                <button type="button" class="button button--ghost" on:click=back>"← Zurück"</button>
-                <h1>"Anmelden"</h1>
-            </header>
-            {move || {
-                if signed_in_user().is_some() {
-                    view! {
-                        <p class="banner">"Du bist schon angemeldet als " <strong>{signed_in_user()}</strong> "."</p>
-                        // A new access link, opened while signed in.
-                        <AccessCard />
-                    }
-                    .into_any()
-                } else if has_access() {
-                    view! {
-                        <Show when=move || welcomed.get()>
-                            <p class="banner" role="status">"Dein Zugang ist gespeichert, für alle Apps."</p>
-                        </Show>
-                        <AccountForm on_signed_in=done />
-                    }
-                    .into_any()
-                } else {
-                    view! {
-                        <NameSignIn on_signed_in=done />
-                        // For those who have no link yet.
-                        <RequestCard subject="alle Apps" />
-                    }
-                    .into_any()
-                }
-            }}
-        </main>
-    }
-}
-
 /// How each app works on this device and the account's settings; for admins also the way to the admin area.
 #[component]
 fn Settings(#[prop(into)] on_back: Callback<()>) -> impl IntoView {
-    let back = move |_| on_back.run(());
     // Only the way there: the admin area checks the account itself.
     let admin = move || signed_in_user().is_some_and(|user| spaces_core::account::is_admin(&user));
     view! {
-        <main class="screen admin settings">
-            <header class="admin__header">
-                <button type="button" class="button button--ghost" on:click=back>"← Zurück"</button>
-                <h1>"Einstellungen"</h1>
-            </header>
-            <ModeCard apps=&SPACE_APPS />
-            <AccessCard always=true />
-            <AccountSettings app=SPACE_APPS[0] />
+        <SettingsPage apps=SPACE_APPS.to_vec() on_back>
             <Show when=admin>
                 <section class="card stack">
                     <h2>"Admin"</h2>
@@ -223,8 +154,7 @@ fn Settings(#[prop(into)] on_back: Callback<()>) -> impl IntoView {
                     <div><a class="button" href="#admin">"Zum Adminbereich"</a></div>
                 </section>
             </Show>
-            <SignOutCard />
-        </main>
+        </SettingsPage>
     }
 }
 

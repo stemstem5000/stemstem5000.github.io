@@ -22,6 +22,7 @@ Die Daten liegen nicht hier, sondern verschlüsselt im privaten Repository
 |---|---|
 | `apps/<app>/` | eine App: `core/` (reines Rust, getestet), `web/` (Oberfläche), `assets/`, `index.html`, `Trunk.toml`, eigene README |
 | `crates/recipes/` | Rezepttexte lesen, für Kochen, Backen und Einkaufen |
+| `crates/take-over/` | Zutaten auf die Einkaufsliste übernehmen, für Kochen, Backen und Einkaufen |
 | `crates/spaces/` | gemeinsame, verschlüsselte Bereiche (Speichern, Teilen, Zusammenführen, ohne Verbindung) für Kochen, Backen, Budget, Finanzen und Einkaufen |
 | `shared/` | was alle Apps gleich haben: Service Worker (`sw.js`, App ohne Verbindung), `update.js` (neue Versionen laden sich selbst) und `cache-bust.sh` (Versionsnummern der Dateien) |
 | `scripts/build.sh` | baut die ganze Website nach `dist/`: Home im Hauptordner, jede App in `dist/<ordner>/`; `build-app.sh` baut eine einzelne |

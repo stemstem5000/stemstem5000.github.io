@@ -5,7 +5,8 @@ use backen_core::validation::{MAX_NOTE_LENGTH, MAX_RECIPE_LENGTH, MAX_SHORT_LENG
 use backen_core::{CATEGORIES, Category, Recipe, parse_tags, remove_recipe, update_recipe};
 use leptos::prelude::*;
 use recipes::shopping_link::ToShopping;
-use spaces_web::components::handover::{HandoverLink, use_handover};
+use take_over::send::ToListButton;
+use spaces_web::components::handover::use_handover;
 use leptos::task::spawn_local;
 use spaces_web::components::date_field::SwissDateInput;
 use wasm_bindgen::JsCast;
@@ -60,15 +61,17 @@ pub fn RecipeDetail(
             ingredient_photos=r.ingredient_photos.clone() recipe_photos=r.recipe_photos.clone() empty /> {note} }
         })
     };
-    // Einkaufen reads the ingredients from the online book.
+    // A memo, so the open dialog stays when something else changes.
+    let has_ingredients =
+        Memo::new(move |_| recipe.with(|r| r.as_ref().is_some_and(|r| !r.ingredients.trim().is_empty())));
     let to_list = {
         let id = id.clone();
         move || {
             let handover = use_handover()?;
-            recipe.with(|r| r.as_ref().is_some_and(|r| !r.ingredients.trim().is_empty())).then(|| {
+            has_ingredients.get().then(|| {
                 let (space, id) = (handover.space_id.get_value(), id.clone());
-                let href = ToShopping::Recipe { app: "baking".into(), space, id }.href();
-                view! { <HandoverLink handover href label="Auf die Einkaufsliste" /> }
+                let what = ToShopping::Recipe { app: "baking".into(), space, id };
+                view! { <ToListButton what handover label="Auf die Einkaufsliste" /> }
             })
         }
     };

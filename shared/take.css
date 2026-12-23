@@ -1,0 +1,26 @@
+/* The dialog that puts ingredients on the shopping list (crate take-over), in
+   Einkaufen, Kochen and Backen. */
+.take { display: flex; flex-direction: column; }
+.take > h2 { margin: 0; padding: 18px 70px 10px 22px; min-height: 58px; }
+.take__body { margin: 0; padding: 4px 22px 18px; display: flex; flex-direction: column; gap: 18px; }
+.take__body h3 { margin: 0 0 6px; font-size: 0.95rem; }
+.take__body section .muted { margin: 0 0 4px; }
+.take__all { width: 100%; min-height: 44px; margin-bottom: 6px; }
+.take__foot { position: sticky; bottom: 0; display: flex; gap: 8px; padding: 12px 22px; background: var(--surface-1); border-top: 1px solid var(--grid); }
+.take__foot .button { min-height: 44px; }
+.take__foot .button--primary { flex: 1; }
+.picks { list-style: none; margin: 0; padding: 0; }
+.picks > li + li { border-top: 1px solid var(--grid); }
+.pick { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 6px 0; }
+label.pick { cursor: pointer; }
+.pick--off { color: var(--text-secondary); cursor: default; }
+.pick input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+.pick__text { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.pick__hint { font-size: 0.8rem; color: var(--text-secondary); line-height: 1.3; }
+.pick__side { text-align: right; color: var(--text-secondary); font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+.take__list { margin: 0 22px 14px; }
+.take__list select { min-height: 40px; }
+.take__foot a.button { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+/* In Kochen and Backen it is smaller than their dialogs, also on phones. */
+.modal:has(> .modal__content > .take) { width: min(440px, calc(100vw - 24px)); height: fit-content; max-height: calc(100dvh - 24px); margin: auto; border-radius: 16px; }
+.modal__content:has(> .take) > .modal__close, .modal__content:has(> .take) > .modal__close:hover { background: var(--page); color: var(--text-primary); }

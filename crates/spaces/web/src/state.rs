@@ -15,11 +15,11 @@ use crate::account::{current, noted_apps, remove_space, rename_space, signed_in_
 use crate::browser::{is_visible, load_setting, location_hash, remove_setting, replace_url, store_setting, window};
 use crate::components::gate::{Opened, Starter, space_gate};
 use crate::components::invitations::load_waiting;
-use crate::config::app;
+use crate::config::{SpaceApp, app};
 use crate::device::{clear_key, drop_old_tokens, load_access, load_spaces, store_grant, store_spaces};
 use crate::editor::Doc;
 use crate::invites::Waiting;
-use crate::mode::{SIGN_IN_HASH, hub_link, is_online, set_mode};
+use crate::mode::{SIGN_IN_HASH, is_online, set_mode};
 use crate::offline::clear_copy;
 
 /// Adds the keyring's spaces of one app (`data_dir`) a device list lacks and
@@ -60,6 +60,15 @@ pub async fn fill_space_lists() {
     merge_keyring(&mut list, &account.keyring, app().data_dir, &token);
     store_spaces(&list);
     fill_other_lists(&account.keyring, &token);
+}
+
+/// Another app then opens this space first on this device.
+pub fn activate_space_of(other: &SpaceApp, id: &str) {
+    let key = other.key("spaces");
+    let mut list = SpaceList::load(load_setting(&key).as_deref(), None);
+    if list.activate(id) {
+        store_setting(&key, &list.to_json());
+    }
 }
 
 /// The list of spaces, kept in local storage on every change.
@@ -207,8 +216,8 @@ pub fn take_link_from_url(spaces: Spaces) -> bool {
     set_mode(app(), AppMode::Online);
     replace_url(&path_only());
     if !old && spaces.user.get_untracked().is_none() {
-        // Creating the account or signing in is in the hub; it leads back here.
-        let _ = window().location().assign(&hub_link(SIGN_IN_HASH));
+        // Shows the page for creating the account or signing in.
+        let _ = window().location().set_hash(SIGN_IN_HASH);
     }
     spaces.look_for_invitations();
     true

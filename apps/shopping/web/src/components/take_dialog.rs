@@ -1,24 +1,19 @@
 //! Taking ingredients over from Kochen and Backen: choose by name, or come
-//! with a link from there, then deselect what is in the house. Recipes are
-//! read in their own app, here are only their names.
+//! with a link from there (apps of before they did it themselves), then
+//! deselect what is in the house. Recipes are read in their own app, here are
+//! only their names.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 
-use einkaufen_core::{
-    Dish, Need, all_meals, all_recipes, needs, planned_dishes, published_meal, published_recipe, short_day, take_over,
-};
+use einkaufen_core::{Dish, short_day};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use mahlzeiten_core::MealPlan;
 use recipes::shopping_link::ToShopping;
-use spaces_core::Error;
-use spaces_web::account::{ForeignSpace, read_spaces_of};
-use spaces_web::device::load_own_access;
-use spaces_web::store::open_data_store_of;
-use spaces_web::web_crypto::WebCrypto;
+use take_over::check::{Check, Taken};
+use take_over::sources::{Sources, load, load_problem, pick};
 
 use super::parts::{CloseButton, Modal};
-use crate::browser::{local_today, random_id};
+use crate::browser::local_today;
 use crate::list_ctx::use_list;
 
 /// Why the dialog is open: to choose here, or for something sent by another app.
@@ -31,88 +26,6 @@ pub enum Take {
 /// What waits to be taken over; the open list shows the dialog for it.
 #[derive(Clone, Copy)]
 pub struct Waiting(pub RwSignal<Option<Take>>);
-
-/// How often a dish is cooked; 0 leaves it out, so it can be taken over later.
-const FACTORS: [(f64, &str); 5] = [(0.0, "weglassen"), (0.5, "½×"), (1.0, "1×"), (1.5, "1½×"), (2.0, "2×")];
-
-/// The dishes of one household or book.
-#[derive(Clone, PartialEq)]
-struct Source {
-    title: String,
-    /// Only of a household.
-    planned: Vec<Dish>,
-    all: Vec<Dish>,
-}
-
-#[derive(Clone, PartialEq, Default)]
-struct Sources {
-    list: Vec<Source>,
-    problems: Vec<String>,
-}
-
-fn problem(app: &str, name: &str, error: &Error) -> String {
-    let name = if name.is_empty() { app.to_owned() } else { format!("{app} («{name}»)") };
-    format!("{name} lässt sich nicht lesen: {error}")
-}
-
-fn collect<D>(
-    app: &str,
-    spaces: Vec<ForeignSpace<D>>,
-    found: &mut Sources,
-    read: impl Fn(&str, &D) -> (Vec<Dish>, Vec<Dish>),
-) {
-    let several = spaces.len() > 1;
-    for space in spaces {
-        match space.content {
-            Ok(document) => {
-                let (planned, all) = read(&space.id, &document);
-                let title = if several { format!("{app} · {}", space.name) } else { app.to_owned() };
-                found.list.push(Source { title, planned, all });
-            }
-            Err(error) => found.problems.push(problem(app, &space.name, &error)),
-        }
-    }
-}
-
-/// Reads a recipe somebody published. It is not encrypted, but signed.
-async fn load_published(app: &str, space: &str, id: &str) -> Result<Option<Dish>, Error> {
-    let token = load_own_access().ok_or_else(|| Error::Other("Dafür musst du angemeldet sein.".into()))?;
-    if app == "meals" {
-        let store = open_data_store_of(&mahlzeiten_core::SPACE_APP, &token);
-        let found = mahlzeiten_core::storage::public_recipes::read_recipe(&*store, &WebCrypto, space, id).await?;
-        Ok(found.map(|r| published_meal(&r.recipe)))
-    } else {
-        let store = open_data_store_of(&backen_core::SPACE_APP, &token);
-        let found = backen_core::storage::public::read_recipe(&*store, &WebCrypto, space, id).await?;
-        Ok(found.map(|r| published_recipe(&r.recipe)))
-    }
-}
-
-/// Reads what can be chosen, or only the space something was sent from.
-async fn load(take: &Take, today: &str) -> Result<Sources, Error> {
-    let mut found = Sources::default();
-    if let Take::Sent(ToShopping::Published { app, space, id }) = take {
-        let all = load_published(app, space, id).await?.into_iter().collect();
-        found.list.push(Source { title: String::new(), planned: vec![], all });
-        return Ok(found);
-    }
-    let (app, only) = match take {
-        Take::Choose => (None, None),
-        Take::Sent(ToShopping::Planned { space }) => (Some("meals"), Some(space.as_str())),
-        Take::Sent(ToShopping::Recipe { app, space, .. } | ToShopping::Published { app, space, .. }) => {
-            (Some(app.as_str()), Some(space.as_str()))
-        }
-    };
-    if app.is_none_or(|a| a == "meals") {
-        let spaces = read_spaces_of::<MealPlan>(&mahlzeiten_core::SPACE_APP, only).await?;
-        collect("Kochen", spaces, &mut found, |id, plan| (planned_dishes(plan, id, today), all_meals(plan)));
-    }
-    if app.is_none_or(|a| a == "baking") {
-        let spaces = read_spaces_of::<backen_core::RecipeBook>(&backen_core::SPACE_APP, only).await?;
-        collect("Backen", spaces, &mut found, |_, book| (vec![], all_recipes(book)));
-    }
-    Ok(found)
-}
 
 #[derive(Clone, PartialEq)]
 enum Step {
@@ -252,135 +165,6 @@ fn Choose(
     }
 }
 
-/// Everything the dishes need, to deselect what is there.
-#[component]
-fn Check(dishes: Vec<Dish>, on_back: Option<Callback<()>>, #[prop(into)] on_close: Callback<()>) -> impl IntoView {
-    let ctx = use_list();
-    let dishes = StoredValue::new(dishes);
-    let factors = RwSignal::new(vec![1.0; dishes.with_value(Vec::len)]);
-    let scaled = move |factors: Vec<f64>| {
-        dishes.with_value(|d| d.iter().cloned().zip(factors).filter(|(_, factor)| *factor > 0.0).collect::<Vec<_>>())
-    };
-    let needed = Memo::new(move |_| {
-        let scaled = scaled(factors.get());
-        ctx.list.with(|list| needs(list, &scaled))
-    });
-    // Keys whose tick differs from the start: another factor keeps them.
-    let changed = RwSignal::new(HashSet::<String>::new());
-    let is_chosen = move |need: &Need| need.staple == changed.with(|c| c.contains(&need.key));
-    let count = move || needed.with(|n| n.iter().filter(|n| is_chosen(n)).count());
-
-    let take = move |_| {
-        let chosen: Vec<Need> = needed.with_untracked(|n| {
-            let changed = changed.get_untracked();
-            n.iter().filter(|n| n.staple == changed.contains(&n.key)).cloned().collect()
-        });
-        let scaled = scaled(factors.get_untracked());
-        ctx.edit_step(|list| take_over(list, &chosen, &scaled, &local_today(), random_id));
-        on_close.run(());
-    };
-    let dish_rows = dishes.with_value(|dishes| {
-        dishes
-            .iter()
-            .enumerate()
-            .map(|(i, dish)| {
-                let options = FACTORS
-                    .into_iter()
-                    .map(|(factor, label)| view! { <option value=factor.to_string() selected=factor == 1.0>{label}</option> })
-                    .collect_view();
-                let when = dish.planned.as_ref().map(|p| short_day(&p.entry.date));
-                let hint = [when, dish.hint().map(|h| format!("{h}: bitte selbst eintippen"))]
-                    .into_iter()
-                    .flatten()
-                    .collect::<Vec<_>>()
-                    .join(" · ");
-                view! {
-                    <li class="pick">
-                        <span class="pick__text">
-                            <span>{dish.name.clone()}</span>
-                            {(!hint.is_empty()).then(|| view! { <span class="pick__hint">{hint}</span> })}
-                        </span>
-                        {dish.has_ingredients().then(|| view! {
-                            <select aria-label=format!("Menge für {}", dish.name) on:change=move |ev| {
-                                let factor = event_target_value(&ev).parse().unwrap_or(1.0);
-                                factors.update(|f| f[i] = factor);
-                            }>{options}</select>
-                        })}
-                    </li>
-                }
-            })
-            .collect_view()
-    });
-    let rows = move |staple: bool| {
-        needed
-            .get()
-            .into_iter()
-            .filter(|n| n.staple == staple)
-            .map(|need| {
-                let checked = is_chosen(&need);
-                let mut lines: Vec<String> = vec![];
-                for (_, origin) in &need.parts {
-                    if !lines.contains(&origin.dish) {
-                        lines.push(origin.dish.clone());
-                    }
-                }
-                if need.on_list {
-                    lines.push("steht schon auf der Liste".to_owned());
-                }
-                let key = need.key.clone();
-                view! {
-                    <li>
-                        <label class="pick">
-                            <input type="checkbox" prop:checked=checked on:change=move |_| changed.update(|c| {
-                                if !c.remove(&key) {
-                                    c.insert(key.clone());
-                                }
-                            }) />
-                            <span class="pick__text">
-                                <span>{need.name}</span>
-                                <span class="pick__hint">{lines.join(" · ")}</span>
-                            </span>
-                            <span class="pick__side">{need.quantity}</span>
-                        </label>
-                    </li>
-                }
-            })
-            .collect_view()
-    };
-    let has_staples = move || needed.with(|n| n.iter().any(|n| n.staple));
-    let has_others = move || needed.with(|n| n.iter().any(|n| !n.staple));
-    view! {
-        <div class="take__body">
-            <section><ul class="picks">{dish_rows}</ul></section>
-            {move || has_others().then(|| view! {
-                <section>
-                    <h3>"Zutaten"</h3>
-                    <p class="muted">"Nimm weg, was noch da ist."</p>
-                    <ul class="picks">{move || rows(false)}</ul>
-                </section>
-            })}
-            {move || has_staples().then(|| view! {
-                <section>
-                    <h3>"Immer im Haus"</h3>
-                    <p class="muted">"Kommt nur auf die Liste, wenn du es ankreuzt."</p>
-                    <ul class="picks">{move || rows(true)}</ul>
-                </section>
-            })}
-        </div>
-        <div class="take__foot">
-            <button type="button" class="button button--primary" disabled=move || count() == 0 on:click=take>
-                {move || match count() {
-                    1 => "1 Artikel auf die Liste".to_owned(),
-                    n => format!("{n} Artikel auf die Liste"),
-                }}
-            </button>
-            {on_back.map(|back| view! {
-                <button type="button" class="button button--ghost" on:click=move |_| back.run(())>"Zurück"</button>
-            })}
-        </div>
-    }
-}
-
 #[component]
 pub fn TakeDialog(take: Take, #[prop(into)] on_close: Callback<()>) -> impl IntoView {
     let ctx = use_list();
@@ -390,49 +174,34 @@ pub fn TakeDialog(take: Take, #[prop(into)] on_close: Callback<()>) -> impl Into
     let chosen = RwSignal::new(BTreeMap::<String, Dish>::new());
     spawn_local(async move {
         let today = local_today();
-        let next = match load(&take, &today).await {
-            Err(Error::Offline) => Step::Failed(
-                "Ohne Verbindung lassen sich Kochen und Backen nicht lesen. Versuch es später noch einmal.".into(),
-            ),
-            Err(error) => Step::Failed(error.to_string()),
-            Ok(found) => match &take {
-                Take::Choose => {
-                    sources.try_set_value(found.clone());
-                    Step::Choose(found)
-                }
-                Take::Sent(_) if found.list.is_empty() => Step::Failed(
-                    found
-                        .problems
-                        .first()
-                        .cloned()
-                        .unwrap_or_else(|| "Das Rezept ist in deinem Konto nicht zu finden.".into()),
-                ),
-                Take::Sent(ToShopping::Planned { .. }) => {
-                    let planned = found.list.into_iter().flat_map(|s| s.planned);
-                    let planned: Vec<Dish> = planned.collect();
-                    if planned.is_empty() {
-                        Step::Nothing("Ab heute ist nichts geplant.")
-                    } else {
-                        let open =
-                            ctx.list.try_with_untracked(|l| planned.into_iter().filter(|d| !l.is_taken(d)).collect());
-                        match open {
-                            Some(open) if Vec::is_empty(&open) => Step::Nothing("Alles Geplante ist schon übernommen."),
-                            Some(open) => Step::Check(open),
-                            None => return,
-                        }
-                    }
-                }
-                Take::Sent(ToShopping::Recipe { id, .. } | ToShopping::Published { id, .. }) => {
-                    match found.list.into_iter().flat_map(|s| s.all).find(|d| d.id == *id) {
-                        Some(dish) if dish.has_ingredients() => Step::Check(vec![dish]),
-                        Some(_) => Step::Nothing("Das Rezept hat keine Zutaten als Text."),
-                        None => Step::Failed("Das Rezept gibt es nicht mehr.".into()),
+        let sent = match &take {
+            Take::Choose => None,
+            Take::Sent(sent) => Some(sent),
+        };
+        let next = match (load(sent, &today).await, sent) {
+            (Err(error), _) => Step::Failed(load_problem(&error)),
+            (Ok(found), None) => {
+                sources.try_set_value(found.clone());
+                Step::Choose(found)
+            }
+            (Ok(found), Some(sent)) => match pick(found, sent) {
+                Err(why) => Step::Failed(why),
+                Ok(dishes) => {
+                    let open = ctx.list.try_with_untracked(|l| dishes.into_iter().filter(|d| !l.is_taken(d)).collect());
+                    match open {
+                        Some(open) if Vec::is_empty(&open) => Step::Nothing("Alles Geplante ist schon übernommen."),
+                        Some(open) => Step::Check(open),
+                        None => return,
                     }
                 }
             },
         };
         step.try_set(next);
     });
+    let take_all = move |taken: Taken| {
+        ctx.edit_step(|list| taken.put_on(list));
+        on_close.run(());
+    };
     let back = choosing.then(|| Callback::new(move |()| step.set(Step::Choose(sources.get_value()))));
     let content = move || match step.get() {
         Step::Loading => {
@@ -445,7 +214,7 @@ pub fn TakeDialog(take: Take, #[prop(into)] on_close: Callback<()>) -> impl Into
         Step::Choose(sources) => {
             view! { <Choose sources chosen on_next=move |dishes| step.set(Step::Check(dishes)) /> }.into_any()
         }
-        Step::Check(dishes) => view! { <Check dishes on_back=back on_close /> }.into_any(),
+        Step::Check(dishes) => view! { <Check dishes list=ctx.list on_back=back on_take=take_all /> }.into_any(),
     };
     view! {
         <Modal label="Zutaten übernehmen" on_close>

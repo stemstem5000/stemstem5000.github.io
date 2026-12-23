@@ -9,7 +9,8 @@ use mahlzeiten_core::{
     set_entry, suggest_plan, swap_entries, toggle_pinned,
 };
 use recipes::shopping_link::ToShopping;
-use spaces_web::components::handover::{HandoverLink, use_handover};
+use take_over::send::ToListButton;
+use spaces_web::components::handover::use_handover;
 use spaces_web::components::info::Info;
 
 use super::parts::{MealPhoto, PhotoOf};
@@ -403,15 +404,18 @@ pub fn PlanView(#[prop(into)] on_go_to_meals: Callback<()>) -> impl IntoView {
         };
         format!("{open}{suggested}")
     };
-    // Einkaufen reads the online plan and takes over what is not on the list yet.
+    // What is not on the list yet, read from the online plan.
+    // A memo, so the open dialog stays when the plan changes.
+    let is_planned = Memo::new(move |_| {
+        ctx.today.with(|today| {
+            ctx.plan.with(|p| p.entries.iter().any(|e| e.date >= *today && e.kind == EntryKind::Meal))
+        })
+    });
     let to_list = move || {
         let handover = use_handover()?;
-        let is_planned = ctx.today.with(|today| {
-            ctx.plan.with(|p| p.entries.iter().any(|e| e.date >= *today && e.kind == EntryKind::Meal))
-        });
-        is_planned.then(|| {
-            let href = ToShopping::Planned { space: handover.space_id.get_value() }.href();
-            view! { <HandoverLink handover href label="Alles auf die Einkaufsliste" /> }
+        is_planned.get().then(|| {
+            let what = ToShopping::Planned { space: handover.space_id.get_value() };
+            view! { <ToListButton what handover label="Alles auf die Einkaufsliste" /> }
         })
     };
     let suggest = move |_| {

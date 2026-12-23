@@ -65,7 +65,8 @@ pub const TOPICS: &[Topic] = &[
             text(
                 "Eine genügt",
                 "Installiere nur die Startseite, von dort erreichst du alle Apps. Brauchst du eine App oft, kannst du \
-                 sie auf dieselbe Weise zusätzlich mit eigenem Symbol installieren.",
+                 sie auf dieselbe Weise mit eigenem Symbol installieren. Einzeln installiert bleibt sie für sich und \
+                 führt nicht zu den anderen Apps.",
             ),
             text(
                 "Nach dem Installieren abgemeldet?",

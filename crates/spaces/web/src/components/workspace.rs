@@ -105,13 +105,13 @@ fn expiry_notice() -> Option<String> {
     let (day, days) = expiring_access(&today)?;
     let date = format_day(&day);
     Some(if days < 0 {
-        format!("Dein Zugang ist am {date} abgelaufen. Bitte den Admin um einen neuen Zugangslink und füg ihn auf der Startseite ein.")
+        format!("Dein Zugang ist am {date} abgelaufen. Bitte den Admin um einen neuen Zugangslink und füg ihn in den Einstellungen ein.")
     } else if days == 0 {
-        "Dein Zugang läuft heute ab. Bitte den Admin um einen neuen Zugangslink und füg ihn auf der Startseite ein.".to_owned()
+        "Dein Zugang läuft heute ab. Bitte den Admin um einen neuen Zugangslink und füg ihn in den Einstellungen ein.".to_owned()
     } else {
         format!(
             "Dein Zugang läuft am {date} ab (in {days} Tagen). Bitte den Admin rechtzeitig um einen neuen \
-             Zugangslink und füg ihn auf der Startseite ein."
+             Zugangslink und füg ihn in den Einstellungen ein."
         )
     })
 }

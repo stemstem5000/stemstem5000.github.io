@@ -9,7 +9,7 @@ use backen_core::{RecipeBook, ValidationIssue};
 use leptos::prelude::*;
 use spaces_web::tabs::slide_marker;
 use leptos::task::spawn_local;
-use spaces_web::components::switcher::SpaceSwitcher;
+use spaces_web::components::app_menu::AppMenu;
 
 use super::recipe_list::RecipeList;
 use crate::book_ctx::BookCtx;
@@ -120,11 +120,10 @@ pub fn BookEditor(
         <main class="app">
             <header class="header">
                 <div class="header__title">
-                    <button type="button" class="button button--ghost" on:click=move |_| on_close.run(())>"← Start"</button>
                     {if switcher {
-                        view! { <h1 class="header__switcher"><SpaceSwitcher /></h1> }.into_any()
+                        view! { <AppMenu on_start=on_close /> }.into_any()
                     } else {
-                        view! { <h1>{move || title.get()}</h1> }.into_any()
+                        view! { <AppMenu title on_start=on_close start_label="Schliessen, zur Startseite" spaces=false /> }.into_any()
                     }}
                     {match status {
                         Some(status) => view! { <span class="header__status">{status.run()}</span> }.into_any(),

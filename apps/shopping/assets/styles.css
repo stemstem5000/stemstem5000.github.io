@@ -245,25 +245,6 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 }
 
 /* Several households on one device (spaces-web) */
-.header__switcher { margin: 0; font-size: 1.2rem; min-width: 0; }
-.space-switcher { position: relative; display: inline-flex; min-width: 0; max-width: 100%; }
-.space-switcher__name {
-  font-weight: 700; color: var(--text-primary); border: 1px solid transparent; border-radius: 10px;
-  padding: 2px 28px 2px 6px; margin-left: -6px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
-  background-position: right 12px center, right 7px center; background-size: 5px 5px; background-repeat: no-repeat;
-}
-/* The menu itself, invisible over the name: a click opens it. */
-.space-switcher__select {
-  position: absolute; inset: 0 0 0 -6px; width: calc(100% + 6px); opacity: 0; font: inherit; cursor: pointer;
-  appearance: none; -webkit-appearance: none;
-}
-.space-switcher:hover .space-switcher__name, .space-switcher:has(.space-switcher__select:focus-visible) .space-switcher__name {
-  border-color: var(--border); background-color: var(--surface-1);
-}
-.space-list { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
-.member-list { margin: 0; padding-left: 1.2rem; }
-@media (max-width: 640px) { .header__switcher { font-size: 1.05rem; } }
 
 /* Rename an online space: field and button in one row. */
 .rename-row { display: flex; gap: 8px; max-width: 520px; }
@@ -391,24 +372,6 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 /* Taking ingredients over from Kochen and Backen. */
 .take-open { align-self: stretch; min-height: 44px; }
 .sent-note { max-width: 640px; margin: 16px auto 0; }
-.take { display: flex; flex-direction: column; }
-.take > h2 { margin: 0; padding: 18px 70px 10px 22px; min-height: 58px; }
-.take__body { margin: 0; padding: 4px 22px 18px; display: flex; flex-direction: column; gap: 18px; }
-.take__body h3 { margin: 0 0 6px; font-size: 0.95rem; }
-.take__body section .muted { margin: 0 0 4px; }
-.take__all { width: 100%; min-height: 44px; margin-bottom: 6px; }
-.take__foot { position: sticky; bottom: 0; display: flex; gap: 8px; padding: 12px 22px; background: var(--surface-1); border-top: 1px solid var(--grid); }
-.take__foot .button { min-height: 44px; }
-.take__foot .button--primary { flex: 1; }
-.picks { list-style: none; margin: 0; padding: 0; }
-.picks > li + li { border-top: 1px solid var(--grid); }
-.pick { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 6px 0; }
-label.pick { cursor: pointer; }
-.pick--off { color: var(--text-secondary); cursor: default; }
-.pick input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
-.pick__text { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
-.pick__hint { font-size: 0.8rem; color: var(--text-secondary); line-height: 1.3; }
-.pick__side { text-align: right; color: var(--text-secondary); font-size: 0.9rem; font-variant-numeric: tabular-nums; }
 .origins { list-style: none; margin: 0; padding: 0; font-size: 0.9rem; display: flex; flex-direction: column; gap: 2px; }
 .origins strong { font-weight: 600; }
 

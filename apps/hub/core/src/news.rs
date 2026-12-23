@@ -16,6 +16,21 @@ pub struct News {
 pub const NEWS: &[News] = &[
     News {
         date: "2026-12-23",
+        app: "Alle Apps",
+        title: "Ein Menü oben links",
+        text: "Das Symbol der App oben links öffnet jetzt ein Menü: Dort wechselst du zwischen deinen Listen und Plänen und \
+               kommst zu deinem Konto und den Einstellungen. Auch die anderen Apps sind dort. Hast du eine App einzeln \
+               installiert, bleibt sie für sich und zeigt nur, was zu ihr gehört.",
+    },
+    News {
+        date: "2026-12-23",
+        app: "Kochen und Backen",
+        title: "Auf die Einkaufsliste, ohne die App zu wechseln",
+        text: "«Auf die Einkaufsliste» trägt die Zutaten jetzt direkt ein. Du wählst in Kochen oder Backen, was fehlt und \
+               auf welche Liste es soll, und kochst weiter.",
+    },
+    News {
+        date: "2026-12-23",
         app: "Einkaufen",
         title: "Apotheke, Bäckerei, Migros: Läden auf der Liste",
         text: "Unter «Läden» legst du an, wo ihr einkauft. Beim Artikel wählst du unter «⋯» den Laden, und die Liste merkt ihn \

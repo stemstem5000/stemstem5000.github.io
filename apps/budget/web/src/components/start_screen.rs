@@ -7,8 +7,9 @@ use leptos::task::spawn_local;
 use wasm_bindgen::JsValue;
 
 use spaces_core::AppMode;
+use spaces_web::components::app_menu::AppMenu;
 use spaces_web::components::gate::Starter;
-use spaces_web::components::start::{AccountCorner, BackToApps, online_cards};
+use spaces_web::components::start::{AccountCorner, online_cards};
 use spaces_web::mode::{ModeNote, SignedOutNote, use_mode};
 use spaces_web::state::Spaces;
 
@@ -165,8 +166,7 @@ pub fn StartScreen(
         <main class="app">
             <header class="header">
                 <div class="header__title">
-                    <BackToApps />
-                    <h1>"Budget"</h1>
+                    <AppMenu title=Signal::stored("Budget".to_owned()) />
                 </div>
                 <AccountCorner />
             </header>

@@ -13,6 +13,7 @@ pub mod editor;
 pub mod history;
 pub mod idb;
 pub mod invites;
+pub mod launch;
 pub mod mode;
 pub mod offline;
 pub mod state;

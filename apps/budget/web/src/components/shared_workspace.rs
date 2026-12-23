@@ -10,7 +10,7 @@ use spaces_web::tabs::slide_marker;
 use super::wizard::BudgetWizard;
 use leptos::task::spawn_local;
 use spaces_web::components::gate::Opened;
-use spaces_web::components::switcher::SpaceSwitcher;
+use spaces_web::components::app_menu::AppMenu;
 use spaces_web::components::workspace::{fold, more_tab, sync_notices, sync_status};
 use spaces_web::editor::SpaceEditor;
 
@@ -173,8 +173,7 @@ pub fn SharedWorkspace(
             <main class="app">
                 <header class="header">
                     <div class="header__title">
-                        <button type="button" class="button button--ghost" on:click=move |_| on_home.run(())>"← Start"</button>
-                        <h1 class="header__switcher"><SpaceSwitcher /></h1>
+                        <AppMenu on_start=on_home />
                         <span class="header__status">{sync_status(editor)}</span>
                     </div>
                     <nav class="tabs" role="tablist" node_ref=tab_row>

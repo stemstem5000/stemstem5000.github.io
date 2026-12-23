@@ -17,7 +17,7 @@ use crate::browser::{local_today, now_iso, scroll_to_top};
 use crate::file_access::download;
 use crate::photos::{PhotoContext, PhotoSource, collect_photos};
 use crate::plan_ctx::PlanCtx;
-use spaces_web::components::switcher::SpaceSwitcher;
+use spaces_web::components::app_menu::AppMenu;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tab {
@@ -138,11 +138,10 @@ pub fn PlanEditor(
         <main class="app">
             <header class="header">
                 <div class="header__title">
-                    <button type="button" class="button button--ghost" on:click=move |_| on_close.run(())>"← Start"</button>
                     {if switcher {
-                        view! { <h1 class="header__switcher"><SpaceSwitcher /></h1> }.into_any()
+                        view! { <AppMenu on_start=on_close /> }.into_any()
                     } else {
-                        view! { <h1>{move || title.get()}</h1> }.into_any()
+                        view! { <AppMenu title on_start=on_close start_label="Schliessen, zur Startseite" spaces=false /> }.into_any()
                     }}
                     // The save indicator says enough about the mode; without it, the label does.
                     {match status {
