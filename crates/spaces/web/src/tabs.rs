@@ -54,6 +54,11 @@ fn frame(transform: &str, width: &str, height: &str) -> JsValue {
 fn place(row: &Element, slide: bool) {
     let Ok(Some(active)) = row.query_selector(".tab--active") else { return };
     let active: HtmlElement = active.unchecked_into();
+    // The row is hidden while typing on a phone: nothing to measure. Until the marker
+    // was placed once, the active tab has a background of its own.
+    if active.offset_width() == 0 {
+        return;
+    }
     let row: &HtmlElement = row.unchecked_ref();
     let Some(marker) = marker_of(row) else { return };
     let style = marker.style();
