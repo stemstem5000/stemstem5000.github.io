@@ -272,6 +272,10 @@ pub struct Assumptions {
     /// it is what the person lives on; see [`crate::drawdown::need_monthly`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub monthly_withdrawal: Option<f64>,
+    /// In retirement: the withdrawal stays the same in francs. Otherwise it rises so that
+    /// the person can always afford the same. Only in files where it is on.
+    #[serde(default, skip_serializing_if = "is_no")]
+    pub withdrawal_stays_same: bool,
     /// In retirement, only in plans from when the need was entered instead of the
     /// withdrawal: spending per month in today's money, averaged over the year.
     #[serde(default, skip_serializing_if = "Option::is_none")]

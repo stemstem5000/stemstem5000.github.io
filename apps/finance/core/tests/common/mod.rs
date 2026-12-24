@@ -45,6 +45,7 @@ pub fn test_plan() -> FinancialPlan {
             phase: Phase::Working,
             birth_year: None,
             monthly_withdrawal: None,
+            withdrawal_stays_same: false,
             monthly_need: None,
             plan_until_age: None,
         },

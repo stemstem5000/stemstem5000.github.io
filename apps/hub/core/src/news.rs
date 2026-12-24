@@ -20,7 +20,8 @@ pub const NEWS: &[News] = &[
         title: "Pensioniert: Wächst oder schrumpft dein Vermögen?",
         text: "Im Ruhestand trägst du jetzt AHV, Pensionskasse und deine Entnahme aus dem Vermögen ein: Zusammen lebst du \
                davon. Die App zeigt, ob dein Vermögen dabei wächst, gleich bleibt oder schrumpft, und wenn es schrumpft, \
-               bis wann es reicht. Bestehende Pläne werden übernommen.",
+               bis wann es reicht. Du wählst, ob die Entnahme mit der Inflation steigt oder gleich bleibt. Bestehende \
+               Pläne werden übernommen.",
     },
     News {
         date: "2026-12-24",

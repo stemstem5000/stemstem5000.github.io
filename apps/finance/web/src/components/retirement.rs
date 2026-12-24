@@ -113,15 +113,20 @@ pub fn DrawdownStatus(drawdown: Drawdown, wealth: f64) -> impl IntoView {
                     <span class="legend__swatch coverage__part--state"></span>
                     "AHV + PK " <strong>{format_chf(d.pensions_monthly)}</strong>
                     <Info about="AHV + PK">
-                        "Die 13. AHV-Rente ist auf die Monate verteilt. AHV und Entnahme steigen mit der Inflation, damit du dir "
-                        "immer gleich viel leisten kannst. Die PK-Rente bleibt gleich hoch und verliert jedes Jahr an "
-                        "Kaufkraft: Das gleicht dein Vermögen aus, die Entnahme wächst also mit den Jahren. Steuern sind nicht "
-                        "eingerechnet."
+                        "Die 13. AHV-Rente ist auf die Monate verteilt. Die AHV steigt mit der Inflation. Die PK-Rente bleibt "
+                        "gleich hoch und verliert jedes Jahr an Kaufkraft"
+                        {if d.withdrawal_stays_same { ". " } else { "; das gleicht die Entnahme aus. " }}
+                        "Steuern sind nicht eingerechnet."
                     </Info>
                 </li>
                 <li>
                     <span class="legend__swatch coverage__part--own"></span>
                     "aus dem Vermögen " <strong>{format_chf(d.withdrawal_monthly)}</strong>
+                    {(d.withdrawal_monthly > 0.0).then(|| view! {
+                        <span class="pension__share">
+                            {if d.withdrawal_stays_same { "bleibt gleich" } else { "steigt mit der Inflation" }}
+                        </span>
+                    })}
                 </li>
             </ul>
             {(reserve > 0.5).then(|| view! {

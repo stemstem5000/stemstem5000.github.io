@@ -95,6 +95,26 @@ fn the_need_is_the_pensions_and_what_is_taken_from_the_wealth() {
 }
 
 #[test]
+fn a_withdrawal_that_stays_the_same_takes_the_same_francs_every_year() {
+    let mut plan = retired(300_000.0, 0.02, 0.02, 95.0);
+    let rising = result(&plan);
+    plan.assumptions.withdrawal_stays_same = true;
+    let same = result(&plan);
+    let taken = |d: &Drawdown, i: usize| d.rows[i].flows.unwrap().withdrawal;
+    assert_close(taken(&same, 1), 12_000.0, 4);
+    assert_close(taken(&same, 20), 12_000.0, 4);
+    assert!(taken(&rising, 1) > 12_000.0);
+    // The pensions develop as before, and the money lasts longer.
+    assert_eq!(same.rows[5].flows.unwrap().pensions, rising.rows[5].flows.unwrap().pensions);
+    assert!(same.available_at_end > rising.available_at_end);
+    assert!(same.max_withdrawal() > rising.max_withdrawal());
+    // Only in the file once it is on.
+    let json = serde_json::to_value(&plan).unwrap();
+    assert_eq!(json["assumptions"]["withdrawalStaysSame"], true);
+    assert!(serde_json::to_value(test_plan()).unwrap()["assumptions"].get("withdrawalStaysSame").is_none());
+}
+
+#[test]
 fn living_on_the_pensions_alone_is_no_shortfall() {
     let mut plan = retired(0.0, 0.0, 0.02, 95.0);
     plan.assumptions.monthly_withdrawal = Some(0.0);

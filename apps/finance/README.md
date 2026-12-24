@@ -67,8 +67,8 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
   schrumpft, und beim Schrumpfen, bis wann es reicht, auch über dieses Alter hinaus (höchstens bis 110).
   Dazu, wie viel man höchstens entnehmen kann, damit es erhalten bleibt oder reicht. Pläne von früher mit
   einem Bedarf statt einer Entnahme gelten weiter: Die Entnahme ist dort, was die Renten nicht decken.
-  Bedarf und AHV steigen mit der Inflation, die
-  PK-Rente nicht. Entnommen wird anteilig aus allen Anlagen zu Beginn des Jahres; ein Überschuss
+  Bedarf und AHV steigen mit der Inflation, die PK-Rente nicht. Ohne Haken bei «Entnahme steigt mit der
+  Inflation» bleibt die Entnahme in Franken gleich, und der Bedarf ist, was Renten und Entnahme ergeben. Entnommen wird anteilig aus allen Anlagen zu Beginn des Jahres; ein Überschuss
   der Renten wird nicht gespart. Nicht gerechnet: Paare, Steuern, einmalige Ausgaben, eine
   AHV-Rente, die erst später beginnt.
 - **Notgroschen** (`core/src/emergency_fund.rs`): Fester Teil jedes Plans, ohne Umbenennen oder

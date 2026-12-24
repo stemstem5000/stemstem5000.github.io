@@ -299,6 +299,9 @@ fn RetiredAssumptions(editor: PlanDraft) -> impl IntoView {
                         // Replaces the need of an older plan.
                         a.monthly_need = None;
                     })}
+                {setting(editor, "Entnahme steigt mit der Inflation",
+                    "Angehakt: Du kannst dir jedes Jahr gleich viel leisten. Die Entnahme steigt mit den Preisen und gleicht auch aus, dass die PK-Rente an Kaufkraft verliert. Sonst nimmst du jedes Jahr gleich viele Franken: Das Vermögen hält länger, aber du kannst dir mit der Zeit weniger leisten.",
+                    |a| !a.withdrawal_stays_same, |a, v| a.withdrawal_stays_same = !v)}
                 {move || draft.with(|p| need_monthly(&p.assumptions)).filter(|need| need.is_finite()).map(|need| view! {
                     <p class="form-total" role="status">
                         "Zusammen " <strong>{format_chf(need)}</strong> " pro Monat"

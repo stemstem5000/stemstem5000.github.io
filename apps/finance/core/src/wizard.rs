@@ -134,6 +134,7 @@ pub fn plan_from_wizard(answers: &WizardAnswers, current_year: i32) -> Financial
             phase: Phase::Working,
             birth_year: Some(f64::from(answers.birth_year)),
             monthly_withdrawal: None,
+            withdrawal_stays_same: false,
             monthly_need: None,
             plan_until_age: None,
         },

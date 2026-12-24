@@ -3,7 +3,8 @@
 //! wealth grow, stay or shrink, and if it shrinks, until when does it last?
 //!
 //! Year by year until the planned age:
-//! - The need rises with inflation.
+//! - The need rises with inflation, unless the withdrawal is to stay the same in francs:
+//!   then the need is what the pensions of the year and that amount add up to.
 //! - AHV rises with inflation too (it is adjusted to prices and wages). The PK
 //!   pension stays the same in francs, as most Pensionskassen do not adjust running
 //!   pensions, so it loses purchasing power.
@@ -82,6 +83,8 @@ pub struct Drawdown {
     pub pensions_monthly: f64,
     /// Taken from the assets per month today.
     pub withdrawal_monthly: f64,
+    /// Whether that amount stays the same in francs instead of rising with inflation.
+    pub withdrawal_stays_same: bool,
     /// The most that can be spent per month, in today's money, so that it lasts until `until_age`.
     pub max_monthly: f64,
     /// The most that can be taken from the assets per month without the wealth shrinking
@@ -175,8 +178,12 @@ impl Simulation<'_> {
         for i in 0..=self.years {
             let years = f64::from(i);
             let months = if i == 0 { self.months } else { 12.0 };
-            let need = need_monthly * growth_factor(self.a.inflation, years) * months;
             let pensions = pensions_monthly(self.a, years) * months;
+            let need = if self.a.withdrawal_stays_same {
+                pensions + (need_monthly - pensions_monthly(self.a, 0.0)).max(0.0) * months
+            } else {
+                need_monthly * growth_factor(self.a.inflation, years) * months
+            };
             let wanted = (need - pensions).max(0.0);
             let available = sum(pots.iter().filter(|p| p.spendable).map(|p| p.balance));
             let withdrawal = wanted.min(available);
@@ -354,6 +361,7 @@ pub(crate) fn draw_down_with(plan: &FinancialPlan, as_of: CalendarDate, loss: Lo
         need_monthly,
         pensions_monthly: pensions,
         withdrawal_monthly: need_monthly - pensions,
+        withdrawal_stays_same: a.withdrawal_stays_same,
         max_monthly,
         keeping_withdrawal,
         available,

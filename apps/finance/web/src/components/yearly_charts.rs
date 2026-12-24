@@ -536,8 +536,13 @@ pub fn NeedCard(drawdown: Drawdown) -> impl IntoView {
     Some(view! {
         <section class="card">
             <h2>"Wovon du lebst" <Info about="Wovon du lebst">
-                "Renten und Entnahme pro Jahr, in Franken des jeweiligen Jahres. Bedarf und AHV steigen mit der Inflation, die "
-                "PK-Rente nicht: Darum kommt mit der Zeit mehr aus dem Vermögen."
+                "Renten und Entnahme pro Jahr, in Franken des jeweiligen Jahres. Die AHV steigt mit der Inflation, die "
+                "PK-Rente nicht. "
+                {if drawdown.withdrawal_stays_same {
+                    "Aus dem Vermögen kommt jedes Jahr gleich viel."
+                } else {
+                    "Damit du dir gleich viel leisten kannst, kommt mit der Zeit mehr aus dem Vermögen."
+                }}
             </Info></h2>
             <p class="chart-case">{sentence}</p>
             <StackedBars label="Bedarf pro Jahr, gedeckt aus Renten und Vermögen" bars />

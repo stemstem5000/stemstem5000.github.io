@@ -36,6 +36,7 @@ pub fn create_empty_plan(current_year: i32) -> FinancialPlan {
             phase: Phase::Working,
             birth_year: None,
             monthly_withdrawal: None,
+            withdrawal_stays_same: false,
             monthly_need: None,
             plan_until_age: None,
         },
