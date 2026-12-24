@@ -19,7 +19,10 @@
 use crate::math::{growth_factor, safe_divide, sum};
 use crate::pensions::{AHV_PAYMENTS_PER_YEAR, PENSION_FUND_PAYMENTS_PER_YEAR};
 use crate::plan::{Amounts, Asset, AssetCategory, Assumptions, CalendarDate, FinancialPlan, Phase};
-use crate::projection::{LossOf, RowKind, remaining_contribution_months};
+use crate::projection::{RowKind, remaining_contribution_months};
+
+/// The share an asset loses in the first full year; None: it brings its expected return.
+type LossOf<'a> = &'a dyn Fn(&Asset) -> Option<f64>;
 
 /// Shortfalls below this many francs a year are rounding.
 const TOLERANCE: f64 = 0.01;

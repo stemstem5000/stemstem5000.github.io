@@ -1,14 +1,15 @@
 //! «Szenarien»: the plan as bear, base and bull case and without investing, and stress tests.
 
-use finanzapp_core::scenarios::HIGHER_INFLATION;
+use finanzapp_core::scenarios::{HIGHER_INFLATION, RECOVERY_YEARS};
 use finanzapp_core::{
-    Asset, FinancialPlan, OLDEST_AGE, Outcome, PlanEvaluation, Risk, Scenario, Trend, run_scenario,
+    Asset, FinancialPlan, OLDEST_AGE, Outcome, PlanEvaluation, Risk, Scenario, Shock, Trend, run_scenario, run_shock,
+    shock_years,
 };
 use leptos::prelude::*;
 
 use super::info::{Info, More};
 use super::overview::StatusIcon;
-use crate::browser::{format_chf, format_percent, today};
+use crate::browser::{format_chf, format_percent, format_signed_amount, today};
 
 pub fn name(scenario: Scenario) -> &'static str {
     match scenario {
@@ -108,11 +109,69 @@ fn assumptions_table(assets: &[Asset]) -> impl IntoView + use<> {
     }
 }
 
+/// A crash or the end of crypto at different moments of working life, with and without
+/// recovery; None if there is only one moment left.
+fn moments_table(plan: &FinancialPlan) -> Option<impl IntoView + use<>> {
+    let years = shock_years(plan);
+    if years.len() < 2 {
+        return None;
+    }
+    let crypto = Scenario::stress_tests(plan).contains(&Scenario::CryptoWorthless);
+    let columns: Vec<(&str, Scenario, bool)> = [
+        ("Crash ohne Erholung", Scenario::Crash, false),
+        ("Crash mit Erholung", Scenario::Crash, true),
+        ("Krypto auf null", Scenario::CryptoWorthless, false),
+    ]
+    .into_iter()
+    .filter(|(_, scenario, _)| crypto || *scenario != Scenario::CryptoWorthless)
+    .collect();
+    let cell = |scenario, year, recovers| match run_shock(plan, Shock { scenario, year, recovers }, today()) {
+        Outcome::Working { coverage, surplus_monthly } => Some(view! {
+            <td class="num">
+                <strong>{format!("{:.0}%", (coverage * 100.0).floor())}</strong>
+                <span class="cell-detail" class:negative=surplus_monthly < 0.0>{format_signed_amount(surplus_monthly)}</span>
+            </td>
+        }),
+        Outcome::Retired { .. } => None,
+    };
+    let (now, retirement) = (plan.assumptions.current_year(), plan.assumptions.retirement_year());
+    let rows = years
+        .iter()
+        .map(|&year| {
+            let when = match year - now {
+                _ if year == retirement - 1 => "zuletzt".to_owned(),
+                1 => "in 1 Jahr".to_owned(),
+                n => format!("in {n} Jahren"),
+            };
+            let cells = columns.iter().map(|&(_, scenario, recovers)| cell(scenario, year, recovers)).collect_view();
+            view! { <tr><td>{year} <span class="cell-detail">{when}</span></td>{cells}</tr> }
+        })
+        .collect_view();
+    let heads = columns.iter().map(|&(title, ..)| view! { <th class="num">{title}</th> }).collect_view();
+    Some(view! {
+        <p class="muted">
+            "So viel vom Bedarf ist gedeckt, je nachdem, in welchem Jahr es passiert. Darunter Reserve oder Lücke in CHF pro Monat."
+        </p>
+        <div class="table-scroll">
+            <table class="table moments-table">
+                <thead><tr><th>"Jahr"</th>{heads}</tr></thead>
+                <tbody>{rows}</tbody>
+            </table>
+        </div>
+        <p class="muted scenarios__note">
+            "Ein früher Verlust trifft nur, was bis dahin gespart ist. Mit Erholung sind Aktien und gemischte Anlagen nach "
+            {RECOVERY_YEARS} " Jahren wieder auf dem Stand vor dem Crash, danach gilt wieder deine Rendite. Das ist eine "
+            "Annahme: Es kann auch länger dauern. Einzelne Aktien und Krypto erholen sich in dieser Rechnung nicht."
+            {crypto.then_some(" Ist Krypto auf null, legst du die Sparrate dafür zur Seite, ohne Rendite.")}
+        </p>
+    })
+}
+
 /// Nothing without a need or without money to live off: then there is nothing to compare.
 #[component]
 pub fn ScenariosCard(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluation)>) -> impl IntoView {
     // Outside the content, so what is unfolded stays so when the figures change.
-    let assumptions_open = RwSignal::new(false);
+    let (moments_open, assumptions_open) = (RwSignal::new(false), RwSignal::new(false));
     move || {
         evaluated.with(|(plan, evaluation)| {
             let comparable = match &evaluation.drawdown {
@@ -144,6 +203,7 @@ pub fn ScenariosCard(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluat
                 view! { <ul class="scenarios">{rows.collect_view()}</ul> }
             };
             let assumptions = assumptions_table(&plan.assets);
+            let moments = (!retired).then(|| moments_table(plan)).flatten();
             let moment = if retired { "gleich im nächsten Jahr" } else { "im letzten Jahr vor der Pensionierung" };
             Some(view! {
                 <section class="card">
@@ -155,6 +215,11 @@ pub fn ScenariosCard(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluat
                     <h3>"Belastungsproben"</h3>
                     <p class="muted">"Dein Base Case, wenn eine einzelne Sache schiefgeht. Verluste kommen " {moment} "."</p>
                     {list(&Scenario::stress_tests(plan))}
+                    {moments.map(|table| view! {
+                        <More title="Wenn es früher passiert" detail="Verschiedene Jahre, mit und ohne Erholung" open=moments_open>
+                            {table}
+                        </More>
+                    })}
                     <More title="Womit gerechnet wird" detail="Rendite und Crash pro Anlage" open=assumptions_open>
                     {assumptions}
                     <p class="muted scenarios__note">

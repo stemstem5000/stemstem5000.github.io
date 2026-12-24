@@ -6,6 +6,10 @@ use crate::plan::{Asset, CalendarDate, FinancialPlan, Risk};
 use crate::projection::{Projection, project_wealth_with};
 use crate::summary::summarize_plan;
 
+/// Years a broad stock market takes after a crash to be back where it was. Rounded
+/// assumption: with dividends it took about six years after 2007, longer after 2000.
+pub const RECOVERY_YEARS: i32 = 6;
+
 /// Percentage points the inflation is higher.
 pub const HIGHER_INFLATION: f64 = 0.015;
 
@@ -130,11 +134,67 @@ fn plan_under(plan: &FinancialPlan, scenario: Scenario) -> FinancialPlan {
     plan
 }
 
+/// A loss in working life in a year of choice.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Shock {
+    /// [`Scenario::Crash`] or [`Scenario::CryptoWorthless`].
+    pub scenario: Scenario,
+    pub year: i32,
+    /// Whether broad investments are back where they were after [`RECOVERY_YEARS`]. Single
+    /// stocks and crypto are not: nobody can count on that.
+    pub recovers: bool,
+}
+
+impl Shock {
+    /// The factor on the balance of an asset in a year that is not as expected.
+    fn growth(self, asset: &Asset, year: i32) -> Option<f64> {
+        let left = 1.0 - self.scenario.loss(asset)?;
+        let expected = 1.0 + asset.expected_return;
+        match year - self.year {
+            ..0 => None,
+            0 => Some(left),
+            // What went into crypto is put aside from then on, without a return.
+            _ if self.scenario == Scenario::CryptoWorthless => Some(1.0),
+            1..=RECOVERY_YEARS if self.recovers && matches!(asset.risk(), Risk::Mixed | Risk::Stocks) => {
+                Some((1.0 / left).powf(1.0 / f64::from(RECOVERY_YEARS)).max(expected))
+            }
+            _ => None,
+        }
+    }
+}
+
+/// Moments to compare a shock at: next year, halfway, five years before the last year
+/// before retirement, and that year. Fewer if they coincide.
+pub fn shock_years(plan: &FinancialPlan) -> Vec<i32> {
+    let (first, last) = (plan.assumptions.current_year() + 1, plan.assumptions.retirement_year() - 1);
+    let mut years: Vec<i32> =
+        [first, i32::midpoint(first, last), last - 5, last].into_iter().filter(|y| (first..=last).contains(y)).collect();
+    years.sort_unstable();
+    years.dedup();
+    years
+}
+
+/// How a (validated) plan of working life ends with a shock.
+pub fn run_shock(plan: &FinancialPlan, shock: Shock, as_of: CalendarDate) -> Outcome {
+    let plan = plan_under(plan, shock.scenario);
+    let projection = project_wealth_with(&plan, as_of, &|asset, year| shock.growth(asset, year));
+    working_outcome(&plan, &projection)
+}
+
+fn working_outcome(plan: &FinancialPlan, projection: &Projection) -> Outcome {
+    let pension = summarize_plan(plan, projection).pension;
+    Outcome::Working { coverage: pension.coverage, surplus_monthly: pension.surplus_monthly }
+}
+
 fn course_of(plan: &FinancialPlan, scenario: Scenario, as_of: CalendarDate) -> Course {
     let loss = |asset: &Asset| scenario.loss(asset);
     match draw_down_with(plan, as_of, &loss) {
         Some(drawdown) => Course::Retired(drawdown),
-        None => Course::Working(project_wealth_with(plan, as_of, &loss)),
+        None => {
+            // The worst moment: the most money is invested and no time is left to recover.
+            let shock = Shock { scenario, year: plan.assumptions.retirement_year() - 1, recovers: false };
+            Course::Working(project_wealth_with(plan, as_of, &|asset, year| shock.growth(asset, year)))
+        }
     }
 }
 
@@ -150,9 +210,6 @@ pub fn run_scenario(plan: &FinancialPlan, scenario: Scenario, as_of: CalendarDat
         Course::Retired(d) => {
             Outcome::from(&d)
         }
-        Course::Working(projection) => {
-            let pension = summarize_plan(&plan, &projection).pension;
-            Outcome::Working { coverage: pension.coverage, surplus_monthly: pension.surplus_monthly }
-        }
+        Course::Working(projection) => working_outcome(&plan, &projection),
     }
 }

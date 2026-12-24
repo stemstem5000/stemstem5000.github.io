@@ -17,6 +17,13 @@ pub const NEWS: &[News] = &[
     News {
         date: "2026-12-24",
         app: "Finanzen",
+        title: "Crash früher oder später?",
+        text: "Unter den Belastungsproben kannst du «Wenn es früher passiert» aufklappen: Du siehst, was ein Crash oder \
+               wertloses Krypto in verschiedenen Jahren ausmacht, und wie es aussieht, wenn sich die Börse wieder erholt.",
+    },
+    News {
+        date: "2026-12-24",
+        app: "Finanzen",
         title: "Pensioniert: Wächst oder schrumpft dein Vermögen?",
         text: "Im Ruhestand trägst du jetzt AHV, Pensionskasse und deine Entnahme aus dem Vermögen ein: Zusammen lebst du \
                davon. Die App zeigt, ob dein Vermögen dabei wächst, gleich bleibt oder schrumpft, und wenn es schrumpft, \

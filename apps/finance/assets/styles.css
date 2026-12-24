@@ -395,6 +395,7 @@ p.pension__next { padding: 10px 14px; }
 .scenarios + h3 { margin-top: 20px; }
 .card--gain { border: 2px solid var(--good); }
 .card--loss { border: 2px solid var(--critical); }
+.moments-table th { white-space: normal; vertical-align: bottom; }
 .scenario-table td:first-child { white-space: normal; }
 .scenarios__note { margin: 12px 0 0; font-size: 0.85rem; }
 

@@ -71,8 +71,9 @@ pub struct Projection {
     pub target_wealth: f64,
 }
 
-/// The share an asset loses in the one year of a crash; None: it brings its expected return.
-pub(crate) type LossOf<'a> = &'a dyn Fn(&Asset) -> Option<f64>;
+/// What is left of an asset's balance after a year, as a factor, in a year that is not as
+/// expected; None: it is.
+pub(crate) type GrowthOf<'a> = &'a dyn Fn(&Asset, i32) -> Option<f64>;
 
 struct BalanceRow {
     year: i32,
@@ -113,16 +114,14 @@ fn balances_from(assets: &[Asset], value_of: impl Fn(&Asset) -> f64) -> Amounts 
     assets.iter().map(|asset| (asset.id.clone(), value_of(asset))).collect()
 }
 
-fn build_balance_rows(plan: &FinancialPlan, as_of: CalendarDate, loss: LossOf) -> Vec<BalanceRow> {
+fn build_balance_rows(plan: &FinancialPlan, as_of: CalendarDate, unexpected: GrowthOf) -> Vec<BalanceRow> {
     let assets = &plan.assets;
     let current_year = plan.assumptions.current_year();
     let retirement_year = plan.assumptions.retirement_year();
 
     // What is left after the year of an asset's balance at its start.
-    let growth = |a: &Asset, year: i32| match loss(a) {
-        Some(loss) if year == retirement_year - 1 => 1.0 - loss,
-        _ if year == current_year => 1.0,
-        _ => 1.0 + a.expected_return,
+    let growth = |a: &Asset, year: i32| {
+        unexpected(a, year).unwrap_or(if year == current_year { 1.0 } else { 1.0 + a.expected_return })
     };
 
     let mut history: Vec<_> = plan.history.iter().filter(|s| s.year < current_year).collect();
@@ -154,12 +153,11 @@ fn build_balance_rows(plan: &FinancialPlan, as_of: CalendarDate, loss: LossOf) -
 }
 
 pub fn project_wealth(plan: &FinancialPlan, as_of: CalendarDate) -> Projection {
-    project_wealth_with(plan, as_of, &|_| None)
+    project_wealth_with(plan, as_of, &|_, _| None)
 }
 
-/// [`project_wealth`] with the losses of a crash in the last year before retirement:
-/// the worst moment, as the most money is invested and no time is left to recover.
-pub(crate) fn project_wealth_with(plan: &FinancialPlan, as_of: CalendarDate, loss: LossOf) -> Projection {
+/// [`project_wealth`] with some years that are not as expected, like a crash.
+pub(crate) fn project_wealth_with(plan: &FinancialPlan, as_of: CalendarDate, unexpected: GrowthOf) -> Projection {
     let assets = &plan.assets;
     let a = &plan.assumptions;
     let last_year = a.retirement_year() - 1;
@@ -171,7 +169,7 @@ pub(crate) fn project_wealth_with(plan: &FinancialPlan, as_of: CalendarDate, los
     let cash_ids = ids_where(AssetCategory::Cash);
     let planned_contribution = total_annual_contribution(assets);
 
-    let balance_rows = build_balance_rows(plan, as_of, loss);
+    let balance_rows = build_balance_rows(plan, as_of, unexpected);
     let target_wealth = sum(balance_rows.last().expect("at least one row").balances.values().copied());
 
     let mut rows: Vec<ProjectionRow> = Vec::with_capacity(balance_rows.len());
