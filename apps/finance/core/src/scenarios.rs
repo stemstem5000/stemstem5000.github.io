@@ -23,8 +23,6 @@ pub enum Scenario {
     /// One year with heavy losses at the worst moment, then the expected returns
     /// again, without making up for the loss.
     Crash,
-    /// Like the crash, with losses as they happen once in a century.
-    CenturyCrash,
     /// Crypto becomes worthless at the worst moment; everything else goes as expected.
     CryptoWorthless,
 }
@@ -32,21 +30,18 @@ pub enum Scenario {
 impl Scenario {
     /// How the returns turn out over the years, compared with not investing at all.
     pub const CASES: [Scenario; 4] = [Self::SavingOnly, Self::Bear, Self::Base, Self::Bull];
-    /// Single things going wrong, with the expected returns otherwise.
-    pub const STRESS_TESTS: [Scenario; 2] = [Self::HigherInflation, Self::Crash];
-
-    /// Very rare events; the end of crypto only for a plan with crypto in it.
-    pub fn extreme_events(plan: &FinancialPlan) -> Vec<Scenario> {
+    /// Single things going wrong, with the expected returns otherwise; the end of crypto
+    /// only for a plan with crypto in it.
+    pub fn stress_tests(plan: &FinancialPlan) -> Vec<Scenario> {
         let has_crypto =
             plan.assets.iter().any(|a| a.risk() == Risk::Crypto && (a.balance > 0.0 || a.monthly_contribution > 0.0));
-        [Self::CenturyCrash].into_iter().chain(has_crypto.then_some(Self::CryptoWorthless)).collect()
+        [Self::HigherInflation, Self::Crash].into_iter().chain(has_crypto.then_some(Self::CryptoWorthless)).collect()
     }
 
     /// The share an asset loses in the year things go wrong; None: that year is like any other.
     pub fn loss(self, asset: &Asset) -> Option<f64> {
         match self {
             Scenario::Crash => Some(asset.risk().crash_loss()),
-            Scenario::CenturyCrash => Some(asset.risk().century_crash_loss()),
             Scenario::CryptoWorthless => (asset.risk() == Risk::Crypto).then_some(1.0),
             _ => None,
         }

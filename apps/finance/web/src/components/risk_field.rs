@@ -17,27 +17,17 @@ pub fn RiskField(
     path: MaybeProp<String>,
 ) -> impl IntoView {
     let risk = move || chosen.get().unwrap_or_else(|| estimate.get());
-    let consequence = move || {
-        let percent = |loss: f64| format!("{:.0}%", loss * 100.0);
-        match risk() {
-            Risk::Account => "Verliert auch in einem Crash nichts.".to_owned(),
-            Risk::Crypto => {
-                format!("Verlust im Crash {}, im Extremfall alles.", percent(Risk::Crypto.crash_loss()))
-            }
-            risk => format!(
-                "Verlust im Crash {}, im Extremfall {}.",
-                percent(risk.crash_loss()),
-                percent(risk.century_crash_loss())
-            ),
-        }
+    let consequence = move || match risk().crash_loss() {
+        0.0 => "Verliert auch in einem Crash nichts.".to_owned(),
+        loss => format!("Verlust im Crash {:.0}%.", loss * 100.0),
     };
     view! {
         <div class="field risk-field">
             <span class="field__label">
                 "Einstufung"
                 <Info about="Einstufung">
-                    "Was für eine Anlage ist das, und wie stark schwankt sie? Danach richten sich Bear und Bull Case, die "
-                    "Belastungsproben und die Extremereignisse. Krypto erkennt die App am Namen, zum Beispiel «Bitcoin» oder "
+                    "Was für eine Anlage ist das, und wie stark schwankt sie? Danach richten sich Bear und Bull Case und die "
+                    "Belastungsproben. Krypto erkennt die App am Namen, zum Beispiel «Bitcoin» oder "
                     "«ETH», den Rest schätzt sie aus der Rendite. Einzelne Aktien wählst du selbst."
                 </Info>
             </span>

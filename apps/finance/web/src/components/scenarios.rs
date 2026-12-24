@@ -1,4 +1,4 @@
-//! «Szenarien»: the plan as bear, base and bull case and without investing, stress tests and extreme events.
+//! «Szenarien»: the plan as bear, base and bull case and without investing, and stress tests.
 
 use finanzapp_core::scenarios::HIGHER_INFLATION;
 use finanzapp_core::{Asset, FinancialPlan, Outcome, PlanEvaluation, Risk, Scenario, run_scenario};
@@ -16,7 +16,6 @@ pub fn name(scenario: Scenario) -> &'static str {
         Scenario::Bull => "Bull Case",
         Scenario::HigherInflation => "Höhere Inflation",
         Scenario::Crash => "Börsencrash",
-        Scenario::CenturyCrash => "Jahrhundertcrash",
         Scenario::CryptoWorthless => "Krypto wird wertlos",
     }
 }
@@ -35,9 +34,6 @@ pub fn description(scenario: Scenario) -> String {
             format!("jedes Jahr {} Prozentpunkte mehr", (HIGHER_INFLATION * 1000.0).round() / 10.0)
         }
         Scenario::Crash => format!("Aktien verlieren {}", format_loss(Risk::Stocks.crash_loss())),
-        Scenario::CenturyCrash => {
-            format!("Aktien verlieren {}, wie ab 1929", format_loss(Risk::Stocks.century_crash_loss()))
-        }
         Scenario::CryptoWorthless => "Krypto fällt auf null, der Rest läuft normal".to_owned(),
     }
 }
@@ -68,10 +64,10 @@ fn assumptions_table(assets: &[Asset]) -> impl IntoView + use<> {
     let rows = assets
         .iter()
         .map(|asset| {
-            let losses = [asset.risk().crash_loss(), asset.risk().century_crash_loss()].map(|loss| match loss {
+            let crash = match asset.risk().crash_loss() {
                 0.0 => "–".to_owned(),
                 loss => format!("−{}", format_loss(loss)),
-            });
+            };
             view! {
                 <tr>
                     <td>
@@ -83,7 +79,7 @@ fn assumptions_table(assets: &[Asset]) -> impl IntoView + use<> {
                     {Scenario::CASES
                         .map(|s| view! { <td class="num">{format_percent(s.expected_return(asset))}</td> })
                         .collect_view()}
-                    {losses.map(|loss| view! { <td class="num">{loss}</td> }).collect_view()}
+                    <td class="num">{crash}</td>
                 </tr>
             }
         })
@@ -96,7 +92,6 @@ fn assumptions_table(assets: &[Asset]) -> impl IntoView + use<> {
                         <th>"Rendite p.a."</th>
                         {Scenario::CASES.map(|s| view! { <th class="num">{name(s).trim_end_matches(" Case")}</th> }).collect_view()}
                         <th class="num">"Crash"</th>
-                        <th class="num">"Jh.-Crash"</th>
                     </tr>
                 </thead>
                 <tbody>{rows}</tbody>
@@ -150,11 +145,8 @@ pub fn ScenariosCard(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluat
                     </Info></h2>
                     {list(&Scenario::CASES)}
                     <h3>"Belastungsproben"</h3>
-                    <p class="muted">"Dein Base Case, wenn eine einzelne Sache schiefgeht. Der Crash kommt " {moment} "."</p>
-                    {list(&Scenario::STRESS_TESTS)}
-                    <h3>"Extremereignisse"</h3>
-                    <p class="muted">"Sehr selten, aber möglich, ebenfalls " {moment} "."</p>
-                    {list(&Scenario::extreme_events(plan))}
+                    <p class="muted">"Dein Base Case, wenn eine einzelne Sache schiefgeht. Verluste kommen " {moment} "."</p>
+                    {list(&Scenario::stress_tests(plan))}
                     <More title="Womit gerechnet wird" detail="Rendite und Crash pro Anlage" open=assumptions_open>
                     {assumptions}
                     <p class="muted scenarios__note">

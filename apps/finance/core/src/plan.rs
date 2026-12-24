@@ -110,17 +110,6 @@ impl Risk {
             Risk::SingleStocks | Risk::Crypto | Risk::Speculative => 0.7,
         }
     }
-
-    /// Share lost in a crash as it happens once in a century. Rounded assumptions: US stocks
-    /// lost over 80 % from 1929 to 1932, and many a single company went bankrupt.
-    pub fn century_crash_loss(self) -> f64 {
-        match self {
-            Risk::Account => 0.0,
-            Risk::Mixed => 0.5,
-            Risk::Stocks => 0.8,
-            Risk::SingleStocks | Risk::Crypto | Risk::Speculative => 0.95,
-        }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

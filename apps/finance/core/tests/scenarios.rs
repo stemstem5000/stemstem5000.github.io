@@ -225,9 +225,12 @@ fn the_former_choice_of_crypto_or_single_stocks_is_told_apart_by_the_name() {
 fn worthless_crypto_leaves_the_rest_as_expected() {
     // 2027 and 2028 grow by 5 %; the crypto is gone at the end.
     let mut plan = worker(2029.0);
-    assert_eq!(Scenario::extreme_events(&plan), [Scenario::CenturyCrash]);
+    assert_eq!(Scenario::stress_tests(&plan), [Scenario::HigherInflation, Scenario::Crash]);
     plan.assets.push(asset("btc", "Bitcoin", AssetCategory::Free, 50_000.0, 0.0, 0.1));
-    assert_eq!(Scenario::extreme_events(&plan), [Scenario::CenturyCrash, Scenario::CryptoWorthless]);
+    assert_eq!(
+        Scenario::stress_tests(&plan),
+        [Scenario::HigherInflation, Scenario::Crash, Scenario::CryptoWorthless]
+    );
     let own = 300_000.0 * 1.05 * 1.05 * 0.04 / 12.0;
     assert_close(surplus(&plan, Scenario::CryptoWorthless), own - 1_000.0, 6);
 
@@ -236,11 +239,4 @@ fn worthless_crypto_leaves_the_rest_as_expected() {
     pensioner.assets.push(asset("btc", "Bitcoin", AssetCategory::Free, 60_000.0, 0.0, 0.0));
     assert!(max(&pensioner, Scenario::CryptoWorthless) < max(&pensioner, Scenario::Base));
     assert!(max(&pensioner, Scenario::CryptoWorthless) > 1_000.0);
-}
-
-#[test]
-fn a_century_crash_is_worse_than_a_crash() {
-    let own = 300_000.0 * 1.05 * 0.2 * 0.04 / 12.0;
-    assert_close(surplus(&worker(2029.0), Scenario::CenturyCrash), own - 1_000.0, 6);
-    assert!(surplus(&test_plan(), Scenario::CenturyCrash) < surplus(&test_plan(), Scenario::Crash));
 }

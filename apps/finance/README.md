@@ -73,13 +73,13 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
   stellt ihm «Nur sparen» (nichts angelegt: Konten behalten ihren Zins, alles andere bringt 0 %)
   sowie einen Bear und einen Bull Case gegenüber, mit jedes Jahr tieferen oder höheren
   Renditen, je nach «Einstufung» der Anlage: Konto ±0,5 Prozentpunkte, gemischt ±1,5, Aktien ±2,
-  einzelne Aktien und Krypto ±5 (nie unter 0 %). Dazu zwei Belastungsproben: Inflation 1,5 Punkte
+  einzelne Aktien und Krypto ±5 (nie unter 0 %). Dazu Belastungsproben: Inflation 1,5 Punkte
   höher und ein Börsencrash im ungünstigsten Moment (im letzten Jahr vor der Pensionierung, im
   Ruhestand im ersten vollen Jahr), danach die normale Rendite ohne Aufholen. Verlust im Crash:
-  Konto 0 %, gemischt 20 %, Aktien 40 %, einzelne Aktien und Krypto 70 %. Unter
-  «Extremereignisse» ein Jahrhundertcrash (gemischt 50 %, Aktien 80 %, einzelne Aktien und Krypto 95 %) und,
-  wenn Krypto im Plan ist, dessen Totalverlust. Ohne Auswahl erkennt die App Krypto am Namen (Bitcoin, BTC,
-  ETH …) und schätzt den Rest aus Kategorie und Rendite; einzelne Aktien wählt man selbst. Das Diagramm der Vermögensentwicklung zeigt
+  Konto 0 %, gemischt 20 %, Aktien 40 %, einzelne Aktien und Krypto 70 %. Ist Krypto im Plan, kommt
+  dessen Totalverlust im selben Moment als dritte Probe dazu. Ohne Auswahl erkennt die App Krypto am
+  Namen (Bitcoin, BTC, ETH …) und schätzt den Rest aus Kategorie und Rendite; einzelne Aktien wählt
+  man selbst. Das Diagramm der Vermögensentwicklung zeigt
   zuerst den Base Case; Wischen oder die Knöpfe darüber führen zu «Nur sparen», zum Bear und zum
   Bull Case, jeder Fall mit eigener Skala.
 - **Ohne Verbindung**: Ein Service Worker (`assets/sw.js`) hält die App auf dem Gerät, sie

@@ -18,8 +18,8 @@ pub const NEWS: &[News] = &[
         date: "2026-12-24",
         app: "Finanzen",
         title: "Und wenn Krypto wertlos wird?",
-        text: "Die Belastungsproben stehen auf der Übersicht wieder offen da. Neu darunter: Extremereignisse wie ein \
-               Jahrhundertcrash oder Krypto, das auf null fällt. Bei jeder Anlage siehst du jetzt direkt ihre Einstufung. \
+        text: "Die Belastungsproben stehen auf der Übersicht wieder offen da. Neu dabei, wenn du \
+               Krypto hast: Was passiert, wenn es auf null fällt? Bei jeder Anlage siehst du jetzt direkt ihre Einstufung. \
                Bitcoin, BTC oder ETH erkennt die App am Namen, dadurch können sich deine Szenarien etwas ändern.",
     },
     News {
