@@ -15,6 +15,7 @@ use leptos::prelude::*;
 use super::info::{Info, More};
 use super::number_field::NumberField;
 use super::retirement::switch_to_retirement;
+use super::risk_field::RiskField;
 use crate::browser::{confirm, format_amount, format_percent, today};
 use crate::draft::PlanDraft;
 
@@ -408,7 +409,7 @@ fn CalculationSettings(editor: PlanDraft) -> impl IntoView {
     }
 }
 
-const RETURN_INFO: &str = "Was du im Durchschnitt über viele Jahre realistisch erwartest, weder vorsichtig noch optimistisch: dein Base Case. Den schlechteren und den besseren Fall (Bear und Bull Case) rechnet die Übersicht unter «Szenarien» selbst, je nach Schwankung der Anlage.";
+const RETURN_INFO: &str = "Was du im Durchschnitt über viele Jahre realistisch erwartest, weder vorsichtig noch optimistisch: dein Base Case. Den schlechteren und den besseren Fall (Bear und Bull Case) rechnet die Übersicht unter «Szenarien» selbst, je nach Einstufung der Anlage.";
 
 #[component]
 fn AssetRow(editor: PlanDraft, id: String) -> impl IntoView {
@@ -453,22 +454,15 @@ fn AssetRow(editor: PlanDraft, id: String) -> impl IntoView {
         let id = id.clone();
         move || draft.with(|p| p.assets.iter().find(|a| a.id == id).map(|a| a.category))
     };
-    // The chosen risk, the estimate that applies without one, and whether a price hints at more.
     let risk = {
         let id = id.clone();
         Memo::new(move |_| {
             draft.with(|p| {
                 let asset = p.assets.iter().find(|a| a.id == id)?;
-                Some((asset.risk, asset.estimated_risk(), asset.unit_price.is_some()))
+                Some((asset.chosen_risk(), asset.estimated_risk()))
             })
         })
     };
-    let detail = Signal::derive(move || {
-        risk.get().map_or_else(String::new, |(chosen, estimate, _)| match chosen {
-            Some(chosen) => format!("Schwankung {}", chosen.label()),
-            None => format!("Schwankung geschätzt: {}", estimate.label()),
-        })
-    });
     let id_name = id.clone();
     let id_category = id.clone();
     let id_risk = id.clone();
@@ -489,8 +483,10 @@ fn AssetRow(editor: PlanDraft, id: String) -> impl IntoView {
         let (value, on_change) = (read(|a| a.unit_price), write(|a, v| a.unit_price = v));
         move || {
             working.get().then(|| view! {
-            <NumberField label="Kurs (optional)" unit="CHF" optional=true value error=err("unitPrice") path=path("unitPrice")
-                info="Preis pro Stück, z. B. für Bitcoin. Die Auswertung zeigt dann den Kurs bei der Pensionierung." on_change />
+            <More title="Erweitert" detail="Kurs" open=RwSignal::new(false)>
+                <NumberField label="Kurs (optional)" unit="CHF" optional=true value error=err("unitPrice") path=path("unitPrice")
+                    info="Preis pro Stück, z. B. für Bitcoin. Die Auswertung zeigt dann den Kurs bei der Pensionierung." on_change />
+            </More>
         })
         }
     };
@@ -546,28 +542,11 @@ fn AssetRow(editor: PlanDraft, id: String) -> impl IntoView {
             <NumberField label="Rendite p.a." percent=true info=RETURN_INFO value=read(|a| Some(a.expected_return)) error=err("expectedReturn") path=path("expectedReturn")
                 on_change=write(|a, v| a.expected_return = v.unwrap_or(f64::NAN)) />
             {(!fixed).then(|| view! {
-            <More title="Erweitert" detail open=RwSignal::new(false)>
-                <label class="field">
-                    <span class="field__label">"Schwankung"</span>
-                    <select data-path=move || path("risk").get() on:change=move |ev| {
-                        let chosen = Risk::from_key(&event_target_value(&ev));
-                        draft.update(|p| if let Some(a) = asset_mut(p, &id_risk) { a.risk = chosen });
-                    }>
-                        <option value="" prop:selected=move || risk.get().is_some_and(|(chosen, ..)| chosen.is_none())>
-                            "Geschätzt: " {move || risk.get().map(|(_, estimate, _)| estimate.label())}
-                        </option>
-                        {Risk::ALL.into_iter().map(|r| view! {
-                            <option value=r.key() prop:selected=move || risk.get().is_some_and(|(chosen, ..)| chosen == Some(r))>
-                                {r.label()}
-                            </option>
-                        }).collect_view()}
-                    </select>
-                    {move || risk.get().is_some_and(|(chosen, _, priced)| chosen.is_none() && priced).then(|| view! {
-                        <span class="field__hint">"Für Krypto oder einzelne Aktien «sehr hoch» wählen."</span>
-                    })}
-                </label>
-                {price}
-            </More>
+            <RiskField path=path("risk")
+                chosen=Signal::derive(move || risk.get().and_then(|(chosen, _)| chosen))
+                estimate=Signal::derive(move || risk.get().map_or(Risk::Account, |(_, estimate)| estimate))
+                on_change=move |chosen| draft.update(|p| if let Some(a) = asset_mut(p, &id_risk) { a.risk = chosen }) />
+            {price}
             <button
                 type="button"
                 class="button button--ghost"

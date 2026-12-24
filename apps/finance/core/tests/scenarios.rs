@@ -151,8 +151,8 @@ fn risk_is_estimated_until_it_is_chosen() {
     assert_eq!(a.risk(), Risk::Mixed);
     a.expected_return = 0.01;
     assert_eq!(a.risk(), Risk::Account);
-    a.risk = Some(Risk::Speculative);
-    assert_eq!(a.risk(), Risk::Speculative);
+    a.risk = Some(Risk::SingleStocks);
+    assert_eq!(a.risk(), Risk::SingleStocks);
     let cash = asset("y", "Y", AssetCategory::Cash, 0.0, 0.0, 0.06);
     assert_eq!(cash.risk(), Risk::Account);
 }
@@ -194,4 +194,53 @@ fn the_base_course_is_the_plan_and_the_other_cases_lie_around_it() {
     let pensioner = retired(300_000.0, 0.03, 95.0);
     let Course::Retired(base) = scenario_course(&pensioner, Scenario::Base, JANUARY) else { panic!("retired") };
     assert_eq!(Some(base), evaluate_plan(&pensioner, JANUARY).drawdown);
+}
+
+#[test]
+fn crypto_is_recognised_by_the_name() {
+    for name in ["Bitcoin", "BTC", "btc wallet", "ETH", "Ethereum-ETF", "Krypto", "Kryptowährungen", "Meine Bitcoins"]
+    {
+        assert!(is_crypto_name(name), "{name}");
+    }
+    for name in ["ETF", "Methode", "Aktien Schweiz", "Säule 3a", "Ada", "Sol", ""] {
+        assert!(!is_crypto_name(name), "{name}");
+    }
+    // Even with a low return; a choice always wins.
+    let mut a = asset("x", "BTC", AssetCategory::Free, 0.0, 0.0, 0.0);
+    assert_eq!(a.risk(), Risk::Crypto);
+    a.risk = Some(Risk::Stocks);
+    assert_eq!(a.risk(), Risk::Stocks);
+}
+
+#[test]
+fn the_former_choice_of_crypto_or_single_stocks_is_told_apart_by_the_name() {
+    let mut a = asset("x", "Bitcoin", AssetCategory::Free, 0.0, 0.0, 0.1);
+    a.risk = Some(Risk::Speculative);
+    assert_eq!(a.risk(), Risk::Crypto);
+    a.name = "Nestlé".to_owned();
+    assert_eq!(a.risk(), Risk::SingleStocks);
+}
+
+#[test]
+fn worthless_crypto_leaves_the_rest_as_expected() {
+    // 2027 and 2028 grow by 5 %; the crypto is gone at the end.
+    let mut plan = worker(2029.0);
+    assert_eq!(Scenario::extreme_events(&plan), [Scenario::CenturyCrash]);
+    plan.assets.push(asset("btc", "Bitcoin", AssetCategory::Free, 50_000.0, 0.0, 0.1));
+    assert_eq!(Scenario::extreme_events(&plan), [Scenario::CenturyCrash, Scenario::CryptoWorthless]);
+    let own = 300_000.0 * 1.05 * 1.05 * 0.04 / 12.0;
+    assert_close(surplus(&plan, Scenario::CryptoWorthless), own - 1_000.0, 6);
+
+    // In retirement it is gone after the first full year; the rest is enough for exactly as long.
+    let mut pensioner = retired(120_000.0, 0.0, 79.0);
+    pensioner.assets.push(asset("btc", "Bitcoin", AssetCategory::Free, 60_000.0, 0.0, 0.0));
+    assert!(max(&pensioner, Scenario::CryptoWorthless) < max(&pensioner, Scenario::Base));
+    assert!(max(&pensioner, Scenario::CryptoWorthless) > 1_000.0);
+}
+
+#[test]
+fn a_century_crash_is_worse_than_a_crash() {
+    let own = 300_000.0 * 1.05 * 0.2 * 0.04 / 12.0;
+    assert_close(surplus(&worker(2029.0), Scenario::CenturyCrash), own - 1_000.0, 6);
+    assert!(surplus(&test_plan(), Scenario::CenturyCrash) < surplus(&test_plan(), Scenario::Crash));
 }

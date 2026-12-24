@@ -571,7 +571,7 @@ fn summary_row(name: String, summary: &PerformanceSummary, expected: Option<f64>
 }
 
 /// One year on a phone: the total, below it a line per asset.
-fn year_block(year: i32, total: Option<&YearResult>, assets: Vec<(String, &YearResult)>) -> impl IntoView {
+fn year_block(year: String, total: Option<&YearResult>, assets: Vec<(String, &YearResult)>) -> impl IntoView {
     let line = |name: String, result: &YearResult| {
         view! {
             <span>{name}</span>
@@ -581,7 +581,7 @@ fn year_block(year: i32, total: Option<&YearResult>, assets: Vec<(String, &YearR
     };
     view! {
         <li>
-            <div class="year-returns__line year-returns__total">{total.map(|t| line(year.to_string(), t))}</div>
+            <div class="year-returns__line year-returns__total">{total.map(|t| line(year, t))}</div>
             {assets.into_iter().map(|(name, r)| view! { <div class="year-returns__line">{line(name, r)}</div> }).collect_view()}
         </li>
     }
@@ -590,25 +590,30 @@ fn year_block(year: i32, total: Option<&YearResult>, assets: Vec<(String, &YearR
 /// Actual returns per asset and year, computed from the recorded history.
 #[component]
 pub fn ReturnsView(performance: Performance) -> impl IntoView {
-    let Performance { evaluated_years, assets, total } = performance;
+    let Performance { evaluated_years, running_year, assets, total } = performance;
+    // Framed green or red by the gain over all years.
+    let (gained, lost) = (total.total_gain > 0.0, total.total_gain < 0.0);
+    let year_label =
+        move |year: i32| if Some(year) == running_year { format!("{year} bisher") } else { year.to_string() };
     let body = if evaluated_years.is_empty() {
         view! {
             <p class="banner">
-                "Für die Rendite braucht es mindestens zwei aufeinanderfolgende Jahre in der Historie, z. B. 2024 und 2025: "
+                "Für die Rendite braucht es den Stand am Ende des letzten Jahres oder zwei aufeinanderfolgende Jahre in der Historie: "
                 "der Endstand des Vorjahres ist der Anfangsstand. Erfasse sie unten in der Historie "
                 "mit Stand und eingezahltem Betrag."
             </p>
         }
         .into_any()
     } else {
-        let range = format!("{}–{}", evaluated_years[0], evaluated_years[evaluated_years.len() - 1]);
+        let (first, last) = (evaluated_years[0], evaluated_years[evaluated_years.len() - 1]);
+        let range = if first == last { year_label(first) } else { format!("{first}–{}", year_label(last)) };
         let year_rows = evaluated_years
             .iter()
             .enumerate()
             .map(|(i, year)| {
                 view! {
                     <tr>
-                        <td>{*year}</td>
+                        <td>{year_label(*year)}</td>
                         {assets.iter().map(|a| rate_cell(a.summary.years.get(i))).collect_view()}
                         {rate_cell(total.years.get(i))}
                     </tr>
@@ -626,7 +631,7 @@ pub fn ReturnsView(performance: Performance) -> impl IntoView {
                     .iter()
                     .filter_map(|a| Some((a.name.clone(), a.summary.years.get(i).filter(held)?)))
                     .collect();
-                year_block(*year, total.years.get(i), results)
+                year_block(year_label(*year), total.years.get(i), results)
             })
             .collect_view();
         view! {
@@ -667,11 +672,13 @@ pub fn ReturnsView(performance: Performance) -> impl IntoView {
     };
 
     view! {
-        <section class="card">
+        <section class="card" class:card--gain=gained class:card--loss=lost>
             <h2>"Rendite" <Info about="Rendite">
                 "Erzielte Rendite aus der Historie, Beträge in CHF: Gewinn = Endstand − Anfangsstand − Einzahlungen, geteilt durch "
                 "Anfangsstand plus halbe Einzahlungen (sie fliessen übers Jahr verteilt). Der Durchschnitt verkettet die "
-                "Jahresrenditen und ist damit unabhängig von der Höhe der Einzahlungen."
+                "Jahresrenditen und ist damit unabhängig von der Höhe der Einzahlungen. Das laufende Jahr zählt mit den heutigen "
+                "Ständen aus «Plan» und den geplanten Sparraten bis jetzt; in den Durchschnitt kommt es erst, wenn es "
+                "abgeschlossen ist. Der Rahmen ist grün bei Gewinn über alle Jahre und rot bei Verlust."
             </Info></h2>
             {body}
         </section>

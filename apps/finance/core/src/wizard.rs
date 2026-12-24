@@ -2,7 +2,7 @@
 //! The current year comes from the clock; the retirement year from birth year and age.
 
 use crate::emergency_fund::{EMERGENCY_FUND_ID, EMERGENCY_FUND_NAME};
-use crate::plan::{Asset, AssetCategory, Assumptions, FinancialPlan, Phase};
+use crate::plan::{Asset, AssetCategory, Assumptions, FinancialPlan, Phase, Risk};
 use crate::plan_edits::create_empty_plan;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -17,6 +17,8 @@ pub struct SavingsAnswer {
 pub struct InvestmentAnswer {
     pub name: String,
     pub savings: SavingsAnswer,
+    /// None: estimated, see [`Asset::risk`].
+    pub risk: Option<Risk>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -83,7 +85,10 @@ fn assets_from(
         assets.push(asset("3a".to_owned(), "Säule 3a", AssetCategory::Pillar3a, pillar3a));
     }
     for (index, investment) in investments.iter().enumerate() {
-        assets.push(asset(format!("anlage-{}", index + 1), &investment.name, AssetCategory::Free, &investment.savings));
+        assets.push(Asset {
+            risk: investment.risk,
+            ..asset(format!("anlage-{}", index + 1), &investment.name, AssetCategory::Free, &investment.savings)
+        });
     }
     // Part of every plan, also if there is none yet.
     assets.push(asset(EMERGENCY_FUND_ID.to_owned(), EMERGENCY_FUND_NAME, AssetCategory::Cash, emergency_fund));

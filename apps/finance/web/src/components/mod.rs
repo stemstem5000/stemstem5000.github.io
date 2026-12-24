@@ -5,6 +5,7 @@ pub mod number_field;
 pub mod overview;
 pub mod plan_form;
 pub mod retirement;
+pub mod risk_field;
 pub mod scenarios;
 pub mod shared_workspace;
 pub mod start_screen;

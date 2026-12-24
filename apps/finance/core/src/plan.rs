@@ -53,11 +53,15 @@ pub enum Risk {
     Account,
     Mixed,
     Stocks,
+    SingleStocks,
+    Crypto,
+    /// Crypto or single stocks, from when they were one choice. Never offered any more;
+    /// [`Asset::chosen_risk`] tells by the name which of the two it is.
     Speculative,
 }
 
 impl Risk {
-    pub const ALL: [Risk; 4] = [Risk::Account, Risk::Mixed, Risk::Stocks, Risk::Speculative];
+    pub const ALL: [Risk; 5] = [Risk::Account, Risk::Mixed, Risk::Stocks, Risk::SingleStocks, Risk::Crypto];
 
     /// The value used in the file, e.g. `stocks`.
     pub fn key(self) -> &'static str {
@@ -65,6 +69,8 @@ impl Risk {
             Risk::Account => "account",
             Risk::Mixed => "mixed",
             Risk::Stocks => "stocks",
+            Risk::SingleStocks => "singleStocks",
+            Risk::Crypto => "crypto",
             Risk::Speculative => "speculative",
         }
     }
@@ -78,7 +84,8 @@ impl Risk {
             Risk::Account => "Konto (keine)",
             Risk::Mixed => "Gemischt (mittel)",
             Risk::Stocks => "Aktien (hoch)",
-            Risk::Speculative => "Krypto, Einzeltitel (sehr hoch)",
+            Risk::SingleStocks | Risk::Speculative => "Einzelne Aktien (sehr hoch)",
+            Risk::Crypto => "Krypto (extrem)",
         }
     }
 
@@ -89,7 +96,7 @@ impl Risk {
             Risk::Account => 0.005,
             Risk::Mixed => 0.015,
             Risk::Stocks => 0.02,
-            Risk::Speculative => 0.05,
+            Risk::SingleStocks | Risk::Crypto | Risk::Speculative => 0.05,
         }
     }
 
@@ -100,7 +107,18 @@ impl Risk {
             Risk::Account => 0.0,
             Risk::Mixed => 0.2,
             Risk::Stocks => 0.4,
-            Risk::Speculative => 0.7,
+            Risk::SingleStocks | Risk::Crypto | Risk::Speculative => 0.7,
+        }
+    }
+
+    /// Share lost in a crash as it happens once in a century. Rounded assumptions: US stocks
+    /// lost over 80 % from 1929 to 1932, and many a single company went bankrupt.
+    pub fn century_crash_loss(self) -> f64 {
+        match self {
+            Risk::Account => 0.0,
+            Risk::Mixed => 0.5,
+            Risk::Stocks => 0.8,
+            Risk::SingleStocks | Risk::Crypto | Risk::Speculative => 0.95,
         }
     }
 }
@@ -128,20 +146,61 @@ pub struct Asset {
 impl Asset {
     /// The chosen risk, or the estimate.
     pub fn risk(&self) -> Risk {
-        self.risk.unwrap_or_else(|| self.estimated_risk())
+        self.chosen_risk().unwrap_or_else(|| self.estimated_risk())
     }
 
-    /// Estimated from the expected return: more return mostly comes with more
-    /// fluctuation. Never `Speculative`; only the person can know that.
-    pub fn estimated_risk(&self) -> Risk {
-        if self.category == AssetCategory::Cash || self.expected_return <= 0.015 {
-            Risk::Account
-        } else if self.expected_return <= 0.04 {
-            Risk::Mixed
-        } else {
-            Risk::Stocks
-        }
+    /// The risk someone chose, None if it is estimated.
+    pub fn chosen_risk(&self) -> Option<Risk> {
+        self.risk.map(|risk| match risk {
+            Risk::Speculative if is_crypto_name(&self.name) => Risk::Crypto,
+            Risk::Speculative => Risk::SingleStocks,
+            risk => risk,
+        })
     }
+
+    pub fn estimated_risk(&self) -> Risk {
+        estimate_risk(&self.name, self.category, self.expected_return)
+    }
+}
+
+/// Crypto by the name, otherwise from the expected return: more return mostly comes with
+/// more fluctuation. Never `SingleStocks`; only the person can know that.
+pub fn estimate_risk(name: &str, category: AssetCategory, expected_return: f64) -> Risk {
+    if category == AssetCategory::Cash {
+        Risk::Account
+    } else if is_crypto_name(name) {
+        Risk::Crypto
+    } else if expected_return <= 0.015 {
+        Risk::Account
+    } else if expected_return <= 0.04 {
+        Risk::Mixed
+    } else {
+        Risk::Stocks
+    }
+}
+
+/// Whether a name speaks of crypto, like «Bitcoin», «BTC Wallet» or «Kryptowährungen».
+/// Short symbols only count as a whole word, so «Methode» is not ETH. Symbols that are
+/// also common names or words (ADA, SOL, DOT) are left out.
+pub fn is_crypto_name(name: &str) -> bool {
+    const SYMBOLS: [&str; 10] = ["btc", "xbt", "eth", "ether", "xrp", "ltc", "bnb", "doge", "xmr", "bch"];
+    const BEGINNINGS: [&str; 12] = [
+        "krypto",
+        "crypto",
+        "bitcoin",
+        "ethereum",
+        "solana",
+        "cardano",
+        "ripple",
+        "litecoin",
+        "dogecoin",
+        "polkadot",
+        "monero",
+        "chainlink",
+    ];
+    name.to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .any(|word| SYMBOLS.contains(&word) || BEGINNINGS.iter().any(|b| word.starts_with(b)))
 }
 
 /// Actual figures of a past year, keyed by asset id.

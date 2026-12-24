@@ -17,7 +17,7 @@
 use crate::math::{growth_factor, safe_divide, sum};
 use crate::pensions::{AHV_PAYMENTS_PER_YEAR, PENSION_FUND_PAYMENTS_PER_YEAR};
 use crate::plan::{Amounts, Asset, AssetCategory, Assumptions, CalendarDate, FinancialPlan, Phase};
-use crate::projection::{RowKind, remaining_contribution_months};
+use crate::projection::{LossOf, RowKind, remaining_contribution_months};
 
 /// Shortfalls below this many francs a year are rounding.
 const TOLERANCE: f64 = 0.01;
@@ -105,8 +105,8 @@ pub fn planned_withdrawals(plan: &FinancialPlan) -> Amounts {
 struct Pot {
     balance: f64,
     rate: f64,
-    /// Share lost in a crash.
-    crash_loss: f64,
+    /// The rate of the first full year: `rate`, or the loss of a crash.
+    first_rate: f64,
     spendable: bool,
 }
 
@@ -116,8 +116,6 @@ struct Simulation<'a> {
     months: f64,
     /// Years after the current one.
     years: i32,
-    /// Whether the first full year brings a crash instead of the expected return.
-    crash: bool,
 }
 
 impl Simulation<'_> {
@@ -145,8 +143,7 @@ impl Simulation<'_> {
                     pot.balance *= left;
                 }
                 if i > 0 {
-                    let crash = self.crash && i == 1;
-                    pot.balance *= if crash { 1.0 - pot.crash_loss } else { 1.0 + pot.rate };
+                    pot.balance *= 1.0 + if i == 1 { pot.first_rate } else { pot.rate };
                 }
             }
             let shortfall = if wanted - withdrawal > TOLERANCE { wanted - withdrawal } else { 0.0 };
@@ -197,12 +194,12 @@ fn double_until(start: f64, reached: impl Fn(f64) -> bool) -> Option<f64> {
 
 /// The years of retirement; None unless the plan is in retirement and has a birth year.
 pub fn draw_down(plan: &FinancialPlan, as_of: CalendarDate) -> Option<Drawdown> {
-    draw_down_with(plan, as_of, false)
+    draw_down_with(plan, as_of, &|_| None)
 }
 
-/// [`draw_down`], if `crash` with a crash in the first full year: the worst moment,
+/// [`draw_down`] with the losses of a crash in the first full year: the worst moment,
 /// as the most money is still invested and all withdrawals are yet to come.
-pub(crate) fn draw_down_with(plan: &FinancialPlan, as_of: CalendarDate, crash: bool) -> Option<Drawdown> {
+pub(crate) fn draw_down_with(plan: &FinancialPlan, as_of: CalendarDate, loss: LossOf) -> Option<Drawdown> {
     let a = &plan.assumptions;
     if a.phase != Phase::Retired {
         return None;
@@ -215,7 +212,6 @@ pub(crate) fn draw_down_with(plan: &FinancialPlan, as_of: CalendarDate, crash: b
         a,
         months: f64::from(remaining_contribution_months(as_of, current_year)),
         years: (birth_year + until_age - current_year).max(0),
-        crash,
     };
     let pots: Vec<Pot> = plan
         .assets
@@ -223,7 +219,7 @@ pub(crate) fn draw_down_with(plan: &FinancialPlan, as_of: CalendarDate, crash: b
         .map(|x| Pot {
             balance: x.balance,
             rate: x.expected_return,
-            crash_loss: x.risk().crash_loss(),
+            first_rate: loss(x).map_or(x.expected_return, |loss| -loss),
             spendable: is_spendable(x),
         })
         .collect();
@@ -276,10 +272,10 @@ pub(crate) fn draw_down_with(plan: &FinancialPlan, as_of: CalendarDate, crash: b
     let average = |value: fn(&Pot) -> f64| {
         safe_divide(sum(pots.iter().filter(|p| p.spendable).map(|p| p.balance * value(p))), available)
     };
-    let (rate, crash_loss) = (average(|p| p.rate), average(|p| p.crash_loss));
+    let (rate, first_rate) = (average(|p| p.rate), average(|p| p.first_rate));
     let lasts_with = |extra: f64| {
         let mut pots = pots.clone();
-        pots.push(Pot { balance: extra, rate, crash_loss, spendable: true });
+        pots.push(Pot { balance: extra, rate, first_rate, spendable: true });
         simulation.lasts(need_monthly, &pots)
     };
     let missing_capital = if lasts {

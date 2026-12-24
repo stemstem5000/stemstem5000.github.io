@@ -23,6 +23,10 @@ pub enum Scenario {
     /// One year with heavy losses at the worst moment, then the expected returns
     /// again, without making up for the loss.
     Crash,
+    /// Like the crash, with losses as they happen once in a century.
+    CenturyCrash,
+    /// Crypto becomes worthless at the worst moment; everything else goes as expected.
+    CryptoWorthless,
 }
 
 impl Scenario {
@@ -30,6 +34,23 @@ impl Scenario {
     pub const CASES: [Scenario; 4] = [Self::SavingOnly, Self::Bear, Self::Base, Self::Bull];
     /// Single things going wrong, with the expected returns otherwise.
     pub const STRESS_TESTS: [Scenario; 2] = [Self::HigherInflation, Self::Crash];
+
+    /// Very rare events; the end of crypto only for a plan with crypto in it.
+    pub fn extreme_events(plan: &FinancialPlan) -> Vec<Scenario> {
+        let has_crypto =
+            plan.assets.iter().any(|a| a.risk() == Risk::Crypto && (a.balance > 0.0 || a.monthly_contribution > 0.0));
+        [Self::CenturyCrash].into_iter().chain(has_crypto.then_some(Self::CryptoWorthless)).collect()
+    }
+
+    /// The share an asset loses in the year things go wrong; None: that year is like any other.
+    pub fn loss(self, asset: &Asset) -> Option<f64> {
+        match self {
+            Scenario::Crash => Some(asset.risk().crash_loss()),
+            Scenario::CenturyCrash => Some(asset.risk().century_crash_loss()),
+            Scenario::CryptoWorthless => (asset.risk() == Risk::Crypto).then_some(1.0),
+            _ => None,
+        }
+    }
 
     /// The return per year of an asset, apart from the year of a crash.
     pub fn expected_return(self, asset: &Asset) -> f64 {
@@ -95,10 +116,10 @@ fn plan_under(plan: &FinancialPlan, scenario: Scenario) -> FinancialPlan {
 }
 
 fn course_of(plan: &FinancialPlan, scenario: Scenario, as_of: CalendarDate) -> Course {
-    let crash = scenario == Scenario::Crash;
-    match draw_down_with(plan, as_of, crash) {
+    let loss = |asset: &Asset| scenario.loss(asset);
+    match draw_down_with(plan, as_of, &loss) {
         Some(drawdown) => Course::Retired(drawdown),
-        None => Course::Working(project_wealth_with(plan, as_of, crash)),
+        None => Course::Working(project_wealth_with(plan, as_of, &loss)),
     }
 }
 

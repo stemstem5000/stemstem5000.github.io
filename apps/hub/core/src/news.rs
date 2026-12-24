@@ -15,6 +15,21 @@ pub struct News {
 /// Newest first.
 pub const NEWS: &[News] = &[
     News {
+        date: "2026-12-24",
+        app: "Finanzen",
+        title: "Und wenn Krypto wertlos wird?",
+        text: "Die Belastungsproben stehen auf der Übersicht wieder offen da. Neu darunter: Extremereignisse wie ein \
+               Jahrhundertcrash oder Krypto, das auf null fällt. Bei jeder Anlage siehst du jetzt direkt ihre Einstufung. \
+               Bitcoin, BTC oder ETH erkennt die App am Namen, dadurch können sich deine Szenarien etwas ändern.",
+    },
+    News {
+        date: "2026-12-24",
+        app: "Finanzen",
+        title: "Rendite auch für das laufende Jahr",
+        text: "Unter «Rendite» siehst du jetzt auch, wie das laufende Jahr bisher läuft. Dafür brauchst du den Stand vom Ende \
+               des letzten Jahres und aktuelle Stände unter «Plan». Der Rahmen ist grün, wenn du insgesamt im Plus bist, sonst rot.",
+    },
+    News {
         date: "2026-12-23",
         app: "Finanzen",
         title: "Was bringt das Anlegen?",

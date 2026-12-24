@@ -56,6 +56,7 @@ fn creates_assets_in_the_order_3a_investments_emergency_fund() {
     let investment = |name: &str, balance, monthly, expected| InvestmentAnswer {
         name: name.to_owned(),
         savings: SavingsAnswer { balance, monthly_contribution: monthly, expected_return: expected },
+        risk: None,
     };
     let plan = plan_from_wizard(
         &WizardAnswers {

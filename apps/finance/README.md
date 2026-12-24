@@ -56,7 +56,9 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
   Zeile über den Eingaben und ändert sich beim Tippen. Dazu Kennzahlen und die
   Anlagen. Unter «Projektion» der Weg dorthin: Vermögensentwicklung, Zuwachs pro Jahr (Sparen und
   Rendite), Weg zum Ziel als Kurve und alle Zahlen als zugeklappte Tabelle; im Ruhestand, wer den Bedarf deckt.
-  Unter «Rendite» die erzielte Rendite aus der Historie (Modified Dietz).
+  Unter «Rendite» die erzielte Rendite aus der Historie (Modified Dietz), dazu das laufende Jahr bis heute: mit
+  den heutigen Ständen und den geplanten Sparraten der vergangenen Monate. In den Durchschnitt zählen nur
+  abgeschlossene Jahre. Der Rahmen ist grün bei Gewinn über alle Jahre, rot bei Verlust.
 - **Ruhestand**: Unter «Plan» steht, ob man arbeitet oder pensioniert ist; derselbe Plan
   gilt für beides. Ist das Pensionierungsjahr erreicht, bietet die App das Umstellen an. Im
   Ruhestand zählen Geburtsjahr, Bedarf pro Monat, die ausbezahlten Renten und das Alter, bis zu
@@ -70,12 +72,14 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
 - **Szenarien** (`core/src/scenarios.rs`): Die eingegebene Rendite ist der Base Case. Die Übersicht
   stellt ihm «Nur sparen» (nichts angelegt: Konten behalten ihren Zins, alles andere bringt 0 %)
   sowie einen Bear und einen Bull Case gegenüber, mit jedes Jahr tieferen oder höheren
-  Renditen, je nach «Schwankung» der Anlage: Konto ±0,5 Prozentpunkte, gemischt ±1,5, Aktien ±2,
-  Krypto und Einzeltitel ±5 (nie unter 0 %). Dazu zwei Belastungsproben: Inflation 1,5 Punkte
+  Renditen, je nach «Einstufung» der Anlage: Konto ±0,5 Prozentpunkte, gemischt ±1,5, Aktien ±2,
+  einzelne Aktien und Krypto ±5 (nie unter 0 %). Dazu zwei Belastungsproben: Inflation 1,5 Punkte
   höher und ein Börsencrash im ungünstigsten Moment (im letzten Jahr vor der Pensionierung, im
   Ruhestand im ersten vollen Jahr), danach die normale Rendite ohne Aufholen. Verlust im Crash:
-  Konto 0 %, gemischt 20 %, Aktien 40 %, Krypto und Einzeltitel 70 %. Ohne Auswahl wird die
-  Schwankung aus Kategorie und Rendite geschätzt. Das Diagramm der Vermögensentwicklung zeigt
+  Konto 0 %, gemischt 20 %, Aktien 40 %, einzelne Aktien und Krypto 70 %. Unter
+  «Extremereignisse» ein Jahrhundertcrash (gemischt 50 %, Aktien 80 %, einzelne Aktien und Krypto 95 %) und,
+  wenn Krypto im Plan ist, dessen Totalverlust. Ohne Auswahl erkennt die App Krypto am Namen (Bitcoin, BTC,
+  ETH …) und schätzt den Rest aus Kategorie und Rendite; einzelne Aktien wählt man selbst. Das Diagramm der Vermögensentwicklung zeigt
   zuerst den Base Case; Wischen oder die Knöpfe darüber führen zu «Nur sparen», zum Bear und zum
   Bull Case, jeder Fall mit eigener Skala.
 - **Ohne Verbindung**: Ein Service Worker (`assets/sw.js`) hält die App auf dem Gerät, sie

@@ -202,7 +202,7 @@ fn the_wizard_makes_a_valid_plan_for_retired_people() {
         pension_fund_monthly: 1_000.0,
         emergency_fund: savings(20_000.0),
         pillar3a: None,
-        investments: vec![InvestmentAnswer { name: "ETF".into(), savings: savings(200_000.0) }],
+        investments: vec![InvestmentAnswer { name: "ETF".into(), savings: savings(200_000.0), risk: None }],
         inflation: 0.01,
         plan_until_age: 95,
     };

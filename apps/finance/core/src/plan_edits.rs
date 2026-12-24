@@ -194,24 +194,31 @@ pub fn remove_snapshot(plan: &mut FinancialPlan, year: i32) {
     plan.history.retain(|s| s.year != year);
 }
 
+/// What the plan pays in over a full year per asset; in retirement the planned
+/// withdrawals, negative.
+pub fn planned_contributions(plan: &FinancialPlan) -> Amounts {
+    if plan.assumptions.is_retired() {
+        let withdrawals = planned_withdrawals(plan);
+        per_asset(plan, |asset| 0.0 - withdrawals[&asset.id])
+    } else {
+        per_asset(plan, |asset| asset.monthly_contribution * 12.0)
+    }
+}
+
 /// Starting values for closing the current year, for the user to correct: the
 /// values already recorded for that year if any, else the current balances and
 /// the planned savings of the year (in retirement: the planned withdrawals, negative).
 pub fn year_end_proposal(plan: &FinancialPlan) -> YearEndSnapshot {
     let year = plan.assumptions.current_year();
     let recorded = plan.history.iter().find(|s| s.year == year);
-    let withdrawals = plan.assumptions.is_retired().then(|| planned_withdrawals(plan));
-    let planned = |asset: &Asset| match &withdrawals {
-        Some(withdrawals) => 0.0 - withdrawals[&asset.id],
-        None => asset.monthly_contribution * 12.0,
-    };
+    let planned = planned_contributions(plan);
     let value = |amounts: Option<&Amounts>, asset: &Asset, fallback: f64| {
         amounts.and_then(|a| a.get(&asset.id).copied()).unwrap_or(fallback)
     };
     YearEndSnapshot {
         year,
         balances: per_asset(plan, |asset| value(recorded.map(|s| &s.balances), asset, asset.balance)),
-        contributions: per_asset(plan, |asset| value(recorded.map(|s| &s.contributions), asset, planned(asset))),
+        contributions: per_asset(plan, |asset| value(recorded.map(|s| &s.contributions), asset, planned[&asset.id])),
     }
 }
 

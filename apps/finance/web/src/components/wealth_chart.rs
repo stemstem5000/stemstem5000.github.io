@@ -168,7 +168,6 @@ pub fn WealthChart(
     let hover = RwSignal::new(None::<usize>);
     let series = Memo::new(move |_| evaluated.with(|(plan, _)| series_of(&plan.assets)));
     let cases = Memo::new(move |_| evaluated.with(|(plan, _)| Scenario::CASES.map(|s| chart_case(plan, s))));
-    let retired = move || evaluated.with(|(_, e)| e.drawdown.is_some());
     // Each case fills its chart; how far apart they are show the axis and the years at the milestones.
     let ticks = Memo::new(move |_| {
         cases.with(|cases| cases.each_ref().map(|c| nice_ticks(c.years.iter().map(|r| r.total).fold(0.0, f64::max), 4)))
@@ -360,7 +359,7 @@ pub fn WealthChart(
             <p class="chart-case" aria-live="polite">
                 {move || {
                     let scenario = Scenario::CASES[active.get()];
-                    view! { <strong>{name(scenario)}</strong> ": " {description(scenario, retired())} }
+                    view! { <strong>{name(scenario)}</strong> ": " {description(scenario)} }
                 }}
             </p>
             <ul class="legend">{legend}</ul>

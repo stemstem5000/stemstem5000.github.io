@@ -57,7 +57,7 @@ pub fn evaluate_plan(plan: &FinancialPlan, as_of: CalendarDate) -> PlanEvaluatio
     let summary = summarize_plan(plan, &projection);
     PlanEvaluation {
         checks: run_checks(plan, &projection, &summary, as_of),
-        performance: compute_performance(plan),
+        performance: compute_performance(plan, as_of),
         projection,
         summary,
         drawdown: None,
@@ -74,7 +74,7 @@ fn evaluate_retired(plan: &FinancialPlan, drawdown: Drawdown, as_of: CalendarDat
     let projection = project_wealth(&today, as_of);
     PlanEvaluation {
         checks: run_drawdown_checks(plan, &drawdown, as_of),
-        performance: compute_performance(plan),
+        performance: compute_performance(plan, as_of),
         summary: summarize_plan(&today, &projection),
         projection,
         drawdown: Some(drawdown),

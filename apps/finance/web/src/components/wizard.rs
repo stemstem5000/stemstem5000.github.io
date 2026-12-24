@@ -6,9 +6,9 @@ use std::borrow::Cow;
 
 use finanzapp_core::yearly_limits::limits_of;
 use finanzapp_core::{
-    DEFAULT_INFLATION, DEFAULT_PLAN_UNTIL_AGE, DEFAULT_RETIREMENT_AGE, DEFAULT_TARGET_REPLACEMENT_RATE,
-    DEFAULT_WITHDRAWAL_RATE, FinancialPlan, InvestmentAnswer, RetiredAnswers, SavingsAnswer, WizardAnswers,
-    evaluate_plan, plan_from_wizard, retired_plan_from_wizard, retirement_year_of, validate_plan,
+    AssetCategory, DEFAULT_INFLATION, DEFAULT_PLAN_UNTIL_AGE, DEFAULT_RETIREMENT_AGE, DEFAULT_TARGET_REPLACEMENT_RATE,
+    DEFAULT_WITHDRAWAL_RATE, FinancialPlan, InvestmentAnswer, RetiredAnswers, Risk, SavingsAnswer, WizardAnswers,
+    estimate_risk, evaluate_plan, plan_from_wizard, retired_plan_from_wizard, retirement_year_of, validate_plan,
 };
 use leptos::prelude::*;
 
@@ -16,6 +16,7 @@ use super::number_field::NumberField;
 use super::overview::StatusIcon;
 use super::plan_form::{WITHOUT_PENSION_FUND_INFO, WITHOUT_PENSION_FUND_LABEL};
 use super::retirement::DrawdownStatus;
+use super::risk_field::RiskField;
 use crate::browser::{format_amount, format_chf, format_percent, today};
 
 #[derive(Clone, Default, PartialEq)]
@@ -31,6 +32,8 @@ struct InvestmentDraft {
     key: u32,
     name: String,
     savings: SavingsDraft,
+    /// None: estimated.
+    risk: Option<Risk>,
 }
 
 #[derive(Clone, PartialEq)]
@@ -132,7 +135,7 @@ fn savings(s: &SavingsDraft, retired: bool) -> Option<SavingsAnswer> {
 
 fn investment(i: &InvestmentDraft, retired: bool) -> Option<InvestmentAnswer> {
     (!i.name.trim().is_empty()).then_some(())?;
-    Some(InvestmentAnswer { name: i.name.clone(), savings: savings(&i.savings, retired)? })
+    Some(InvestmentAnswer { name: i.name.clone(), savings: savings(&i.savings, retired)?, risk: i.risk })
 }
 
 fn pillar3a(d: &Draft) -> Option<Option<SavingsAnswer>> {
@@ -560,6 +563,7 @@ fn step_investments(draft: RwSignal<Draft>) -> impl IntoView {
                 key: d.next_key,
                 name: String::new(),
                 savings: SavingsDraft::default(),
+                risk: None,
             });
             d.next_key += 1;
         })
@@ -569,6 +573,14 @@ fn step_investments(draft: RwSignal<Draft>) -> impl IntoView {
             each=move || draft.with(|d| d.investments.iter().map(|i| i.key).collect::<Vec<_>>())
             key=|key| *key
             children=move |key| {
+                let read = move |d: &Draft| d.investments.iter().find(|i| i.key == key).cloned();
+                let chosen = Signal::derive(move || draft.with(read).and_then(|i| i.risk));
+                let estimate = Signal::derive(move || {
+                    // Like a new asset under «Plan» as long as no return is entered.
+                    draft.with(read).map_or(Risk::Stocks, |i| {
+                        estimate_risk(&i.name, AssetCategory::Free, i.savings.expected_return.unwrap_or(0.05))
+                    })
+                });
                 view! {
                     <fieldset class="wizard-investment">
                         <label class="field">
@@ -582,6 +594,8 @@ fn step_investments(draft: RwSignal<Draft>) -> impl IntoView {
                         </label>
                         {savings_fields(draft, move |d| find_investment(d, key).map(|i| &mut i.savings), "Erwartete Rendite p.a.",
                             SavingsHints { expected_return: Some(RETURN_HINT), ..SavingsHints::default() })}
+                        <RiskField chosen estimate
+                            on_change=move |risk| draft.update(|d| if let Some(i) = find_investment(d, key) { i.risk = risk }) />
                         <button type="button" class="button button--ghost"
                             on:click=move |_| draft.update(|d| d.investments.retain(|i| i.key != key))>
                             "Entfernen"

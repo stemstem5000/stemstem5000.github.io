@@ -392,6 +392,8 @@ p.pension__next { padding: 10px 14px; }
 .scenario__name { flex: 1; min-width: 0; }
 .scenario__result { text-align: right; font-variant-numeric: tabular-nums; }
 .scenarios + h3 { margin-top: 20px; }
+.card--gain { border: 2px solid var(--good); }
+.card--loss { border: 2px solid var(--critical); }
 .scenario-table td:first-child { white-space: normal; }
 .scenarios__note { margin: 12px 0 0; font-size: 0.85rem; }
 
@@ -484,6 +486,8 @@ p.pension__next { padding: 10px 14px; }
 .more[open] .more__detail { display: none; }
 .more__content { padding-bottom: 6px; }
 .asset-row__fixed { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; margin: 0; font-size: 0.95rem; }
+.risk-field { grid-column: 1 / -1; padding: 10px 12px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.risk-field .field__label { display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--text-primary); }
 .asset-row .more { grid-column: 1 / -1; margin-top: 0; }
 .asset-row .more__content { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-items: start; }
 @media (prefers-reduced-motion: reduce) { .more__title::before { transition: none; } }
