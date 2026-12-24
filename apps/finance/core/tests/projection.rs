@@ -21,6 +21,7 @@ fn simple_plan() -> FinancialPlan {
             target_replacement_rate: 0.8,
             phase: finanzapp_core::Phase::Working,
             birth_year: None,
+            monthly_withdrawal: None,
             monthly_need: None,
             plan_until_age: None,
         },

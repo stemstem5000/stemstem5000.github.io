@@ -1,26 +1,66 @@
-//! The views of a plan in retirement: how long the money lasts, how much can be
-//! spent, and the years ahead. Also the notice when working life ends.
+//! The views of a plan in retirement: whether the wealth grows, stays or shrinks with
+//! what is taken from it, and the years ahead. Also the notice when working life ends.
 
-use finanzapp_core::{Asset, Drawdown, PlanSummary, RowKind, retire, retirement_reached};
+use finanzapp_core::{Asset, Drawdown, OLDEST_AGE, PlanSummary, RowKind, Trend, retire, retirement_reached};
 use leptos::prelude::*;
 
 use super::info::{Info, More};
-use super::overview::{StatusIcon, coverage_bar, mix_bar, need_share};
+use super::overview::{StatusIcon, mix_bar};
 use super::wealth_chart::asset_color;
 use crate::browser::{format_amount, format_chf, format_percent, format_whole_percent, today};
 use crate::draft::PlanDraft;
 
-/// «Dein Geld reicht bis Alter 95» or when it runs out, in a few words.
+/// What becomes of the wealth, and if it shrinks, until when it lasts.
 fn verdict(d: &Drawdown) -> String {
-    match (d.runs_out, d.runs_out_age) {
-        (Some(_), _) if d.available <= 0.0 => "Deine Renten decken den Bedarf nicht".to_owned(),
-        (Some(year), Some(age)) => format!("Dein Geld geht im Jahr {year} aus (Alter {age})"),
-        _ => format!("Dein Geld reicht bis Alter {}", d.until_age),
+    if d.lives_on_pensions() {
+        return "Du lebst ganz von deinen Renten".to_owned();
+    }
+    if d.available <= 0.0 {
+        return "Es ist kein Vermögen da, aus dem du etwas nehmen kannst".to_owned();
+    }
+    match (d.trend, d.lasts_until, d.lasts_until_age) {
+        (Trend::Grows, ..) => "Dein Vermögen wächst".to_owned(),
+        (Trend::Stays, ..) => "Dein Vermögen bleibt etwa gleich".to_owned(),
+        (Trend::Shrinks, Some(year), Some(age)) => {
+            format!("Dein Vermögen schrumpft und reicht bis Alter {age} (Jahr {year})")
+        }
+        (Trend::Shrinks, ..) => format!("Dein Vermögen schrumpft, reicht aber über Alter {OLDEST_AGE} hinaus"),
     }
 }
 
-/// The answer to «reicht es?»: until when, how much could be spent at most, and what
-/// would help if it does not last.
+/// Whether nothing needs to change: the money lasts at least until the planned age.
+fn is_fine(d: &Drawdown) -> bool {
+    d.runs_out.is_none() || d.lives_on_pensions()
+}
+
+/// What could be taken instead: so that the wealth stays, and so that it lasts if it does not.
+fn advice(d: &Drawdown) -> impl IntoView + use<> {
+    let planned = d.withdrawal_monthly;
+    let compared = move |amount: f64| {
+        let difference = format_chf((amount - planned).abs());
+        if amount < planned { format!("{difference} weniger als jetzt") } else { format!("{difference} mehr als jetzt") }
+    };
+    let line = move |goal: String, amount: f64| {
+        view! { <li>{goal} ": höchstens " <strong>{format_chf(amount)} " pro Monat"</strong> " entnehmen, " {compared(amount)}</li> }
+    };
+    let keeping = match d.keeping_withdrawal {
+        _ if d.trend == Trend::Stays => None,
+        Some(amount) => Some(line("Damit dein Vermögen erhalten bleibt".to_owned(), amount).into_any()),
+        None => Some(
+            view! { <li>"Auch ohne Entnahme verliert dein Vermögen an Kaufkraft: Es bringt weniger ein, als die Preise steigen."</li> }
+                .into_any(),
+        ),
+    };
+    let lasting = d
+        .runs_out
+        .is_some()
+        .then(|| line(format!("Damit es bis Alter {} reicht", d.until_age), d.max_withdrawal()));
+    (d.available > 0.0 && (keeping.is_some() || lasting.is_some())).then(|| {
+        view! { <div class="pension__next"><ul>{lasting} {keeping}</ul></div> }
+    })
+}
+
+/// What one lives on, and what that does to the wealth: does it grow, stay or shrink?
 #[component]
 pub fn DrawdownStatus(drawdown: Drawdown, wealth: f64) -> impl IntoView {
     let d = drawdown;
@@ -31,77 +71,58 @@ pub fn DrawdownStatus(drawdown: Drawdown, wealth: f64) -> impl IntoView {
             <section class="card pension" aria-label="Ruhestand">
                 <h2 class="pension__title">"Noch keine Aussage zum Ruhestand"</h2>
                 <p class="pension__sub">
-                    "Trag unter «Plan» ein, wie viel du pro Monat zum Leben brauchst. "
-                    "Dann siehst du, wie lange dein Geld reicht."
+                    "Trag unter «Plan» deine Renten ein und wie viel du pro Monat aus dem Vermögen nimmst. "
+                    "Dann siehst du, ob dein Vermögen wächst oder schrumpft."
                 </p>
             </section>
         }
         .into_any();
     }
-    let lasts = d.runs_out.is_none();
-    let own = (d.max_monthly - d.pensions_monthly).max(0.0);
-    let difference = (d.max_monthly - need).abs();
-    let until = d.until_age;
-    let next = if lasts {
-        view! {
-            <p class="pension__next">
-                "Du könntest bis zu " <strong>{format_chf(d.max_monthly)} " pro Monat"</strong> " ausgeben, "
-                {format_chf(difference)} " mehr als geplant."
-                {(d.available > 0.0).then(|| format!(" Dann wäre das Geld mit {until} aufgebraucht."))}
-            </p>
-        }
-        .into_any()
-    } else {
-        view! {
-            <div class="pension__next">
-                <p><strong>"Damit es bis Alter " {until} " reicht"</strong></p>
-                <ul>
-                    <li>
-                        "höchstens " <strong>{format_chf(d.max_monthly)} " pro Monat"</strong> " ausgeben, "
-                        {format_chf(difference)} " weniger als geplant"
-                    </li>
-                    {(d.missing_capital > 0.0).then(|| view! {
-                        <li>"oder " <strong>{format_chf(d.missing_capital)}</strong> " mehr Vermögen haben, heute"</li>
-                    })}
-                </ul>
-            </div>
-        }
-        .into_any()
-    };
+    let fine = is_fine(&d);
+    let next = advice(&d);
+    let has_wealth = d.available > 0.0;
+    let percent = (d.change() * 100.0).round();
+    let change = if percent < 0.0 { format!("−{:.0}%", -percent) } else { format!("+{percent:.0}%") };
     view! {
-        <section class=if lasts { "card pension pension--good" } else { "card pension pension--gap" } aria-label="Ruhestand">
+        <section class=if fine { "card pension pension--good" } else { "card pension pension--gap" } aria-label="Ruhestand">
             <div class="pension__head">
-                <span class="pension__icon" aria-hidden="true">{if lasts { "✓" } else { "!" }}</span>
+                <span class="pension__icon" aria-hidden="true">{if fine { "✓" } else { "!" }}</span>
                 <div class="pension__text">
                     <h2 class="pension__title">{verdict(&d)}</h2>
                     <p class="pension__sub">
-                        "Du brauchst " <strong>{format_chf(need)}</strong> " pro Monat. Möglich sind bis Alter " {until}
-                        " höchstens " <strong>{format_chf(d.max_monthly)}</strong> ". In heutiger Kaufkraft."
+                        "Du lebst von " <strong>{format_chf(need)}</strong> " pro Monat."
+                        {has_wealth.then(|| view! {
+                            " Aus " {format_chf(d.available)} " Vermögen heute werden bis Alter " {d.until_age} " "
+                            <strong>{format_chf(d.available_at_end)}</strong> ", in heutiger Kaufkraft."
+                        })}
                     </p>
                 </div>
-                <p class="pension__coverage">
-                    <span class="pension__coverage-value">{format!("{:.0}%", (d.coverage * 100.0).floor())}</span>
-                    <span class="pension__coverage-label">"gedeckt"</span>
-                </p>
+                {has_wealth.then(|| view! {
+                    <p class="pension__coverage">
+                        <span class="pension__coverage-value">{change}</span>
+                        <span class="pension__coverage-label">"bis Alter " {d.until_age}</span>
+                    </p>
+                })}
             </div>
-            {coverage_bar(d.pensions_monthly.min(d.max_monthly), own, need)}
+            <div class="coverage__track" aria-hidden="true">
+                <span class="coverage__part coverage__part--state" style:width=format!("{:.2}%", d.pensions_monthly / need * 100.0)></span>
+                <span class="coverage__part coverage__part--own" style:width=format!("{:.2}%", d.withdrawal_monthly / need * 100.0)></span>
+            </div>
             <ul class="legend pension__legend">
                 <li>
                     <span class="legend__swatch coverage__part--state"></span>
-                    "AHV + PK " <strong>{format_chf(d.pensions_monthly)}</strong>{need_share(d.pensions_monthly, need)}
+                    "AHV + PK " <strong>{format_chf(d.pensions_monthly)}</strong>
                     <Info about="AHV + PK">
-                        "Bedarf und AHV steigen mit der Inflation. Die PK-Rente bleibt gleich hoch und verliert dadurch "
-                        "jedes Jahr an Kaufkraft; dein Vermögen gleicht das aus. Die 13. AHV-Rente ist auf die Monate "
-                        "verteilt. Steuern sind nicht eingerechnet, plane sie beim Bedarf mit ein."
+                        "Die 13. AHV-Rente ist auf die Monate verteilt. AHV und Entnahme steigen mit der Inflation, damit du dir "
+                        "immer gleich viel leisten kannst. Die PK-Rente bleibt gleich hoch und verliert jedes Jahr an "
+                        "Kaufkraft: Das gleicht dein Vermögen aus, die Entnahme wächst also mit den Jahren. Steuern sind nicht "
+                        "eingerechnet."
                     </Info>
                 </li>
                 <li>
                     <span class="legend__swatch coverage__part--own"></span>
-                    "aus eigenem Vermögen " <strong>{format_chf(own)}</strong>{need_share(own, need)}
+                    "aus dem Vermögen " <strong>{format_chf(d.withdrawal_monthly)}</strong>
                 </li>
-                {(!lasts).then(|| view! {
-                    <li><span class="legend__swatch coverage__part--gap"></span>"Lücke " <strong>{format_chf(difference)}</strong></li>
-                })}
             </ul>
             {(reserve > 0.5).then(|| view! {
                 <p class="muted pension__detail">
@@ -114,23 +135,22 @@ pub fn DrawdownStatus(drawdown: Drawdown, wealth: f64) -> impl IntoView {
     .into_any()
 }
 
-/// One line for the inputs tab, so every change shows at once whether the money lasts.
+/// One line for the inputs tab, so every change shows at once what it does to the wealth.
 #[component]
 pub fn DrawdownBadge(drawdown: Drawdown) -> impl IntoView {
     if drawdown.need_monthly <= 0.0 {
         return view! {
             <p class="pension-badge" role="status">
-                <span>"Trag deinen Bedarf pro Monat ein, dann zeigt sich, wie lange das Geld reicht."</span>
+                <span>"Trag deine Renten und die Entnahme ein, dann zeigt sich, ob dein Vermögen wächst oder schrumpft."</span>
             </p>
         }
         .into_any();
     }
-    let lasts = drawdown.runs_out.is_none();
-    let text = format!("{} · höchstens {} pro Monat", verdict(&drawdown), format_chf(drawdown.max_monthly));
+    let fine = is_fine(&drawdown);
     view! {
-        <p class=if lasts { "pension-badge pension-badge--good" } else { "pension-badge pension-badge--gap" } role="status">
-            <StatusIcon passed=lasts />
-            <span>{text}</span>
+        <p class=if fine { "pension-badge pension-badge--good" } else { "pension-badge pension-badge--gap" } role="status">
+            <StatusIcon passed=fine />
+            <span>{verdict(&drawdown)}</span>
         </p>
     }
     .into_any()
@@ -326,9 +346,9 @@ pub fn RetirementNotice(plan: PlanDraft) -> impl IntoView {
                 <section class="card stack" role="status">
                     <h2>"Zeit für den Ruhestand"</h2>
                     <p>
-                        "Dein Pensionierungsjahr " {year} " ist erreicht. Stell den Plan um: Dann siehst du, wie lange dein Geld "
-                        "reicht und wie viel du pro Monat ausgeben kannst. Anlagen und Historie bleiben erhalten; Bedarf und "
-                        "Renten übernimmt die App als Vorschlag."
+                        "Dein Pensionierungsjahr " {year} " ist erreicht. Stell den Plan um: Dann siehst du, ob dein Vermögen "
+                        "wächst oder schrumpft und wie viel du daraus nehmen kannst. Anlagen und Historie bleiben erhalten; "
+                        "Renten und Entnahme übernimmt die App als Vorschlag."
                     </p>
                     <p class="muted">"Arbeitest du noch? Dann trag unter «Plan» → «Erweitert» ein späteres Pensionierungsjahr ein."</p>
                     <div class="button-row">

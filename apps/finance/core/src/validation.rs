@@ -158,7 +158,12 @@ pub(crate) fn check_plan(plan: &FinancialPlan, prefix: &str, issues: &mut Issues
     // Optional in working life; in retirement there is nothing to estimate them from.
     for (key, value, range, missing) in [
         ("birthYear", a.birth_year, &YEAR, "Bitte gib dein Geburtsjahr ein"),
-        ("monthlyNeed", a.monthly_need, &AMOUNT, "Bitte gib ein, wie viel du pro Monat brauchst"),
+        (
+            "monthlyWithdrawal",
+            a.monthly_withdrawal.or(a.monthly_need),
+            &AMOUNT,
+            "Bitte gib ein, wie viel du pro Monat aus dem Vermögen nimmst (0, wenn nichts)",
+        ),
         ("ahvMonthly", a.ahv_monthly, &AMOUNT, "Bitte gib deine AHV-Rente ein (0, wenn du keine bekommst)"),
         (
             "pensionFundMonthly",
@@ -280,7 +285,7 @@ pub fn describe_path(plan: &FinancialPlan, path: &str) -> String {
     let described = match parts.as_slice() {
         ["assumptions", "ahvMonthly"] => Some("AHV-Rente / Monat".to_owned()),
         ["assumptions", "birthYear"] => Some("Geburtsjahr".to_owned()),
-        ["assumptions", "monthlyNeed"] => Some("Bedarf / Monat".to_owned()),
+        ["assumptions", "monthlyWithdrawal"] => Some("Entnahme / Monat".to_owned()),
         ["assumptions", "planUntilAge"] => Some("Planen bis Alter".to_owned()),
         ["assumptions", "pensionFundMonthly"] => Some("PK-Rente / Monat".to_owned()),
         ["assumptions", key] => {

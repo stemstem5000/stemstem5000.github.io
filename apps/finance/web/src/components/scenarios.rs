@@ -1,7 +1,9 @@
 //! «Szenarien»: the plan as bear, base and bull case and without investing, and stress tests.
 
 use finanzapp_core::scenarios::HIGHER_INFLATION;
-use finanzapp_core::{Asset, FinancialPlan, Outcome, PlanEvaluation, Risk, Scenario, run_scenario};
+use finanzapp_core::{
+    Asset, FinancialPlan, OLDEST_AGE, Outcome, PlanEvaluation, Risk, Scenario, Trend, run_scenario,
+};
 use leptos::prelude::*;
 
 use super::info::{Info, More};
@@ -49,12 +51,18 @@ fn result(outcome: Outcome) -> (String, String) {
                 format!("{} pro Monat fehlen", format_chf(-surplus_monthly))
             },
         ),
-        Outcome::Retired { runs_out_age, until_age, max_monthly } => (
-            match runs_out_age {
-                Some(age) => format!("geht mit {age} aus"),
-                None => format!("reicht bis Alter {until_age}"),
+        Outcome::Retired { runs_out_age, until_age, trend, lasts_until_age, left, max_withdrawal, .. } => (
+            match (trend, lasts_until_age) {
+                (Trend::Grows, _) => "wächst".to_owned(),
+                (Trend::Stays, _) => "bleibt etwa gleich".to_owned(),
+                (Trend::Shrinks, Some(age)) => format!("reicht bis Alter {age}"),
+                (Trend::Shrinks, None) => format!("reicht über {OLDEST_AGE} hinaus"),
             },
-            format!("höchstens {} pro Monat", format_chf(max_monthly)),
+            if runs_out_age.is_some() {
+                format!("bis {until_age}: höchstens {} Entnahme", format_chf(max_withdrawal))
+            } else {
+                format!("mit {until_age}: {}", format_chf(left))
+            },
         ),
     }
 }

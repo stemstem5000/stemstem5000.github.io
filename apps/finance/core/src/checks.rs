@@ -77,11 +77,11 @@ pub fn run_drawdown_checks(plan: &FinancialPlan, drawdown: &Drawdown, as_of: Cal
             id: "money-lasts",
             kind: CheckKind::Goal,
             label: "Das Geld reicht bis zum geplanten Alter",
-            passed: drawdown.runs_out.is_none(),
+            passed: drawdown.runs_out.is_none() || drawdown.lives_on_pensions(),
             detail: format!(
-                "höchstens {} / Monat vs. Bedarf {}",
-                format_chf_plain(drawdown.max_monthly),
-                format_chf_plain(drawdown.need_monthly)
+                "Entnahme höchstens {} / Monat, geplant {}",
+                format_chf_plain(drawdown.max_withdrawal()),
+                format_chf_plain(drawdown.withdrawal_monthly)
             ),
         },
     ]

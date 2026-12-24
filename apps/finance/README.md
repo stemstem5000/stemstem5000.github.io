@@ -61,9 +61,13 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
   abgeschlossene Jahre. Der Rahmen ist grün bei Gewinn über alle Jahre, rot bei Verlust.
 - **Ruhestand**: Unter «Plan» steht, ob man arbeitet oder pensioniert ist; derselbe Plan
   gilt für beides. Ist das Pensionierungsjahr erreicht, bietet die App das Umstellen an. Im
-  Ruhestand zählen Geburtsjahr, Bedarf pro Monat, die ausbezahlten Renten und das Alter, bis zu
-  dem das Geld reichen soll (vorgegeben 95). Die App zeigt, bis wann es reicht und wie viel man
-  höchstens ausgeben kann (`core/src/drawdown.rs`). Bedarf und AHV steigen mit der Inflation, die
+  Ruhestand trägt man die ausbezahlten Renten ein und wie viel man pro Monat aus dem Vermögen nimmt;
+  zusammen ist das der Bedarf (`core/src/drawdown.rs`). Die App zeigt, ob das Vermögen bis zum geplanten
+  Alter (vorgegeben 95, unter «Erweitert») in heutiger Kaufkraft wächst, etwa gleich bleibt (±10 %) oder
+  schrumpft, und beim Schrumpfen, bis wann es reicht, auch über dieses Alter hinaus (höchstens bis 110).
+  Dazu, wie viel man höchstens entnehmen kann, damit es erhalten bleibt oder reicht. Pläne von früher mit
+  einem Bedarf statt einer Entnahme gelten weiter: Die Entnahme ist dort, was die Renten nicht decken.
+  Bedarf und AHV steigen mit der Inflation, die
   PK-Rente nicht. Entnommen wird anteilig aus allen Anlagen zu Beginn des Jahres; ein Überschuss
   der Renten wird nicht gespart. Nicht gerechnet: Paare, Steuern, einmalige Ausgaben, eine
   AHV-Rente, die erst später beginnt.

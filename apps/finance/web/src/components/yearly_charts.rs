@@ -535,8 +535,8 @@ pub fn NeedCard(drawdown: Drawdown) -> impl IntoView {
     };
     Some(view! {
         <section class="card">
-            <h2>"Bedarf pro Jahr" <Info about="Bedarf pro Jahr">
-                "Wovon du im Jahr lebst, in Franken des jeweiligen Jahres. Bedarf und AHV steigen mit der Inflation, die "
+            <h2>"Wovon du lebst" <Info about="Wovon du lebst">
+                "Renten und Entnahme pro Jahr, in Franken des jeweiligen Jahres. Bedarf und AHV steigen mit der Inflation, die "
                 "PK-Rente nicht: Darum kommt mit der Zeit mehr aus dem Vermögen."
             </Info></h2>
             <p class="chart-case">{sentence}</p>

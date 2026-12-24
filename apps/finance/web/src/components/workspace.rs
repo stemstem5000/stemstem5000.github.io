@@ -109,7 +109,7 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
                 // Just switched, with inputs still missing: the figures of working life say nothing any more.
                 None if plan.draft.with(|p| p.assumptions.is_retired()) => view! {
                     <p class="pension-badge" role="status">
-                        <span>"Fülle die markierten Felder aus, dann zeigt sich, wie lange dein Geld reicht."</span>
+                        <span>"Fülle die markierten Felder aus, dann zeigt sich, ob dein Vermögen wächst oder schrumpft."</span>
                     </p>
                 }.into_any(),
                 None => view! { <PensionBadge summary /> }.into_any(),

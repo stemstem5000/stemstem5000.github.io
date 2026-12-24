@@ -21,7 +21,7 @@ pub mod wizard;
 pub mod yearly_limits;
 
 pub use checks::{CheckKind, CheckResult, run_checks, run_drawdown_checks};
-pub use drawdown::{Drawdown, DrawdownRow, YearFlows, draw_down};
+pub use drawdown::{Drawdown, DrawdownRow, OLDEST_AGE, Trend, YearFlows, draw_down, need_monthly, withdrawal_monthly};
 pub use emergency_fund::{EMERGENCY_FUND_ID, EMERGENCY_FUND_NAME, emergency_fund_id, is_blank, with_emergency_fund};
 pub use pensions::Pensions;
 pub use plan::*;

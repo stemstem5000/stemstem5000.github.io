@@ -17,6 +17,14 @@ pub const NEWS: &[News] = &[
     News {
         date: "2026-12-24",
         app: "Finanzen",
+        title: "Pensioniert: Wächst oder schrumpft dein Vermögen?",
+        text: "Im Ruhestand trägst du jetzt AHV, Pensionskasse und deine Entnahme aus dem Vermögen ein: Zusammen lebst du \
+               davon. Die App zeigt, ob dein Vermögen dabei wächst, gleich bleibt oder schrumpft, und wenn es schrumpft, \
+               bis wann es reicht. Bestehende Pläne werden übernommen.",
+    },
+    News {
+        date: "2026-12-24",
+        app: "Finanzen",
         title: "Und wenn Krypto wertlos wird?",
         text: "Die Belastungsproben stehen auf der Übersicht wieder offen da. Neu dabei, wenn du \
                Krypto hast: Was passiert, wenn es auf null fällt? Bei jeder Anlage siehst du jetzt direkt ihre Einstufung. \

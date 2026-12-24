@@ -268,10 +268,15 @@ pub struct Assumptions {
     /// Needed in retirement, for the ages; in working life for the assumed retirement year.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub birth_year: Option<f64>,
-    /// In retirement: spending per month in today's money, averaged over the year.
+    /// In retirement: taken from the wealth per month in today's money. With the pensions
+    /// it is what the person lives on; see [`crate::drawdown::need_monthly`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub monthly_withdrawal: Option<f64>,
+    /// In retirement, only in plans from when the need was entered instead of the
+    /// withdrawal: spending per month in today's money, averaged over the year.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub monthly_need: Option<f64>,
-    /// In retirement: the age the money should last to; None: [`DEFAULT_PLAN_UNTIL_AGE`].
+    /// In retirement: the age the figures reach to; None: [`DEFAULT_PLAN_UNTIL_AGE`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan_until_age: Option<f64>,
 }
@@ -291,7 +296,9 @@ impl Assumptions {
     }
 
     pub fn plan_until_age(&self) -> i32 {
-        self.plan_until_age.map_or(DEFAULT_PLAN_UNTIL_AGE, |age| age as i32)
+        // Someone older than the default still gets some years to look at.
+        let age = self.birth_year.map_or(0, |year| self.current_year() - year as i32);
+        self.plan_until_age.map_or(DEFAULT_PLAN_UNTIL_AGE.max(age + 5), |age| age as i32)
     }
 
     pub fn is_retired(&self) -> bool {

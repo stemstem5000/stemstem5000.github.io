@@ -1,5 +1,6 @@
-//! Living off the wealth in retirement: does it last until the planned age,
-//! and how much can be spent per month at most?
+//! Living off pensions and wealth in retirement: what is taken from the wealth per month
+//! is entered, and with AHV and PK it is what the person lives on (the need). Does the
+//! wealth grow, stay or shrink, and if it shrinks, until when does it last?
 //!
 //! Year by year until the planned age:
 //! - The need rises with inflation.
@@ -47,6 +48,20 @@ pub struct DrawdownRow {
     pub flows: Option<YearFlows>,
 }
 
+/// Beyond this age nobody needs to know whether the money lasts.
+pub const OLDEST_AGE: i32 = 110;
+
+/// Up to this change until the planned age the wealth counts as staying the same.
+const STAYS_WITHIN: f64 = 0.1;
+
+/// What becomes of the wealth until the planned age, in today's purchasing power.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trend {
+    Grows,
+    Stays,
+    Shrinks,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Drawdown {
     pub rows: Vec<DrawdownRow>,
@@ -55,7 +70,13 @@ pub struct Drawdown {
     /// The first year the money does not cover the need, if there is one.
     pub runs_out: Option<i32>,
     pub runs_out_age: Option<i32>,
-    /// Needed per month.
+    pub trend: Trend,
+    /// The first year without enough money, looking beyond `until_age` up to [`OLDEST_AGE`].
+    pub lasts_until: Option<i32>,
+    pub lasts_until_age: Option<i32>,
+    /// What is left of `available` at `until_age`, in today's purchasing power.
+    pub available_at_end: f64,
+    /// Lived on per month: pensions and withdrawal.
     pub need_monthly: f64,
     /// AHV + PK per month today, averaged over the year (13 AHV pensions).
     pub pensions_monthly: f64,
@@ -63,12 +84,28 @@ pub struct Drawdown {
     pub withdrawal_monthly: f64,
     /// The most that can be spent per month, in today's money, so that it lasts until `until_age`.
     pub max_monthly: f64,
-    /// `max_monthly` relative to the need.
-    pub coverage: f64,
-    /// Additional wealth needed today so that it lasts; 0 if it does.
-    pub missing_capital: f64,
+    /// The most that can be taken from the assets per month without the wealth shrinking
+    /// until `until_age`; None if it shrinks even without taking anything.
+    pub keeping_withdrawal: Option<f64>,
     /// Wealth that is available for spending today (without a cash reserve).
     pub available: f64,
+}
+
+impl Drawdown {
+    /// The most that can be taken from the assets per month so that it lasts until `until_age`.
+    pub fn max_withdrawal(&self) -> f64 {
+        (self.max_monthly - self.pensions_monthly).max(0.0)
+    }
+
+    /// Nothing to take from and nothing to be taken: there is no wealth that could run out.
+    pub fn lives_on_pensions(&self) -> bool {
+        self.available <= 0.0 && self.withdrawal_monthly <= 0.0
+    }
+
+    /// Change of the wealth until `until_age`, in today's purchasing power, e.g. -0.3.
+    pub fn change(&self) -> f64 {
+        safe_divide(self.available_at_end - self.available, self.available)
+    }
 }
 
 /// Whether withdrawals are taken from this asset. Cash always stays as a reserve:
@@ -78,22 +115,28 @@ fn is_spendable(asset: &Asset) -> bool {
 }
 
 /// AHV and PK in the year `years` from now, per month averaged over the year.
-fn pensions_monthly(a: &Assumptions, years: f64) -> f64 {
+pub fn pensions_monthly(a: &Assumptions, years: f64) -> f64 {
     let ahv = a.ahv_monthly.unwrap_or(0.0) * AHV_PAYMENTS_PER_YEAR / 12.0;
     let pension_fund = a.pension_fund_monthly.unwrap_or(0.0) * PENSION_FUND_PAYMENTS_PER_YEAR / 12.0;
     ahv * growth_factor(a.inflation, years) + pension_fund
 }
 
-/// What is taken from the assets per month today.
-fn withdrawal_monthly(a: &Assumptions) -> f64 {
-    (a.monthly_need.unwrap_or(0.0) - pensions_monthly(a, 0.0)).max(0.0)
+/// What is taken from the assets per month today; None if neither it nor, in older plans,
+/// the need has been entered.
+pub fn withdrawal_monthly(a: &Assumptions) -> Option<f64> {
+    a.monthly_withdrawal.or_else(|| a.monthly_need.map(|need| (need - pensions_monthly(a, 0.0)).max(0.0)))
+}
+
+/// What the person lives on per month today: the pensions and what is taken from the assets.
+pub fn need_monthly(a: &Assumptions) -> Option<f64> {
+    withdrawal_monthly(a).map(|withdrawal| pensions_monthly(a, 0.0) + withdrawal)
 }
 
 /// The planned withdrawal of a whole year per asset, in proportion to the balances.
 pub fn planned_withdrawals(plan: &FinancialPlan) -> Amounts {
     let a = &plan.assumptions;
     let available = sum(plan.assets.iter().filter(|x| is_spendable(x)).map(|x| x.balance));
-    let share = safe_divide((withdrawal_monthly(a) * 12.0).min(available), available);
+    let share = safe_divide((withdrawal_monthly(a).unwrap_or(0.0) * 12.0).min(available), available);
     plan.assets
         .iter()
         .map(|x| (x.id.clone(), if is_spendable(x) { (x.balance * share).round() } else { 0.0 }))
@@ -205,7 +248,8 @@ pub(crate) fn draw_down_with(plan: &FinancialPlan, as_of: CalendarDate, loss: Lo
         return None;
     }
     let birth_year = a.birth_year? as i32;
-    let need_monthly = a.monthly_need?;
+    let need_monthly = need_monthly(a)?;
+    let pensions = pensions_monthly(a, 0.0);
     let current_year = a.current_year();
     let until_age = a.plan_until_age();
     let simulation = Simulation {
@@ -268,20 +312,34 @@ pub(crate) fn draw_down_with(plan: &FinancialPlan, as_of: CalendarDate, loss: Lo
     // Not a rounding error below a need that is covered.
     let max_monthly = if lasts { max_monthly.max(need_monthly) } else { max_monthly };
 
-    // More money would be invested like the money that is there.
-    let average = |value: fn(&Pot) -> f64| {
-        safe_divide(sum(pots.iter().filter(|p| p.spendable).map(|p| p.balance * value(p))), available)
+    let left_at_end = |need: f64| {
+        let mut left = 0.0;
+        simulation.run(need, pots.clone(), false, |i, pots, _| {
+            if i == simulation.years {
+                left = sum(pots.iter().filter(|p| p.spendable).map(|p| p.balance)) / growth_factor(a.inflation, f64::from(i));
+            }
+        });
+        left
     };
-    let (rate, first_rate) = (average(|p| p.rate), average(|p| p.first_rate));
-    let lasts_with = |extra: f64| {
-        let mut pots = pots.clone();
-        pots.push(Pot { balance: extra, rate, first_rate, spendable: true });
-        simulation.lasts(need_monthly, &pots)
-    };
-    let missing_capital = if lasts {
-        0.0
-    } else {
-        double_until(need_monthly * 12.0, lasts_with).map_or(0.0, |enough| bisect(enough, 0.0, lasts_with))
+    let available_at_end = left_at_end(need_monthly);
+    let keeps = |withdrawal: f64| left_at_end(pensions + withdrawal) >= available;
+    let keeping_withdrawal = (available > 0.0 && keeps(0.0))
+        .then(|| double_until(1.0, |withdrawal| !keeps(withdrawal)))
+        .flatten()
+        .map(|too_much| bisect(0.0, too_much, keeps));
+
+    let mut lasts_until = None;
+    let long = Simulation { years: simulation.years.max(birth_year + OLDEST_AGE - current_year), ..simulation };
+    long.run(need_monthly, pots, true, |i, _, flows| {
+        if flows.shortfall > 0.0 {
+            lasts_until = Some(current_year + i);
+        }
+    });
+    let trend = match safe_divide(available_at_end - available, available) {
+        _ if runs_out.is_some() => Trend::Shrinks,
+        change if change > STAYS_WITHIN => Trend::Grows,
+        change if change < -STAYS_WITHIN => Trend::Shrinks,
+        _ => Trend::Stays,
     };
 
     Some(Drawdown {
@@ -289,12 +347,15 @@ pub(crate) fn draw_down_with(plan: &FinancialPlan, as_of: CalendarDate, loss: Lo
         until_age,
         runs_out,
         runs_out_age: runs_out.map(|year| year - birth_year),
+        trend,
+        lasts_until,
+        lasts_until_age: lasts_until.map(|year| year - birth_year),
+        available_at_end,
         need_monthly,
-        pensions_monthly: pensions_monthly(a, 0.0),
-        withdrawal_monthly: withdrawal_monthly(a),
+        pensions_monthly: pensions,
+        withdrawal_monthly: need_monthly - pensions,
         max_monthly,
-        coverage: safe_divide(max_monthly, need_monthly),
-        missing_capital,
+        keeping_withdrawal,
         available,
     })
 }

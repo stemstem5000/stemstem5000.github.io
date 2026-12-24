@@ -6,9 +6,9 @@ use std::borrow::Cow;
 
 use finanzapp_core::yearly_limits::limits_of;
 use finanzapp_core::{
-    AssetCategory, DEFAULT_INFLATION, DEFAULT_PLAN_UNTIL_AGE, DEFAULT_RETIREMENT_AGE, DEFAULT_TARGET_REPLACEMENT_RATE,
+    AssetCategory, DEFAULT_INFLATION, DEFAULT_RETIREMENT_AGE, DEFAULT_TARGET_REPLACEMENT_RATE,
     DEFAULT_WITHDRAWAL_RATE, FinancialPlan, InvestmentAnswer, RetiredAnswers, Risk, SavingsAnswer, WizardAnswers,
-    estimate_risk, evaluate_plan, plan_from_wizard, retired_plan_from_wizard, retirement_year_of, validate_plan,
+    estimate_risk, evaluate_plan, need_monthly, plan_from_wizard, retired_plan_from_wizard, retirement_year_of, validate_plan,
 };
 use leptos::prelude::*;
 
@@ -58,8 +58,7 @@ struct Draft {
     without_pension_fund: bool,
     target_replacement_rate: Option<f64>,
     /// Only in retirement.
-    monthly_need: Option<f64>,
-    plan_until_age: Option<f64>,
+    monthly_withdrawal: Option<f64>,
 }
 
 impl Draft {
@@ -83,8 +82,7 @@ impl Draft {
             pension_fund_monthly: None,
             without_pension_fund: false,
             target_replacement_rate: Some(DEFAULT_TARGET_REPLACEMENT_RATE),
-            monthly_need: None,
-            plan_until_age: Some(f64::from(DEFAULT_PLAN_UNTIL_AGE)),
+            monthly_withdrawal: None,
         }
     }
 
@@ -149,30 +147,23 @@ fn investments(d: &Draft) -> Option<Vec<InvestmentAnswer>> {
     d.investments.iter().map(|i| investment(i, d.is_retired())).collect()
 }
 
-/// The age to plan to, if it is one the plan accepts for someone born in `birth_year`.
-fn until_age(d: &Draft, current_year: i32) -> Option<i32> {
-    let age = d.plan_until_age.filter(|a| a.fract() == 0.0 && (50.0..=120.0).contains(a))? as i32;
-    (age > current_year - d.birth_year? as i32).then_some(age)
-}
-
-fn to_retired_answers(d: &Draft, current_year: i32) -> Option<RetiredAnswers> {
+fn to_retired_answers(d: &Draft) -> Option<RetiredAnswers> {
     Some(RetiredAnswers {
         birth_year: d.birth_year? as i32,
-        monthly_need: amount(d.monthly_need)?,
+        monthly_withdrawal: amount(d.monthly_withdrawal)?,
         ahv_monthly: amount(d.ahv_monthly)?,
         pension_fund_monthly: amount(d.pension_fund_monthly)?,
         emergency_fund: savings(&d.emergency_fund, true)?,
         pillar3a: pillar3a(d)?,
         investments: investments(d)?,
         inflation: rate(d.inflation)?,
-        plan_until_age: until_age(d, current_year)?,
     })
 }
 
 /// The plan from the answers; None while some are missing.
 fn to_plan(d: &Draft, current_year: i32) -> Option<FinancialPlan> {
     if d.is_retired() {
-        Some(retired_plan_from_wizard(&to_retired_answers(d, current_year)?, current_year))
+        Some(retired_plan_from_wizard(&to_retired_answers(d)?, current_year))
     } else {
         Some(plan_from_wizard(&to_answers(d)?, current_year))
     }
@@ -197,16 +188,9 @@ fn to_answers(d: &Draft) -> Option<WizardAnswers> {
     })
 }
 
-const STEP_COUNT: usize = 6;
-/// The step working people skip: their assumptions start with the usual values and the
-/// cautious pension estimates, changed later under «Erweitert».
-const RETIRED_ONLY_STEP: usize = 5;
-
-/// The step after `step` (`forward`) or before it.
-fn neighbour(step: usize, retired: bool, forward: bool) -> usize {
-    let next = if forward { step + 1 } else { step - 1 };
-    if next == RETIRED_ONLY_STEP && !retired { if forward { next + 1 } else { next - 1 } } else { next }
-}
+/// The steps with questions; the summary follows. The general assumptions start with the
+/// usual values and are changed later under «Erweitert».
+const STEP_COUNT: usize = 5;
 
 fn age_blocker(d: &Draft, current_year: i32) -> Option<&'static str> {
     if d.retirement_age.filter(|a| a.fract() == 0.0 && (40.0..=80.0).contains(a)).is_none() {
@@ -232,10 +216,10 @@ fn blocker(step: usize, d: &Draft, current_year: i32) -> Option<&'static str> {
             }
             age_blocker(d, current_year)
         }
-        1 if d.is_retired() => match (d.monthly_need, d.ahv_monthly, d.pension_fund_monthly) {
-            (None, _, _) => Some("Bitte gib ein, wie viel du pro Monat brauchst."),
-            (_, None, _) | (_, _, None) => Some("Bitte gib beide Renten ein – 0 ist erlaubt."),
-            (need, ahv, pension_fund) => [need, ahv, pension_fund]
+        1 if d.is_retired() => match (d.ahv_monthly, d.pension_fund_monthly, d.monthly_withdrawal) {
+            (None, _, _) | (_, None, _) => Some("Bitte gib beide Renten ein – 0 ist erlaubt."),
+            (_, _, None) => Some("Bitte gib ein, wie viel du aus dem Vermögen nimmst – 0 ist erlaubt."),
+            (ahv, pension_fund, withdrawal) => [ahv, pension_fund, withdrawal]
                 .into_iter()
                 .any(|v| amount(v).is_none())
                 .then_some("Bitte gib die Beträge als Zahl ein, z. B. 4500 oder 4'500."),
@@ -251,9 +235,6 @@ fn blocker(step: usize, d: &Draft, current_year: i32) -> Option<&'static str> {
         3 if d.has_pillar3a.is_none() => Some("Bitte wähle, ob du eine Säule 3a hast."),
         3 => pillar3a(d).is_none().then_some("Bitte fülle alle Felder aus."),
         4 => investments(d).is_none().then_some("Bitte fülle bei jeder Anlage alle Felder aus oder entferne sie."),
-        5 if d.is_retired() => until_age(d, current_year)
-            .is_none()
-            .then_some("Bitte gib ein Alter bis 120 ein, das über deinem heutigen liegt."),
         _ => None,
     }
 }
@@ -262,13 +243,12 @@ fn title(step: usize, d: &Draft) -> String {
     match step {
         0 if d.first_name().is_empty() => "Hallo!".to_owned(),
         0 => format!("Hallo {}!", d.first_name()),
-        1 if d.is_retired() => "Wie viel brauchst du, und was bekommst du?".to_owned(),
+        1 if d.is_retired() => "Wovon lebst du?".to_owned(),
         1 => "Wie viel verdienst du?".to_owned(),
         2 => "Hast du einen Notgroschen?".to_owned(),
         3 if d.is_retired() => "Hast du noch eine Säule 3a?".to_owned(),
         3 => "Zahlst du in die Säule 3a ein?".to_owned(),
         4 => "Was hast du sonst noch angelegt?".to_owned(),
-        5 => "Wie lange soll dein Geld reichen?".to_owned(),
         _ => "Dein Plan auf einen Blick".to_owned(),
     }
 }
@@ -281,7 +261,8 @@ fn intro(step: usize, retired: bool) -> &'static str {
               pensioniert?"
         }
         1 if retired => {
-            "Aus deinem Bedarf und deinen Renten ergibt sich, wie viel du jeden Monat von deinem Vermögen brauchst."
+            "AHV und Pensionskasse, dazu das, was du aus deinem Vermögen nimmst: Zusammen ist das dein Geld für den Monat. Am \
+              Schluss siehst du, ob dein Vermögen dabei wächst, gleich bleibt oder schrumpft."
         }
         3 if retired => {
             "Säule-3a-Guthaben, die du noch nicht bezogen hast. Was schon ausbezahlt ist, gehört zu deinen übrigen Anlagen."
@@ -291,7 +272,6 @@ fn intro(step: usize, retired: bool) -> &'static str {
               Pensionskasse. Für jede Anlage brauche ich den aktuellen Wert und welche Rendite du erwartest. Hast du nichts \
               weiter, geh einfach auf «Weiter»."
         }
-        5 => "Fast geschafft! Für die Inflation nehme ich übliche 2 %; ändern kannst du sie später unter «Plan».",
         1 => {
             "Dein Nettolohn ist die Grundlage für vieles: Daraus berechne ich deine Sparquote, schätze deine Renten aus AHV \
               und Pensionskasse und wie viel du im Alter zum Leben brauchst."
@@ -396,27 +376,18 @@ fn draft_field(
     }
 }
 
-fn step_need(draft: RwSignal<Draft>) -> impl IntoView {
+fn step_living(draft: RwSignal<Draft>) -> impl IntoView {
     view! {
         <div class="wizard-fields">
-            {draft_field(draft, "Bedarf pro Monat", "CHF",
-                "Alles, was du zum Leben brauchst, mit Steuern und Krankenkasse. Was nur einmal im Jahr kommt, geteilt durch 12.",
-                |d| &mut d.monthly_need)}
             {draft_field(draft, "AHV-Rente pro Monat", "CHF",
                 "Der Betrag, den du jeden Monat bekommst. Die 13. AHV-Rente rechne ich dazu. Bekommst du keine, trag 0 ein.",
                 |d| &mut d.ahv_monthly)}
             {draft_field(draft, "Rente der Pensionskasse pro Monat", "CHF",
                 "Hast du dir das Geld auszahlen lassen, trag 0 ein und erfasse es später als Anlage.",
                 |d| &mut d.pension_fund_monthly)}
-        </div>
-    }
-}
-
-fn step_retired_assumptions(draft: RwSignal<Draft>) -> impl IntoView {
-    view! {
-        <div class="wizard-fields">
-            {draft_field(draft, "Planen bis Alter", "Jahre",
-                "So lange soll dein Geld reichen. Rechne eher zu lang als zu kurz.", |d| &mut d.plan_until_age)}
+            {draft_field(draft, "Entnahme aus dem Vermögen pro Monat", "CHF",
+                "Was du zusätzlich zu den Renten zum Leben brauchst, mit Steuern und Krankenkasse. Nimmst du nichts, trag 0 ein.",
+                |d| &mut d.monthly_withdrawal)}
         </div>
     }
 }
@@ -675,9 +646,10 @@ fn plan_summary(plan: &FinancialPlan) -> impl IntoView {
     let facts = if retired {
         let chf = |value: Option<f64>| format_chf(value.unwrap_or(0.0));
         vec![
-            ("Bedarf / Monat", chf(a.monthly_need)),
+            ("Zum Leben / Monat", chf(need_monthly(a))),
             ("AHV-Rente / Monat", chf(a.ahv_monthly)),
             ("PK-Rente / Monat", chf(a.pension_fund_monthly)),
+            ("Entnahme / Monat", chf(a.monthly_withdrawal)),
             wealth,
         ]
     } else {
@@ -734,20 +706,16 @@ pub fn NewClientWizard(
 
     // The body only changes with the step; fields inside react to the draft on their own.
     let retired = Memo::new(move |_| draft.with(Draft::is_retired));
-    // Counted from 1, without the step skipped.
-    let shown_step = move || {
-        let (at, skipped) = (step.get(), usize::from(!retired.get()));
-        (at + 1 - if at > RETIRED_ONLY_STEP { skipped } else { 0 }, STEP_COUNT + 1 - skipped)
-    };
+    // Counted from 1, the summary included.
+    let shown_step = move || (step.get() + 1, STEP_COUNT + 1);
     let body = move || {
         match step.get() {
         0 => step_person(draft, current_year).into_any(),
-        1 if retired.get_untracked() => step_need(draft).into_any(),
+        1 if retired.get_untracked() => step_living(draft).into_any(),
         1 => step_income(draft).into_any(),
         2 => step_emergency_fund(draft).into_any(),
         3 => step_pillar3a(draft).into_any(),
         4 => step_investments(draft).into_any(),
-        5 if retired.get_untracked() => step_retired_assumptions(draft).into_any(),
         _ => (move || match validation.get() {
             Some(Ok(plan)) => plan_summary(&plan).into_any(),
             Some(Err(issues)) => view! {
@@ -784,7 +752,7 @@ pub fn NewClientWizard(
                 }}
                 <div class="wizard-nav">
                     <button type="button" class="button button--ghost" disabled=move || step.get() == 0
-                        on:click=move |_| step.update(|s| *s = neighbour(*s, retired.get_untracked(), false))>
+                        on:click=move |_| step.update(|s| *s -= 1)>
                         "Zurück"
                     </button>
                     {move || (!is_summary()).then(current_blocker).flatten().map(|b| view! { <span class="muted wizard-hint">{b}</span> })}
@@ -798,7 +766,7 @@ pub fn NewClientWizard(
                     } else {
                         view! {
                             <button type="button" class="button button--primary" disabled=move || current_blocker().is_some()
-                                on:click=move |_| step.update(|s| *s = neighbour(*s, retired.get_untracked(), true))>
+                                on:click=move |_| step.update(|s| *s += 1)>
                                 "Weiter"
                             </button>
                         }.into_any()

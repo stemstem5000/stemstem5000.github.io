@@ -45,7 +45,7 @@ pub struct WizardAnswers {
 #[derive(Clone, Debug, PartialEq)]
 pub struct RetiredAnswers {
     pub birth_year: i32,
-    pub monthly_need: f64,
+    pub monthly_withdrawal: f64,
     pub ahv_monthly: f64,
     pub pension_fund_monthly: f64,
     pub emergency_fund: SavingsAnswer,
@@ -53,7 +53,6 @@ pub struct RetiredAnswers {
     pub pillar3a: Option<SavingsAnswer>,
     pub investments: Vec<InvestmentAnswer>,
     pub inflation: f64,
-    pub plan_until_age: i32,
 }
 
 pub const DEFAULT_RETIREMENT_AGE: i32 = 65;
@@ -106,8 +105,7 @@ pub fn retired_plan_from_wizard(answers: &RetiredAnswers, current_year: i32) -> 
             pension_fund_monthly: Some(answers.pension_fund_monthly),
             phase: Phase::Retired,
             birth_year: Some(f64::from(answers.birth_year)),
-            monthly_need: Some(answers.monthly_need),
-            plan_until_age: Some(f64::from(answers.plan_until_age)),
+            monthly_withdrawal: Some(answers.monthly_withdrawal),
             ..empty.assumptions
         },
         assets: assets_from(answers.pillar3a.as_ref(), &answers.investments, &answers.emergency_fund),
@@ -135,6 +133,7 @@ pub fn plan_from_wizard(answers: &WizardAnswers, current_year: i32) -> Financial
             target_replacement_rate: answers.target_replacement_rate,
             phase: Phase::Working,
             birth_year: Some(f64::from(answers.birth_year)),
+            monthly_withdrawal: None,
             monthly_need: None,
             plan_until_age: None,
         },

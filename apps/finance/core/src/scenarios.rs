@@ -1,7 +1,7 @@
 //! What if things go worse or better than expected? The plan recalculated with one
 //! assumption changed at a time. Nothing of it is stored, and the plan stays as entered.
 
-use crate::drawdown::{Drawdown, draw_down_with};
+use crate::drawdown::{Drawdown, Trend, draw_down_with};
 use crate::plan::{Asset, CalendarDate, FinancialPlan, Risk};
 use crate::projection::{Projection, project_wealth_with};
 use crate::summary::summarize_plan;
@@ -75,7 +75,27 @@ pub enum Outcome {
         runs_out_age: Option<i32>,
         until_age: i32,
         max_monthly: f64,
+        trend: Trend,
+        /// The age the money lasts to, also beyond `until_age`; None: longer than anyone needs.
+        lasts_until_age: Option<i32>,
+        /// The wealth left at `until_age`.
+        left: f64,
+        max_withdrawal: f64,
     },
+}
+
+impl From<&Drawdown> for Outcome {
+    fn from(d: &Drawdown) -> Self {
+        Outcome::Retired {
+            runs_out_age: d.runs_out_age,
+            until_age: d.until_age,
+            max_monthly: d.max_monthly,
+            trend: d.trend,
+            lasts_until_age: d.lasts_until_age,
+            left: d.available_at_end,
+            max_withdrawal: d.max_withdrawal(),
+        }
+    }
 }
 
 impl Outcome {
@@ -128,7 +148,7 @@ pub fn run_scenario(plan: &FinancialPlan, scenario: Scenario, as_of: CalendarDat
     let plan = plan_under(plan, scenario);
     match course_of(&plan, scenario, as_of) {
         Course::Retired(d) => {
-            Outcome::Retired { runs_out_age: d.runs_out_age, until_age: d.until_age, max_monthly: d.max_monthly }
+            Outcome::from(&d)
         }
         Course::Working(projection) => {
             let pension = summarize_plan(&plan, &projection).pension;

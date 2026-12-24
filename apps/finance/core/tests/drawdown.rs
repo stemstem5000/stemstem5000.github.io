@@ -37,9 +37,8 @@ fn money_without_growth_lasts_exactly_as_long_as_it_covers_the_withdrawals() {
 
     let short = result(&retired(54_000.0, 0.0, 0.0, 74.0));
     assert_eq!((short.runs_out, short.runs_out_age), (Some(2030), Some(74)));
-    assert_close(short.missing_capital, 6_000.0, 1);
     assert_close(short.max_monthly, 3_900.0, 1);
-    assert!(short.coverage < 1.0);
+    assert_eq!(short.trend, Trend::Shrinks);
 }
 
 #[test]
@@ -53,12 +52,57 @@ fn the_highest_spending_lasts_and_a_little_more_does_not() {
 }
 
 #[test]
-fn the_missing_capital_makes_it_last() {
-    let plan = retired(100_000.0, 0.03, 0.02, 95.0);
-    let missing = result(&plan).missing_capital;
-    assert!(missing > 0.0);
-    assert_eq!(result(&retired(100_000.0 + missing + 1.0, 0.03, 0.02, 95.0)).runs_out, None);
-    assert!(result(&retired(100_000.0 + missing - 100.0, 0.03, 0.02, 95.0)).runs_out.is_some());
+fn the_wealth_grows_stays_or_shrinks_with_what_is_taken() {
+    let with = |withdrawal: f64| {
+        let mut plan = retired(400_000.0, 0.04, 0.01, 95.0);
+        plan.assumptions.monthly_need = None;
+        plan.assumptions.monthly_withdrawal = Some(withdrawal);
+        result(&plan)
+    };
+    let nothing = with(0.0);
+    assert_eq!((nothing.trend, nothing.runs_out, nothing.lasts_until), (Trend::Grows, None, None));
+    assert!(nothing.change() > 0.1);
+    // Taking exactly what keeps it, the wealth is worth the same at the end.
+    let keeping = nothing.keeping_withdrawal.unwrap();
+    assert!(keeping > 0.0);
+    let kept = with(keeping);
+    assert_eq!(kept.trend, Trend::Stays);
+    assert_close(kept.available_at_end / kept.available, 1.0, 3);
+    let much = with(3_000.0);
+    assert_eq!(much.trend, Trend::Shrinks);
+    assert_eq!(much.lasts_until, much.runs_out);
+    assert!(much.runs_out_age.unwrap() < 95);
+}
+
+#[test]
+fn money_that_lasts_beyond_the_planned_age_says_until_when() {
+    // 2026 to 2035 are ten years of 12'000; the plan only looks at five.
+    let drawdown = result(&retired(120_000.0, 0.0, 0.0, 74.0));
+    assert_eq!((drawdown.trend, drawdown.runs_out), (Trend::Shrinks, None));
+    assert_eq!((drawdown.lasts_until, drawdown.lasts_until_age), (Some(2036), Some(80)));
+    assert_eq!(drawdown.keeping_withdrawal, Some(0.0));
+}
+
+#[test]
+fn the_need_is_the_pensions_and_what_is_taken_from_the_wealth() {
+    let mut plan = retired(100_000.0, 0.0, 0.0, 95.0);
+    assert_eq!(result(&plan).withdrawal_monthly, 1_000.0); // an older plan with the need
+    plan.assumptions.monthly_withdrawal = Some(500.0);
+    assert_eq!(result(&plan).need_monthly, 3_500.0);
+    // A higher pension is more to live on and leaves the withdrawal alone.
+    plan.assumptions.pension_fund_monthly = Some(2_000.0);
+    assert_eq!((result(&plan).need_monthly, result(&plan).withdrawal_monthly), (3_800.0, 500.0));
+}
+
+#[test]
+fn living_on_the_pensions_alone_is_no_shortfall() {
+    let mut plan = retired(0.0, 0.0, 0.02, 95.0);
+    plan.assumptions.monthly_withdrawal = Some(0.0);
+    assert!(result(&plan).lives_on_pensions());
+    assert!(evaluate_plan(&plan, JANUARY).checks.iter().all(|c| c.passed));
+    plan.assumptions.birth_year = Some(1928.0); // 98: older than the usual horizon
+    plan.assumptions.plan_until_age = None;
+    assert_eq!(result(&plan).until_age, 103);
 }
 
 #[test]
@@ -119,7 +163,7 @@ fn retirement_needs_its_own_inputs_but_no_future_retirement_year() {
     plan.assumptions.birth_year = None;
     plan.assumptions.monthly_need = None;
     let paths: Vec<String> = validate_plan(&plan).unwrap_err().into_iter().map(|i| i.path).collect();
-    assert_eq!(paths, ["assumptions.birthYear", "assumptions.monthlyNeed"]);
+    assert_eq!(paths, ["assumptions.birthYear", "assumptions.monthlyWithdrawal"]);
 
     let too_old = retired(1.0, 0.0, 0.0, 70.0);
     assert_eq!(validate_plan(&too_old).unwrap_err()[0].path, "assumptions.planUntilAge");
@@ -132,7 +176,8 @@ fn switching_proposes_what_the_plan_expected_and_loses_nothing() {
     plan.assumptions.pension_fund_monthly = Some(1_250.0);
     retire(&mut plan);
     let a = &plan.assumptions;
-    assert_eq!(a.monthly_need, Some(5_200.0)); // 6000 × 13 / 12 × 80 %
+    // 6000 × 13 / 12 × 80 % to live on
+    assert_close(need_monthly(a).unwrap(), 5_200.0, -1); // up to rounding
     assert_eq!(a.pension_fund_monthly, Some(1_250.0));
     assert!(a.ahv_monthly.is_some());
     assert_eq!((&plan.assets, &plan.history), (&before.assets, &before.history));
@@ -185,7 +230,7 @@ fn closing_a_year_proposes_the_planned_withdrawals() {
 #[test]
 fn files_of_working_people_stay_as_they_were() {
     let json = serde_json::to_value(test_plan()).unwrap();
-    for key in ["phase", "birthYear", "monthlyNeed", "planUntilAge"] {
+    for key in ["phase", "birthYear", "monthlyNeed", "monthlyWithdrawal", "planUntilAge"] {
         assert!(json["assumptions"].get(key).is_none(), "{key}");
     }
     let plan = with_emergency_fund(retired(1.0, 0.0, 0.0, 95.0));
@@ -197,14 +242,13 @@ fn the_wizard_makes_a_valid_plan_for_retired_people() {
     let savings = |balance: f64| SavingsAnswer { balance, monthly_contribution: 0.0, expected_return: 0.02 };
     let answers = RetiredAnswers {
         birth_year: 1956,
-        monthly_need: 4_000.0,
+        monthly_withdrawal: 1_000.0,
         ahv_monthly: 2_000.0,
         pension_fund_monthly: 1_000.0,
         emergency_fund: savings(20_000.0),
         pillar3a: None,
         investments: vec![InvestmentAnswer { name: "ETF".into(), savings: savings(200_000.0), risk: None }],
         inflation: 0.01,
-        plan_until_age: 95,
     };
     let plan = validate_plan(&retired_plan_from_wizard(&answers, 2026)).unwrap();
     assert_eq!(plan.assets.len(), 2);

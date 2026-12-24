@@ -44,9 +44,7 @@ fn the_plan_itself_gives_the_figures_of_the_overview() {
 
     let plan = retired(300_000.0, 0.03, 95.0);
     let d = evaluate_plan(&plan, JANUARY).drawdown.unwrap();
-    let expected =
-        Outcome::Retired { runs_out_age: d.runs_out_age, until_age: d.until_age, max_monthly: d.max_monthly };
-    assert_eq!(run_scenario(&plan, Scenario::Base, JANUARY), expected);
+    assert_eq!(run_scenario(&plan, Scenario::Base, JANUARY), Outcome::from(&d));
 }
 
 #[test]

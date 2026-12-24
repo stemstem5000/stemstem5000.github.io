@@ -1,7 +1,7 @@
 //! Edit operations on a plan. They keep cross-references consistent
 //! (e.g. removing an asset also removes it from all snapshots).
 
-use crate::drawdown::planned_withdrawals;
+use crate::drawdown::{pensions_monthly, planned_withdrawals, withdrawal_monthly};
 use crate::emergency_fund::{emergency_fund_id, with_emergency_fund};
 use crate::pensions::{average_monthly_salary, estimated_ahv_monthly, estimated_pension_fund_monthly};
 use crate::plan::{Amounts, Asset, AssetCategory, Assumptions, CalendarDate, FinancialPlan, Phase, YearEndSnapshot};
@@ -35,6 +35,7 @@ pub fn create_empty_plan(current_year: i32) -> FinancialPlan {
             target_replacement_rate: DEFAULT_TARGET_REPLACEMENT_RATE,
             phase: Phase::Working,
             birth_year: None,
+            monthly_withdrawal: None,
             monthly_need: None,
             plan_until_age: None,
         },
@@ -73,7 +74,7 @@ fn assume_retirement_year(a: &mut Assumptions) {
 }
 
 /// Switches the plan to retirement. The inputs of working life stay for a way back;
-/// need and pensions start with what the plan expected so far, unless entered already.
+/// withdrawal and pensions start with what the plan expected so far, unless entered already.
 pub fn retire(plan: &mut FinancialPlan) {
     // A field left empty would be hidden from now on, and its fault with it.
     let defaults = create_empty_plan(plan.assumptions.current_year()).assumptions;
@@ -93,9 +94,11 @@ pub fn retire(plan: &mut FinancialPlan) {
     if a.monthly_net_salary > 0.0 {
         let need = (average_monthly_salary(a) * a.target_replacement_rate).round();
         let (ahv, pension_fund) = (estimated_ahv_monthly(a).round(), estimated_pension_fund_monthly(a).round());
-        a.monthly_need.get_or_insert(need);
         a.ahv_monthly.get_or_insert(ahv);
         a.pension_fund_monthly.get_or_insert(pension_fund);
+        if withdrawal_monthly(a).is_none() {
+            a.monthly_withdrawal = Some((need - pensions_monthly(a, 0.0)).max(0.0).round());
+        }
     }
     a.phase = Phase::Retired;
 }

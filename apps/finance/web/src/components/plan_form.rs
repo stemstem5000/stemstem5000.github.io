@@ -7,8 +7,8 @@ use finanzapp_core::pensions::{estimated_ahv_monthly, estimated_pension_fund_mon
 use finanzapp_core::{
     AssetCategory, AssumptionField, Assumptions, DEFAULT_INFLATION, DEFAULT_PLAN_UNTIL_AGE, DEFAULT_RETIREMENT_AGE,
     DEFAULT_TARGET_REPLACEMENT_RATE, DEFAULT_WITHDRAWAL_RATE, EMERGENCY_FUND_NAME, FinancialPlan, Risk, add_asset,
-    add_past_year, asset_mut, emergency_fund_id, next_past_year, remove_asset, remove_snapshot, resume_work,
-    set_birth_year, set_retirement_year, set_snapshot_balance, set_snapshot_contribution,
+    add_past_year, asset_mut, emergency_fund_id, need_monthly, next_past_year, remove_asset, remove_snapshot, resume_work,
+    set_birth_year, set_retirement_year, set_snapshot_balance, set_snapshot_contribution, withdrawal_monthly,
 };
 use leptos::prelude::*;
 
@@ -16,7 +16,7 @@ use super::info::{Info, More};
 use super::number_field::NumberField;
 use super::retirement::switch_to_retirement;
 use super::risk_field::RiskField;
-use crate::browser::{confirm, format_amount, format_percent, today};
+use crate::browser::{confirm, format_amount, format_chf, format_percent, today};
 use crate::draft::PlanDraft;
 
 fn error_at(editor: PlanDraft, path: String) -> Signal<Option<String>> {
@@ -254,7 +254,7 @@ fn PhaseChoice(editor: PlanDraft) -> impl IntoView {
     }
 }
 
-/// The inputs in retirement: ages, need and the pensions as they are paid.
+/// The inputs in retirement: the pensions as they are paid and what is taken from the wealth.
 #[component]
 fn RetiredAssumptions(editor: PlanDraft) -> impl IntoView {
     type Get = fn(&Assumptions) -> Option<f64>;
@@ -283,24 +283,30 @@ fn RetiredAssumptions(editor: PlanDraft) -> impl IntoView {
                 <legend>"Zeitraum"</legend>
                 <CurrentYearInput editor />
                 {field("Geburtsjahr", "", "birthYear", "", None, |a| a.birth_year, set_birth_year)}
-                {field("Planen bis Alter", "Jahre", "planUntilAge",
-                    "So lange soll dein Geld reichen. Rechne eher zu lang als zu kurz.",
-                    Some(DEFAULT_PLAN_UNTIL_AGE.to_string()), |a| a.plan_until_age, |a, v| a.plan_until_age = v)}
             </fieldset>
             <fieldset class="form-group">
-                <legend>"Ausgaben"</legend>
-                {field("Bedarf pro Monat", "CHF", "monthlyNeed",
-                    "Alles, was du zum Leben brauchst, mit Steuern und Krankenkasse. Was nur einmal im Jahr kommt, geteilt durch 12.",
-                    None, |a| a.monthly_need, |a, v| a.monthly_need = v)}
-            </fieldset>
-            <fieldset class="form-group">
-                <legend>"Renten pro Monat"</legend>
+                <legend>"Wovon du pro Monat lebst"</legend>
                 {field("AHV-Rente", "CHF", "ahvMonthly",
                     "Der Betrag, den du jeden Monat bekommst. Die 13. AHV-Rente rechnet die App dazu. Bekommst du keine, trag 0 ein.",
                     None, |a| a.ahv_monthly, |a, v| a.ahv_monthly = v)}
                 {field("Pensionskasse", "CHF", "pensionFundMonthly",
                     "Der Betrag, den du jeden Monat bekommst. Hast du dir das Geld auszahlen lassen, trag 0 ein und erfasse es als Anlage.",
                     None, |a| a.pension_fund_monthly, |a, v| a.pension_fund_monthly = v)}
+                {field("Entnahme aus dem Vermögen", "CHF", "monthlyWithdrawal",
+                    "Wie viel du jeden Monat aus deinen Anlagen nimmst, zusätzlich zu den Renten. Nimmst du nichts, trag 0 ein. Was nur einmal im Jahr kommt, geteilt durch 12.",
+                    None, withdrawal_monthly, |a, v| {
+                        a.monthly_withdrawal = v;
+                        // Replaces the need of an older plan.
+                        a.monthly_need = None;
+                    })}
+                {move || draft.with(|p| need_monthly(&p.assumptions)).filter(|need| need.is_finite()).map(|need| view! {
+                    <p class="form-total" role="status">
+                        "Zusammen " <strong>{format_chf(need)}</strong> " pro Monat"
+                        <Info about="Zusammen">
+                            "Dein Bedarf: davon lebst du, mit Steuern und Krankenkasse. Die 13. AHV-Rente ist auf die Monate verteilt."
+                        </Info>
+                    </p>
+                })}
             </fieldset>
         </div>
         <More title="Erweitert" detail open=RwSignal::new(false)>
@@ -308,6 +314,9 @@ fn RetiredAssumptions(editor: PlanDraft) -> impl IntoView {
                 <fieldset class="form-group">
                     <legend>"Rechnung"</legend>
                     {assumption_field(editor, &input(AssumptionField::Inflation, None, true))}
+                    {field("Planen bis Alter", "Jahre", "planUntilAge",
+                        "Bis zu diesem Alter gehen die Diagramme und Vergleiche. Schrumpft dein Vermögen, sollte es mindestens so lange reichen.",
+                        Some(DEFAULT_PLAN_UNTIL_AGE.to_string()), |a| a.plan_until_age, |a, v| a.plan_until_age = v)}
                 </fieldset>
             </div>
         </More>
