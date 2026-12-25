@@ -72,117 +72,138 @@ fn capitalize(text: &str) -> String {
     chars.next().map(|c| c.to_uppercase().chain(chars).collect()).unwrap_or_default()
 }
 
-/// Creates a space: its name and the app's start option, or a copy of one
-/// the person has: only its content, not its people or history. Its key is random
-/// and lives in the account; sharing it is an invitation with the key.
+/// Creates a space with this content, for this person alone, and returns its id.
+/// Its key is random and lives in the account; sharing it is an invitation with the key.
+async fn make_space<D: Doc>(token: &str, label: &str, document: D) -> Result<String, Error> {
+    let store = open_data_store(token);
+    let kdf = random_key_params(&WebCrypto);
+    let (raw, key) = new_random_key(&WebCrypto).await?;
+    let members: Vec<_> = own_member().await.into_iter().collect();
+    // A new id is free, unless chance strikes: then another one.
+    for _ in 0..3 {
+        let space = spaces_core::Space { id: new_space_id(&WebCrypto), key: key.clone() };
+        let created = create_space_with(
+            &*store, &WebCrypto, &space, &kdf, label, document.clone(), members.clone(), &now_iso(),
+        )
+        .await;
+        match created {
+            Ok(_) => {
+                store_key(&space.id, &kdf.salt, &key).await;
+                add_space(&space.id, &raw, &kdf.salt, label).await?;
+                return Ok(space.id);
+            }
+            Err(Error::Conflict) => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Err(Error::Conflict)
+}
+
+/// A form for a new space on its way: what [`create_card`] and [`copy_card`] share.
+#[derive(Clone, Copy)]
+struct NewSpace {
+    spaces: Spaces,
+    on_open: Callback<String>,
+    name: RwSignal<String>,
+    /// The person changed the name: no more suggestions.
+    typed: RwSignal<bool>,
+    busy: RwSignal<bool>,
+    error: RwSignal<Option<String>>,
+}
+
+impl NewSpace {
+    fn new(spaces: Spaces, on_open: Callback<String>) -> Self {
+        Self {
+            spaces,
+            on_open,
+            name: RwSignal::new(String::new()),
+            typed: RwSignal::new(false),
+            busy: RwSignal::new(false),
+            error: RwSignal::new(None),
+        }
+    }
+
+    fn ready(self) -> bool {
+        !self.busy.get() && !self.name.with(|n| n.trim().is_empty())
+    }
+
+    fn suggest(self, name: String) {
+        if !self.typed.get_untracked() {
+            self.name.set(name);
+        }
+    }
+
+    /// Creates the space with this content and opens it.
+    fn submit<D: Doc>(self, content: impl Future<Output = Result<D, Error>> + 'static) {
+        if !untrack(|| self.ready()) {
+            return;
+        }
+        let Some(token) = load_access() else { return };
+        self.busy.set(true);
+        self.error.set(None);
+        let label = self.name.get_untracked().trim().to_owned();
+        spawn_local(async move {
+            let result = async { make_space(&token, &label, content.await?).await }.await;
+            self.busy.try_set(false);
+            match result {
+                Ok(id) => {
+                    self.spaces.add_created(&DeviceAccess { space_id: id.clone(), token }, &label);
+                    self.on_open.run(id);
+                }
+                Err(Error::Access) => {
+                    self.error.try_set(Some("Der Zugang gilt nicht (mehr). Bitte um einen neuen Zugangslink.".into()));
+                }
+                Err(e) => {
+                    self.error.try_set(Some(e.to_string()));
+                }
+            }
+        });
+    }
+
+    fn name_field(self) -> impl IntoView {
+        view! {
+            <label class="field">
+                <span class="field__label">"Name"</span>
+                <input maxlength=MAX_NAME.to_string() placeholder=format!("z. B. {}", app().words.example)
+                    prop:value=move || self.name.get()
+                    on:input=move |ev| { self.typed.set(true); self.name.set(event_target_value(&ev)); } />
+                <span class="field__hint">"Der Name ist nicht verschlüsselt: Der Admin und alle mit einem Zugangslink können ihn sehen, den Inhalt nicht."</span>
+            </label>
+        }
+    }
+
+    fn button(self, label: &'static str, busy: &'static str) -> impl IntoView {
+        view! {
+            <button type="submit" class="button button--primary" disabled=move || !self.ready()>
+                {move || if self.busy.get() { busy } else { label }}
+            </button>
+            {move || self.error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
+        }
+    }
+}
+
+/// The names of the person's spaces, to suggest one that is free.
+fn taken_names(spaces: Spaces) -> Vec<String> {
+    spaces.list.with(|l| l.spaces.iter().map(|s| s.label.trim().to_owned()).collect())
+}
+
+/// Creates an empty space: its name and the app's start option.
 fn create_card<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callback<String>) -> impl IntoView {
-    let name = RwSignal::new(String::new());
+    let new = NewSpace::new(spaces, on_open);
     let option = RwSignal::new(true);
-    let busy = RwSignal::new(false);
-    let error = RwSignal::new(None::<String>);
-    let ready = move || !name.with(|n| n.trim().is_empty());
     let words = app().words;
-    let typed = RwSignal::new(false);
-    // The id of the space to copy; empty for a new start.
-    let source = RwSignal::new(String::new());
-    let copied = move || spaces.list.with(|l| l.spaces.iter().find(|s| source.with(|id| *id == s.id)).cloned());
     // The list may arrive later: a name that is taken is not suggested.
     Effect::new(move |_| {
         let user = spaces.user.get().unwrap_or_default();
         let today: String = now_iso().chars().take(10).collect();
         let suggestion = starter.suggest.map(|f| f(&user, &today)).unwrap_or_default();
-        let taken: Vec<String> = spaces.list.with(|l| l.spaces.iter().map(|s| s.label.trim().to_owned()).collect());
-        let suggestion = match copied() {
-            Some(known) => copy_name(&space_name(&known.label, &known.id), &taken),
-            None if taken.contains(&suggestion) => String::new(),
-            None => suggestion,
-        };
-        if !typed.get_untracked() {
-            name.set(suggestion);
-        }
+        new.suggest(if taken_names(spaces).contains(&suggestion) { String::new() } else { suggestion });
     });
-
     let submit = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
-        if !ready() {
-            return;
-        }
-        let Some(token) = load_access() else { return };
-        busy.set(true);
-        error.set(None);
-        let label = name.get_untracked().trim().to_owned();
-        let copied = untrack(copied);
         let fresh = (starter.document)(starter.option.is_some() && option.get_untracked());
-        spawn_local(async move {
-            let store = open_data_store(&token);
-            let result = async {
-                let document = match &copied {
-                    Some(known) => read_document(known).await?,
-                    None => fresh,
-                };
-                let kdf = random_key_params(&WebCrypto);
-                let (raw, key) = new_random_key(&WebCrypto).await?;
-                let members: Vec<_> = own_member().await.into_iter().collect();
-                // A new id is free, unless chance strikes: then another one.
-                for _ in 0..3 {
-                    let space = spaces_core::Space { id: new_space_id(&WebCrypto), key: key.clone() };
-                    let created = create_space_with(
-                        &*store, &WebCrypto, &space, &kdf, &label, document.clone(), members.clone(), &now_iso(),
-                    )
-                    .await;
-                    match created {
-                        Ok(_) => {
-                            store_key(&space.id, &kdf.salt, &key).await;
-                            add_space(&space.id, &raw, &kdf.salt, &label).await?;
-                            return Ok(space.id);
-                        }
-                        Err(Error::Conflict) => continue,
-                        Err(e) => return Err(e),
-                    }
-                }
-                Err(Error::Conflict)
-            }
-            .await;
-            busy.try_set(false);
-            match result {
-                Ok(id) => {
-                    spaces.add_created(&DeviceAccess { space_id: id.clone(), token }, &label);
-                    on_open.run(id);
-                }
-                Err(Error::Access) => {
-                    error.try_set(Some("Der Zugang gilt nicht (mehr). Bitte um einen neuen Zugangslink.".into()));
-                }
-                Err(e) => {
-                    error.try_set(Some(e.to_string()));
-                }
-            }
-        });
+        new.submit(async move { Ok(fresh) });
     };
-
-    let copy_choice = move || {
-        (starter.copy && spaces.list.with(|l| !l.spaces.is_empty())).then(|| view! {
-            <label class="field">
-                <span class="field__label">"Anfangen mit"</span>
-                <select on:change=move |ev| source.set(event_target_value(&ev))>
-                    <option value="" prop:selected=move || source.with(String::is_empty)>"Leer"</option>
-                    {spaces.list.with(|l| l.spaces.iter().map(|s| {
-                        let id = s.id.clone();
-                        view! {
-                            <option value=s.id.clone() prop:selected=move || source.with(|chosen| *chosen == id)>
-                                {format!("Kopie von «{}»", space_name(&s.label, &s.id))}
-                            </option>
-                        }
-                    }).collect_view())}
-                </select>
-                {move || copied().map(|_| view! {
-                    <span class="field__hint">
-                        "Die Kopie gehört nur dir. Wer beim Original dabei ist und frühere Versionen kommen nicht mit."
-                    </span>
-                })}
-            </label>
-        })
-    };
-
     view! {
         <form class="card start-card setup" on:submit=submit>
             <h2>{format!("{} anlegen", capitalize(words.a_new_space))}</h2>
@@ -191,24 +212,68 @@ fn create_card<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callback<St
                 {words.content} " auf deinem Gerät mit einem eigenen Schlüssel, der in deinem Konto liegt – "
                 "niemand sonst kann die Daten lesen, auch nicht der Admin."
             </p>
-            {copy_choice}
-            <label class="field">
-                <span class="field__label">"Name"</span>
-                <input maxlength=MAX_NAME.to_string() placeholder=format!("z. B. {}", words.example)
-                    prop:value=move || name.get()
-                    on:input=move |ev| { typed.set(true); name.set(event_target_value(&ev)); } />
-                <span class="field__hint">"Der Name ist nicht verschlüsselt: Der Admin und alle mit einem Zugangslink können ihn sehen, den Inhalt nicht."</span>
-            </label>
+            {new.name_field()}
             {starter.option.map(|label| view! {
                 <label class="checkbox">
                     <input type="checkbox" prop:checked=move || option.get() on:change=move |ev| option.set(event_target_checked(&ev)) />
                     {label}
                 </label>
             })}
-            <button type="submit" class="button button--primary" disabled=move || busy.get() || !ready()>
-                {move || if busy.get() { "Lege an …" } else { "Anlegen" }}
-            </button>
-            {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
+            {new.button("Anlegen", "Lege an …")}
+        </form>
+    }
+}
+
+/// Copies one of the person's spaces: only its content, not its people or
+/// history. Shown where the app offers it and there is something to copy.
+fn copy_card<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callback<String>) -> impl IntoView {
+    let shown = Memo::new(move |_| starter.copy && spaces.list.with(|l| !l.spaces.is_empty()));
+    move || shown.get().then(|| copy_form::<D>(spaces, on_open))
+}
+
+fn copy_form<D: Doc>(spaces: Spaces, on_open: Callback<String>) -> impl IntoView {
+    let new = NewSpace::new(spaces, on_open);
+    // The id of the chosen space; the first one until then.
+    let chosen = RwSignal::new(None::<String>);
+    let source = move || {
+        spaces.list.with(|l| {
+            chosen.with(|id| l.spaces.iter().find(|s| Some(&s.id) == id.as_ref())).or(l.spaces.first()).cloned()
+        })
+    };
+    Effect::new(move |_| {
+        if let Some(known) = source() {
+            new.suggest(copy_name(&space_name(&known.label, &known.id), &taken_names(spaces)));
+        }
+    });
+    let submit = move |ev: leptos::ev::SubmitEvent| {
+        ev.prevent_default();
+        if let Some(known) = untrack(source) {
+            new.submit(async move { read_document::<D>(&known).await });
+        }
+    };
+    let options = move || {
+        let selected = source().map(|s| s.id);
+        spaces.list.with(|l| {
+            l.spaces
+                .iter()
+                .map(|s| view! {
+                    <option value=s.id.clone() selected=selected.as_ref() == Some(&s.id)>{space_name(&s.label, &s.id)}</option>
+                })
+                .collect_view()
+        })
+    };
+    view! {
+        <form class="card start-card setup" on:submit=submit>
+            <h2>{app().words.space} " kopieren"</h2>
+            <p class="muted">
+                "Die Kopie gehört nur dir. Wer beim Original dabei ist und frühere Versionen kommen nicht mit."
+            </p>
+            <label class="field">
+                <span class="field__label">"Original"</span>
+                <select on:change=move |ev| chosen.set(Some(event_target_value(&ev)))>{options}</select>
+            </label>
+            {new.name_field()}
+            {new.button("Kopieren", "Kopiere …")}
         </form>
     }
 }
@@ -763,6 +828,7 @@ pub fn online_cards<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callba
                 {own_waiting_cards(spaces, false, on_open)}
                 {move || spaces_card(spaces.list.with(|l| l.spaces.clone()), on_open)}
                 {create_card(spaces, starter, on_open)}
+                {copy_card(spaces, starter, on_open)}
             </div>
             <div class="start-stack">
                 {invited_card()}

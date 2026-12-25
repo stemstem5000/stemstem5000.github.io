@@ -34,8 +34,8 @@ pub const NEWS: &[News] = &[
         date: "2026-12-25",
         app: "Budget und Finanzen",
         title: "Kopieren",
-        text: "Tippst du oben auf den Namen und dann auf «Hinzufügen …», kann ein neues Budget oder ein neuer Finanzplan \
-               jetzt als Kopie anfangen, zum Beispiel fürs nächste Jahr oder um etwas auszuprobieren. Die Kopie gehört nur dir, auch wenn du das Original mit anderen teilst.",
+        text: "Tippst du oben auf den Namen und dann auf «Hinzufügen …», kannst du dort ein Budget oder \
+               einen Finanzplan kopieren, zum Beispiel fürs nächste Jahr oder um etwas auszuprobieren. Die Kopie gehört nur dir, auch wenn du das Original mit anderen teilst.",
     },
     News {
         date: "2026-12-25",

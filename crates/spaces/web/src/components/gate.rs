@@ -454,7 +454,7 @@ pub struct Starter<D> {
     /// A name to start with, from the username and today (`YYYY-MM-DD`); not
     /// used if the person has a space of that name already.
     pub suggest: Option<fn(&str, &str) -> String>,
-    /// Whether a new space can start as a copy of one the person has. For apps
+    /// Whether the start page offers to copy a space the person has. For apps
     /// where a second one makes sense: a variant, next year's budget.
     pub copy: bool,
 }

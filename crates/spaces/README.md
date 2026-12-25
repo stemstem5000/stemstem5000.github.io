@@ -165,7 +165,7 @@ liest keine App mehr.
   Admin die Bereiche auseinanderhält; lesen kann ihn jede Person mit Zugang zum Repository.
   Massgebend für die Leute im Bereich bleibt der verschlüsselte. Dateien ohne lesbaren Namen
   bekommen ihn, sobald jemand den Bereich öffnet.
-- **Kopieren** (beim Anlegen unter «Anfangen mit», in Budget und Finanzen): legt einen neuen Bereich mit demselben Inhalt und
+- **Kopieren** (eigene Karte auf der Startseite, also auch unter «Hinzufügen …», in Budget und Finanzen; ein neuer Bereich fängt immer leer an): legt einen neuen Bereich mit demselben Inhalt und
   eigenem Schlüssel an, nur für die Person, die kopiert. Mitglieder, Einladungen und Verlauf kommen nicht mit.
   Noch nicht gesendete Änderungen dieses Geräts sind dabei. Eine App bietet es mit `Starter.copy` an.
 - **Verlassen**: Wer geht, trägt sich aus der Liste der Leute aus; der Bereich verschwindet aus
