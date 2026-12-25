@@ -22,7 +22,7 @@ use super::switcher::space_name;
 use crate::account::{add_space, derive_space_key, holds_space, key_from_account, reload};
 use crate::browser::now_iso;
 use crate::config::app;
-use crate::device::{StoredKey, clear_key, load_access, load_key, load_seen_revision, store_key};
+use crate::device::{StoredKey, clear_key, load_access, load_key, load_last_seen, load_seen_revision, store_key};
 use crate::editor::{Doc, SpaceEditor};
 use crate::invites::{last_members, own_member, renewed_key};
 use crate::offline::load_copy;
@@ -168,6 +168,9 @@ impl<D: Doc> Opened<D> {
 async fn resolve<D: Doc>(store: &Rc<Store>, known: &KnownSpace, unlock: bool) -> Result<Phase<D>, Error> {
     let mut entry = SpaceEntry { id: known.id.clone(), label: known.label.clone() };
     let path = space_path(&entry.id);
+    // Before reading: the editor of the copy may save meanwhile, and what was read then
+    // is older than that without anyone having reset it.
+    let last_seen = load_last_seen(app(), &entry.id);
     let remote = match store.read(&path).await {
         Err(Error::Offline) => return from_copy(store, entry).await,
         other => other?,
@@ -233,7 +236,7 @@ async fn resolve<D: Doc>(store: &Rc<Store>, known: &KnownSpace, unlock: bool) ->
         return Ok(Phase::Damaged { entry, damage, sha: Some(remote.sha) });
     }
     let space = Space { id: entry.id.clone(), key: stored.key };
-    let seen = load_seen_revision(&entry.id, &file.kdf.salt);
+    let seen = last_seen.filter(|(salt, _)| *salt == file.kdf.salt).map_or(0, |(_, revision)| revision);
     match open_space_file(&WebCrypto, &space, &file, &remote.sha, seen).await {
         Ok(synced) => Ok(Phase::Ready(Opened { store: store.clone(), entry, space, synced, offline: false, from_copy: false })),
         Err(Error::Decryption) => Ok(Phase::Damaged { entry, damage: Damage::Foreign, sha: Some(remote.sha) }),

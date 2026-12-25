@@ -114,9 +114,13 @@ pub fn load_seen_revision(space_id: &str, salt: &str) -> u64 {
 
 /// The same for a space of any app.
 pub fn load_seen_revision_of(app: &SpaceApp, space_id: &str, salt: &str) -> u64 {
-    let Some(raw) = load_setting(&revision_key(app, space_id)) else { return 0 };
-    let Ok(raw) = serde_json::from_str::<serde_json::Value>(&raw) else { return 0 };
-    if raw["salt"].as_str() == Some(salt) { raw["revision"].as_u64().unwrap_or(0) } else { 0 }
+    load_last_seen(app, space_id).filter(|(seen, _)| seen == salt).map_or(0, |(_, revision)| revision)
+}
+
+/// The salt and the highest revision of the space this device has seen.
+pub fn load_last_seen(app: &SpaceApp, space_id: &str) -> Option<(String, u64)> {
+    let raw: serde_json::Value = serde_json::from_str(&load_setting(&revision_key(app, space_id))?).ok()?;
+    Some((raw["salt"].as_str()?.to_owned(), raw["revision"].as_u64()?))
 }
 
 pub fn store_seen_revision(space_id: &str, salt: &str, revision: u64) {
