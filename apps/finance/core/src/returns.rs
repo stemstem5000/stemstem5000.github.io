@@ -73,7 +73,7 @@ struct Flows {
 fn year_result(year: i32, Flows { start, end, contributions, invested }: Flows) -> YearResult {
     let gain = end - start - contributions;
     let capital = start + invested;
-    YearResult { year, start, end, contributions, gain, rate: (capital > 0.0).then(|| gain / capital) }
+    YearResult { year, start, end, contributions, gain, rate: (capital > 0.0).then_some(gain / capital) }
 }
 
 /// Annualized rate from yearly rates (time-weighted, geometrically linked).

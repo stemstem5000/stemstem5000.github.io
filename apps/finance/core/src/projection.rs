@@ -255,7 +255,7 @@ impl YearGrowth {
     /// The savings as a share of the growth; None in a year without growth or with a loss.
     pub fn savings_share(&self) -> Option<f64> {
         let change = self.savings + self.returns;
-        (change > 0.0 && self.returns >= 0.0).then(|| self.savings / change)
+        (change > 0.0 && self.returns >= 0.0).then_some(self.savings / change)
     }
 }
 
