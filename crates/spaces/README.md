@@ -47,7 +47,7 @@ bleibt gültig, bis der Bereich einen neuen hat («Schlüssel erneuern» oder je
 **Zugang und Konto** (seit 2026-12-18): Der Admin erstellt pro Person einen eigenen Token für
 das Daten-Repository und schickt ihn als persönlichen Zugangslink (`#admin` im Hub oder in
 jeder App). Alle Apps laufen unter derselben Adresse und teilen ihn, ein Link reicht für alle.
-Beim ersten Öffnen legt die Person ein **Konto** an: Benutzername und Passwort. Das Konto
+Beim ersten Öffnen legt die Person ein **Konto** an: Benutzername und Passkey (bis 2026-12-25 Passwort). Das Konto
 (`users/<name>.json`, `formatVersion` 2) hat einen eigenen zufälligen Schlüssel, mit dem der
 **Schlüsselbund** verschlüsselt ist: die Schlüssel all ihrer Bereiche in allen Apps. Dieser
 Kontoschlüssel steht zweimal verschlüsselt in der Datei: mit dem Passwort und mit dem
@@ -83,10 +83,22 @@ kommen damit an den Kontoschlüssel und bleiben angemeldet.
   Namen, den Kontoschlüssel und das Login (Benutzername, Token, Ablauf), beides mit dem Schlüssel des Passkeys
   verschlüsselt. Der Workflow veröffentlicht nur Name und Login, neben denen der Passwörter. Bezeichnung, Datum
   und Schlüssel der Passkeys stehen im Schlüsselbund: So kommen ein neuer Token und ein neuer Benutzername in
-  alle Logins, ohne jeden Passkey zu fragen. Hinzufügen fragt nach dem Passwort, Entfernen nicht.
-  Ein neuer Zugangslink nach Ablauf braucht das Passwort. Entfernen löscht die Datei auf der
-  Website; ältere Versionen der Kontodatei im Verlauf öffnet der Passkey weiterhin (wie ein altes Passwort). Ein
-  Passkey hängt an der Adresse `stemstem5000.github.io`: Unter einer neuen müssten alle neu angelegt werden.
+  alle Logins, ohne jeden Passkey zu fragen. Entfernen löscht die Datei auf der Website; ältere Versionen der
+  Kontodatei im Verlauf öffnet der Passkey weiterhin (wie ein altes Passwort). Ein Passkey hängt an der Adresse
+  `stemstem5000.github.io`: Unter einer neuen müssten alle neu angelegt werden.
+- **Ohne Passwort** (seit 2026-12-25): Einstellungen bestätigt man mit Passwort oder Passkey (`Proof`); nur der
+  Benutzername braucht das Passwort, solange es eines gibt (das Login hängt daran). «Passwort entfernen»
+  (`remove_password`) fragt nach einem Passkey und dem Wiederherstellungsschlüssel und löscht `kdf`, `wrappedKey` und
+  `login`. Der letzte Passkey lässt sich dann nicht entfernen. Neue Konten entstehen nur mit
+  Passkey, und ein Konto ohne Passwort bekommt nie wieder eines. Sind alle Passkeys verloren, legt man mit
+  Zugangslink und Wiederherstellungsschlüssel einen neuen an (`recover_with_passkey`); ein vergessenes Passwort
+  fällt dabei weg. Nur Konten mit Passwort können stattdessen ein neues Passwort setzen, für Browser ohne Passkeys. `components/passkey_prompt.rs` fordert auf, einen Passkey anzulegen, und schlägt nach drei Anmeldungen
+  damit (`passkeySignIns` im Schlüsselbund) vor, das Passwort zu entfernen; «Später» gilt 14 Tage pro Gerät. Der
+  Adminbereich zeigt pro Konto, wie weit es ist. Ein neuer Token über den Passkey entfernt das Login des Passworts; die
+  App fragt dann einmal nach dem Passwort.
+- **Formatversion der Kontodatei**: Konten mit Passkeys haben Version 3, damit Apps von vorher sie nicht öffnen und
+  beim Speichern die neuen Felder verlieren. Wer ein Feld ergänzt (auch im Schlüsselbund), erhöht die Version
+  (`ACCOUNT_FORMAT_VERSION`). Ältere Apps speichern dann nichts, bis sie neu geladen sind.
 - **Neuer Token** (abgelaufen): mit Benutzername und Passwort anmelden, der neue Fingerabdruck
   kommt dazu. Ein Token gehört zu höchstens einem Konto.
 - **Teilen**: Wer eingeladen wird, braucht ein eigenes Konto; danach liegt der Schlüssel darin.

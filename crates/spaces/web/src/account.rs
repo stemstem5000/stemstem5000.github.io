@@ -12,13 +12,14 @@ use std::rc::Rc;
 
 use spaces_core::Error;
 use spaces_core::account::{
-    Account, Keyring, LoginSecret, change_password, change_username, create_account, enable_login, entry_key,
-    find_account, keyring_entry, load_account, login_name, normalize_username, open_published_login,
-    recover_account, renew_recovery_key, save_account, show_recovery_key, sign_in, token_fingerprint,
+    Account, Keyring, LoginSecret, Proof, change_password, change_username, check_recovery_key, create_account_with_passkey,
+    enable_login, entry_key, find_account, keyring_entry, list_accounts, load_account, login_name, normalize_username,
+    open_published_login, recover_account, recover_with_passkey, remove_password, renew_recovery_key, save_account, show_recovery_key, sign_in, token_fingerprint,
 };
 use spaces_core::links::AccessGrant;
 use spaces_core::passkey::{
-    KnownPasskey, NewPasskey, add_passkey, open_published_passkey, passkey_keys, remove_passkey, sign_in_with_passkey,
+    KnownPasskey, NewPasskey, PasskeyKeys, PasskeySecret, add_passkey, find_passkey_account, open_published_passkey,
+    passkey_keys, protect_passkeys, remove_passkey, sign_in_with_passkey,
 };
 use spaces_core::crypto::{Crypto, DEFAULT_ITERATIONS, KdfParams, PublicJwk};
 use spaces_core::invites::move_person;
@@ -107,10 +108,40 @@ fn own_login() -> Result<LoginSecret, Error> {
     Ok(LoginSecret { expires: token_expiry(&token), token })
 }
 
-/// Creates the person's account and signs this device in. The username.
-pub async fn create(username: &str, password: &str) -> Result<String, Error> {
-    let account = create_account(&*store()?, &WebCrypto, username, password, own_login()?, DEFAULT_ITERATIONS).await?;
-    Ok(remember(account).await)
+/// The usernames that are taken.
+pub async fn usernames() -> Result<Vec<String>, Error> {
+    list_accounts(&*store()?).await
+}
+
+/// Creates the person's account with a passkey and signs this device in. The username and the recovery key.
+pub async fn create_with_passkey(username: &str) -> Result<(String, String), Error> {
+    let username = normalize_username(username)?;
+    let (store, login) = (store()?, own_login()?);
+    let account_id = WebCrypto.random_hex(8);
+    let created = passkey::create(&account_id, &username, &[]).await?;
+    let result = async {
+        let new = new_passkey(&created, passkey::device_name()).await?;
+        create_account_with_passkey(&*store, &WebCrypto, &username, &account_id, &new, login, DEFAULT_ITERATIONS).await
+    };
+    match result.await {
+        Ok(account) => {
+            let key = account.keyring.recovery_key.clone();
+            Ok((remember(account).await, key))
+        }
+        Err(error) => {
+            passkey::forget(&created.credential).await;
+            Err(error)
+        }
+    }
+}
+
+async fn new_passkey(created: &passkey::Created, label: &str) -> Result<NewPasskey, Error> {
+    Ok(NewPasskey {
+        keys: passkey_keys(&WebCrypto, &created.secret).await?,
+        credential: created.credential.clone(),
+        label: label.to_owned(),
+        created_at: now_iso(),
+    })
 }
 
 /// Signs this device in. The username.
@@ -137,7 +168,7 @@ pub async fn sign_in_by_name(username: &str, password: &str) -> Result<String, E
         return Err(Error::Other(
             "Benutzername oder Passwort stimmt nicht. Oder dein Konto ist noch nicht so weit: Ein neues ist es nach \
              ein paar Minuten. Bei einem älteren öffnest du einmal deinen Zugangslink, meldest dich an und \
-             bestätigst dort dein Passwort."
+             bestätigst dort dein Passwort. Hat dein Konto kein Passwort mehr, nimm den Passkey."
                 .into(),
         ));
     };
@@ -160,37 +191,93 @@ pub async fn sign_in_by_name(username: &str, password: &str) -> Result<String, E
     }
 }
 
-/// Signs in a browser that has no access link with a passkey: it leads to a
-/// published login like the password does. The username.
-pub async fn sign_in_by_passkey() -> Result<String, Error> {
-    let keys = passkey_keys(&WebCrypto, &passkey::secret().await?).await?;
+/// What the website publishes for a passkey.
+async fn published_passkey_secret(keys: &PasskeyKeys) -> Result<PasskeySecret, Error> {
     let Some(text) = fetch_published_login(&keys.name).await? else {
         return Err(Error::Other(
             "Mit diesem Passkey geht die Anmeldung nicht. Ein neuer ist nach ein paar Minuten bereit; vielleicht wurde \
-             er auch aus dem Konto entfernt. Mit Benutzername und Passwort geht es weiterhin."
+             er auch aus dem Konto entfernt."
                 .into(),
         ));
     };
-    let secret = open_published_passkey(&WebCrypto, &keys, &text).await?;
+    open_published_passkey(&WebCrypto, keys, &text).await
+}
+
+/// Signs in with a passkey. A browser without access gets it from the
+/// published login, like with the password; a new access link opened here
+/// becomes the account's. The username.
+pub async fn sign_in_by_passkey() -> Result<String, Error> {
+    let keys = passkey_keys(&WebCrypto, &passkey::secret(&[]).await?).await?;
+    if load_own_access().is_some() {
+        let username = find_passkey_account(&*store()?, &keys).await?;
+        return finish_passkey_sign_in(&username, &keys).await;
+    }
+    let secret = published_passkey_secret(&keys).await?;
     store_grant(&AccessGrant { token: secret.login.token.clone(), expires: secret.login.expires.clone(), name: None });
-    let opened = async { sign_in_with_passkey(&*store()?, &WebCrypto, &secret.username, &keys).await };
-    match opened.await {
+    finish_passkey_sign_in(&secret.username, &keys).await.map_err(|error| {
+        clear_own_access();
+        match error {
+            Error::Access => Error::Other(
+                "Dein Zugang ist abgelaufen. Bitte den Admin um einen neuen Zugangslink, öffne ihn und melde dich \
+                 dort an; danach geht es wieder ohne."
+                    .into(),
+            ),
+            other => other,
+        }
+    })
+}
+
+/// After so many sign-ins with a passkey it has proven itself.
+pub const PROVEN_SIGN_INS: u32 = 3;
+
+async fn finish_passkey_sign_in(username: &str, keys: &PasskeyKeys) -> Result<String, Error> {
+    let store = store()?;
+    let mut account = sign_in_with_passkey(&*store, &WebCrypto, username, keys, own_login()?).await?;
+    if account.has_password() && account.keyring.passkey_sign_ins < PROVEN_SIGN_INS {
+        // Only for the suggestion: signing in works without.
+        let mut counted = account.clone();
+        if save_account(&*store, &WebCrypto, &mut counted, |k| k.passkey_sign_ins += 1).await.is_ok() {
+            account = counted;
+        }
+    }
+    Ok(remember(account).await)
+}
+
+/// A recovery key that was checked, and what a new passkey for the account needs.
+#[derive(Clone)]
+pub struct Recovery {
+    username: String,
+    recovery_key: String,
+    account_id: String,
+    existing: Vec<String>,
+}
+
+/// Before [`recover_by_passkey`], which has to follow a tap of its own.
+pub async fn check_recovery(username: &str, recovery_key: &str) -> Result<Recovery, Error> {
+    let (account_id, existing) = check_recovery_key(&*store()?, &WebCrypto, username, recovery_key).await?;
+    Ok(Recovery { username: normalize_username(username)?, recovery_key: recovery_key.to_owned(), account_id, existing })
+}
+
+/// Signs this device in with the recovery key and a new passkey. The username.
+pub async fn recover_by_passkey(recovery: &Recovery) -> Result<String, Error> {
+    let (store, login) = (store()?, own_login()?);
+    let Recovery { username, recovery_key, account_id, existing } = recovery;
+    let created = passkey::create(account_id, username, existing).await?;
+    let result = async {
+        let new = new_passkey(&created, passkey::device_name()).await?;
+        recover_with_passkey(&*store, &WebCrypto, username, recovery_key, &new, login).await
+    };
+    match result.await {
         Ok(account) => Ok(remember(account).await),
         Err(error) => {
-            clear_own_access();
-            Err(match error {
-                Error::Access => Error::Other(
-                    "Dein Zugang ist abgelaufen. Bitte den Admin um einen neuen Zugangslink, öffne ihn und melde dich \
-                     dort mit Benutzername und Passwort an; danach geht es wieder mit dem Passkey."
-                        .into(),
-                ),
-                other => other,
-            })
+            passkey::forget(&created.credential).await;
+            Err(error)
         }
     }
 }
 
-/// Signs this device in with the recovery key and sets a new password. The username.
+/// Signs this device in with the recovery key and sets a new password, for
+/// an account that has one. The username.
 pub async fn recover_with(username: &str, recovery_key: &str, new_password: &str) -> Result<String, Error> {
     let store = store()?;
     let account =
@@ -241,9 +328,9 @@ pub enum NewAccess {
 }
 
 /// Uses the person's new access on this device and takes it into the account,
-/// so other devices get it with the password alone. If that fails, the device
+/// so other devices get it with password or passkey alone. If that fails, the device
 /// keeps the access it had.
-pub async fn renew_access(new: NewAccess, password: &str) -> Result<(), Error> {
+pub async fn renew_access(new: NewAccess, confirmed: &Confirmed) -> Result<(), Error> {
     let username = signed_in_or_fail()?;
     let before = load_own_access();
     let from_account = matches!(new, NewAccess::FromAccount);
@@ -254,13 +341,16 @@ pub async fn renew_access(new: NewAccess, password: &str) -> Result<(), Error> {
         NewAccess::Link(grant) => Some(AccessGrant { name: None, ..grant }),
         NewAccess::OnDevice => None,
         NewAccess::FromAccount => {
-            let secret = published_secret(&username, password).await?.ok_or_else(|| {
-                Error::Other(
-                    "Das Passwort stimmt nicht. Hast du den neuen Zugang gerade erst auf einem anderen Gerät \
-                     übernommen, versuch es in ein paar Minuten noch einmal."
-                        .into(),
-                )
-            })?;
+            let secret = match confirmed {
+                Confirmed::Password(password) => published_secret(&username, password).await?.ok_or_else(|| {
+                    Error::Other(
+                        "Das Passwort stimmt nicht. Hast du den neuen Zugang gerade erst auf einem anderen Gerät \
+                         übernommen, versuch es in ein paar Minuten noch einmal."
+                            .into(),
+                    )
+                })?,
+                Confirmed::Passkey(keys) => published_passkey_secret(keys).await?.login,
+            };
             if before.as_deref().map(str::trim) == Some(secret.token.trim()) {
                 return Err(none_yet());
             }
@@ -272,7 +362,11 @@ pub async fn renew_access(new: NewAccess, password: &str) -> Result<(), Error> {
     if let Some(grant) = &grant {
         store_grant(grant);
     }
-    match sign_in_with(&username, password).await {
+    let signed_in = match confirmed {
+        Confirmed::Password(password) => sign_in_with(&username, password).await,
+        Confirmed::Passkey(keys) => finish_passkey_sign_in(&username, keys).await,
+    };
+    match signed_in {
         Ok(_) => Ok(()),
         Err(error) => {
             if let (Some(_), Some(old)) = (&grant, &old) {
@@ -283,9 +377,54 @@ pub async fn renew_access(new: NewAccess, password: &str) -> Result<(), Error> {
     }
 }
 
-/// Whether new browsers can sign in to this account by name (None if unknown, e.g. offline).
+/// Whether new browsers can sign in to this account, by name if it has a
+/// password (None if unknown, e.g. offline).
 pub async fn has_login(app: &'static SpaceApp) -> Option<bool> {
-    Some(current_in(app).await.ok()??.login.as_ref().is_some_and(spaces_core::account::Login::is_published))
+    let account = current_in(app).await.ok()??;
+    Some(!account.has_password() || account.login.as_ref().is_some_and(spaces_core::account::Login::is_published))
+}
+
+/// What opens the account.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ways {
+    pub password: bool,
+    /// Oldest first.
+    pub passkeys: Vec<KnownPasskey>,
+    /// See [`PROVEN_SIGN_INS`].
+    pub sign_ins: u32,
+}
+
+/// None if unknown, e.g. offline.
+pub async fn ways(app: &'static SpaceApp) -> Option<Ways> {
+    let account = current_in(app).await.ok()??;
+    let password = account.has_password();
+    Some(Ways { password, sign_ins: account.keyring.passkey_sign_ins, passkeys: account.keyring.passkeys })
+}
+
+/// How the person showed that it is them.
+#[derive(Clone)]
+pub enum Confirmed {
+    Password(String),
+    Passkey(PasskeyKeys),
+}
+
+impl Confirmed {
+    fn proof(&self) -> Proof<'_> {
+        match self {
+            Self::Password(password) => Proof::Password(password),
+            Self::Passkey(keys) => Proof::Passkey(keys),
+        }
+    }
+
+    /// With the password, or without one by asking for a passkey of the account.
+    pub async fn with(password: Option<String>) -> Result<Self, Error> {
+        if let Some(password) = password {
+            return Ok(Self::Password(password));
+        }
+        let known = cached_keyring().map(|k| k.passkeys).unwrap_or_default();
+        let ids: Vec<String> = known.into_iter().map(|p| p.credential).collect();
+        Ok(Self::Passkey(passkey_keys(&WebCrypto, &passkey::secret(&ids).await?).await?))
+    }
 }
 
 /// Lets new browsers sign in to this account with username and password.
@@ -296,53 +435,59 @@ pub async fn turn_on_login(app: &'static SpaceApp, password: &str) -> Result<(),
     Ok(())
 }
 
-// Settings. Each needs the password and works on the newest
+// Settings. Each needs the password or a passkey and works on the newest
 // version of the account; `app` gives the data repository.
 
 fn signed_in_or_fail() -> Result<String, Error> {
     signed_in_user().ok_or_else(|| Error::Other("Auf diesem Gerät ist niemand angemeldet.".into()))
 }
 
-/// The recovery key, after checking the password.
-pub async fn reveal_recovery_key(app: &'static SpaceApp, password: &str) -> Result<String, Error> {
+/// The recovery key.
+pub async fn reveal_recovery_key(app: &'static SpaceApp, confirmed: &Confirmed) -> Result<String, Error> {
     let username = signed_in_or_fail()?;
-    let account = show_recovery_key(&*store_of(app)?, &WebCrypto, &username, password, DEFAULT_ITERATIONS).await?;
+    let account = show_recovery_key(&*store_of(app)?, &WebCrypto, &username, confirmed.proof(), DEFAULT_ITERATIONS).await?;
     let key = account.keyring.recovery_key.clone();
     remember(account).await;
     Ok(key)
 }
 
 /// A new recovery key; the old one no longer works.
-pub async fn new_recovery_key(app: &'static SpaceApp, password: &str) -> Result<String, Error> {
+pub async fn new_recovery_key(app: &'static SpaceApp, confirmed: &Confirmed) -> Result<String, Error> {
     let username = signed_in_or_fail()?;
-    let account = renew_recovery_key(&*store_of(app)?, &WebCrypto, &username, password, DEFAULT_ITERATIONS).await?;
+    let account =
+        renew_recovery_key(&*store_of(app)?, &WebCrypto, &username, confirmed.proof(), DEFAULT_ITERATIONS).await?;
     let key = account.keyring.recovery_key.clone();
     remember(account).await;
     Ok(key)
 }
 
 /// A new password; the person's other devices stay signed in.
-pub async fn set_new_password(app: &'static SpaceApp, old: &str, new: &str) -> Result<(), Error> {
+pub async fn set_new_password(app: &'static SpaceApp, confirmed: &Confirmed, new: &str) -> Result<(), Error> {
     let username = signed_in_or_fail()?;
     let login = own_login()?;
-    let account = change_password(&*store_of(app)?, &WebCrypto, &username, old, new, login, DEFAULT_ITERATIONS).await?;
+    let proof = confirmed.proof();
+    let account = change_password(&*store_of(app)?, &WebCrypto, &username, proof, new, login, DEFAULT_ITERATIONS).await?;
     remember(account).await;
     Ok(())
 }
 
-/// The account's passkeys, oldest first.
-pub async fn passkeys(app: &'static SpaceApp) -> Result<Vec<KnownPasskey>, Error> {
-    Ok(current_in(app).await?.map(|a| a.keyring.passkeys).unwrap_or_default())
+/// Takes the password out of the account for good, after asking for a passkey.
+pub async fn drop_password(app: &'static SpaceApp, recovery_key: &str) -> Result<(), Error> {
+    let username = signed_in_or_fail()?;
+    let Confirmed::Passkey(keys) = Confirmed::with(None).await? else { return Err(Error::Decryption) };
+    let account = remove_password(&*store_of(app)?, &WebCrypto, &username, &keys, recovery_key).await?;
+    remember(account).await;
+    Ok(())
 }
 
 /// Checks the password before the browser makes a passkey: one made for a
 /// wrong password would stay behind in the password manager.
-pub async fn check_password(app: &'static SpaceApp, password: &str) -> Result<(), Error> {
-    reveal_recovery_key(app, password).await.map(|_| ())
+pub async fn check(app: &'static SpaceApp, confirmed: &Confirmed) -> Result<(), Error> {
+    reveal_recovery_key(app, confirmed).await.map(|_| ())
 }
 
 /// Makes a passkey in this browser and puts it into the account.
-pub async fn create_passkey(app: &'static SpaceApp, password: &str, label: &str) -> Result<(), Error> {
+pub async fn create_passkey(app: &'static SpaceApp, confirmed: &Confirmed, label: &str) -> Result<(), Error> {
     let username = signed_in_or_fail()?;
     let login = own_login()?;
     // Without waiting for the repository: Safari wants to be asked right after the tap.
@@ -354,13 +499,9 @@ pub async fn create_passkey(app: &'static SpaceApp, password: &str, label: &str)
     };
     let created = passkey::create(&user_id, &username, &existing).await?;
     let result = async {
-        let new = NewPasskey {
-            keys: passkey_keys(&WebCrypto, &created.secret).await?,
-            credential: created.credential.clone(),
-            label: label.to_owned(),
-            created_at: now_iso(),
-        };
-        add_passkey(&*store_of(app)?, &WebCrypto, &username, password, &new, login, DEFAULT_ITERATIONS).await
+        let new = new_passkey(&created, label).await?;
+        let proof = confirmed.proof();
+        add_passkey(&*store_of(app)?, &WebCrypto, &username, proof, &new, login, DEFAULT_ITERATIONS).await
     };
     match result.await {
         Ok(account) => {
@@ -386,10 +527,10 @@ pub async fn delete_passkey(app: &'static SpaceApp, known: &KnownPasskey) -> Res
 }
 
 /// A new username. The person's other devices find the account again by their token.
-pub async fn set_new_username(app: &'static SpaceApp, password: &str, new_name: &str) -> Result<String, Error> {
+pub async fn set_new_username(app: &'static SpaceApp, confirmed: &Confirmed, new_name: &str) -> Result<String, Error> {
     let username = signed_in_or_fail()?;
     let account =
-        change_username(&*store_of(app)?, &WebCrypto, &username, password, new_name, DEFAULT_ITERATIONS).await?;
+        change_username(&*store_of(app)?, &WebCrypto, &username, confirmed.proof(), new_name, DEFAULT_ITERATIONS).await?;
     if account.username != username {
         let _ = account_keys().delete(&username).await;
         // Without it the person gets a new key pair, and others are warned once.
@@ -458,6 +599,8 @@ async fn current_in(app: &'static SpaceApp) -> Result<Option<Account<CryptoKey>>
                 })
                 .await;
             }
+            // Best effort: tried again on the next page.
+            let _ = protect_passkeys(&*store, &WebCrypto, &mut account).await;
             if account.username != username {
                 let _ = account_keys().delete(&username).await;
             }

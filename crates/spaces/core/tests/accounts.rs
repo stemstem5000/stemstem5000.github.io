@@ -4,11 +4,11 @@ use spaces_core::account::{
     Keyring, LoginSecret, WEAK_PASSWORD, change_password, enable_login, login_name, new_password_problem, open_published_login,
     parse_account_file, published_login, change_username, normalize_recovery_key, recover_account, renew_recovery_key,
     show_recovery_key, sign_in_with, account_path, create_account, entry_key, find_account, keyring_entry, list_accounts, load_account,
-    merge_keyrings, normalize_username, save_account, sign_in, token_fingerprint,
+    create_account_with_passkey, check_recovery_key, recover_with_passkey, remove_password, merge_keyrings, normalize_username, save_account, sign_in, token_fingerprint,
 };
-use spaces_core::crypto::{Crypto, new_kdf_params};
+use spaces_core::crypto::{Crypto, decrypt_text, encrypt_text, new_kdf_params};
 use spaces_core::passkey::{
-    NewPasskey, PasskeySecret, add_passkey, open_published_passkey, passkey_keys, published_passkey, remove_passkey,
+    NewPasskey, PasskeySecret, add_passkey, find_passkey_account, open_published_passkey, passkey_keys, protect_passkeys, published_passkey, remove_passkey,
     sign_in_with_passkey,
 };
 use spaces_core::testing::{TestCrypto, block_on};
@@ -456,7 +456,7 @@ fn a_passkey_opens_the_account_without_name_and_password() {
     let secret = passkey_login(&store, &crypto, "anna", &phone).unwrap();
     // The account's token, not the one of the device that added the passkey.
     assert_eq!((secret.username.as_str(), secret.login.token.as_str()), ("anna", "github_pat_anna"));
-    let opened = block_on(sign_in_with_passkey(&store, &crypto, "anna", &phone.keys)).unwrap();
+    let opened = block_on(sign_in_with_passkey(&store, &crypto, "anna", &phone.keys, "github_pat_anna")).unwrap();
     assert_eq!(opened.key, account.key);
     assert!(opened.keyring.get("budget", ID).is_some());
 
@@ -468,7 +468,7 @@ fn a_passkey_opens_the_account_without_name_and_password() {
     // Another passkey opens nothing.
     let foreign = passkey(&crypto, 2);
     assert!(passkey_login(&store, &crypto, "anna", &foreign).is_none());
-    assert!(block_on(sign_in_with_passkey(&store, &crypto, "anna", &foreign.keys)).is_err());
+    assert!(block_on(sign_in_with_passkey(&store, &crypto, "anna", &foreign.keys, "github_pat_anna")).is_err());
     assert!(block_on(passkey_keys(&crypto, &[1; 16])).is_err());
 }
 
@@ -484,7 +484,7 @@ fn passkeys_follow_new_tokens_passwords_and_names() {
         for new in [&phone, &laptop] {
             let secret = passkey_login(&store, &crypto, user, new).unwrap();
             assert_eq!((secret.username.as_str(), secret.login.token.as_str()), (user, token));
-            block_on(sign_in_with_passkey(&store, &crypto, user, &new.keys)).unwrap();
+            block_on(sign_in_with_passkey(&store, &crypto, user, &new.keys, token)).unwrap();
         }
     };
     block_on(sign_in(&store, &crypto, "anna", PASSWORD, "github_pat_neu")).unwrap();
@@ -506,14 +506,162 @@ fn a_removed_passkey_stays_removed() {
     let (phone, laptop) = (passkey(&crypto, 1), passkey(&crypto, 2));
     block_on(add_passkey(&store, &crypto, "anna", PASSWORD, &phone, "x", 1000)).unwrap();
     // A device that still knows the first one only.
-    let mut old = block_on(sign_in_with_passkey(&store, &crypto, "anna", &phone.keys)).unwrap();
+    let mut old = block_on(sign_in_with_passkey(&store, &crypto, "anna", &phone.keys, "github_pat_anna")).unwrap();
     block_on(add_passkey(&store, &crypto, "anna", PASSWORD, &laptop, "x", 1000)).unwrap();
     block_on(remove_passkey(&store, &crypto, "anna", old.key, &phone.keys.name)).unwrap().unwrap();
     let added = entry(&crypto, ID, "Budget 27", LATER);
     block_on(save_account(&store, &crypto, &mut old, |k| k.put(added.clone()))).unwrap();
 
-    assert!(block_on(sign_in_with_passkey(&store, &crypto, "anna", &phone.keys)).is_err());
-    let kept = block_on(sign_in_with_passkey(&store, &crypto, "anna", &laptop.keys)).unwrap();
+    assert!(block_on(sign_in_with_passkey(&store, &crypto, "anna", &phone.keys, "github_pat_anna")).is_err());
+    let kept = block_on(sign_in_with_passkey(&store, &crypto, "anna", &laptop.keys, "github_pat_anna")).unwrap();
     assert_eq!(kept.keyring.passkeys.len(), 1);
     assert!(kept.keyring.get("budget", ID).is_some());
+}
+
+fn file_of(store: &MemoryStore, username: &str) -> serde_json::Value {
+    let text = block_on(store.read(&account_path(username))).unwrap().unwrap().text;
+    serde_json::from_str(&text).unwrap()
+}
+
+#[test]
+fn apps_from_before_passkeys_cannot_open_such_an_account() {
+    let (store, crypto) = (MemoryStore::new(), TestCrypto::new());
+    anna(&store, &crypto);
+    assert_eq!(file_of(&store, "anna")["formatVersion"], 2);
+    let phone = passkey(&crypto, 1);
+    let saved = block_on(add_passkey(&store, &crypto, "anna", PASSWORD, &phone, "x", 1000)).unwrap();
+    assert_eq!(file_of(&store, "anna")["formatVersion"], 3);
+    assert!(!saved.is_unprotected());
+    // A device that was signed in before keeps its key.
+    assert!(block_on(load_account(&store, &crypto, "anna", saved.key)).unwrap().is_some());
+    // Without passkeys the old version is enough again.
+    block_on(remove_passkey(&store, &crypto, "anna", saved.key, &phone.keys.name)).unwrap();
+    assert_eq!(file_of(&store, "anna")["formatVersion"], 2);
+    // A version from the future is not called damaged.
+    let mut newer = file_of(&store, "anna");
+    newer["formatVersion"] = 4.into();
+    assert!(parse_account_file(&newer.to_string(), "anna").unwrap_err().to_string().contains("neueren Version"));
+}
+
+#[test]
+fn an_account_goes_on_without_its_password() {
+    let (store, crypto) = (MemoryStore::new(), TestCrypto::new());
+    let account = anna(&store, &crypto);
+    let (phone, laptop) = (passkey(&crypto, 1), passkey(&crypto, 2));
+    block_on(add_passkey(&store, &crypto, "anna", PASSWORD, &phone, "x", 1000)).unwrap();
+    let code = account.keyring.recovery_key.clone();
+    assert!(block_on(remove_password(&store, &crypto, "anna", &phone.keys, "FALSCH")).is_err());
+    assert!(block_on(remove_password(&store, &crypto, "anna", &laptop.keys, &code)).is_err());
+    let without = block_on(remove_password(&store, &crypto, "anna", &phone.keys, &code.to_lowercase())).unwrap();
+    assert!(!without.has_password());
+    let file = file_of(&store, "anna");
+    for gone in ["kdf", "wrappedKey", "login"] {
+        assert!(file.get(gone).is_none(), "{gone} is still there");
+    }
+    assert!(published(&store, &crypto, "anna").is_none());
+    assert!(block_on(sign_in(&store, &crypto, "anna", PASSWORD, "github_pat_anna")).is_err());
+    // Other devices stay signed in and can save.
+    let mut other = block_on(load_account(&store, &crypto, "anna", account.key)).unwrap().unwrap();
+    let added = entry(&crypto, ID, "Budget 27", NOW);
+    block_on(save_account(&store, &crypto, &mut other, |k| k.put(added.clone()))).unwrap();
+
+    // The last passkey stays; the passkey does what the password did.
+    assert!(block_on(remove_passkey(&store, &crypto, "anna", account.key, &phone.keys.name)).is_err());
+    let shown = block_on(show_recovery_key(&store, &crypto, "anna", &phone.keys, 1000)).unwrap();
+    assert_eq!(shown.keyring.recovery_key, code);
+    block_on(add_passkey(&store, &crypto, "anna", &phone.keys, &laptop, "x", 1000)).unwrap();
+    block_on(remove_passkey(&store, &crypto, "anna", account.key, &phone.keys.name)).unwrap();
+    block_on(change_username(&store, &crypto, "anna", &laptop.keys, "anna.b", 1000)).unwrap();
+    assert_eq!(passkey_login(&store, &crypto, "anna.b", &laptop).unwrap().login.token, "github_pat_anna");
+    let renewed = block_on(renew_recovery_key(&store, &crypto, "anna.b", &laptop.keys, 1000)).unwrap();
+    assert_ne!(renewed.keyring.recovery_key, code);
+
+    // Without a password for good: neither a passkey nor the recovery key brings one back.
+    let code = renewed.keyring.recovery_key;
+    assert!(block_on(change_password(&store, &crypto, "anna.b", &laptop.keys, PASSWORD, "x", 1000)).is_err());
+    assert!(block_on(recover_account(&store, &crypto, "anna.b", &code, PASSWORD, "github_pat_anna", 1000)).is_err());
+    // All passkeys lost: the recovery key brings a new one, also with a new token.
+    assert!(block_on(check_recovery_key(&store, &crypto, "anna.b", "FALSCH")).is_err());
+    let (id, existing) = block_on(check_recovery_key(&store, &crypto, "anna.b", &code)).unwrap();
+    assert_eq!((id, existing), (account.keyring.account_id.clone(), vec!["cred-2".to_owned()]));
+    let tablet = passkey(&crypto, 3);
+    let back = block_on(recover_with_passkey(&store, &crypto, "anna.b", &code, &tablet, "github_pat_neu")).unwrap();
+    assert!(!back.has_password() && back.key == account.key && back.keyring.get("budget", ID).is_some());
+    for new in [&laptop, &tablet] {
+        assert_eq!(passkey_login(&store, &crypto, "anna.b", new).unwrap().login.token, "github_pat_neu");
+    }
+}
+
+#[test]
+fn a_new_token_arrives_with_a_passkey() {
+    let (store, crypto) = (MemoryStore::new(), TestCrypto::new());
+    anna(&store, &crypto);
+    let phone = passkey(&crypto, 1);
+    block_on(add_passkey(&store, &crypto, "anna", PASSWORD, &phone, "x", 1000)).unwrap();
+    assert_eq!(block_on(find_passkey_account(&store, &phone.keys)).unwrap(), "anna");
+    assert!(block_on(find_passkey_account(&store, &passkey(&crypto, 2).keys)).is_err());
+    block_on(sign_in_with_passkey(&store, &crypto, "anna", &phone.keys, "github_pat_neu")).unwrap();
+    assert_eq!(passkey_login(&store, &crypto, "anna", &phone).unwrap().login.token, "github_pat_neu");
+    assert_eq!(block_on(find_account(&store, &crypto, "github_pat_neu")).unwrap().as_deref(), Some("anna"));
+    // The password's login held the expired token: entering the password brings it back with the new one.
+    assert!(published(&store, &crypto, "anna").is_none());
+    block_on(enable_login(&store, &crypto, "anna", PASSWORD, "github_pat_neu", 1000)).unwrap();
+    let text = published(&store, &crypto, "anna").unwrap();
+    assert_eq!(block_on(open_published_login(&crypto, "anna", PASSWORD, &text)).unwrap().token, "github_pat_neu");
+    // With a password, the username takes the password.
+    assert!(block_on(change_username(&store, &crypto, "anna", &phone.keys, "anna.b", 1000)).is_err());
+}
+
+#[test]
+fn a_new_account_can_start_with_a_passkey_alone() {
+    let (store, crypto) = (MemoryStore::new(), TestCrypto::new());
+    let phone = passkey(&crypto, 1);
+    let make = |name: &str, token: &str| {
+        block_on(create_account_with_passkey(&store, &crypto, name, ID, &phone, token, 1000))
+    };
+    let account = make(" Anna ", "github_pat_anna").unwrap();
+    assert_eq!((account.username.as_str(), account.keyring.account_id.as_str()), ("anna", ID));
+    assert!(!account.has_password() && !account.keyring.recovery_key.is_empty());
+    assert_eq!(passkey_login(&store, &crypto, "anna", &phone).unwrap().login.token, "github_pat_anna");
+    let opened = block_on(sign_in_with_passkey(&store, &crypto, "anna", &phone.keys, "github_pat_anna")).unwrap();
+    assert_eq!(opened.key, account.key);
+    assert!(make("anna", "github_pat_bert").unwrap_err().to_string().contains("Benutzernamen"));
+    assert!(make("bert", "github_pat_anna").is_err());
+}
+
+#[test]
+fn accounts_from_the_first_day_of_passkeys_get_protected() {
+    let (store, crypto) = (MemoryStore::new(), TestCrypto::new());
+    anna(&store, &crypto);
+    let phone = passkey(&crypto, 1);
+    let saved = block_on(add_passkey(&store, &crypto, "anna", PASSWORD, &phone, "x", 1000)).unwrap();
+    // As the first day wrote it: passkeys in version 2.
+    let mut file = file_of(&store, "anna");
+    let (iv, data) = (file["cipher"]["iv"].as_str().unwrap(), file["data"].as_str().unwrap());
+    let keyring = block_on(decrypt_text(&crypto, &saved.key, iv, data, "spaces-account:v3:anna")).unwrap();
+    let old = block_on(encrypt_text(&crypto, &saved.key, &keyring, "spaces-account:v2:anna")).unwrap();
+    file["formatVersion"] = 2.into();
+    file["cipher"]["iv"] = old.iv.into();
+    file["data"] = old.data.into();
+    block_on(store.write(&account_path("anna"), &file.to_string(), Some(&saved.sha), "alt")).unwrap();
+
+    let mut account = block_on(load_account(&store, &crypto, "anna", saved.key)).unwrap().unwrap();
+    assert!(account.is_unprotected());
+    block_on(protect_passkeys(&store, &crypto, &mut account)).unwrap();
+    assert!(!account.is_unprotected());
+    assert_eq!(file_of(&store, "anna")["formatVersion"], 3);
+    block_on(sign_in_with_passkey(&store, &crypto, "anna", &phone.keys, "github_pat_anna")).unwrap();
+    block_on(sign_in(&store, &crypto, "anna", PASSWORD, "github_pat_anna")).unwrap();
+}
+
+#[test]
+fn recovering_with_a_passkey_drops_the_forgotten_password() {
+    let (store, crypto) = (MemoryStore::new(), TestCrypto::new());
+    let code = anna(&store, &crypto).keyring.recovery_key;
+    let phone = passkey(&crypto, 1);
+    let back = block_on(recover_with_passkey(&store, &crypto, "anna", &code, &phone, "github_pat_anna")).unwrap();
+    assert!(!back.has_password());
+    assert!(published(&store, &crypto, "anna").is_none());
+    assert!(block_on(sign_in(&store, &crypto, "anna", PASSWORD, "github_pat_anna")).is_err());
+    block_on(sign_in_with_passkey(&store, &crypto, "anna", &phone.keys, "github_pat_anna")).unwrap();
 }

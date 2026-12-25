@@ -35,15 +35,20 @@ use crate::Error;
 use crate::crypto::{Crypto, KdfParams, decrypt_text, encrypt_text, new_kdf_params};
 use crate::encoding::{base64_to_bytes, bytes_to_base64, hex, is_base64};
 use crate::invites::{KnownPerson, merge_people};
-use crate::passkey::{KnownPasskey, PasskeyWrap, rewrite_logins};
+use crate::passkey::{KnownPasskey, NewPasskey, PasskeyKeys, PasskeyWrap, open_with_passkey, put_passkey, rewrite_logins};
 use crate::space::{Cipher, Member};
 use crate::store::DataStore;
 use crate::validation::is_hex_id;
 
 pub const ACCOUNTS_DIR: &str = "users";
 pub const ACCOUNT_FORMAT: &str = "spaces-account";
-/// The version written; version 1 is still read (see the module's documentation).
-pub const ACCOUNT_FORMAT_VERSION: u32 = 2;
+/// The newest version. Version 3 is written for accounts with passkeys, else
+/// version 2; version 1 is still read (see the module's documentation).
+///
+/// An app from before a new field would drop it when saving. So whatever is
+/// added to the file or the keyring gets a new version: older apps refuse to
+/// open it, and lose nothing, until they have loaded their new version.
+pub const ACCOUNT_FORMAT_VERSION: u32 = 3;
 /// PBKDF2 rounds for the recovery key: it is random and long, so few suffice.
 pub const RECOVERY_ITERATIONS: u32 = 10_000;
 pub const MIN_USERNAME: usize = 2;
@@ -92,8 +97,9 @@ pub struct AccountFile {
     pub username: String,
     /// Fingerprints of the tokens that belong to this account (see [`token_fingerprint`]).
     pub tokens: Vec<String>,
-    /// How the password's key is derived.
-    pub kdf: KdfParams,
+    /// How the password's key is derived; None without a password (version 3).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kdf: Option<KdfParams>,
     /// The account's key, encrypted with the password's key (version 2).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wrapped_key: Option<Wrapped>,
@@ -164,6 +170,14 @@ pub struct Keyring {
     /// list, on its newest version: when merging, the stored ones count.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub passkeys: Vec<KnownPasskey>,
+    /// How often the person signed in with a passkey, up to a few times: then
+    /// the app suggests to do without the password.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub passkey_sign_ins: u32,
+}
+
+fn is_zero(count: &u32) -> bool {
+    *count == 0
 }
 
 impl Keyring {
@@ -232,17 +246,20 @@ pub struct Account<K> {
     pub username: String,
     /// The account's key (version 1: the password's key).
     pub key: K,
-    pub kdf: KdfParams,
+    /// None without a password.
+    pub kdf: Option<KdfParams>,
     pub tokens: Vec<String>,
     pub keyring: Keyring,
     /// sha of the file that was read, to write the next version.
     pub sha: String,
-    /// The account's key encrypted with the password's; None in version 1.
+    /// The account's key encrypted with the password's; None in version 1 and without a password.
     pub wrapped_key: Option<Wrapped>,
     pub recovery: Option<RecoveryWrap>,
     /// See [`AccountFile::login`]; None while the password is too weak to publish it.
     pub login: Option<Login>,
     pub passkeys: Vec<PasskeyWrap>,
+    /// The version of the file that was read.
+    pub version: u32,
 }
 
 /// The encrypted token and the name it is published under.
@@ -292,6 +309,24 @@ impl<K> Account<K> {
     pub fn member(&self) -> Option<Member> {
         (!self.keyring.account_id.is_empty())
             .then(|| Member { id: self.keyring.account_id.clone(), name: self.username.clone(), key: None })
+    }
+
+    /// Whether it opens with a password. An account without one has passkeys.
+    pub fn has_password(&self) -> bool {
+        self.wrapped_key.is_some() || self.passkeys.is_empty()
+    }
+
+    fn next_version(&self) -> u32 {
+        match (&self.wrapped_key, self.passkeys.is_empty()) {
+            (_, false) => 3,
+            (Some(_), true) => 2,
+            (None, true) => 1,
+        }
+    }
+
+    /// Whether an app from before passkeys could still save it, and lose them.
+    pub fn is_unprotected(&self) -> bool {
+        self.version < self.next_version()
     }
 }
 
@@ -377,7 +412,7 @@ pub fn published_login(file: &AccountFile) -> Option<(String, PublishedLogin)> {
     let published = PublishedLogin {
         format: LOGIN_FORMAT.into(),
         format_version: 1,
-        kdf: file.kdf.clone(),
+        kdf: file.kdf.clone()?,
         iv: login.iv.clone(),
         data: login.data.clone(),
     };
@@ -395,10 +430,22 @@ fn kdf_ok(kdf: &KdfParams) -> bool {
 
 pub fn parse_account_file(text: &str, username: &str) -> Result<AccountFile, Error> {
     let raw: Value = serde_json::from_str(text).map_err(|_| invalid_file())?;
+    if raw.get("formatVersion").and_then(Value::as_u64).is_some_and(|v| v > u64::from(ACCOUNT_FORMAT_VERSION)) {
+        return Err(Error::Other(
+            "Dein Konto wurde mit einer neueren Version der App gespeichert. Lade die App neu.".into(),
+        ));
+    }
     let file: AccountFile = serde_json::from_value(raw).map_err(|_| invalid_file())?;
     let versioned = match file.format_version {
-        1 => file.wrapped_key.is_none() && file.recovery.is_none() && file.login.is_none() && file.passkeys.is_empty(),
-        2 => file.wrapped_key.as_ref().is_some_and(|w| is_base64(&w.iv) && is_base64(&w.data))
+        1 => file.kdf.is_some() && file.wrapped_key.is_none() && file.recovery.is_none() && file.login.is_none() && file.passkeys.is_empty(),
+        // The password's parts are all there or none; without a password there are passkeys and a recovery key.
+        2 | 3 => file.wrapped_key.as_ref().is_none_or(|w| is_base64(&w.iv) && is_base64(&w.data))
+            && file.kdf.is_some() == file.wrapped_key.is_some()
+            && (file.wrapped_key.is_some()
+                || (file.format_version == 3
+                    && file.login.is_none()
+                    && file.recovery.is_some()
+                    && !file.passkeys.is_empty()))
             && file.recovery.as_ref().is_none_or(|r| kdf_ok(&r.kdf) && is_base64(&r.iv) && is_base64(&r.data))
             && file.login.as_ref().is_none_or(|l| {
                 is_base64(&l.iv) && is_base64(&l.data) && (l.name.is_empty() || l.is_published())
@@ -410,7 +457,7 @@ pub fn parse_account_file(text: &str, username: &str) -> Result<AccountFile, Err
         && versioned
         && file.username == username
         && file.tokens.iter().all(|t| t.len() == 64 && t.bytes().all(|b| b.is_ascii_hexdigit()))
-        && kdf_ok(&file.kdf)
+        && file.kdf.as_ref().is_none_or(kdf_ok)
         && file.cipher.name == "AES-GCM"
         && is_base64(&file.cipher.iv)
         && is_base64(&file.data);
@@ -447,7 +494,7 @@ pub(crate) async fn wrap_key<C: Crypto>(crypto: &C, key: &C::Key, raw: &[u8], co
 }
 
 async fn account_text_with<C: Crypto>(crypto: &C, account: &Account<C::Key>) -> Result<String, Error> {
-    let version = if account.wrapped_key.is_some() { 2 } else { 1 };
+    let version = account.next_version();
     let plain = serde_json::to_string(&account.keyring).expect("keyrings serialize");
     let encrypted = encrypt_text(crypto, &account.key, &plain, &context(version, &account.username)).await?;
     let file = AccountFile {
@@ -611,24 +658,6 @@ async fn recovery_wrap<C: Crypto>(crypto: &C, recovery_key: &str, raw: &[u8], it
     Ok(RecoveryWrap { kdf, iv: wrapped.iv, data: wrapped.data })
 }
 
-/// Gives a new account its key, wrapped with `password` and a new recovery key, and an id.
-async fn rekey<C: Crypto>(
-    crypto: &C,
-    account: &mut Account<C::Key>,
-    password: &str,
-    iterations: u32,
-    login: &LoginSecret,
-) -> Result<(), Error> {
-    let raw = crypto.random_bytes(32);
-    account.key = crypto.import_key(&raw).await?;
-    set_password(crypto, account, &raw, password, iterations, Some(login)).await?;
-    set_recovery(crypto, account, &raw, iterations).await?;
-    if account.keyring.account_id.is_empty() {
-        account.keyring.account_id = crypto.random_hex(8);
-    }
-    Ok(())
-}
-
 async fn set_password<C: Crypto>(
     crypto: &C,
     account: &mut Account<C::Key>,
@@ -641,7 +670,7 @@ async fn set_password<C: Crypto>(
     let kdf = new_kdf_params(crypto, iterations);
     let key = crypto.derive_key(password, &kdf).await?;
     account.wrapped_key = Some(wrap_key(crypto, &key, raw, PASSWORD_WRAP).await?);
-    account.kdf = kdf;
+    account.kdf = Some(kdf);
     account.login = match login {
         Some(secret) => Some(make_login(crypto, &key, &account.username, password, secret, iterations).await?),
         None => None,
@@ -656,9 +685,10 @@ async fn set_recovery<C: Crypto>(crypto: &C, account: &mut Account<C::Key>, raw:
     Ok(())
 }
 
-/// A new account for the person `token` was made for. A token that already
-/// belongs to an account makes no second one. `iterations` of PBKDF2:
-/// [`crate::crypto::DEFAULT_ITERATIONS`] in the apps.
+/// An account with a password, as the apps made them until 2026-12-25. Only
+/// for tests: new accounts have passkeys alone (see
+/// [`create_account_with_passkey`]).
+#[cfg(feature = "test-support")]
 pub async fn create_account<C: Crypto>(
     store: &impl DataStore,
     crypto: &C,
@@ -668,26 +698,69 @@ pub async fn create_account<C: Crypto>(
     iterations: u32,
 ) -> Result<Account<C::Key>, Error> {
     let login = login.into();
-    let token = login.token.as_str();
     let username = normalize_username(username)?;
     new_password_ok(password, &username)?;
-    if let Some(owner) = find_account(store, crypto, token).await? {
+    let (mut account, raw) = blank_account(store, crypto, username, &login).await?;
+    set_password(crypto, &mut account, &raw, password, iterations, Some(&login)).await?;
+    set_recovery(crypto, &mut account, &raw, iterations).await?;
+    account.keyring.account_id = crypto.random_hex(8);
+    write_new(store, crypto, account).await
+}
+
+/// A new account for the person `login`'s token was made for. It opens with a
+/// passkey and never gets a password. A token that already belongs to an
+/// account makes no second one.
+/// `account_id`: the one the passkey was made for ([`Crypto::random_hex`] of 8 bytes).
+pub async fn create_account_with_passkey<C: Crypto>(
+    store: &impl DataStore,
+    crypto: &C,
+    username: &str,
+    account_id: &str,
+    passkey: &NewPasskey,
+    login: impl Into<LoginSecret>,
+    iterations: u32,
+) -> Result<Account<C::Key>, Error> {
+    let login = login.into();
+    let username = normalize_username(username)?;
+    let (mut account, raw) = blank_account(store, crypto, username, &login).await?;
+    account.keyring.account_id = account_id.to_owned();
+    set_recovery(crypto, &mut account, &raw, iterations).await?;
+    put_passkey(crypto, &mut account, &raw, passkey, login).await?;
+    write_new(store, crypto, account).await
+}
+
+/// An account with a new key and nothing that opens it yet; and the key's raw bytes.
+async fn blank_account<C: Crypto>(
+    store: &impl DataStore,
+    crypto: &C,
+    username: String,
+    login: &LoginSecret,
+) -> Result<(Account<C::Key>, Vec<u8>), Error> {
+    if let Some(owner) = find_account(store, crypto, &login.token).await? {
         return Err(Error::Other(format!("Zu diesem Zugang gibt es schon das Konto «{owner}». Melde dich damit an.")));
     }
     let raw = crypto.random_bytes(32);
-    let mut account = Account {
-        key: crypto.import_key(&raw).await?,
+    let account = Account {
         username,
-        kdf: new_kdf_params(crypto, iterations),
-        tokens: vec![token_fingerprint(crypto, token).await?],
+        key: crypto.import_key(&raw).await?,
+        kdf: None,
+        tokens: vec![token_fingerprint(crypto, &login.token).await?],
         keyring: Keyring::default(),
         sha: String::new(),
         wrapped_key: None,
         recovery: None,
         login: None,
         passkeys: vec![],
+        version: ACCOUNT_FORMAT_VERSION,
     };
-    rekey(crypto, &mut account, password, iterations, &login).await?;
+    Ok((account, raw))
+}
+
+async fn write_new<C: Crypto>(
+    store: &impl DataStore,
+    crypto: &C,
+    mut account: Account<C::Key>,
+) -> Result<Account<C::Key>, Error> {
     let text = account_text_with(crypto, &account).await?;
     let message = format!("Konto {} angelegt", account.username);
     account.sha = match store.write(&account_path(&account.username), &text, None, &message).await {
@@ -702,9 +775,62 @@ fn wrong_password() -> Error {
     Error::Other("Benutzername oder Passwort stimmt nicht.".into())
 }
 
+/// What shows that it is the person who changes something in the settings:
+/// the device alone could be an unlocked phone in someone else's hand.
+#[derive(Clone, Copy)]
+pub enum Proof<'a> {
+    Password(&'a str),
+    Passkey(&'a PasskeyKeys),
+}
+
+impl<'a> From<&'a str> for Proof<'a> {
+    fn from(password: &'a str) -> Self {
+        Self::Password(password)
+    }
+}
+
+impl<'a> From<&'a PasskeyKeys> for Proof<'a> {
+    fn from(keys: &'a PasskeyKeys) -> Self {
+        Self::Passkey(keys)
+    }
+}
+
+/// An account opened with a [`Proof`].
+pub(crate) struct Opened<K> {
+    pub account: Account<K>,
+    /// It was brought to the current version and must be saved.
+    pub upgraded: bool,
+    /// The raw bytes of the account's key.
+    pub raw: Vec<u8>,
+    /// The token in the login of the password or the passkey.
+    pub token: Option<LoginSecret>,
+}
+
+pub(crate) async fn open_with<C: Crypto>(
+    store: &impl DataStore,
+    crypto: &C,
+    username: &str,
+    proof: Proof<'_>,
+    iterations: u32,
+) -> Result<Opened<C::Key>, Error> {
+    match proof {
+        Proof::Passkey(keys) => open_with_passkey(store, crypto, username, keys).await,
+        Proof::Password(password) => {
+            let (account, upgraded, key) = open_with_password(store, crypto, username, password, iterations).await?;
+            let wrapped = account.wrapped_key.as_ref().ok_or_else(invalid_file)?;
+            let raw = unwrap_key(crypto, &key, wrapped, PASSWORD_WRAP).await?;
+            let token = match &account.login {
+                Some(login) => unwrap_login(crypto, &key, &account.username, login).await.ok(),
+                None => None,
+            };
+            Ok(Opened { account, upgraded, raw, token })
+        }
+    }
+}
+
 /// Reads the account and opens it with its password. A version 1 account
 /// gets its own key and a recovery key here (`true`: it must be saved).
-pub(crate) async fn open_with_password<C: Crypto>(
+async fn open_with_password<C: Crypto>(
     store: &impl DataStore,
     crypto: &C,
     username: &str,
@@ -714,7 +840,10 @@ pub(crate) async fn open_with_password<C: Crypto>(
     let username = normalize_username(username).map_err(|_| wrong_password())?;
     let Some(remote) = store.read(&account_path(&username)).await? else { return Err(wrong_password()) };
     let file = parse_account_file(&remote.text, &username)?;
-    let password_key = crypto.derive_key(password, &file.kdf).await?;
+    let Some(kdf) = &file.kdf else {
+        return Err(Error::Other("Dieses Konto hat kein Passwort. Nimm deinen Passkey.".into()));
+    };
+    let password_key = crypto.derive_key(password, kdf).await?;
     let wrong = |e: Error| if e == Error::Decryption { wrong_password() } else { e };
     let (raw, keyring, upgrade) = match &file.wrapped_key {
         Some(wrapped) => {
@@ -742,6 +871,7 @@ pub(crate) async fn open_with_password<C: Crypto>(
         recovery: file.recovery,
         login: file.login,
         passkeys: file.passkeys,
+        version: file.format_version,
     };
     if upgrade {
         set_recovery(crypto, &mut account, &raw, iterations).await?;
@@ -750,15 +880,6 @@ pub(crate) async fn open_with_password<C: Crypto>(
         }
     }
     Ok((account, upgrade, password_key))
-}
-
-/// The raw bytes of the account's key, from its password.
-pub(crate) async fn raw_key<C: Crypto>(crypto: &C, account: &Account<C::Key>, password: &str) -> Result<Vec<u8>, Error> {
-    let wrapped = account.wrapped_key.as_ref().ok_or_else(invalid_file)?;
-    let key = crypto.derive_key(password, &account.kdf).await?;
-    unwrap_key(crypto, &key, wrapped, PASSWORD_WRAP)
-        .await
-        .map_err(|e| if e == Error::Decryption { Error::Other("Das Passwort stimmt nicht.".into()) } else { e })
 }
 
 /// Writes the account over the version it was read from.
@@ -770,6 +891,7 @@ pub(crate) async fn write_account<C: Crypto>(
 ) -> Result<(), Error> {
     let text = account_text_with(crypto, account).await?;
     account.sha = store.write(&account_path(&account.username), &text, Some(&account.sha), message).await?;
+    account.version = account.next_version();
     Ok(())
 }
 
@@ -863,6 +985,7 @@ pub async fn load_account<C: Crypto>(
         recovery: file.recovery,
         login: file.login,
         passkeys: file.passkeys,
+        version: file.format_version,
     }))
 }
 
@@ -882,6 +1005,7 @@ pub async fn save_account<C: Crypto>(
         match store.write(&path, &text, Some(&account.sha), &message).await {
             Ok(sha) => {
                 account.sha = sha;
+                account.version = account.next_version();
                 return Ok(());
             }
             Err(Error::Conflict) => {
@@ -898,6 +1022,7 @@ pub async fn save_account<C: Crypto>(
                 account.recovery = file.recovery;
                 account.login = file.login;
                 account.passkeys = file.passkeys;
+                account.version = file.format_version;
                 for token in file.tokens {
                     if !account.tokens.contains(&token) {
                         account.tokens.push(token);
@@ -916,16 +1041,17 @@ pub async fn save_account<C: Crypto>(
 
 pub(crate) const ATTEMPTS: usize = 3;
 
-/// The recovery key, after checking the password.
+/// The recovery key, after checking the proof.
 pub async fn show_recovery_key<C: Crypto>(
     store: &impl DataStore,
     crypto: &C,
     username: &str,
-    password: &str,
+    proof: impl Into<Proof<'_>>,
     iterations: u32,
 ) -> Result<Account<C::Key>, Error> {
+    let proof = proof.into();
     for _ in 0..ATTEMPTS {
-        let (mut account, upgraded, _) = open_with_password(store, crypto, username, password, iterations).await?;
+        let Opened { mut account, upgraded, .. } = open_with(store, crypto, username, proof, iterations).await?;
         if upgraded {
             let message = format!("Konto {} mit Wiederherstellungsschlüssel", account.username);
             match write_account(store, crypto, &mut account, &message).await {
@@ -943,12 +1069,12 @@ pub async fn renew_recovery_key<C: Crypto>(
     store: &impl DataStore,
     crypto: &C,
     username: &str,
-    password: &str,
+    proof: impl Into<Proof<'_>>,
     iterations: u32,
 ) -> Result<Account<C::Key>, Error> {
+    let proof = proof.into();
     for _ in 0..ATTEMPTS {
-        let (mut account, _, _) = open_with_password(store, crypto, username, password, iterations).await?;
-        let raw = raw_key(crypto, &account, password).await?;
+        let Opened { mut account, raw, .. } = open_with(store, crypto, username, proof, iterations).await?;
         set_recovery(crypto, &mut account, &raw, iterations).await?;
         let message = format!("Konto {}: neuer Wiederherstellungsschlüssel", account.username);
         match write_account(store, crypto, &mut account, &message).await {
@@ -960,27 +1086,26 @@ pub async fn renew_recovery_key<C: Crypto>(
     Err(Error::Conflict)
 }
 
-/// A new password. The account's key stays, so the person's other devices
+/// A new password for an account that has one. The account's key stays, so the person's other devices
 /// stay signed in. The login keeps its token; without one it gets `token`,
 /// this device's.
 pub async fn change_password<C: Crypto>(
     store: &impl DataStore,
     crypto: &C,
     username: &str,
-    old_password: &str,
+    proof: impl Into<Proof<'_>>,
     new_password: &str,
     token: impl Into<LoginSecret>,
     iterations: u32,
 ) -> Result<Account<C::Key>, Error> {
     let token = token.into();
+    let proof = proof.into();
     for _ in 0..ATTEMPTS {
-        let (mut account, _, old_key) = open_with_password(store, crypto, username, old_password, iterations).await?;
+        let Opened { mut account, raw, token: kept, .. } = open_with(store, crypto, username, proof, iterations).await?;
+        if !account.has_password() {
+            return Err(no_password_anymore());
+        }
         new_password_ok(new_password, &account.username)?;
-        let raw = raw_key(crypto, &account, old_password).await?;
-        let kept = match &account.login {
-            Some(login) => unwrap_login(crypto, &old_key, &account.username, login).await.ok(),
-            None => None,
-        };
         let login = kept.unwrap_or_else(|| token.clone());
         set_password(crypto, &mut account, &raw, new_password, iterations, Some(&login)).await?;
         let message = format!("Konto {}: neues Passwort", account.username);
@@ -993,8 +1118,97 @@ pub async fn change_password<C: Crypto>(
     Err(Error::Conflict)
 }
 
-/// Opens the account with the recovery key and sets a new password, e.g.
-/// after the old one was forgotten. `token` becomes one of its tokens.
+/// Reads the account and opens it with its recovery key.
+async fn open_with_recovery<C: Crypto>(
+    store: &impl DataStore,
+    crypto: &C,
+    username: &str,
+    recovery_key: &str,
+) -> Result<Opened<C::Key>, Error> {
+    let wrong = || Error::Other("Benutzername oder Wiederherstellungsschlüssel stimmt nicht.".into());
+    let username = normalize_username(username).map_err(|_| wrong())?;
+    let Some(remote) = store.read(&account_path(&username)).await? else { return Err(wrong()) };
+    let file = parse_account_file(&remote.text, &username)?;
+    let Some(recovery) = &file.recovery else { return Err(wrong()) };
+    let recovery_key_key = crypto.derive_key(&normalize_recovery_key(recovery_key), &recovery.kdf).await?;
+    let wrapped = Wrapped { iv: recovery.iv.clone(), data: recovery.data.clone() };
+    let raw = unwrap_key(crypto, &recovery_key_key, &wrapped, RECOVERY_WRAP)
+        .await
+        .map_err(|e| if e == Error::Decryption { wrong() } else { e })?;
+    let key = crypto.import_key(&raw).await?;
+    let keyring = decrypt_keyring(crypto, &key, &file).await?;
+    let account = Account {
+        username,
+        key,
+        kdf: file.kdf,
+        tokens: file.tokens,
+        keyring,
+        sha: remote.sha,
+        wrapped_key: file.wrapped_key,
+        recovery: file.recovery,
+        login: file.login,
+        passkeys: file.passkeys,
+        version: file.format_version,
+    };
+    Ok(Opened { account, upgraded: false, raw, token: None })
+}
+
+/// `login`'s token becomes one of the account's, in every passkey's login too.
+async fn take_token<C: Crypto>(crypto: &C, account: &mut Account<C::Key>, login: &LoginSecret) -> Result<(), Error> {
+    rewrite_logins(crypto, account, |secret| secret.login = login.clone()).await?;
+    let fingerprint = token_fingerprint(crypto, &login.token).await?;
+    if !account.tokens.contains(&fingerprint) {
+        account.tokens.push(fingerprint);
+    }
+    Ok(())
+}
+
+/// Checks the recovery key before the browser makes a passkey: gives the
+/// account's id and the ids of its passkeys, which that takes.
+pub async fn check_recovery_key(
+    store: &impl DataStore,
+    crypto: &impl Crypto,
+    username: &str,
+    recovery_key: &str,
+) -> Result<(String, Vec<String>), Error> {
+    let keyring = open_with_recovery(store, crypto, username, recovery_key).await?.account.keyring;
+    Ok((keyring.account_id, keyring.passkeys.into_iter().map(|p| p.credential).collect()))
+}
+
+/// Opens the account with the recovery key and gives it a new passkey, after
+/// the others were lost. A password goes: it was forgotten.
+pub async fn recover_with_passkey<C: Crypto>(
+    store: &impl DataStore,
+    crypto: &C,
+    username: &str,
+    recovery_key: &str,
+    passkey: &NewPasskey,
+    login: impl Into<LoginSecret>,
+) -> Result<Account<C::Key>, Error> {
+    let login = login.into();
+    for _ in 0..ATTEMPTS {
+        let Opened { mut account, raw, .. } = open_with_recovery(store, crypto, username, recovery_key).await?;
+        account.kdf = None;
+        account.wrapped_key = None;
+        account.login = None;
+        take_token(crypto, &mut account, &login).await?;
+        put_passkey(crypto, &mut account, &raw, passkey, login.clone()).await?;
+        let message = format!("Konto {}: neuer Passkey mit Wiederherstellungsschlüssel", account.username);
+        match write_account(store, crypto, &mut account, &message).await {
+            Err(Error::Conflict) => continue,
+            other => other?,
+        }
+        return Ok(account);
+    }
+    Err(Error::Conflict)
+}
+
+fn no_password_anymore() -> Error {
+    Error::Other("Dieses Konto hat kein Passwort und bekommt auch keines mehr. Nimm einen Passkey.".into())
+}
+
+/// Opens an account that has a password with the recovery key and sets a new
+/// one, for browsers without passkeys. `token` becomes one of its tokens.
 pub async fn recover_account<C: Crypto>(
     store: &impl DataStore,
     crypto: &C,
@@ -1005,39 +1219,15 @@ pub async fn recover_account<C: Crypto>(
     iterations: u32,
 ) -> Result<Account<C::Key>, Error> {
     let login = login.into();
-    let wrong = || Error::Other("Benutzername oder Wiederherstellungsschlüssel stimmt nicht.".into());
-    let username = normalize_username(username).map_err(|_| wrong())?;
-    new_password_ok(new_password, &username)?;
-    let fingerprint = token_fingerprint(crypto, &login.token).await?;
+    new_password_ok(new_password, username)?;
     for _ in 0..ATTEMPTS {
-        let Some(remote) = store.read(&account_path(&username)).await? else { return Err(wrong()) };
-        let file = parse_account_file(&remote.text, &username)?;
-        let Some(recovery) = file.recovery.clone() else { return Err(wrong()) };
-        let recovery_key_key = crypto.derive_key(&normalize_recovery_key(recovery_key), &recovery.kdf).await?;
-        let wrapped = Wrapped { iv: recovery.iv.clone(), data: recovery.data.clone() };
-        let raw = unwrap_key(crypto, &recovery_key_key, &wrapped, RECOVERY_WRAP)
-            .await
-            .map_err(|e| if e == Error::Decryption { wrong() } else { e })?;
-        let key = crypto.import_key(&raw).await?;
-        let keyring = decrypt_keyring(crypto, &key, &file).await?;
-        let mut account = Account {
-            username: username.clone(),
-            key,
-            kdf: file.kdf,
-            tokens: file.tokens,
-            keyring,
-            sha: remote.sha,
-            wrapped_key: file.wrapped_key,
-            recovery: file.recovery,
-            login: None,
-            passkeys: file.passkeys,
-        };
+        let Opened { mut account, raw, .. } = open_with_recovery(store, crypto, username, recovery_key).await?;
+        if !account.has_password() {
+            return Err(no_password_anymore());
+        }
         // The old login needs the forgotten password: this device's token replaces it.
         set_password(crypto, &mut account, &raw, new_password, iterations, Some(&login)).await?;
-        rewrite_logins(crypto, &mut account, |secret| secret.login = login.clone()).await?;
-        if !account.tokens.contains(&fingerprint) {
-            account.tokens.push(fingerprint.clone());
-        }
+        take_token(crypto, &mut account, &login).await?;
         let message = format!("Konto {}: Passwort mit Wiederherstellungsschlüssel neu gesetzt", account.username);
         match write_account(store, crypto, &mut account, &message).await {
             Err(Error::Conflict) => continue,
@@ -1054,7 +1244,7 @@ pub async fn change_username<C: Crypto>(
     store: &impl DataStore,
     crypto: &C,
     username: &str,
-    password: &str,
+    proof: impl Into<Proof<'_>>,
     new_username: &str,
     iterations: u32,
 ) -> Result<Account<C::Key>, Error> {
@@ -1065,22 +1255,23 @@ pub async fn change_username<C: Crypto>(
     if is_admin(&new_username) {
         return Err(Error::Other("Diesen Benutzernamen gibt es schon.".into()));
     }
-    let (mut account, _, password_key) = open_with_password(store, crypto, username, password, iterations).await?;
+    let proof = proof.into();
+    let Opened { mut account, token, .. } = open_with(store, crypto, username, proof, iterations).await?;
     if account.username == new_username {
         return Ok(account);
     }
     let (old_name, old_sha) = (account.username.clone(), account.sha.clone());
-    // The login names its account: it moves along.
-    let login = match &account.login {
-        Some(login) => unwrap_login(crypto, &password_key, &old_name, login).await.ok(),
-        None => None,
-    };
     account.username = new_username;
-    account.login = match login {
-        Some(secret) => {
-            Some(make_login(crypto, &password_key, &account.username, password, &secret, iterations).await?)
+    // The password's login names its account: it moves along, which takes the password.
+    account.login = match (proof, token, &account.kdf) {
+        (Proof::Password(password), Some(secret), Some(kdf)) => {
+            let key = crypto.derive_key(password, kdf).await?;
+            Some(make_login(crypto, &key, &account.username, password, &secret, iterations).await?)
         }
-        None => None,
+        (Proof::Passkey(_), _, Some(_)) => {
+            return Err(Error::Other("Dafür braucht es dein Passwort.".into()));
+        }
+        _ => None,
     };
     let name = account.username.clone();
     rewrite_logins(crypto, &mut account, |secret| secret.username = name.clone()).await?;
@@ -1097,6 +1288,39 @@ pub async fn change_username<C: Crypto>(
         return Err(error);
     }
     Ok(account)
+}
+
+/// Takes the password out of the account, for good: from then on only passkeys and the
+/// recovery key open it. `passkey` shows that one works, `recovery_key` (as
+/// typed) that the person has it at hand: without a password it is the only
+/// way back once the passkeys are gone.
+///
+/// Older versions of the file stay in the repository's history and still open
+/// with the old password.
+pub async fn remove_password<C: Crypto>(
+    store: &impl DataStore,
+    crypto: &C,
+    username: &str,
+    passkey: &PasskeyKeys,
+    recovery_key: &str,
+) -> Result<Account<C::Key>, Error> {
+    for _ in 0..ATTEMPTS {
+        let Opened { mut account, .. } = open_with_passkey(store, crypto, username, passkey).await?;
+        let known = normalize_recovery_key(&account.keyring.recovery_key);
+        if account.recovery.is_none() || known.is_empty() || known != normalize_recovery_key(recovery_key) {
+            return Err(Error::Other("Der Wiederherstellungsschlüssel stimmt nicht.".into()));
+        }
+        account.kdf = None;
+        account.wrapped_key = None;
+        account.login = None;
+        let message = format!("Konto {}: Passwort entfernt", account.username);
+        match write_account(store, crypto, &mut account, &message).await {
+            Err(Error::Conflict) => continue,
+            other => other?,
+        }
+        return Ok(account);
+    }
+    Err(Error::Conflict)
 }
 
 /// The error of [`enable_login`] for the right password when it is too weak.

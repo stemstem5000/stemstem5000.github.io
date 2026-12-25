@@ -94,7 +94,7 @@ fn prf_results(credential: &JsValue) -> (bool, Option<Vec<u8>>) {
 }
 
 /// Asks for a passkey and gives its secret. `only`: one of these ids; empty: any for this website.
-async fn ask(only: &[String]) -> Result<Vec<u8>, Error> {
+pub async fn secret(only: &[String]) -> Result<Vec<u8>, Error> {
     // Nobody checks the signature, so the challenge only has to be there.
     let options = js_object(&json!({ "userVerification": "required" }));
     set(&options, "challenge", &bytes(&WebCrypto.random_bytes(32)));
@@ -104,11 +104,6 @@ async fn ask(only: &[String]) -> Result<Vec<u8>, Error> {
     }
     let credential = credentials("get", &options).await.map_err(|e| readable(&e))?;
     prf_results(&credential).1.ok_or_else(no_secret)
-}
-
-/// The secret of the passkey the person chooses.
-pub async fn secret() -> Result<Vec<u8>, Error> {
-    ask(&[]).await
 }
 
 /// Makes a passkey for the account. `user_id` stays the same for an account
@@ -140,7 +135,7 @@ pub async fn create(user_id: &str, username: &str, existing: &[String]) -> Resul
     let secret = match prf_results(&credential) {
         (_, Some(secret)) => Ok(secret),
         // Some give the secret only when asked for it afterwards.
-        (true, None) => ask(std::slice::from_ref(&id)).await,
+        (true, None) => secret(std::slice::from_ref(&id)).await,
         (false, None) => Err(no_secret()),
     };
     match secret {

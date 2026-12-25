@@ -1,5 +1,6 @@
 /* The settings of the account (spaces-web, account_pages.rs), in the hub and in every app. */
-.settings .recovery-key {
+.field[hidden] { display: none; }
+.recovery-key {
   margin: 0;
   padding: 0.7rem 0.9rem;
   border: 1px dashed var(--border);

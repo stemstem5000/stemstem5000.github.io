@@ -16,10 +16,11 @@ use wasm_bindgen::JsCast;
 
 use super::gate::Starter;
 use super::invitations::own_waiting_cards;
+use super::settings::recovery_key_view;
 use super::switcher::space_name;
 use crate::account::{
-    add_space, create as create_account, recover_with, sign_in_by_name, sign_in_by_passkey, sign_in_with,
-    signed_in_user, token_owner,
+    Recovery, add_space, check_recovery, create_with_passkey, recover_by_passkey, recover_with, sign_in_by_name, sign_in_by_passkey, sign_in_with,
+    signed_in_user, token_owner, usernames,
 };
 use crate::browser::{can_share, copy_to_clipboard, hub_url, now_iso, share};
 use crate::config::app;
@@ -186,7 +187,7 @@ fn account_form(on_signed_in: Callback<String>) -> impl IntoView {
         Checking,
         Create,
         SignIn,
-        /// Forgot the password: the recovery key sets a new one.
+        /// No way in anymore: the recovery key leads to a new passkey.
         Recover,
     }
     let mode = RwSignal::new(Mode::Checking);
@@ -196,6 +197,13 @@ fn account_form(on_signed_in: Callback<String>) -> impl IntoView {
     let password = RwSignal::new(String::new());
     let repeat = RwSignal::new(String::new());
     let recovery_key = RwSignal::new(String::new());
+    // Recovering an older account that has a password sets a new one, where a passkey is not possible or wanted.
+    let by_password = RwSignal::new(!passkey::supported());
+    // The recovery key was right: the next tap makes the passkey.
+    let proven = RwSignal::new(None::<Recovery>);
+    let taken = RwSignal::new(Vec::<String>::new());
+    // Just made with a passkey: username and recovery key, to write down before going on.
+    let made = RwSignal::new(None::<(String, String)>);
     let busy = RwSignal::new(false);
     let error = RwSignal::new(None::<String>);
     spawn_local(async move {
@@ -207,6 +215,10 @@ fn account_form(on_signed_in: Callback<String>) -> impl IntoView {
             }
             Ok(None) => {
                 mode.try_set(Mode::Create);
+                // Known before the browser makes a passkey for a name that is taken.
+                if let Ok(names) = usernames().await {
+                    taken.try_set(names);
+                }
             }
             Err(e) => {
                 error.try_set(Some(e.to_string()));
@@ -218,21 +230,23 @@ fn account_form(on_signed_in: Callback<String>) -> impl IntoView {
     let problem = move || password.with(|p| new_password_problem(p, &username.get()));
     let too_short = move || problem().is_some();
     let mismatch = move || repeat.with(|r| !r.is_empty() && *r != password.get());
+    let is_taken = move || {
+        let name = username.with(|u| u.trim().to_lowercase());
+        mode.get() == Mode::Create && taken.with(|t| t.contains(&name))
+    };
     let ready = move || match mode.get() {
         Mode::Checking => false,
-        Mode::Create => !username.with(|u| u.trim().is_empty()) && !too_short() && password.get() == repeat.get(),
+        Mode::Create => passkey::supported() && !username.with(|u| u.trim().is_empty()) && !is_taken(),
         Mode::SignIn => !username.with(|u| u.trim().is_empty()) && !password.with(String::is_empty),
         Mode::Recover => {
             !username.with(|u| u.trim().is_empty())
                 && !recovery_key.with(|k| k.trim().is_empty())
-                && !too_short()
-                && password.get() == repeat.get()
+                && (!by_password.get() || (!too_short() && password.get() == repeat.get()))
         }
     };
     let creating = move || mode.get() == Mode::Create;
     let recovering = move || mode.get() == Mode::Recover;
-    // A new password is chosen when creating the account and when recovering it.
-    let new_password = move || matches!(mode.get(), Mode::Create | Mode::Recover);
+    let new_password = move || recovering() && by_password.get();
     let submit = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
         if !ready() || busy.get_untracked() {
@@ -242,12 +256,55 @@ fn account_form(on_signed_in: Callback<String>) -> impl IntoView {
         error.set(None);
         let (name, secret, current) = (username.get_untracked(), password.get_untracked(), mode.get_untracked());
         let code = recovery_key.get_untracked();
+        let (with_password, ticket) = (by_password.get_untracked(), proven.get_untracked());
         spawn_local(async move {
-            let result = match current {
-                Mode::Create => create_account(&name, &secret).await,
-                Mode::Recover => recover_with(&name, &code, &secret).await,
+            if current == Mode::Create {
+                match create_with_passkey(&name).await {
+                    Ok(account) => {
+                        made.try_set(Some(account));
+                    }
+                    Err(e) => {
+                        error.try_set(Some(e.to_string()));
+                    }
+                }
+                busy.try_set(false);
+                return;
+            }
+            let result = match (current, ticket) {
+                (Mode::Recover, _) if with_password => recover_with(&name, &code, &secret).await,
+                (Mode::Recover, Some(ticket)) => recover_by_passkey(&ticket).await,
+                (Mode::Recover, None) => {
+                    let checked = check_recovery(&name, &code).await;
+                    busy.try_set(false);
+                    match checked {
+                        Ok(ticket) => {
+                            proven.try_set(Some(ticket));
+                        }
+                        Err(e) => {
+                            error.try_set(Some(e.to_string()));
+                        }
+                    }
+                    return;
+                }
                 _ => sign_in_with(&name, &secret).await,
             };
+            busy.try_set(false);
+            match result {
+                Ok(user) => on_signed_in.run(user),
+                Err(e) => {
+                    error.try_set(Some(e.to_string()));
+                }
+            }
+        });
+    };
+    let sign_in_passkey = move |_| {
+        if busy.get_untracked() {
+            return;
+        }
+        busy.set(true);
+        error.set(None);
+        spawn_local(async move {
+            let result = sign_in_by_passkey().await;
             busy.try_set(false);
             match result {
                 Ok(user) => on_signed_in.run(user),
@@ -264,30 +321,40 @@ fn account_form(on_signed_in: Callback<String>) -> impl IntoView {
     let forgot = move |_| {
         error.set(None);
         password.set(String::new());
+        proven.set(None);
         mode.update(|m| *m = if *m == Mode::Recover { Mode::SignIn } else { Mode::Recover });
     };
     let intro = move || match mode.get() {
         Mode::Checking => "Lade …".to_owned(),
-        Mode::Create => "Einmal Benutzername und Passwort wählen. Dein Konto merkt sich die Schlüssel all deiner \
-            Bereiche, in allen Apps: Auf einem neuen Gerät meldest du dich nur noch mit Benutzername und Passwort \
-            an, ohne Link. Niemand sonst kann das Konto lesen, auch der Admin nicht."
+        Mode::Create if !passkey::supported() => "Ein Konto braucht einen Passkey, und dieser Browser kann keine. Öffne den \
+            Zugangslink in einem aktuellen Browser, z. B. Safari oder Chrome."
             .to_owned(),
-        Mode::Recover => "Passwort vergessen? Mit deinem Wiederherstellungsschlüssel setzt du ein neues. Du findest \
-            ihn dort, wo du ihn aufgeschrieben hast (angezeigt wird er unter «Einstellungen»)."
+        Mode::Create => "Wähl einen Benutzernamen und leg einen Passkey an: Auf einem neuen Gerät \
+            meldest du dich damit an, mit Face ID, Fingerabdruck oder PIN, ohne Passwort und ohne Link. Dein Konto merkt \
+            sich die Schlüssel all deiner Bereiche. Niemand sonst kann es lesen, auch der Admin nicht."
+            .to_owned(),
+        Mode::Recover if by_password.get() => "Mit deinem Wiederherstellungsschlüssel setzt du ein neues Passwort. Das geht \
+            nur bei Konten, die noch eines haben."
+            .to_owned(),
+        Mode::Recover if proven.with(Option::is_some) => "Der Schlüssel stimmt. Leg jetzt einen neuen Passkey an; ein \
+            Passwort hat dein Konto danach nicht mehr."
+            .to_owned(),
+        Mode::Recover => "Passwort vergessen oder Passkey verloren? Mit deinem Wiederherstellungsschlüssel legst du einen \
+            neuen Passkey an. Du findest den Schlüssel dort, wo du ihn aufgeschrieben hast."
             .to_owned(),
         Mode::SignIn => match owner.get() {
-            Some(name) => format!("Dein Zugang gehört zum Konto «{name}». Gib dein Passwort ein."),
-            None => "Mit Benutzername und Passwort deines Kontos. Dieser Zugang wird dann Teil davon, \
+            Some(name) => format!("Dein Zugang gehört zum Konto «{name}». Melde dich mit Passwort oder Passkey an."),
+            None => "Mit Benutzername und Passwort deines Kontos, oder mit deinem Passkey. Dieser Zugang wird dann Teil davon, \
                 z. B. ein neuer Link, weil der alte abgelaufen ist."
                 .to_owned(),
         },
     };
     let checking = move || mode.get() == Mode::Checking;
-    view! {
+    let form = move || view! {
         <form class="card start-card setup" on:submit=submit>
             <h2>{move || match mode.get() {
                 Mode::Create => "Konto anlegen",
-                Mode::Recover => "Neues Passwort setzen",
+                Mode::Recover => "Konto wiederherstellen",
                 _ => "Anmelden",
             }}</h2>
             <p class="muted">{intro}</p>
@@ -295,7 +362,8 @@ fn account_form(on_signed_in: Callback<String>) -> impl IntoView {
                 <span class="field__label">"Benutzername"</span>
                 <input autocomplete="username" autocapitalize="none" spellcheck="false"
                     maxlength=MAX_USERNAME.to_string() placeholder="z. B. anna"
-                    prop:value=move || username.get() on:input=move |ev| username.set(event_target_value(&ev)) />
+                    prop:value=move || username.get() on:input=move |ev| { username.set(event_target_value(&ev)); proven.set(None); } />
+                <Show when=is_taken><span class="field__error">"Diesen Benutzernamen gibt es schon."</span></Show>
                 <Show when=creating>
                     <span class="field__hint">
                         "Kleinbuchstaben, Ziffern, Punkt oder Bindestrich. Steht im Verlauf bei deinen Änderungen."
@@ -306,10 +374,10 @@ fn account_form(on_signed_in: Callback<String>) -> impl IntoView {
                 <label class="field">
                     <span class="field__label">"Wiederherstellungsschlüssel"</span>
                     <input autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-…"
-                        prop:value=move || recovery_key.get() on:input=move |ev| recovery_key.set(event_target_value(&ev)) />
+                        prop:value=move || recovery_key.get() on:input=move |ev| { recovery_key.set(event_target_value(&ev)); proven.set(None); } />
                 </label>
             </Show>
-            <label class="field" hidden=checking
+            <label class="field" hidden=move || checking() || creating() || (recovering() && !by_password.get())
                 class:field--invalid=move || new_password() && !password.with(String::is_empty) && too_short()>
                 <span class="field__label">{move || if recovering() { "Neues Passwort" } else { "Passwort" }}</span>
                 <input type="password" autocomplete=move || if new_password() { "new-password" } else { "current-password" }
@@ -331,9 +399,9 @@ fn account_form(on_signed_in: Callback<String>) -> impl IntoView {
             </Show>
             <Show when=creating>
                 <p class="muted">
-                    "Für den Fall, dass du das Passwort vergisst, bekommt dein Konto einen Wiederherstellungsschlüssel: "
-                    "Unter «Einstellungen» kannst du ihn anzeigen und aufschreiben. Ohne Passwort und "
-                    "ohne ihn kommt niemand mehr an deine Bereiche."
+                    "Für den Fall, dass du nicht mehr hineinkommst, bekommt dein Konto einen Wiederherstellungsschlüssel: "
+                    "Du siehst ihn gleich nach dem Anlegen. Ohne Passkey und "
+                    "ihn kommt niemand mehr an deine Bereiche."
                 </p>
             </Show>
             <button type="submit" class="button button--primary" hidden=checking disabled=move || busy.get() || !ready()>
@@ -341,15 +409,27 @@ fn account_form(on_signed_in: Callback<String>) -> impl IntoView {
                     "Einen Moment …"
                 } else {
                     match mode.get() {
-                        Mode::Create => "Konto anlegen",
-                        Mode::Recover => "Passwort setzen und anmelden",
+                        Mode::Create => "Konto mit Passkey anlegen",
+                        Mode::Recover if by_password.get() => "Passwort setzen und anmelden",
+                        Mode::Recover if proven.with(Option::is_some) => "Neuen Passkey anlegen",
+                        Mode::Recover => "Weiter",
                         _ => "Anmelden",
                     }
                 }}
             </button>
+            <Show when=move || mode.get() == Mode::SignIn && passkey::supported()>
+                <button type="button" class="button" on:click=sign_in_passkey disabled=move || busy.get()>
+                    "Mit Passkey anmelden"
+                </button>
+            </Show>
+            <Show when=move || recovering() && passkey::supported()>
+                <button type="button" class="link-button" on:click=move |_| { error.set(None); by_password.update(|p| *p = !*p); }>
+                    {move || if by_password.get() { "Lieber einen Passkey anlegen" } else { "Lieber ein neues Passwort setzen" }}
+                </button>
+            </Show>
             <Show when=move || matches!(mode.get(), Mode::SignIn | Mode::Recover)>
                 <button type="button" class="link-button" on:click=forgot>
-                    {move || if recovering() { "Zurück zur Anmeldung" } else { "Passwort vergessen?" }}
+                    {move || if recovering() { "Zurück zur Anmeldung" } else { "Kommst du nicht hinein? Wiederherstellen" }}
                 </button>
             </Show>
             <Show when=move || !checking() && !recovering() && owner.with(Option::is_none)>
@@ -359,6 +439,26 @@ fn account_form(on_signed_in: Callback<String>) -> impl IntoView {
             </Show>
             {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
         </form>
+    };
+    move || match made.get() {
+        None => form().into_any(),
+        Some((user, key)) => view! {
+            <section class="card start-card stack">
+                <h2>"Schreib diesen Schlüssel auf"</h2>
+                <p class="muted">
+                    "Dein Konto ist angelegt. Verlierst du deinen Passkey, kommst du nur mit diesem "
+                    "Wiederherstellungsschlüssel wieder hinein. Schreib ihn am besten auf Papier und gib ihn niemandem. "
+                    "In den Einstellungen kannst du ihn wieder anzeigen."
+                </p>
+                {recovery_key_view(key)}
+                <div>
+                    <button type="button" class="button button--primary" on:click=move |_| on_signed_in.run(user.clone())>
+                        "Ich habe ihn aufgeschrieben"
+                    </button>
+                </div>
+            </section>
+        }
+        .into_any(),
     }
 }
 
@@ -440,7 +540,7 @@ pub fn NameSignIn(#[prop(into)] on_signed_in: Callback<String>) -> impl IntoView
             <p class="muted">
                 "Noch kein Konto? Öffne den persönlichen Zugangslink, den du vom Admin bekommen hast. Hast du die App "
                 "auf dem Home-Bildschirm, lege das Konto im Browser an und melde dich ein paar Minuten später hier an. "
-                "Passwort vergessen? Öffne deinen Zugangslink, dort geht es mit dem Wiederherstellungsschlüssel."
+                "Passwort vergessen oder Passkey verloren? Öffne deinen Zugangslink, dort geht es mit dem Wiederherstellungsschlüssel."
             </p>
             {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
         </form>

@@ -17,10 +17,18 @@ pub const NEWS: &[News] = &[
     News {
         date: "2026-12-25",
         app: "Alle Apps",
+        title: "Ganz ohne Passwort",
+        text: "Hast du einen Passkey, kannst du dein Passwort in den Einstellungen entfernen. Nach ein paar Anmeldungen mit \
+               dem Passkey schlägt die App es dir auch von selbst vor. Halte dafür deinen Wiederherstellungsschlüssel \
+               bereit. Änderungen am Konto bestätigst du jetzt auch mit dem Passkey, und neue Konten haben von Anfang \
+               an nur noch Passkeys.",
+    },
+    News {
+        date: "2026-12-25",
+        app: "Alle Apps",
         title: "Anmelden mit Passkey",
         text: "In den Einstellungen (Zahnrad oben rechts) kannst du jetzt Passkeys hinzufügen. Danach meldest du dich auf \
-               einem neuen Gerät mit Face ID, Fingerabdruck oder PIN an, ohne Benutzername und Passwort. Dein Passwort \
-               gilt weiterhin.",
+               einem neuen Gerät mit Face ID, Fingerabdruck oder PIN an, ohne Benutzername und Passwort.",
     },
     News {
         date: "2026-12-25",

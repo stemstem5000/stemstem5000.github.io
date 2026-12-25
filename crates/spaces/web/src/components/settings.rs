@@ -1,7 +1,8 @@
 //! The account's settings (at `#einstellungen`, see `account_pages`): show or renew
 //! the recovery key, a new password, a new username, passkeys. Each asks for
-//! the password (only removing a passkey does not): the device keeps the account's key, but not the password, and
-//! someone who picks up an unlocked phone should not get the recovery key.
+//! the password or a passkey (only removing a passkey does not): the device
+//! keeps the account's key, and someone who picks up an unlocked phone should
+//! not get the recovery key.
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -10,8 +11,8 @@ use spaces_core::dates::format_swiss_date;
 use spaces_core::passkey::{KnownPasskey, MAX_LABEL};
 
 use crate::account::{
-    check_password, create_passkey, delete_passkey, new_recovery_key, passkeys, reveal_recovery_key, set_new_password,
-    set_new_username, sign_out, signed_in_user,
+    Confirmed, Ways, check, create_passkey, delete_passkey, drop_password, new_recovery_key, reveal_recovery_key,
+    set_new_password, set_new_username, sign_out, signed_in_user, ways,
 };
 use crate::components::start::password_hint;
 use crate::browser::{confirm, copy_to_clipboard, window};
@@ -29,6 +30,48 @@ pub(super) fn password_input(value: RwSignal<String>, label: &'static str, autoc
     }
 }
 
+/// What opens the account, once read; while unknown (offline, or the access
+/// ended) forms offer both.
+pub(super) type Known = RwSignal<Option<Ways>>;
+
+fn has_password(known: Known) -> bool {
+    known.with(|w| w.as_ref().is_none_or(|w| w.password))
+}
+
+fn has_passkey(known: Known) -> bool {
+    passkey::supported() && known.with(|w| w.as_ref().is_none_or(|w| !w.passkeys.is_empty()))
+}
+
+/// The field for the password, if the account has one.
+pub(super) fn password_field(known: Known, password: RwSignal<String>) -> impl IntoView {
+    move || has_password(known).then(|| password_input(password, "Dein Passwort", "current-password"))
+}
+
+/// The buttons of a form that asks who is there: one sends the form with the
+/// password, one asks for a passkey instead.
+pub(super) fn confirm_buttons(
+    known: Known,
+    password: RwSignal<String>,
+    busy: RwSignal<bool>,
+    action: &'static str,
+    with_passkey: impl Fn() + Copy + Send + Sync + 'static,
+) -> impl IntoView {
+    view! {
+        <div class="button-row">
+            <Show when=move || has_password(known)>
+                <button type="submit" class="button" disabled=move || busy.get() || password.with(String::is_empty)>
+                    {move || if busy.get() { "Einen Moment …" } else { action }}
+                </button>
+            </Show>
+            <Show when=move || has_passkey(known)>
+                <button type="button" class="button" on:click=move |_| with_passkey() disabled=move || busy.get()>
+                    {move || if has_password(known) { "Mit Passkey".to_owned() } else { format!("{action} (mit Passkey)") }}
+                </button>
+            </Show>
+        </div>
+    }
+}
+
 fn messages(error: RwSignal<Option<String>>, success: RwSignal<Option<String>>) -> impl IntoView {
     view! {
         {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
@@ -36,16 +79,35 @@ fn messages(error: RwSignal<Option<String>>, success: RwSignal<Option<String>>) 
     }
 }
 
+/// The recovery key, to copy.
+pub(super) fn recovery_key_view(key: String) -> impl IntoView {
+    let copied = RwSignal::new(false);
+    let text = key.clone();
+    let copy = move |_| {
+        let key = text.clone();
+        spawn_local(async move {
+            copied.try_set(copy_to_clipboard(&key).await);
+        });
+    };
+    view! {
+        <p class="recovery-key" aria-label="Wiederherstellungsschlüssel">{key}</p>
+        <div>
+            <button type="button" class="button" on:click=copy>
+                {move || if copied.get() { "Kopiert ✓" } else { "Kopieren" }}
+            </button>
+        </div>
+    }
+}
+
 /// Show the recovery key, or make a new one.
-fn recovery_card(app: &'static SpaceApp) -> impl IntoView {
+fn recovery_card(app: &'static SpaceApp, known: Known) -> impl IntoView {
     let password = RwSignal::new(String::new());
     let shown = RwSignal::new(None::<String>);
     let busy = RwSignal::new(false);
-    let copied = RwSignal::new(false);
     let error = RwSignal::new(None::<String>);
     let success = RwSignal::new(None::<String>);
-    let run = move |renew: bool| {
-        if busy.get_untracked() || password.with_untracked(String::is_empty) {
+    let run = move |renew: bool, secret: Option<String>| {
+        if busy.get_untracked() {
             return;
         }
         if renew
@@ -58,11 +120,12 @@ fn recovery_card(app: &'static SpaceApp) -> impl IntoView {
         busy.set(true);
         error.set(None);
         success.set(None);
-        copied.set(false);
-        let secret = password.get_untracked();
         spawn_local(async move {
-            let result =
-                if renew { new_recovery_key(app, &secret).await } else { reveal_recovery_key(app, &secret).await };
+            let result = async {
+                let confirmed = Confirmed::with(secret).await?;
+                if renew { new_recovery_key(app, &confirmed).await } else { reveal_recovery_key(app, &confirmed).await }
+            };
+            let result = result.await;
             busy.try_set(false);
             match result {
                 Ok(key) => {
@@ -80,49 +143,44 @@ fn recovery_card(app: &'static SpaceApp) -> impl IntoView {
     };
     let submit = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
-        run(false);
-    };
-    let copy = move |_| {
-        let Some(key) = shown.get_untracked() else { return };
-        spawn_local(async move {
-            copied.try_set(copy_to_clipboard(&key).await);
-        });
+        if !password.with_untracked(String::is_empty) {
+            run(false, Some(password.get_untracked()));
+        }
     };
     view! {
         <form class="card stack" on:submit=submit>
             <h2>"Wiederherstellungsschlüssel"</h2>
             <p class="muted">
-                "Vergisst du dein Passwort, setzt du mit diesem Schlüssel ein neues (beim Anmelden: «Passwort vergessen?»). "
-                "Schreib ihn auf Papier oder leg ihn im Passwortmanager ab, getrennt vom Passwort. Wer ihn hat, kommt "
-                "in dein Konto – gib ihn niemandem. Ohne Passwort und ohne ihn sind deine Bereiche verloren."
+                "Kommst du weder mit Passwort noch mit Passkey ins Konto, legst du mit diesem Schlüssel einen neuen Passkey an. "
+                "Öffne dafür deinen Zugangslink und wähle «Wiederherstellen». "
+                "Schreib ihn am besten auf Papier, damit er nicht zusammen mit deinem Passwortmanager verloren geht. Wer ihn "
+                "hat, kommt in dein Konto – gib ihn niemandem. Verlierst du alles davon, sind deine Bereiche verloren."
             </p>
-            {password_input(password, "Dein Passwort", "current-password")}
-            <div class="button-row">
-                <button type="submit" class="button" disabled=move || busy.get() || password.with(String::is_empty)>
-                    {move || if busy.get() { "Einen Moment …" } else { "Anzeigen" }}
-                </button>
-                <button type="button" class="button button--ghost" on:click=move |_| run(true)
-                    disabled=move || busy.get() || password.with(String::is_empty)>
-                    "Neuen erzeugen …"
-                </button>
-            </div>
+            {password_field(known, password)}
+            {confirm_buttons(known, password, busy, "Anzeigen", move || run(false, None))}
             {move || shown.get().map(|key| view! {
                 <div class="stack">
-                    <p class="recovery-key" aria-label="Wiederherstellungsschlüssel">{key}</p>
+                    {recovery_key_view(key)}
                     <div class="button-row">
-                        <button type="button" class="button" on:click=copy>
-                            {move || if copied.get() { "Kopiert ✓" } else { "Kopieren" }}
-                        </button>
                         <button type="button" class="button button--ghost" on:click=move |_| shown.set(None)>"Verbergen"</button>
                     </div>
                 </div>
             })}
+            <button type="button" class="link-button" disabled=move || busy.get() on:click=move |_| {
+                let secret = password.get_untracked();
+                match (secret.is_empty(), untrack(|| has_passkey(known))) {
+                    (false, _) => run(true, Some(secret)),
+                    (true, true) => run(true, None),
+                    (true, false) => error.set(Some("Gib zuerst dein Passwort ein.".into())),
+                }
+            }>"Neuen Schlüssel erzeugen …"</button>
             {messages(error, success)}
         </form>
     }
 }
 
-fn password_card(app: &'static SpaceApp) -> impl IntoView {
+/// A new password; nothing for an account without, which gets none anymore.
+fn password_card(app: &'static SpaceApp, known: Known, refresh: Callback<()>) -> impl IntoView {
     let current = RwSignal::new(String::new());
     let new = RwSignal::new(String::new());
     let repeat = RwSignal::new(String::new());
@@ -132,18 +190,18 @@ fn password_card(app: &'static SpaceApp) -> impl IntoView {
     let problem = move || new.with(|p| new_password_problem(p, &signed_in_user().unwrap_or_default()));
     let too_short = move || problem().is_some();
     let mismatch = move || repeat.with(|r| !r.is_empty() && *r != new.get());
-    let ready = move || !current.with(String::is_empty) && !too_short() && new.get() == repeat.get();
-    let submit = move |ev: leptos::ev::SubmitEvent| {
-        ev.prevent_default();
-        if !ready() || busy.get_untracked() {
+    let ready = move || !too_short() && new.get() == repeat.get();
+    let run = move |old: Option<String>| {
+        if !untrack(ready) || busy.get_untracked() {
             return;
         }
         busy.set(true);
         error.set(None);
         success.set(None);
-        let (old, next) = (current.get_untracked(), new.get_untracked());
+        let next = new.get_untracked();
         spawn_local(async move {
-            let result = set_new_password(app, &old, &next).await;
+            let result = async { set_new_password(app, &Confirmed::with(old).await?, &next).await };
+            let result = result.await;
             busy.try_set(false);
             match result {
                 Ok(()) => {
@@ -154,6 +212,7 @@ fn password_card(app: &'static SpaceApp) -> impl IntoView {
                         "Neues Passwort gespeichert. Deine anderen Geräte bleiben angemeldet; beim nächsten Anmelden gilt das neue."
                             .into(),
                     ));
+                    refresh.run(());
                 }
                 Err(e) => {
                     error.try_set(Some(e.to_string()));
@@ -162,7 +221,12 @@ fn password_card(app: &'static SpaceApp) -> impl IntoView {
         });
     };
     view! {
-        <form class="card stack" on:submit=submit>
+        <form class="card stack" on:submit=move |ev| {
+            ev.prevent_default();
+            if !current.with_untracked(String::is_empty) {
+                run(Some(current.get_untracked()));
+            }
+        }>
             <h2>"Passwort ändern"</h2>
             {password_input(current, "Aktuelles Passwort", "current-password")}
             <label class="field" class:field--invalid=move || !new.with(String::is_empty) && too_short()>
@@ -180,62 +244,53 @@ fn password_card(app: &'static SpaceApp) -> impl IntoView {
                     prop:value=move || repeat.get() on:input=move |ev| repeat.set(event_target_value(&ev)) />
                 <Show when=mismatch><span class="field__error">"Stimmt nicht überein"</span></Show>
             </label>
-            <div>
-                <button type="submit" class="button" disabled=move || busy.get() || !ready()>
+            <div class="button-row">
+                <button type="submit" class="button"
+                    disabled=move || busy.get() || !ready() || current.with(String::is_empty)>
                     {move || if busy.get() { "Speichere …" } else { "Passwort ändern" }}
                 </button>
+                <Show when=move || has_passkey(known)>
+                    <button type="button" class="button" on:click=move |_| run(None) disabled=move || busy.get() || !ready()>
+                        "Mit Passkey bestätigen"
+                    </button>
+                </Show>
             </div>
             {messages(error, success)}
         </form>
     }
 }
 
-/// The account's passkeys, and a new one: first the password, then a second
-/// tap that opens the browser's dialog (Safari only shows it right after one).
-fn passkey_card(app: &'static SpaceApp) -> impl IntoView {
-    let list = RwSignal::new(Vec::<KnownPasskey>::new());
+/// A new passkey: first the password or another passkey, then a second tap
+/// that opens the browser's dialog (Safari only shows it right after one).
+/// `done` once it is saved.
+pub(super) fn add_passkey_form(app: &'static SpaceApp, known: Known, done: Callback<()>) -> impl IntoView {
     let password = RwSignal::new(String::new());
     let label = RwSignal::new(passkey::device_name().to_owned());
-    let checked = RwSignal::new(false);
+    let confirmed = RwSignal::new(None::<Confirmed>);
     let busy = RwSignal::new(false);
     let error = RwSignal::new(None::<String>);
     let success = RwSignal::new(None::<String>);
-    let refresh = move || {
-        spawn_local(async move {
-            if let Ok(found) = passkeys(app).await {
-                list.try_set(found);
-            }
-        });
-    };
-    refresh();
+    let checked = move || confirmed.with(Option::is_some);
     let start = move || {
         busy.set(true);
         error.set(None);
         success.set(None);
     };
-    let submit = move |ev: leptos::ev::SubmitEvent| {
-        ev.prevent_default();
-        if busy.get_untracked() || password.with_untracked(String::is_empty) {
+    let confirm_first = move |secret: Option<String>| {
+        if busy.get_untracked() {
             return;
         }
         start();
-        let (secret, name) = (password.get_untracked(), label.get_untracked());
-        let create = checked.get_untracked();
         spawn_local(async move {
-            let result =
-                if create { create_passkey(app, &secret, &name).await } else { check_password(app, &secret).await };
+            let result = async {
+                let confirmed = Confirmed::with(secret).await?;
+                check(app, &confirmed).await.map(|()| confirmed)
+            };
+            let result = result.await;
             busy.try_set(false);
             match result {
-                Ok(()) if create => {
-                    checked.try_set(false);
-                    password.try_set(String::new());
-                    success.try_set(Some(
-                        "Passkey gespeichert. In ein paar Minuten kannst du dich damit anmelden.".into(),
-                    ));
-                    refresh();
-                }
-                Ok(()) => {
-                    checked.try_set(true);
+                Ok(proven) => {
+                    confirmed.try_set(Some(proven));
                 }
                 Err(e) => {
                     error.try_set(Some(e.to_string()));
@@ -243,31 +298,92 @@ fn passkey_card(app: &'static SpaceApp) -> impl IntoView {
             }
         });
     };
-    let cancel = move |_| {
-        checked.set(false);
-        password.set(String::new());
-        error.set(None);
-    };
-    let remove = move |known: KnownPasskey| {
-        if busy.get_untracked()
-            || !confirm(&format!(
-                "Den Passkey «{}» entfernen? Damit kann man sich dann nicht mehr anmelden. Geräte, die angemeldet sind, \
-                 bleiben es.",
-                known.label
-            ))
-        {
-            return;
-        }
+    let create = move |proven: Confirmed| {
         start();
+        let name = label.get_untracked();
         spawn_local(async move {
-            let result = delete_passkey(app, &known).await;
+            let result = create_passkey(app, &proven, &name).await;
             busy.try_set(false);
             match result {
                 Ok(()) => {
-                    success.try_set(Some(
-                        "Passkey entfernt. Steht er noch in deinem Passwortmanager, lösch ihn dort auch.".into(),
-                    ));
-                    refresh();
+                    confirmed.try_set(None);
+                    password.try_set(String::new());
+                    success
+                        .try_set(Some("Passkey gespeichert. In ein paar Minuten kannst du dich damit anmelden.".into()));
+                    done.run(());
+                }
+                Err(e) => {
+                    error.try_set(Some(e.to_string()));
+                }
+            }
+        });
+    };
+    let submit = move |ev: leptos::ev::SubmitEvent| {
+        ev.prevent_default();
+        match confirmed.get_untracked() {
+            _ if busy.get_untracked() => {}
+            Some(proven) => create(proven),
+            None if password.with_untracked(String::is_empty) => {}
+            None => confirm_first(Some(password.get_untracked())),
+        }
+    };
+    let cancel = move |_| {
+        confirmed.set(None);
+        password.set(String::new());
+        error.set(None);
+    };
+    if !passkey::supported() {
+        return view! { <p class="muted">"Dieser Browser kann keine Passkeys anlegen."</p> }.into_any();
+    }
+    view! {
+        <form class="stack" on:submit=submit>
+            <Show when=checked fallback=move || view! {
+                {password_field(known, password)}
+                {confirm_buttons(known, password, busy, "Passkey hinzufügen", move || confirm_first(None))}
+            }>
+                <label class="field">
+                    <span class="field__label">"Name für den Passkey"</span>
+                    <input autocomplete="off" maxlength=MAX_LABEL.to_string()
+                        prop:value=move || label.get() on:input=move |ev| label.set(event_target_value(&ev)) />
+                    <span class="field__hint">"Damit du ihn wiedererkennst, z. B. das Gerät oder der Passwortmanager."</span>
+                </label>
+                <div class="button-row">
+                    <button type="submit" class="button button--primary" disabled=move || busy.get()>
+                        {move || if busy.get() { "Einen Moment …" } else { "Passkey erstellen" }}
+                    </button>
+                    <button type="button" class="button button--ghost" on:click=cancel
+                        disabled=move || busy.get()>"Abbrechen"</button>
+                </div>
+            </Show>
+            {messages(error, success)}
+        </form>
+    }
+    .into_any()
+}
+
+/// Doing without the password: the recovery key as typed shows that it is at
+/// hand, a passkey that it works. `done` once the password is gone.
+pub(super) fn drop_password_form(app: &'static SpaceApp, done: Callback<()>) -> impl IntoView {
+    let code = RwSignal::new(String::new());
+    let busy = RwSignal::new(false);
+    let error = RwSignal::new(None::<String>);
+    let success = RwSignal::new(None::<String>);
+    let submit = move |ev: leptos::ev::SubmitEvent| {
+        ev.prevent_default();
+        if busy.get_untracked() || code.with_untracked(|c| c.trim().is_empty()) {
+            return;
+        }
+        busy.set(true);
+        error.set(None);
+        let typed = code.get_untracked();
+        spawn_local(async move {
+            let result = drop_password(app, &typed).await;
+            busy.try_set(false);
+            match result {
+                Ok(()) => {
+                    code.try_set(String::new());
+                    success.try_set(Some("Passwort entfernt. Ab jetzt meldest du dich mit deinem Passkey an.".into()));
+                    done.run(());
                 }
                 Err(e) => {
                     error.try_set(Some(e.to_string()));
@@ -276,74 +392,114 @@ fn passkey_card(app: &'static SpaceApp) -> impl IntoView {
         });
     };
     view! {
-        <form class="card stack" on:submit=submit>
-            <h2>"Passkeys"</h2>
-            <p class="muted">
-                "Mit einem Passkey meldest du dich mit Face ID, Fingerabdruck oder PIN an, ohne Benutzername und "
-                "Passwort. Dein Passwort gilt weiterhin."
-            </p>
-            <For each=move || list.get() key=|p| p.name.clone() children=move |known| {
-                let day = known.created_at.get(..10).map(format_swiss_date).unwrap_or_default();
-                let name = known.label.clone();
-                view! {
-                    <div class="passkey-row">
-                        <span><strong>{name.clone()}</strong> " " <span class="muted">{format!("seit {day}")}</span></span>
-                        <button type="button" class="button button--ghost" aria-label=format!("Passkey {name} entfernen")
-                            disabled=move || busy.get() on:click=move |_| remove(known.clone())>"Entfernen"</button>
-                    </div>
-                }
-            } />
-            {if passkey::supported() {
-                view! {
-                    <Show when=move || checked.get() fallback=move || password_input(password, "Dein Passwort", "current-password")>
-                        <label class="field">
-                            <span class="field__label">"Name für den Passkey"</span>
-                            <input autocomplete="off" maxlength=MAX_LABEL.to_string()
-                                prop:value=move || label.get() on:input=move |ev| label.set(event_target_value(&ev)) />
-                            <span class="field__hint">"Damit du ihn wiedererkennst, z. B. das Gerät oder der Passwortmanager."</span>
-                        </label>
-                    </Show>
-                    <div class="button-row">
-                        <button type="submit" class="button" disabled=move || busy.get() || password.with(String::is_empty)>
-                            {move || match (busy.get(), checked.get()) {
-                                (true, _) => "Einen Moment …",
-                                (_, true) => "Passkey erstellen",
-                                _ => "Passkey hinzufügen",
-                            }}
-                        </button>
-                        <Show when=move || checked.get()>
-                            <button type="button" class="button button--ghost" on:click=cancel
-                                disabled=move || busy.get()>"Abbrechen"</button>
-                        </Show>
-                    </div>
-                }
-                .into_any()
-            } else {
-                view! { <p class="muted">"Dieser Browser kann keine Passkeys anlegen."</p> }.into_any()
-            }}
+        <form class="stack" on:submit=submit>
+            <Show when=move || success.with(Option::is_none)>
+                <p class="muted">
+                    "Danach gibt es kein Zurück zum Passwort. Verlierst du deine Passkeys, kommst du nur noch mit dem Wiederherstellungsschlüssel ins Konto. "
+                    "Gib ihn hier ein, damit sicher ist, dass du ihn hast. Du findest ihn in den Einstellungen."
+                </p>
+                <label class="field">
+                    <span class="field__label">"Wiederherstellungsschlüssel"</span>
+                    <input autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-…"
+                        prop:value=move || code.get() on:input=move |ev| code.set(event_target_value(&ev)) />
+                </label>
+                <div>
+                    <button type="submit" class="button" disabled=move || busy.get() || code.with(|c| c.trim().is_empty())>
+                        {move || if busy.get() { "Einen Moment …" } else { "Passwort entfernen (mit Passkey)" }}
+                    </button>
+                </div>
+            </Show>
             {messages(error, success)}
         </form>
     }
 }
 
-fn username_card(app: &'static SpaceApp, user: RwSignal<Option<String>>) -> impl IntoView {
-    let name = RwSignal::new(String::new());
-    let password = RwSignal::new(String::new());
+/// The account's passkeys, a new one, and doing without the password.
+fn passkey_card(app: &'static SpaceApp, known: Known, refresh: Callback<()>) -> impl IntoView {
     let busy = RwSignal::new(false);
     let error = RwSignal::new(None::<String>);
     let success = RwSignal::new(None::<String>);
-    let ready = move || !name.with(|n| n.trim().is_empty()) && !password.with(String::is_empty);
-    let submit = move |ev: leptos::ev::SubmitEvent| {
-        ev.prevent_default();
-        if !ready() || busy.get_untracked() {
+    // Stays while its last message shows.
+    let dropping = RwSignal::new(false);
+    let remove = move |passkey: KnownPasskey| {
+        if busy.get_untracked()
+            || !confirm(&format!(
+                "Den Passkey «{}» entfernen? Damit kann man sich dann nicht mehr anmelden. Geräte, die angemeldet sind, \
+                 bleiben es.",
+                passkey.label
+            ))
+        {
             return;
         }
         busy.set(true);
         error.set(None);
         success.set(None);
-        let (next, secret) = (name.get_untracked(), password.get_untracked());
         spawn_local(async move {
-            let result = set_new_username(app, &secret, &next).await;
+            let result = delete_passkey(app, &passkey).await;
+            busy.try_set(false);
+            match result {
+                Ok(()) => {
+                    success.try_set(Some(
+                        "Passkey entfernt. Steht er noch in deinem Passwortmanager, lösch ihn dort auch.".into(),
+                    ));
+                    refresh.run(());
+                }
+                Err(e) => {
+                    error.try_set(Some(e.to_string()));
+                }
+            }
+        });
+    };
+    let list = move || known.with(|w| w.as_ref().map(|w| w.passkeys.clone()).unwrap_or_default());
+    let can_drop = move || known.with(|w| w.as_ref().is_some_and(|w| w.password && !w.passkeys.is_empty()));
+    view! {
+        <section class="card stack">
+            <h2>"Passkeys"</h2>
+            <p class="muted">
+                "Mit einem Passkey meldest du dich mit Face ID, Fingerabdruck oder PIN an, ohne Benutzername und Passwort."
+            </p>
+            <For each=list key=|p| p.name.clone() children=move |passkey| {
+                let day = passkey.created_at.get(..10).map(format_swiss_date).unwrap_or_default();
+                let name = passkey.label.clone();
+                view! {
+                    <div class="passkey-row">
+                        <span><strong>{name.clone()}</strong> " " <span class="muted">{format!("seit {day}")}</span></span>
+                        <button type="button" class="button button--ghost" aria-label=format!("Passkey {name} entfernen")
+                            disabled=move || busy.get() on:click=move |_| remove(passkey.clone())>"Entfernen"</button>
+                    </div>
+                }
+            } />
+            {messages(error, success)}
+            {add_passkey_form(app, known, refresh)}
+            <Show when=move || can_drop() && !dropping.get()>
+                <button type="button" class="link-button" on:click=move |_| dropping.set(true)>"Passwort entfernen …"</button>
+            </Show>
+            <Show when=move || dropping.get()>
+                <h3>"Passwort entfernen"</h3>
+                {drop_password_form(app, refresh)}
+            </Show>
+        </section>
+    }
+}
+
+fn username_card(app: &'static SpaceApp, known: Known, user: RwSignal<Option<String>>) -> impl IntoView {
+    let name = RwSignal::new(String::new());
+    let password = RwSignal::new(String::new());
+    let busy = RwSignal::new(false);
+    let error = RwSignal::new(None::<String>);
+    let success = RwSignal::new(None::<String>);
+    let ready = move || !name.with(|n| n.trim().is_empty());
+    let run = move |secret: Option<String>| {
+        if !untrack(ready) || busy.get_untracked() {
+            return;
+        }
+        busy.set(true);
+        error.set(None);
+        success.set(None);
+        let next = name.get_untracked();
+        spawn_local(async move {
+            let result = async { set_new_username(app, &Confirmed::with(secret).await?, &next).await };
+            let result = result.await;
             busy.try_set(false);
             match result {
                 Ok(username) => {
@@ -359,7 +515,12 @@ fn username_card(app: &'static SpaceApp, user: RwSignal<Option<String>>) -> impl
         });
     };
     view! {
-        <form class="card stack" on:submit=submit>
+        <form class="card stack" on:submit=move |ev| {
+            ev.prevent_default();
+            if !password.with_untracked(String::is_empty) {
+                run(Some(password.get_untracked()));
+            }
+        }>
             <h2>"Benutzername ändern"</h2>
             <p class="muted">
                 "Der Benutzername steht im Verlauf bei deinen Änderungen und in der Liste, wer bei einem Bereich dabei "
@@ -371,11 +532,19 @@ fn username_card(app: &'static SpaceApp, user: RwSignal<Option<String>>) -> impl
                     prop:value=move || name.get() on:input=move |ev| name.set(event_target_value(&ev)) />
                 <span class="field__hint">"Kleinbuchstaben, Ziffern, Punkt oder Bindestrich."</span>
             </label>
-            {password_input(password, "Dein Passwort", "current-password")}
+            {password_field(known, password)}
+            // With a password it takes the password: its login has to be made anew.
             <div>
-                <button type="submit" class="button" disabled=move || busy.get() || !ready()>
-                    {move || if busy.get() { "Speichere …" } else { "Benutzername ändern" }}
-                </button>
+                <Show when=move || has_password(known) fallback=move || view! {
+                    <button type="button" class="button" on:click=move |_| run(None) disabled=move || busy.get() || !ready()>
+                        "Benutzername ändern (mit Passkey)"
+                    </button>
+                }>
+                    <button type="submit" class="button"
+                        disabled=move || busy.get() || !ready() || password.with(String::is_empty)>
+                        {move || if busy.get() { "Speichere …" } else { "Benutzername ändern" }}
+                    </button>
+                </Show>
             </div>
             {messages(error, success)}
         </form>
@@ -387,16 +556,23 @@ fn username_card(app: &'static SpaceApp, user: RwSignal<Option<String>>) -> impl
 #[component]
 pub fn AccountSettings(app: &'static SpaceApp) -> impl IntoView {
     let user = RwSignal::new(signed_in_user());
+    let known: Known = RwSignal::new(None);
+    let refresh = Callback::new(move |()| {
+        spawn_local(async move {
+            known.try_set(ways(app).await);
+        });
+    });
+    refresh.run(());
     user.get_untracked().is_some().then(|| {
         view! {
             <section class="card stack">
                 <h2>"Dein Konto"</h2>
                 <p class="muted">"Angemeldet als " <strong>{move || user.get()}</strong> "."</p>
             </section>
-            {username_card(app, user)}
-            {passkey_card(app)}
-            {password_card(app)}
-            {recovery_card(app)}
+            {username_card(app, known, user)}
+            {passkey_card(app, known, refresh)}
+            <Show when=move || has_password(known)>{password_card(app, known, refresh)}</Show>
+            {recovery_card(app, known)}
         }
     })
 }

@@ -8,6 +8,7 @@ pub mod handover;
 pub mod info;
 pub mod invitations;
 pub mod login_gate;
+mod passkey_prompt;
 pub mod settings;
 pub mod start;
 pub mod switcher;

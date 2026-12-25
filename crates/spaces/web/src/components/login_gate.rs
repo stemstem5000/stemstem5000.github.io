@@ -10,7 +10,8 @@ use spaces_core::account::{WEAK_PASSWORD, new_password_problem};
 
 use super::settings::password_input;
 use super::start::password_hint;
-use crate::account::{has_login, recover_with, set_new_password, signed_in_user, turn_on_login};
+use super::passkey_prompt::PasskeyPrompt;
+use crate::account::{Confirmed, has_login, recover_with, set_new_password, signed_in_user, turn_on_login};
 use crate::browser::window;
 use crate::config::app;
 use crate::mode::is_online;
@@ -39,14 +40,20 @@ enum Step {
 #[component]
 pub fn LoginGate(#[prop(optional)] only_online: bool) -> impl IntoView {
     let open = RwSignal::new(false);
+    let settled = RwSignal::new(false);
     if signed_in_user().is_some() && !skipped() && (!only_online || is_online()) {
         spawn_local(async move {
-            if has_login(app()).await == Some(false) {
-                open.try_set(true);
-            }
+            match has_login(app()).await {
+                Some(false) => open.try_set(true),
+                Some(true) => settled.try_set(true),
+                None => None,
+            };
         });
     }
-    move || open.get().then(|| login_dialog(open))
+    view! {
+        {move || open.get().then(|| login_dialog(open))}
+        {move || settled.get().then(|| view! { <PasskeyPrompt /> })}
+    }
 }
 
 fn login_dialog(open: RwSignal<bool>) -> impl IntoView {
@@ -91,7 +98,7 @@ fn login_dialog(open: RwSignal<bool>) -> impl IntoView {
         busy.set(true);
         spawn_local(async move {
             let result = match now {
-                Step::Renew => set_new_password(app(), &old, &next).await,
+                Step::Renew => set_new_password(app(), &Confirmed::Password(old), &next).await,
                 Step::Recover => recover_with(&name.get_value(), &code, &next).await.map(|_| ()),
                 _ => turn_on_login(app(), &old).await,
             };
@@ -132,8 +139,8 @@ fn login_dialog(open: RwSignal<bool>) -> impl IntoView {
                         Step::Renew => "Dein bisheriges Passwort ist zu leicht zu erraten. Wähl ein neues; es gilt ab jetzt in \
                             allen Apps.",
                         Step::Recover => "Mit deinem Wiederherstellungsschlüssel setzt du ein neues Passwort.",
-                        _ => "Angemeldet wird jetzt überall mit Benutzername und Passwort, ohne Zugangslink. Gib dafür \
-                            einmal dein Passwort ein.",
+                        _ => "Gib einmal dein Passwort ein, damit du dich auf jedem Gerät mit Benutzername und Passwort \
+                            anmelden kannst, ohne Zugangslink.",
                     }}
                 </p>
                 // Tells password managers which account it is.

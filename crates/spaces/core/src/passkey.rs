@@ -11,6 +11,7 @@
 //! the name, next to the ones of the passwords (see [`crate::account`]). A new
 //! browser asks the passkey, fetches the file, and has token and username.
 //! Unlike with a password there is nothing to guess, also with the file in hand.
+//! An account can do without a password (`remove_password`, or made that way).
 //!
 //! The keyring holds the passkeys' keys too, so a new token or username gets
 //! into every login without asking for each passkey. Who reads the keyring
@@ -20,9 +21,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::Error;
 use crate::account::{
-    ATTEMPTS, Account, AccountFile, LoginSecret, Wrapped, account_path, decrypt_keyring, invalid_file, load_account,
-    normalize_username, open_with_password, parse_account_file, raw_key, unwrap_key, unwrap_login, wrap_key,
-    write_account,
+    ATTEMPTS, Account, AccountFile, LoginSecret, Opened, Proof, Wrapped, account_path, decrypt_keyring, invalid_file,
+    list_accounts, load_account, normalize_username, open_with, parse_account_file, save_account, token_fingerprint,
+    unwrap_key, wrap_key, write_account,
 };
 use crate::crypto::{Crypto, decrypt_text, encrypt_text};
 use crate::encoding::{base64_to_bytes, bytes_to_base64, hex, is_base64};
@@ -103,7 +104,7 @@ fn is_name(name: &str) -> bool {
 fn removed() -> Error {
     Error::Other(
         "Dieser Passkey gehört zu keinem Konto. Vielleicht wurde er entfernt, oder er ist ganz neu: Dann versuch es \
-         in ein paar Minuten noch einmal. Mit Benutzername und Passwort geht es immer."
+         in ein paar Minuten noch einmal."
             .into(),
     )
 }
@@ -177,22 +178,21 @@ pub async fn open_published_passkey(
     Ok(secret)
 }
 
-/// Opens the account with one of its passkeys. Writes nothing: the token came
-/// from the account.
-pub async fn sign_in_with_passkey<C: Crypto>(
+pub(crate) async fn open_with_passkey<C: Crypto>(
     store: &impl DataStore,
     crypto: &C,
     username: &str,
     keys: &PasskeyKeys,
-) -> Result<Account<C::Key>, Error> {
+) -> Result<Opened<C::Key>, Error> {
     let remote = store.read(&account_path(username)).await?.ok_or_else(removed)?;
     let file = parse_account_file(&remote.text, username)?;
     let wrap = file.passkeys.iter().find(|p| p.name == keys.name).ok_or_else(removed)?;
     let passkey_key = crypto.import_key(&keys.raw).await?;
     let raw = unwrap_key(crypto, &passkey_key, &wrap.wrapped_key, KEY_WRAP).await?;
+    let token = open(crypto, &passkey_key, &wrap.login).await.ok().map(|s| s.login);
     let key = crypto.import_key(&raw).await?;
     let keyring = decrypt_keyring(crypto, &key, &file).await?;
-    Ok(Account {
+    let account = Account {
         username: username.to_owned(),
         key,
         kdf: file.kdf,
@@ -203,7 +203,64 @@ pub async fn sign_in_with_passkey<C: Crypto>(
         recovery: file.recovery,
         login: file.login,
         passkeys: file.passkeys,
-    })
+        version: file.format_version,
+    };
+    Ok(Opened { account, upgraded: false, raw, token })
+}
+
+/// The account a passkey belongs to, for a device that has a token already.
+pub async fn find_passkey_account(store: &impl DataStore, keys: &PasskeyKeys) -> Result<String, Error> {
+    for name in list_accounts(store).await? {
+        let Some(file) = store.read(&account_path(&name)).await? else { continue };
+        if parse_account_file(&file.text, &name).is_ok_and(|f| f.passkeys.iter().any(|p| p.name == keys.name)) {
+            return Ok(name);
+        }
+    }
+    Err(removed())
+}
+
+/// Opens the account with one of its passkeys. A new token (the old one
+/// expired) becomes the account's. The password's login cannot take it
+/// without the password and goes: the next page asks for the password (see
+/// [`crate::account::enable_login`]).
+pub async fn sign_in_with_passkey<C: Crypto>(
+    store: &impl DataStore,
+    crypto: &C,
+    username: &str,
+    keys: &PasskeyKeys,
+    login: impl Into<LoginSecret>,
+) -> Result<Account<C::Key>, Error> {
+    let login = login.into();
+    let fingerprint = token_fingerprint(crypto, &login.token).await?;
+    for _ in 0..ATTEMPTS {
+        let Opened { mut account, .. } = open_with_passkey(store, crypto, username, keys).await?;
+        if account.tokens.contains(&fingerprint) {
+            return Ok(account);
+        }
+        account.tokens.push(fingerprint.clone());
+        account.login = None;
+        rewrite_logins(crypto, &mut account, |secret| secret.login = login.clone()).await?;
+        let message = format!("Konto {} aktualisiert", account.username);
+        match write_account(store, crypto, &mut account, &message).await {
+            Err(Error::Conflict) => continue,
+            other => other?,
+        }
+        return Ok(account);
+    }
+    Err(Error::Conflict)
+}
+
+/// Saves an account with passkeys from the first days in the version that
+/// apps from before them refuse, so these cannot lose the passkeys.
+pub async fn protect_passkeys<C: Crypto>(
+    store: &impl DataStore,
+    crypto: &C,
+    account: &mut Account<C::Key>,
+) -> Result<(), Error> {
+    if account.is_unprotected() && !account.passkeys.is_empty() {
+        save_account(store, crypto, account, |_| {}).await?;
+    }
+    Ok(())
 }
 
 /// A passkey just made in the browser.
@@ -216,54 +273,52 @@ pub struct NewPasskey {
     pub created_at: String,
 }
 
-/// Puts a passkey into the account. Its login gets the token of the
-/// password's; without one `token`, this device's.
+/// Puts a passkey into an open account, not saved yet.
+pub(crate) async fn put_passkey<C: Crypto>(
+    crypto: &C,
+    account: &mut Account<C::Key>,
+    raw: &[u8],
+    new: &NewPasskey,
+    login: LoginSecret,
+) -> Result<(), Error> {
+    let key = crypto.import_key(&new.keys.raw).await?;
+    let secret = PasskeySecret { username: account.username.clone(), login };
+    let wrap = PasskeyWrap {
+        name: new.keys.name.clone(),
+        wrapped_key: wrap_key(crypto, &key, raw, KEY_WRAP).await?,
+        login: seal(crypto, &key, &secret).await?,
+    };
+    let label: String = new.label.trim().chars().take(MAX_LABEL).collect();
+    let known = KnownPasskey {
+        name: new.keys.name.clone(),
+        key: bytes_to_base64(&new.keys.raw),
+        credential: new.credential.clone(),
+        label: if label.is_empty() { "Passkey".into() } else { label },
+        created_at: new.created_at.clone(),
+    };
+    account.passkeys.retain(|p| p.name != wrap.name);
+    account.passkeys.push(wrap);
+    account.keyring.passkeys.retain(|p| p.name != known.name);
+    account.keyring.passkeys.push(known);
+    Ok(())
+}
+
+/// Puts a passkey into the account. Its login gets the token of the proof's;
+/// without one `token`, this device's.
 pub async fn add_passkey<C: Crypto>(
     store: &impl DataStore,
     crypto: &C,
     username: &str,
-    password: &str,
+    proof: impl Into<Proof<'_>>,
     new: &NewPasskey,
     token: impl Into<LoginSecret>,
     iterations: u32,
 ) -> Result<Account<C::Key>, Error> {
-    let token = token.into();
-    let key = crypto.import_key(&new.keys.raw).await?;
+    let (proof, token) = (proof.into(), token.into());
     for _ in 0..ATTEMPTS {
-        let (mut account, upgraded, password_key) =
-            open_with_password(store, crypto, username, password, iterations).await?;
-        if upgraded {
-            // Brings the account to the current version first (see `open_with_password`).
-            let message = format!("Konto {} mit Wiederherstellungsschlüssel", account.username);
-            match write_account(store, crypto, &mut account, &message).await {
-                Err(Error::Conflict) => continue,
-                other => other?,
-            }
-        }
-        let raw = raw_key(crypto, &account, password).await?;
-        let kept = match &account.login {
-            Some(login) => unwrap_login(crypto, &password_key, &account.username, login).await.ok(),
-            None => None,
-        };
-        let secret =
-            PasskeySecret { username: account.username.clone(), login: kept.unwrap_or_else(|| token.clone()) };
-        let wrap = PasskeyWrap {
-            name: new.keys.name.clone(),
-            wrapped_key: wrap_key(crypto, &key, &raw, KEY_WRAP).await?,
-            login: seal(crypto, &key, &secret).await?,
-        };
-        let label: String = new.label.trim().chars().take(MAX_LABEL).collect();
-        let known = KnownPasskey {
-            name: new.keys.name.clone(),
-            key: bytes_to_base64(&new.keys.raw),
-            credential: new.credential.clone(),
-            label: if label.is_empty() { "Passkey".into() } else { label },
-            created_at: new.created_at.clone(),
-        };
-        account.passkeys.retain(|p| p.name != wrap.name);
-        account.passkeys.push(wrap);
-        account.keyring.passkeys.retain(|p| p.name != known.name);
-        account.keyring.passkeys.push(known);
+        let Opened { mut account, raw, token: kept, .. } =
+            open_with(store, crypto, username, proof, iterations).await?;
+        put_passkey(crypto, &mut account, &raw, new, kept.unwrap_or_else(|| token.clone())).await?;
         let message = format!("Konto {}: Passkey hinzugefügt", account.username);
         match write_account(store, crypto, &mut account, &message).await {
             Err(Error::Conflict) => continue,
@@ -274,8 +329,8 @@ pub async fn add_passkey<C: Crypto>(
     Err(Error::Conflict)
 }
 
-/// Takes a passkey out of the account, with the key the device keeps: the
-/// password stays as a way in. None if the account is gone.
+/// Takes a passkey out of the account, with the key the device keeps.
+/// Without a password the last one stays. None if the account is gone.
 pub async fn remove_passkey<C: Crypto>(
     store: &impl DataStore,
     crypto: &C,
@@ -285,6 +340,12 @@ pub async fn remove_passkey<C: Crypto>(
 ) -> Result<Option<Account<C::Key>>, Error> {
     for _ in 0..ATTEMPTS {
         let Some(mut account) = load_account(store, crypto, username, key.clone()).await? else { return Ok(None) };
+        if !account.has_password() && account.passkeys.iter().all(|p| p.name == name) {
+            return Err(Error::Other(
+                "Das ist dein einziger Passkey, und dein Konto hat kein Passwort. Füg zuerst einen anderen hinzu."
+                    .into(),
+            ));
+        }
         account.passkeys.retain(|p| p.name != name);
         account.keyring.passkeys.retain(|p| p.name != name);
         let message = format!("Konto {}: Passkey entfernt", account.username);

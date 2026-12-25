@@ -71,7 +71,7 @@ pub const TOPICS: &[Topic] = &[
             text(
                 "Nach dem Installieren abgemeldet?",
                 "Das kann vorkommen, vor allem auf dem iPhone. Tippe oben rechts auf «Anmelden» und melde dich \
-                 mit Benutzername und Passwort an.",
+                 mit Passkey oder mit Benutzername und Passwort an.",
             ),
         ],
     },
@@ -85,15 +85,15 @@ pub const TOPICS: &[Topic] = &[
                     "Tippe auf der Startseite auf «Anmelden» und dann auf «Zugang anfragen». Schick die Anfrage der \
                      Person, die dir die Apps gezeigt hat.",
                     "Du bekommst deinen persönlichen Zugangslink zurück. Er gilt für alle Apps.",
-                    "Öffne ihn und lege dein Konto an, mit Benutzername und Passwort. Lass das Passwort am besten \
-                     von deinem Passwortmanager erzeugen: Damit meldest du dich auf jedem Gerät an.",
-                    "Zeig in den Einstellungen (Zahnrad oben rechts) deinen Wiederherstellungsschlüssel an und \
-                     bewahre ihn sicher auf.",
+                    "Öffne ihn, wähl einen Benutzernamen und leg einen Passkey an: Damit meldest du dich auf jedem Gerät \
+                     an, mit Face ID, Fingerabdruck oder PIN. Du brauchst dafür einen aktuellen Browser.",
+                    "Schreib deinen Wiederherstellungsschlüssel auf und bewahre ihn sicher auf. Du findest ihn auch in \
+                     den Einstellungen (Zahnrad oben rechts).",
                 ],
             ),
             text(
                 "Neues Gerät",
-                "Tippe auf «Anmelden» und gib Benutzername und Passwort ein. Alles, was in deinem Konto ist, ist \
+                "Tippe auf «Anmelden» und nimm deinen Passkey, oder gib Benutzername und Passwort ein. Alles, was in deinem Konto ist, ist \
                  wieder da, in allen Apps. Klappt das noch nicht, weil dein Konto älter ist, öffne dort einmal \
                  deinen Zugangslink, melde dich an und bestätige dein Passwort.",
             ),
@@ -102,13 +102,13 @@ pub const TOPICS: &[Topic] = &[
                 "In den Einstellungen fügst du einen Passkey hinzu. Damit meldest du dich mit Face ID, Fingerabdruck \
                  oder PIN an, ohne Benutzername und Passwort. Er liegt in deinem Passwortmanager, z. B. in Apple \
                  Passwörter oder im Google Passwortmanager, und ist auf allen Geräten da, auf denen du diesen \
-                 benutzt. Nicht jeder Speicherort eignet sich, die App sagt es dir beim Erstellen. Dein Passwort \
-                 brauchst du weiterhin, z. B. für Änderungen am Konto.",
+                 benutzt. Nicht jeder Speicherort eignet sich, die App sagt es dir beim Erstellen. Läuft \
+                 alles gut, kannst du dein Passwort in den Einstellungen entfernen.",
             ),
             text(
-                "Passwort vergessen",
-                "Beim Anmelden setzt du mit dem Wiederherstellungsschlüssel ein neues Passwort. Hast du beides nicht \
-                 mehr und bist nirgends mehr angemeldet, kommst du nicht mehr an deine Daten. Auch der Admin kann \
+                "Passwort vergessen oder Passkey verloren",
+                "Öffne deinen Zugangslink und wähle «Wiederherstellen»: Mit dem Wiederherstellungsschlüssel legst du einen \
+                 neuen Passkey an. Hast du nichts davon mehr und bist nirgends mehr angemeldet, kommst du nicht mehr an deine Daten. Auch der Admin kann \
                  dann nicht helfen.",
             ),
             text(
@@ -198,7 +198,8 @@ pub const TOPICS: &[Topic] = &[
                 "Ein Passkey gibt nach Face ID, Fingerabdruck oder PIN ein Geheimnis aus 256 zufälligen Bits heraus, \
                  und nur auf dieser Website (WebAuthn mit der Erweiterung PRF). Daraus entsteht ein Schlüssel, der \
                  deinen Kontoschlüssel und deinen Token ein weiteres Mal verpackt. Zu erraten gibt es dabei nichts, \
-                 und eine gefälschte Website bekommt das Geheimnis nicht. Dein Passwort bleibt daneben ein Weg ins Konto.",
+                 und eine gefälschte Website bekommt das Geheimnis nicht. Neue Konten haben nur Passkeys. Hat deines noch ein Passwort, bleibt \
+                 es daneben ein Weg hinein. Du kannst es in den Einstellungen entfernen.",
             ),
             text(
                 "Wo die Grenzen sind",
@@ -206,7 +207,8 @@ pub const TOPICS: &[Topic] = &[
                  für wen eine Einladung bereitliegt, aber nicht wozu und von wem. Wer entfernt wurde, könnte ältere \
                  Versionen im Verlauf weiterhin lesen. \
                  Mit einem Zugang lassen sich Dateien auch löschen, ihr Verlauf bleibt aber bei GitHub. Und die \
-                 Kontodateien lassen sich damit lesen, um darin Passwörter durchzuprobieren. Darum verlangt die App ein Passwort, das schwer zu erraten ist. Wer \
+                 Kontodateien lassen sich damit lesen, um darin Passwörter durchzuprobieren. Darum verlangt die App ein Passwort, das schwer zu erraten ist. Entfernst du es, \
+                 öffnet es ältere Versionen der Kontodatei im Verlauf weiterhin. Wer \
                  dein entsperrtes Gerät in der Hand hat, kommt an deine Daten: Abmelden löscht die Schlüssel vom \
                  Gerät. Und die Verschlüsselung schützt dich vor GitHub und vor anderen Nutzern, nicht vor dem Code \
                  selbst: Wer die Apps ändern kann, könnte eine Version ausliefern, die Schlüssel abgreift. Da \

@@ -9,7 +9,7 @@
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use spaces_core::account::{ACCOUNTS_DIR, account_path, list_accounts, parse_account_file};
+use spaces_core::account::{ACCOUNTS_DIR, AccountFile, account_path, list_accounts, parse_account_file};
 use spaces_core::invites::forget_person;
 use spaces_core::dates::{format_swiss_date, parse_swiss_date};
 use spaces_core::links::{AccessGrant, MAX_PERSON_NAME, SpaceRequest, access_link};
@@ -394,8 +394,8 @@ pub fn AccessLinkForm(
             <h2>"Zugang geben"</h2>
             <p class="muted">
                 "Jede Person bekommt ihren eigenen Token als persönlichen Zugangslink. Damit legt sie einmal ihr Konto "
-                "an (Benutzername und Passwort) und danach eigene Bereiche, in allen Apps. Lesen kann sie nur Bereiche, "
-                "zu denen sie eingeladen ist. Auf neuen Geräten meldet sie sich danach mit Benutzername und Passwort an, ohne Link."
+                "an (Benutzername und Passkey) und danach eigene Bereiche, in allen Apps. Lesen kann sie nur Bereiche, "
+                "zu denen sie eingeladen ist. Auf neuen Geräten meldet sie sich danach mit dem Passkey an, ohne Link."
             </p>
             <ol class="steps">
                 <li>
@@ -455,15 +455,49 @@ pub fn AccessLinkForm(
     }
 }
 
-/// An account in the repository: who, since when, how many tokens, and whether
-/// it signs in with username and password on new devices (None if unreadable).
+/// How far an account is on the way from the password to passkeys. The file
+/// shows it without opening anything.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Stage {
+    Unreadable,
+    /// Not even the password works on new devices yet.
+    NoLogin,
+    PasswordOnly,
+    Both(usize),
+    PasskeysOnly(usize),
+}
+
+impl Stage {
+    fn of(file: &AccountFile) -> Self {
+        let login = file.login.as_ref().is_some_and(|l| l.is_published());
+        match (file.wrapped_key.is_some(), file.passkeys.len()) {
+            (false, count) if count > 0 => Self::PasskeysOnly(count),
+            (_, 0) if login => Self::PasswordOnly,
+            (_, 0) => Self::NoLogin,
+            (_, count) => Self::Both(count),
+        }
+    }
+
+    fn text(self) -> String {
+        let passkeys = |count| if count == 1 { "1 Passkey".to_owned() } else { format!("{count} Passkeys") };
+        match self {
+            Self::Unreadable => "Datei nicht lesbar".into(),
+            Self::NoLogin => "Anmeldung noch nicht eingerichtet".into(),
+            Self::PasswordOnly => "Nur Passwort".into(),
+            Self::Both(count) => format!("Passwort und {}", passkeys(count)),
+            Self::PasskeysOnly(count) => format!("✓ Ganz umgestellt: {}, kein Passwort", passkeys(count)),
+        }
+    }
+}
+
+/// An account in the repository: who, since when, how many tokens, and how it signs in.
 #[derive(Clone, Debug, PartialEq)]
 struct ListedAccount {
     username: String,
     changed: String,
     changed_by: String,
     tokens: usize,
-    switched: Option<bool>,
+    stage: Stage,
 }
 
 async fn list_all_accounts(app: &'static SpaceApp, token: &str) -> Result<Vec<ListedAccount>, Error> {
@@ -474,11 +508,11 @@ async fn list_all_accounts(app: &'static SpaceApp, token: &str) -> Result<Vec<Li
         let last = store.history(&path, 1).await?.into_iter().next().unwrap_or_default();
         let file = store.read(&path).await?.and_then(|file| parse_account_file(&file.text, &username).ok());
         let tokens = file.as_ref().map_or(0, |f| f.tokens.len());
-        let switched = file.map(|f| f.login.is_some_and(|l| l.is_published()));
-        listed.push(ListedAccount { username, changed: last.date, changed_by: last.author, tokens, switched });
+        let stage = file.as_ref().map_or(Stage::Unreadable, Stage::of);
+        listed.push(ListedAccount { username, changed: last.date, changed_by: last.author, tokens, stage });
     }
     // Those still to switch first.
-    listed.sort_by_key(|a| a.switched == Some(true));
+    listed.sort_by_key(|a| a.stage);
     Ok(listed)
 }
 
@@ -519,8 +553,8 @@ pub fn AccountOverview(
     let delete = move |username: String| {
         if !confirm(&format!(
             "Konto «{username}» löschen? Die Person verliert ihren Schlüsselbund: Bereiche, die sie mit niemandem teilt, \
-             kann danach niemand mehr öffnen. Hat sie nur ihr Passwort vergessen, setzt sie mit ihrem \
-             Wiederherstellungsschlüssel selbst ein neues. Den Token löschst du auf GitHub."
+             kann danach niemand mehr öffnen. Kommt sie nur nicht mehr hinein, legt sie mit ihrem \
+             Wiederherstellungsschlüssel selbst einen neuen Passkey an. Den Token löschst du auf GitHub."
         )) {
             return;
         }
@@ -572,25 +606,22 @@ pub fn AccountOverview(
             {move || accounts.get().map(|list| if list.is_empty() {
                 view! { <p class="muted">"Noch keine."</p> }.into_any()
             } else {
-                let (all, done) = (list.len(), list.iter().filter(|a| a.switched == Some(true)).count());
+                let (all, done) = (list.len(), list.iter().filter(|a| matches!(a.stage, Stage::PasskeysOnly(_))).count());
+                let started = list.iter().filter(|a| matches!(a.stage, Stage::Both(_))).count();
                 view! {
                     <p>
                         {if done == all {
-                            "Alle Konten sind auf die Anmeldung mit Passwort umgestellt.".to_owned()
+                            "Alle Konten sind ganz auf Passkeys umgestellt.".to_owned()
                         } else {
                             format!(
-                                "Auf die Anmeldung mit Passwort umgestellt: {done} von {all} Konten. Die übrigen fragt \
-                                 die App beim nächsten Öffnen."
+                                "Ganz auf Passkeys umgestellt: {done} von {all} Konten, {started} weitere haben einen \
+                                 Passkey und noch ihr Passwort. Die App schlägt den nächsten Schritt von selbst vor."
                             )
                         }}
                     </p>
                     <ul class="space-overview">
                         {list.into_iter().map(|account| {
-                            let state = match account.switched {
-                                Some(true) => "✓ Umgestellt",
-                                Some(false) => "Noch nicht umgestellt",
-                                None => "Datei nicht lesbar",
-                            };
+                            let state = account.stage.text();
                             let changed = if account.changed.is_empty() { "unbekannt".to_owned() } else { format_date_time(&account.changed) };
                             let by = if account.changed_by.is_empty() { String::new() } else { format!(" von {}", account.changed_by) };
                             let tokens = if account.tokens == 1 { "1 Token".to_owned() } else { format!("{} Tokens", account.tokens) };
