@@ -38,7 +38,16 @@ fn moves_categories_and_items_within_bounds() {
     let ids: Vec<&str> = b.categories.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(ids, ["category-2", "category-1", "category-3"]);
 
+    // Several places at once: the others keep their order.
+    move_category(&mut b, "category-3", -2);
+    let ids: Vec<&str> = b.categories.iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(ids, ["category-3", "category-2", "category-1"]);
+    move_category(&mut b, "category-3", 2);
+    let ids: Vec<&str> = b.categories.iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(ids, ["category-2", "category-1", "category-3"]);
+
     let mut unchanged = test_budget();
+    move_category(&mut unchanged, "category-1", 3);
     move_category(&mut unchanged, "category-1", -1);
     assert_eq!(unchanged, test_budget());
 

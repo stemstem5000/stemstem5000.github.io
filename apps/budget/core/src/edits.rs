@@ -24,12 +24,18 @@ pub fn next_id(budget: &Budget, prefix: &str) -> String {
     (1..).map(|n| format!("{prefix}-{n}")).find(|id| !ids.contains(id.as_str())).expect("unbounded")
 }
 
-/// Swaps the element at `index` with its neighbour `delta` places away; out of bounds does nothing.
+/// Moves the element at `index` by `delta` places, the ones between make room; out of bounds does nothing.
 fn move_within<T>(list: &mut [T], index: Option<usize>, delta: isize) {
     let Some(index) = index else { return };
     let target = index as isize + delta;
-    if target >= 0 && (target as usize) < list.len() {
-        list.swap(index, target as usize);
+    if target < 0 || target as usize >= list.len() {
+        return;
+    }
+    let target = target as usize;
+    if index < target {
+        list[index..=target].rotate_left(1);
+    } else {
+        list[target..=index].rotate_right(1);
     }
 }
 

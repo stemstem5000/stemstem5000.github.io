@@ -16,6 +16,13 @@ pub struct News {
 pub const NEWS: &[News] = &[
     News {
         date: "2026-12-25",
+        app: "Budget",
+        title: "Einträge ziehen statt Pfeile tippen",
+        text: "Unter «Plan» verschiebst du Kategorien und Positionen jetzt, indem du sie an den sechs Punkten ziehst, mit dem \
+               Finger oder der Maus. Mit der Tastatur gehen dort die Pfeiltasten.",
+    },
+    News {
+        date: "2026-12-25",
         app: "Finanzen",
         title: "Jahr abschliessen ab dem 31. Dezember",
         text: "Am letzten Tag des Jahres schlägt dir Finanzen vor, das Jahr abzuschliessen: Du trägst die Stände vom 31.12. \

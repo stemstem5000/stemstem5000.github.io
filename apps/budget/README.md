@@ -38,7 +38,8 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
 - **Monat oder Jahr**: Die Übersicht zeigt beides. Das Jahr ist zwölfmal der Monat plus die
   reservierten Löhne, als Einkommen und in der Kategorie «Reserviert» (`core/src/yearly.rs`).
 - **Plan**: beliebig viele Einkommen und Kategorien. Eine Kategorie hat entweder einen
-  eigenen Betrag oder setzt sich aus Positionen zusammen. Alles lässt sich umsortieren.
+  eigenen Betrag oder setzt sich aus Positionen zusammen. Kategorien und Positionen
+  sortiert man durch Ziehen an den sechs Punkten oder dort mit den Pfeiltasten (`DragHandle` in `spaces_web`).
 - **Auswertung**: Zuoberst, ob das Budget aufgeht: wie viel des Einkommens verteilt ist (als
   Balken mit den Kategorien), was noch frei ist oder fehlt, und bei einem Fehlbetrag die grössten
   Kategorien. Dieselbe Karte steht kompakt neben den Eingaben. Dazu ein Flussdiagramm (Sankey) Einkommen → Kategorien → Positionen

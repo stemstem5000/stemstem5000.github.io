@@ -9,6 +9,7 @@ use budget_core::{
 };
 use leptos::prelude::*;
 use spaces_web::components::info::Info;
+use spaces_web::components::reorder::DragHandle;
 
 use super::number_field::NumberField;
 use super::overview::category_color;
@@ -209,25 +210,22 @@ fn ItemRow(editor: BudgetDraft, category_id: String, id: String) -> impl IntoVie
     let name = text_of(editor, move |b| find(b).map(|i| i.name));
     let amount = Signal::derive(move || draft.with(|b| find2(b).map(|i| i.amount)));
     let ids = (category_id, id);
-    let (ids1, ids2, ids3, ids4, ids5) = (ids.clone(), ids.clone(), ids.clone(), ids.clone(), ids);
+    let (ids1, ids2, ids3, ids4) = (ids.clone(), ids.clone(), ids.clone(), ids);
     let set_name = move |text: String| editor.edit(|b| set_item_name(b, &ids1, text));
     let set_amount = move |v: Option<f64>| editor.edit(|b| set_item_amount(b, &ids2, v));
-    let move_up = move |_| editor.edit(|b| move_item(b, &ids3.0, &ids3.1, -1));
-    let move_down = move |_| editor.edit(|b| move_item(b, &ids4.0, &ids4.1, 1));
-    let remove = move |_| editor.edit(|b| remove_item(b, &ids5.0, &ids5.1));
+    let move_by = move |by: isize| editor.edit(|b| move_item(b, &ids3.0, &ids3.1, by));
+    let remove = move |_| editor.edit(|b| remove_item(b, &ids4.0, &ids4.1));
     let amount_label = Signal::derive(move || format!("{} Betrag", name.get()));
     let remove_label = Signal::derive(move || format!("{} entfernen", name.get()));
-    let first = Signal::derive(move || index() == 0);
-    let last = Signal::derive(move || index() + 1 >= count.get());
+    let place = Signal::derive(move || (index(), count.get()));
 
     view! {
-        <div class="row">
+        <div class="row" data-sortable="">
             <TextField compact=true label="Position" value=name error=error_of(editor, position, "name") on_change=set_name />
             <NumberField compact=true label=amount_label unit="CHF" value=amount error=error_of(editor, position, "amount")
                 on_change=set_amount />
             <div class="category__actions">
-                <IconButton symbol="↑" label="Nach oben" disabled=first on_click=move_up />
-                <IconButton symbol="↓" label="Nach unten" disabled=last on_click=move_down />
+                <DragHandle name place on_move=move_by />
                 <IconButton symbol="✕" label=remove_label on_click=remove />
             </div>
         </div>
@@ -281,7 +279,7 @@ fn CategoryCard(editor: BudgetDraft, id: String) -> impl IntoView {
         })
     };
     let ids = move || id.clone();
-    let (id1, id2, id3, id4, id5, id7) = (ids(), ids(), ids(), ids(), ids(), ids());
+    let (id1, id2, id3, id4, id5) = (ids(), ids(), ids(), ids(), ids());
     let id6 = StoredValue::new(ids());
 
     let remove = move |_| {
@@ -290,7 +288,7 @@ fn CategoryCard(editor: BudgetDraft, id: String) -> impl IntoView {
         if items > 0 && !confirm(&message) {
             return;
         }
-        editor.edit(|b| remove_category(b, &id5));
+        editor.edit(|b| remove_category(b, &id4));
     };
 
     let set_name = move |text: String| editor.edit(|b| set_category_name(b, &id1, text));
@@ -302,14 +300,12 @@ fn CategoryCard(editor: BudgetDraft, id: String) -> impl IntoView {
                 on_change=set_amount />
         }
     };
-    let move_up = move |_| editor.edit(|b| move_category(b, &id3, -1));
-    let move_down = move |_| editor.edit(|b| move_category(b, &id4, 1));
+    let move_by = move |by: isize| editor.edit(|b| move_category(b, &id3, by));
     let remove_label = Signal::derive(move || format!("{} entfernen", name.get()));
-    let first = Signal::derive(move || index() == 0);
-    let last = Signal::derive(move || index() + 1 >= count.get());
+    let place = Signal::derive(move || (index(), count.get()));
 
     view! {
-        <fieldset class="category" style:border-left-color=move || category_color(index())>
+        <fieldset class="category" data-sortable="" style:border-left-color=move || category_color(index())>
             <div class="category__head">
                 <TextField label="Kategorie" value=name error=error_of(editor, position, "name") on_change=set_name />
                 <Show when=has_items fallback=amount_field
@@ -323,8 +319,7 @@ fn CategoryCard(editor: BudgetDraft, id: String) -> impl IntoView {
                     </div>
                 </Show>
                 <div class="category__actions">
-                    <IconButton symbol="↑" label="Nach oben" disabled=first on_click=move_up />
-                    <IconButton symbol="↓" label="Nach unten" disabled=last on_click=move_down />
+                    <DragHandle name place on_move=move_by />
                     <IconButton symbol="✕" label=remove_label on_click=remove />
                 </div>
             </div>
@@ -335,7 +330,7 @@ fn CategoryCard(editor: BudgetDraft, id: String) -> impl IntoView {
                     </For>
                 </div>
             </Show>
-            <button type="button" class="button button--ghost button--add" on:click=move |_| editor.edit(|b| add_item(b, &id7))>
+            <button type="button" class="button button--ghost button--add" on:click=move |_| editor.edit(|b| add_item(b, &id5))>
                 {move || if has_items() { "+ Position" } else { "+ In Positionen aufteilen" }}
             </button>
         </fieldset>

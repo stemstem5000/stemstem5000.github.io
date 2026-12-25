@@ -9,6 +9,7 @@ pub mod info;
 pub mod invitations;
 pub mod login_gate;
 mod passkey_prompt;
+pub mod reorder;
 pub mod settings;
 pub mod sheet;
 pub mod start;
