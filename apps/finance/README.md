@@ -48,7 +48,8 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
   Einstellbar, ob die Sparraten mit der Inflation steigen. Liquidität (Notgroschen) bleibt auch im
   Alter Reserve und zählt nicht zum Vermögen, das die Rente zahlt.
   Annahmen zu Pensionierung, Lohn, Entnahmerate,
-  Inflation und Renten. Die Historie vergangener Jahre mit «Jahr abschliessen» steht unter «Rendite».
+  Inflation und Renten. Die Historie vergangener Jahre mit «Jahr abschliessen» steht unter «Rendite»,
+  jedes Jahr als Text, bis man bei ihm «Bearbeiten» wählt.
   Das Pensionierungsjahr folgt aus dem Geburtsjahr (mit 65), bis jemand bei den Annahmen ein
   anderes einträgt; Pläne von früher behalten ihres.
 - **Auswertung**: Zuoberst, ob die Vorsorgelücke geschlossen ist: wie viel Prozent des

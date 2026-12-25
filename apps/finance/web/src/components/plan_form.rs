@@ -760,8 +760,18 @@ fn asset_ids(plan: &FinancialPlan) -> Vec<(String, String)> {
     plan.assets.iter().map(|a| (a.id.clone(), a.name.clone())).collect()
 }
 
+/// What was paid in during a year; negative amounts were taken out.
+fn contribution_text(amount: f64) -> String {
+    if amount < 0.0 {
+        format!("{} entnommen", format_chf(-amount))
+    } else {
+        format!("{} eingezahlt", format_chf(amount))
+    }
+}
+
+/// An asset in a recorded year: text, and fields while the year is edited.
 #[component]
-fn HistoryCell(editor: PlanDraft, year: i32, asset_id: String) -> impl IntoView {
+fn HistoryCell(editor: PlanDraft, year: i32, asset_id: String, editing: RwSignal<bool>) -> impl IntoView {
     let draft = editor.draft;
     let index = Memo::new(move |_| draft.with(|p| p.history.iter().position(|s| s.year == year)));
     let label = {
@@ -804,18 +814,62 @@ fn HistoryCell(editor: PlanDraft, year: i32, asset_id: String) -> impl IntoView 
             })
         }
     };
-    let id_balance = asset_id.clone();
-    let id_contribution = asset_id.clone();
-
-    view! {
-        <td data-label=label>
+    let (balance, contribution) = (value_of(true), value_of(false));
+    let text = move || {
+        view! {
+            {move || format_chf(balance.get().unwrap_or(0.0))}
+            <span class="cell-detail">{move || contribution_text(contribution.get().unwrap_or(0.0))}</span>
+        }
+    };
+    let fields = move || {
+        let id_balance = asset_id.clone();
+        let id_contribution = asset_id.clone();
+        view! {
             <div class="history-cell">
-                <NumberField label="Stand Ende Jahr" unit="CHF" value=value_of(true) error=field_error("balances") path=field_path("balances")
+                <NumberField label="Stand Ende Jahr" unit="CHF" value=balance error=field_error("balances") path=field_path("balances")
                     on_change={move |v: Option<f64>| draft.update(|p| set_snapshot_balance(p, year, &id_balance, v.unwrap_or(f64::NAN)))} />
-                <NumberField label="Eingezahlt" unit="CHF" value=value_of(false) error=field_error("contributions") path=field_path("contributions")
+                <NumberField label="Eingezahlt" unit="CHF" value=contribution error=field_error("contributions") path=field_path("contributions")
                     on_change={move |v: Option<f64>| draft.update(|p| set_snapshot_contribution(p, year, &id_contribution, v.unwrap_or(f64::NAN)))} />
             </div>
+        }
+    };
+    view! {
+        <td data-label=label>
+            {move || if editing.get() { fields().into_any() } else { text().into_any() }}
         </td>
+    }
+}
+
+/// A recorded year: text until «Bearbeiten», as it rarely changes once entered.
+#[component]
+fn HistoryRow(editor: PlanDraft, year: i32) -> impl IntoView {
+    let draft = editor.draft;
+    let index = Memo::new(move |_| draft.with(|p| p.history.iter().position(|s| s.year == year)));
+    let (editing, invalid) = editing_state(editor, false, move |path| {
+        index.get().is_some_and(|index| path.starts_with(&format!("history.{index}.")))
+    });
+    let remove = move |_| {
+        if confirm(&format!("Die Werte von {year} aus der Historie löschen?")) {
+            draft.update(|p| remove_snapshot(p, year));
+        }
+    };
+    view! {
+        <tr>
+            <td class="history-table__year">{year}</td>
+            <For
+                each=move || draft.with(|p| p.assets.iter().map(|a| a.id.clone()).collect::<Vec<_>>())
+                key=|id| id.clone()
+                children=move |asset_id| view! { <HistoryCell editor year asset_id editing /> }
+            />
+            <td class="history-table__actions">
+                <div class="history-actions">
+                    <Show when=move || editing.get()>
+                        <button type="button" class="button button--ghost button--danger" on:click=remove>"Entfernen"</button>
+                    </Show>
+                    <EditButton about=year.to_string() editing invalid />
+                </div>
+            </td>
+        </tr>
     }
 }
 
@@ -825,12 +879,22 @@ fn HistorySection(editor: PlanDraft) -> impl IntoView {
     let current_year = move || draft.with(|p| p.assumptions.current_year());
     let past_year = move || draft.with(next_past_year);
     let assets = move || draft.with(asset_ids);
+    // A new year opens with its first balance ready to be entered.
+    let add = move |_| {
+        let year = draft.with_untracked(next_past_year);
+        draft.update(add_past_year);
+        let first = draft.with_untracked(|p| {
+            let index = p.history.iter().position(|s| s.year == year)?;
+            Some(format!("history.{index}.balances.{}", p.assets.first()?.id))
+        });
+        editor.show_field.set(first);
+    };
 
     view! {
         <div>
             // The years ascend: an earlier one appears right below its button, the closed one above the other.
             <div class="button-row history-add">
-                <button type="button" class="button" on:click=move |_| draft.update(add_past_year)>
+                <button type="button" class="button" on:click=add>
                     "+ Jahr " {past_year} " hinzufügen"
                 </button>
             </div>
@@ -847,26 +911,7 @@ fn HistorySection(editor: PlanDraft) -> impl IntoView {
                         <For
                             each=move || draft.with(|p| p.history.iter().map(|s| s.year).collect::<Vec<_>>())
                             key=|year| *year
-                            children=move |year| view! {
-                                <tr>
-                                    <td class="history-table__year">{year}</td>
-                                    <For
-                                        each=move || draft.with(|p| p.assets.iter().map(|a| a.id.clone()).collect::<Vec<_>>())
-                                        key=|id| id.clone()
-                                        children=move |asset_id| view! { <HistoryCell editor year asset_id /> }
-                                    />
-                                    <td class="history-table__actions">
-                                        <button type="button" class="button button--ghost"
-                                            on:click=move |_| {
-                                                if confirm(&format!("Die Werte von {year} aus der Historie löschen?")) {
-                                                    draft.update(|p| remove_snapshot(p, year));
-                                                }
-                                            }>
-                                            "Entfernen"
-                                        </button>
-                                    </td>
-                                </tr>
-                            }
+                            children=move |year| view! { <HistoryRow editor year /> }
                         />
                     </tbody>
                 </table>

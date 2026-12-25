@@ -230,22 +230,22 @@ input:disabled { opacity: 0.5; }
 
 .history-add { margin: 12px 0; }
 .history-close { margin-top: 18px; }
-.history-table td { min-width: 260px; vertical-align: top; }
-.history-cell { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.history-table .history-table__year,
-.history-table .history-table__actions { min-width: 0; }
+.history-table td { vertical-align: top; font-variant-numeric: tabular-nums; }
+/* The years are text until «Bearbeiten»; only the fields need the width. */
+.history-cell { min-width: 244px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.history-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
 /* Phones: one block per year instead of a table, so the fields keep a usable width */
 @media (max-width: 600px) {
   .history-table thead { display: none; }
   .history-table, .history-table tbody { display: block; }
-  .history-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; padding: 12px 0; border-bottom: 1px solid var(--grid); }
-  .history-table td { display: block; min-width: 0; padding: 0; border: 0; }
+  .history-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 10px; padding: 12px 0; border-bottom: 1px solid var(--grid); }
+  .history-cell { min-width: 0; }
+  .history-table td { display: block; padding: 0; border: 0; }
   .history-table td[data-label] { grid-column: 1 / -1; }
   .history-table td[data-label]::before { content: attr(data-label); display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 4px; }
-  .history-table__year { grid-column: 1 / -1; font-weight: 600; }
-  .history-table__actions { grid-column: 1 / -1; }
-  .history-table__actions .button { padding-left: 0; }
+  .history-table__year { font-weight: 600; }
+  .history-table__actions { grid-row: 1; grid-column: 2; }
   .history-table tbody tr:hover { background: none; }
 }
 
