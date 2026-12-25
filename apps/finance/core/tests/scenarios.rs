@@ -271,11 +271,11 @@ fn a_recovery_brings_broad_investments_back_to_where_they_were() {
 }
 
 #[test]
-fn after_the_end_of_crypto_its_savings_are_put_aside() {
+fn after_the_end_of_crypto_its_savings_go_into_a_world_etf() {
     let mut plan = worker(2040.0);
     plan.assets = vec![asset("btc", "Bitcoin", AssetCategory::Free, 50_000.0, 100.0, 0.1)];
-    // The savings of 2030 to 2039, without a return.
-    let own = 10.0 * 1_200.0 * 0.04 / 12.0;
+    // The savings of 2030 to 2039 at 5 %, not at the 10 % expected of crypto.
+    let own = (0..10).map(|years| 1_200.0 * 1.05f64.powi(years)).sum::<f64>() * 0.04 / 12.0;
     assert_close(shock(&plan, Scenario::CryptoWorthless, 2030, false), own - 1_000.0, 6);
     assert_eq!(shock(&plan, Scenario::CryptoWorthless, 2039, false), surplus(&plan, Scenario::CryptoWorthless));
 }

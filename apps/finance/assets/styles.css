@@ -409,9 +409,18 @@ p.pension__next { padding: 10px 14px; }
 .scenarios + h3 { margin-top: 20px; }
 .card--gain { border: 2px solid var(--good); }
 .card--loss { border: 2px solid var(--critical); }
-.moments-table th { white-space: normal; vertical-align: bottom; }
+/* When the loss comes: one button per year, the figures below follow. */
+.moments { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.moment { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 7px 4px; border: 1px solid var(--axis); border-radius: 10px; background: none; color: var(--text-primary); font: inherit; cursor: pointer; }
+.moment span { font-size: 0.75rem; color: var(--text-secondary); white-space: nowrap; }
+.moment--active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); box-shadow: inset 0 0 0 1px var(--accent); }
 .scenario-table td:first-child { white-space: normal; }
-.scenarios__note { margin: 12px 0 0; font-size: 0.85rem; }
+.moments__intro { margin: 0; padding: 12px 0 8px; border-top: 1px solid var(--grid); }
+@media (max-width: 600px) {
+  .scenario-table th, .scenario-table td { padding: 6px 0 6px 8px; }
+  .scenario-table th:first-child, .scenario-table td:first-child { padding-left: 0; }
+}
+.scenarios__assumptions { margin-top: 14px; }
 
 .pension-badge { margin: 0; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: var(--radius); border: 2px solid; background: var(--surface-1); font-weight: 600; font-size: 0.95rem; }
 .pension-badge--good { border-color: var(--good); }

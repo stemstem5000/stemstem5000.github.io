@@ -10,6 +10,10 @@ use crate::summary::summarize_plan;
 /// assumption: with dividends it took about six years after 2007, longer after 2000.
 pub const RECOVERY_YEARS: i32 = 6;
 
+/// What a broad world ETF is assumed to bring per year: the savings for crypto go there once
+/// it is worthless. On the careful side, the same as the app proposes for a new asset.
+pub const WORLD_ETF_RETURN: f64 = 0.05;
+
 /// Percentage points the inflation is higher.
 pub const HIGHER_INFLATION: f64 = 0.015;
 
@@ -153,8 +157,8 @@ impl Shock {
         match year - self.year {
             ..0 => None,
             0 => Some(left),
-            // What went into crypto is put aside from then on, without a return.
-            _ if self.scenario == Scenario::CryptoWorthless => Some(1.0),
+            // What would have gone into crypto goes into a world ETF from then on.
+            _ if self.scenario == Scenario::CryptoWorthless => Some(1.0 + WORLD_ETF_RETURN),
             1..=RECOVERY_YEARS if self.recovers && matches!(asset.risk(), Risk::Mixed | Risk::Stocks) => {
                 Some((1.0 / left).powf(1.0 / f64::from(RECOVERY_YEARS)).max(expected))
             }

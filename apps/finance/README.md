@@ -83,9 +83,11 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
   höher und ein Börsencrash im ungünstigsten Moment (im letzten Jahr vor der Pensionierung, im
   Ruhestand im ersten vollen Jahr), danach die normale Rendite ohne Aufholen. Verlust im Crash:
   Konto 0 %, gemischt 20 %, Aktien 40 %, einzelne Aktien und Krypto 70 %. Ist Krypto im Plan, kommt
-  dessen Totalverlust im selben Moment als dritte Probe dazu. Eingeklappt vergleicht die App im
-  Arbeitsleben andere Zeitpunkte (nächstes Jahr, Mitte, fünf Jahre vor dem letzten, letztes Jahr) und eine
-  Erholung: Aktien und Gemischtes sind nach 6 Jahren wieder auf dem Stand vor dem Crash. Ohne Auswahl erkennt die App Krypto am
+  dessen Totalverlust im selben Moment als dritte Probe dazu. Im Arbeitsleben wählt
+  man über den Proben, wann der Verlust kommt (nächstes Jahr, Mitte, fünf Jahre vor dem letzten, letztes Jahr). Vor dem
+  letzten Jahr kommt der Crash mit Erholung dazu: Aktien und Gemischtes sind nach 6 Jahren wieder auf dem Stand
+  vor dem Crash. Ist Krypto auf null, fliesst dessen Sparrate in einen Welt-ETF mit 5 % (`WORLD_ETF_RETURN`).
+  Renditen und Verluste pro Anlage zeigt «Womit gerechnet wird» in einem Fenster. Ohne Auswahl erkennt die App Krypto am
   Namen (Bitcoin, BTC, ETH …) und schätzt den Rest aus Kategorie und Rendite; einzelne Aktien wählt
   man selbst. Das Diagramm der Vermögensentwicklung zeigt
   zuerst den Base Case; Wischen oder die Knöpfe darüber führen zu «Nur sparen», zum Bear und zum

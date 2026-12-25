@@ -17,6 +17,13 @@ pub const NEWS: &[News] = &[
     News {
         date: "2026-12-25",
         app: "Finanzen",
+        title: "Crash: Du wählst das Jahr",
+        text: "Bei den Belastungsproben auf der Übersicht tippst du jetzt das Jahr an, in dem es passiert, und siehst sofort, \
+               was es ausmacht. Fällt Krypto auf null, rechnet die App danach mit einem Welt-ETF weiter statt ohne Rendite.",
+    },
+    News {
+        date: "2026-12-25",
+        app: "Finanzen",
         title: "«Plan» ist übersichtlicher",
         text: "Unter «Plan» stehen die Anlagen jetzt zuoberst, und nur ihr Stand lässt sich direkt ändern. Alles andere, \
                auch deine Annahmen, siehst du als Text und änderst es mit «Bearbeiten».",
