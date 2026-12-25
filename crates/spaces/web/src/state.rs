@@ -6,7 +6,7 @@
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use spaces_core::device::{KnownSpace, SpaceList};
-use spaces_core::links::{DeviceAccess, INVITATIONS_HASH, is_old_invite, parse_access};
+use spaces_core::links::{DeviceAccess, INVITATIONS_HASH, is_old_invite, parse_access, parse_request};
 
 use spaces_core::AppMode;
 use spaces_core::account::Keyring;
@@ -19,6 +19,7 @@ use crate::config::{SpaceApp, app};
 use crate::device::{clear_key, drop_old_tokens, load_access, load_spaces, store_grant, store_spaces};
 use crate::editor::Doc;
 use crate::invites::Waiting;
+use crate::launch::switch_to;
 use crate::mode::{SIGN_IN_HASH, is_online, set_mode};
 use crate::offline::clear_copy;
 
@@ -203,9 +204,14 @@ pub fn path_only() -> String {
 /// Takes a link from the address bar: access for this person (removing the
 /// secret from it), or the way to the invitations that wait. True if there was
 /// one; it leads to the start page. Whoever opens such a link wants to work
-/// online, so an app set to local is set back.
+/// online, so an app set to local is set back. The admin area and requests for
+/// access are in the hub: their old addresses in an app lead there.
 pub fn take_link_from_url(spaces: Spaces) -> bool {
     let hash = location_hash();
+    if hash == "#admin" || parse_request(&hash).is_some() {
+        switch_to(&format!("/{hash}"));
+        return true;
+    }
     let old = is_old_invite(&hash);
     if let Some(grant) = parse_access(&hash) {
         store_grant(&grant);

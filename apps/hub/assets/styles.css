@@ -256,10 +256,14 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
   input, select, textarea { font-size: 16px; }
 }
 
-/* Admin (#admin): the spaces of every app in the data repository */
+/* Admin (#admin): accounts, the spaces of every app, access links */
 .admin { gap: 1rem; padding-top: max(2rem, env(safe-area-inset-top) + 1rem); }
 .admin__header { display: flex; align-items: center; gap: 0.75rem; }
 .admin__header h1 { margin: 0; font-size: 1.4rem; }
+.admin__page { display: flex; flex-direction: column; gap: 1rem; }
+.admin__tools { justify-content: flex-end; margin-bottom: -0.5rem; }
+.admin__page[hidden] { display: none; }
+.admin h2 .muted { font-weight: 400; }
 .admin h2 { margin: 0; font-size: 1.1rem; }
 .admin code { font-size: 0.85em; }
 .admin .muted { color: var(--text-secondary); font-size: 0.9rem; margin: 0; }
@@ -298,7 +302,7 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 @media (pointer: coarse) {
   .admin input, .admin select, .admin textarea { font-size: 16px; }
 }
-.tickets .button--selected, .settings .button--selected { border-color: var(--focus); box-shadow: inset 0 0 0 1px var(--focus); }
+.admin .button--selected { border-color: var(--focus); box-shadow: inset 0 0 0 1px var(--focus); }
 .ticket-kinds { margin: 0; padding: 0; border: 0; min-width: 0; }
 .ticket-kinds legend { padding: 0; margin-bottom: 0.25rem; }
 .ticket-list { list-style: none; margin: 0; padding: 0; }

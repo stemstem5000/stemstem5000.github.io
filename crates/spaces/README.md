@@ -45,8 +45,8 @@ bleibt gültig, bis der Bereich einen neuen hat («Schlüssel erneuern» oder je
   Entfernen oder ein neuer Schlüssel.
 
 **Zugang und Konto** (seit 2026-12-18): Der Admin erstellt pro Person einen eigenen Token für
-das Daten-Repository und schickt ihn als persönlichen Zugangslink (`#admin` im Hub oder in
-jeder App). Alle Apps laufen unter derselben Adresse und teilen ihn, ein Link reicht für alle.
+das Daten-Repository und schickt ihn als persönlichen Zugangslink (`#admin` im
+Hub). Alle Apps laufen unter derselben Adresse und teilen ihn, ein Link reicht für alle.
 Beim ersten Öffnen legt die Person ein **Konto** an: Benutzername und Passkey (bis 2026-12-25 Passwort). Das Konto
 (`users/<name>.json`, `formatVersion` 2) hat einen eigenen zufälligen Schlüssel, mit dem der
 **Schlüsselbund** verschlüsselt ist: die Schlüssel all ihrer Bereiche in allen Apps. Dieser
@@ -163,7 +163,7 @@ liest keine App mehr.
   eintippen). Vorher wird eine letzte Version verschlüsselt als gelöscht markiert: Die Geräte der
   anderen erkennen daran ein absichtliches Löschen (statt einer von Fremden entfernten Datei),
   bieten «Von diesem Gerät entfernen» an und können die letzte Version noch zurückholen.
-- **Admin-Übersicht** (`#admin` jeder App, für alle Apps zusammen im Hub): die Konten und alle
+- **Admin-Übersicht** (`#admin` im Hub, für alle Apps zusammen): die Konten und alle
   Bereiche im Repository mit Namen, letzter Änderung und wer sie gemacht hat; vergessene lassen
   sich dort löschen. «Gelöschte anzeigen» sucht im Verlauf nach gelöschten Bereichen und Konten
   und holt sie mit «Wiederherstellen» zurück, so verschlüsselt, wie sie waren. Bei einem in der
@@ -174,10 +174,9 @@ liest keine App mehr.
   nicht, wer gespeichert hat. Jedes Gerät hängt deshalb den Namen seiner Person an die
   Commit-Nachricht (`Von: anna`): den Benutzernamen des Kontos. Das ist eine Angabe des Geräts,
   kein Beweis.
-- **Ablauf des Tokens**: GitHub gibt das Ablaufdatum eines Tokens nicht an Browser heraus. Der
-  Admin trägt es deshalb beim Zugangslink ein. Ab 30 Tagen vorher
-  erinnert die App daran, um einen neuen Zugangslink zu bitten.
-- **Links** (alles im Fragment, nie an einen Server): Zugang (Token, Ablaufdatum, Vorschlag für
+- **Ablauf des Tokens**: Neue Tokens laufen nicht ab. Ältere Zugangslinks nennen noch ein Datum;
+  ab 30 Tagen vorher erinnert die App daran, um einen neuen Zugangslink zu bitten.
+- **Links** (alles im Fragment, nie an einen Server): Zugang (Token, früher auch ein Ablaufdatum, Vorschlag für
   den Benutzernamen) und Anfragen für einen Zugang. `#einladung` öffnet nur die Startseite.
 - **Gerät**: Liste der Bereiche mit Token und Namen, offener Bereich. Den einzelnen Zugang
   früherer Versionen übernimmt sie automatisch.

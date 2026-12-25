@@ -24,7 +24,7 @@ use spaces_web::launch::mark_hub_shown;
 use spaces_web::mode::{REQUEST_HASH, SIGN_IN_HASH};
 use spaces_web::state::fill_space_lists;
 use spaces_web::browser::{app_url, location_hash, replace_url, scroll_to_top, window};
-use spaces_web::components::admin::{AccessLinkForm, AccountOverview, AdminGate, SpaceOverview};
+use spaces_web::components::admin::{AccessLinkForm, AccountOverview, AdminGate, Shown, ShownBar, SpaceOverview};
 use spaces_web::components::invitations::{load_waiting, waiting_cards};
 use spaces_web::components::access::AccessCard;
 use spaces_web::components::login_gate::LoginGate;
@@ -32,7 +32,7 @@ use spaces_web::components::account_pages::{RequestPage, SettingsPage, SignInPag
 use spaces_web::components::start::gear_icon;
 use spaces_web::device::{drop_old_tokens, store_grant};
 
-/// The apps with shared spaces. The first one (Budget) also opens the admin area, so it stays first.
+/// The apps with shared spaces. The first one (Budget) also reads the accounts, so it stays first.
 static SPACE_APPS: [&SpaceApp; 5] = [
     &budget_core::SPACE_APP,
     &finanzapp_core::SPACE_APP,
@@ -151,7 +151,7 @@ fn Settings(#[prop(into)] on_back: Callback<()>) -> impl IntoView {
             <Show when=admin>
                 <section class="card stack">
                     <h2>"Admin"</h2>
-                    <p class="muted">"Zugangslinks, Konten und die Bereiche aller Apps."</p>
+                    <p class="muted">"Konten, die Bereiche aller Apps und Zugangslinks."</p>
                     <div><a class="button" href="#admin">"Zum Adminbereich"</a></div>
                 </section>
             </Show>
@@ -159,8 +159,15 @@ fn Settings(#[prop(into)] on_back: Callback<()>) -> impl IntoView {
     }
 }
 
-/// Personal access links, the accounts, and all spaces of all apps in the data
-/// repository with their names and when each was last changed.
+/// The pages of the admin area.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AdminTab {
+    Accounts,
+    Spaces,
+    Access,
+}
+
+/// The accounts, all spaces of all apps in the data repository, and personal access links.
 #[component]
 fn Admin(request: RwSignal<Option<SpaceRequest>>, #[prop(into)] on_back: Callback<()>) -> impl IntoView {
     let back = move |_| on_back.run(());
@@ -179,12 +186,13 @@ fn Admin(request: RwSignal<Option<SpaceRequest>>, #[prop(into)] on_back: Callbac
 
 #[component]
 fn AdminContent(request: RwSignal<Option<SpaceRequest>>) -> impl IntoView {
-    let token = RwSignal::new(String::new());
+    let tab = RwSignal::new(AdminTab::Accounts);
     let person = RwSignal::new(String::new());
     // Whom the link is for: their request names them.
     Effect::new(move |_| {
         if let Some(name) = request.with(|r| r.as_ref().map(|r| r.name.to_lowercase())) {
             person.set(name);
+            tab.set(AdminTab::Access);
         }
     });
     let dismiss = move |_| {
@@ -192,12 +200,33 @@ fn AdminContent(request: RwSignal<Option<SpaceRequest>>) -> impl IntoView {
         person.set(String::new());
         request.set(None);
     };
-    let refresh = RwSignal::new(0u32);
-    let first = SPACE_APPS[0];
-    let repo = format!("{}/{}", first.repo_owner, first.repo_name);
-    // The link opens the home screen; from there every app signs in with it.
-    let base = app_url();
+    let choice = move |value: AdminTab, label: &'static str| {
+        view! {
+            <button type="button" class="button" class:button--selected=move || tab.get() == value
+                aria-pressed=move || (tab.get() == value).to_string() on:click=move |_| tab.set(value)>{label}</button>
+        }
+    };
+    let accounts = Shown::new();
+    let spaces = Shown::new();
+    // Reading every space takes a while: only once someone looks, and then it stays.
+    let spaces_seen = Memo::new(move |seen: Option<&bool>| seen.copied().unwrap_or(false) || tab.get() == AdminTab::Spaces);
     view! {
+        <nav class="button-row" aria-label="Adminbereich">
+            {choice(AdminTab::Accounts, "Konten")}
+            {choice(AdminTab::Spaces, "Bereiche")}
+            {choice(AdminTab::Access, "Zugang geben")}
+        </nav>
+        <div class="admin__page" hidden=move || tab.get() != AdminTab::Accounts>
+            <ShownBar shown=accounts />
+            <AccountOverview app=SPACE_APPS[0] shown=accounts />
+        </div>
+        <div class="admin__page" hidden=move || tab.get() != AdminTab::Spaces>
+            <ShownBar shown=spaces />
+            <Show when=move || spaces_seen.get()>
+                {SPACE_APPS.into_iter().map(|app| view! { <SpaceOverview app shown=spaces /> }).collect_view()}
+            </Show>
+        </div>
+        <div class="admin__page" hidden=move || tab.get() != AdminTab::Access>
             {move || request.get().map(|r| view! {
                 <section class="card stack">
                     <h2>"Anfrage von «" {r.name} "»"</h2>
@@ -206,32 +235,9 @@ fn AdminContent(request: RwSignal<Option<SpaceRequest>>) -> impl IntoView {
                     <div><button type="button" class="button button--ghost" on:click=dismiss>"Anfrage schliessen"</button></div>
                 </section>
             })}
-            <AccessLinkForm base repo share_title="Zugang zu den Apps" token person />
-            <section class="card stack">
-                <h2>"Übersicht"</h2>
-                <p class="muted">
-                    "Die Konten und alle Bereiche aller Apps im Daten-Repository, mit Namen und letzter Änderung. "
-                    "«Name noch unbekannt» heisst: seit der Umstellung noch nie geöffnet. Lange Unverändertes ist meist "
-                    "ein vergessener Versuch. Wer dabei ist, kann einen Bereich auch selbst unter «Mehr» löschen."
-                </p>
-                <label class="field">
-                    <span class="field__label">"Token (leer: der oben oder der Zugang dieses Geräts)"</span>
-                    <input type="password" autocomplete="off" spellcheck="false"
-                        placeholder=if cfg!(debug_assertions) { "Entwicklung: dev" } else { "github_pat_…" }
-                        prop:value=move || token.get() on:input=move |ev| token.set(event_target_value(&ev)) />
-                </label>
-                <div class="button-row">
-                    <button type="button" class="button" on:click=move |_| refresh.update(|n| *n += 1)>"Alle anzeigen"</button>
-                </div>
-            </section>
-            <AccountOverview app=first token refresh />
-            {SPACE_APPS
-                .into_iter()
-                .map(|app| {
-                    let heading = format!("{} · {}", app.title, app.words.spaces);
-                    view! { <SpaceOverview app token heading refresh /> }
-                })
-                .collect_view()}
+            // The link opens the home screen; from there every app signs in with it.
+            <AccessLinkForm base=app_url() app=SPACE_APPS[0] person />
+        </div>
     }
 }
 

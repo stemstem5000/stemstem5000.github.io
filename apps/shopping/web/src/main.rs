@@ -12,13 +12,11 @@ mod file_access;
 mod list_ctx;
 mod working_copy;
 
-use einkaufen_core::links::{SpaceRequest, parse_request};
 use einkaufen_core::storage::document::{create_document, file_name_for};
 use einkaufen_core::{ShoppingList, create_empty_list};
 use leptos::prelude::*;
 use recipes::shopping_link::ToShopping;
 use spaces_web::components::account_pages::AppShell;
-use spaces_web::components::admin::AdminView;
 use spaces_web::components::app_menu::AppMenu;
 use spaces_web::components::gate::Starter;
 use spaces_web::components::login_gate::LoginGate;
@@ -40,19 +38,9 @@ enum View {
     Start,
     Local(Box<Session>),
     Shared,
-    Admin(Option<SpaceRequest>),
 }
 
 const LAST_MODE_KEY: &str = "einkaufen-app:last-mode";
-
-/// The admin area, for #admin or a request link.
-fn admin_view() -> Option<View> {
-    let hash = location_hash();
-    if hash == "#admin" {
-        return Some(View::Admin(None));
-    }
-    parse_request(&hash).map(|request| View::Admin(Some(request)))
-}
 
 /// Something sent by Kochen or Backen: waits until a list is open. True if there was something.
 fn take_sent(waiting: Waiting) -> bool {
@@ -63,11 +51,8 @@ fn take_sent(waiting: Waiting) -> bool {
     true
 }
 
-/// Where the app opens: the admin area, the start page for a link, the online list last used, or the start page.
+/// Where the app opens: the start page for a link, the online list last used, or the start page.
 fn initial_view(spaces: Spaces, waiting: Waiting) -> View {
-    if let Some(admin) = admin_view() {
-        return admin;
-    }
     if take_link_from_url(spaces) {
         return View::Start;
     }
@@ -97,9 +82,7 @@ fn App() -> impl IntoView {
     let view = RwSignal::new_local(initial_view(spaces, waiting));
 
     let on_hash = window_event_listener_untyped("hashchange", move |_| {
-        if let Some(admin) = admin_view() {
-            view.set(admin);
-        } else if take_link_from_url(spaces) {
+        if take_link_from_url(spaces) {
             view.set(View::Start);
         } else {
             take_sent(waiting);
@@ -157,18 +140,6 @@ fn App() -> impl IntoView {
     };
 
     move || match view.get() {
-        View::Admin(request) => view! {
-            <AdminView request
-                on_request_done=move || {
-                    replace_url(&format!("{}#admin", path_only()));
-                    view.set(View::Admin(None));
-                }
-                on_back=move || {
-                    replace_url(&path_only());
-                    to_start();
-                } />
-        }
-        .into_any(),
         View::Local(session) => view! { <LocalWorkspace session=*session on_close=to_start /> }.into_any(),
         View::Shared => shared().into_any(),
         View::Start => start_screen(),

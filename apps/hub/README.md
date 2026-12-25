@@ -9,18 +9,19 @@ im Browser läuft und mit [Trunk](https://trunk-rs.github.io/trunk/) gebaut wird
 
 ## Admin
 
-Den Adminbereich (`#admin` im Hub und in jeder App) sehen nur die Konten in `ADMINS`
-(`crates/spaces/core/src/account.rs`), heute `stemstem5000`. Die App öffnet dafür das Konto mit dem
+Den Adminbereich (`#admin` im Hub; dieselbe Adresse in einer App leitet hierher) sehen nur die Konten in
+`ADMINS` (`crates/spaces/core/src/account.rs`), heute `stemstem5000`. Der Hub öffnet dafür das Konto mit dem
 Schlüssel des Geräts. Das hält Neugierige ab; eine Sperre ist es nicht, denn jeder Token kann das
 Daten-Repository über GitHub direkt lesen und ändern.
 
-Unter `https://stemstem5000.github.io/#admin` erstellst du persönliche Zugangslinks (ein Token
-pro Person; der Link öffnet den Hub, der den Zugang für alle Apps speichert). Darunter stehen die
-Konten (`users/`), je mit dem Stand der Umstellung auf die Anmeldung mit Passwort, und alle Bereiche aller Apps im Daten-Repository: pro App mit Namen und letzter
-Änderung. Vergessene Bereiche und Konten lassen sich dort löschen, gelöschte unter «Gelöschte
-anzeigen» wiederherstellen. Ohne
-eingetippten Token gilt der Zugang dieses Geräts. Die Apps stehen in `SPACE_APPS` in
-`web/src/main.rs`; ihre Einstellungen (`SPACE_APP`) liegen im `core` jeder App.
+- **Konten** (`users/`): wer ein Konto hat, wie es sich anmeldet und wann es sich zuletzt geändert hat.
+- **Bereiche**: alle Bereiche aller Apps im Daten-Repository, pro App mit Namen und letzter Änderung.
+- **Zugang geben**: persönliche Zugangslinks, ein Token pro Person, ohne Ablaufdatum. Der Link öffnet den Hub,
+  der den Zugang für alle Apps speichert.
+
+Vergessene Bereiche und Konten lassen sich löschen und unter «Gelöschte anzeigen» wiederherstellen. Gelesen wird mit
+dem Zugang dieses Geräts. Die Apps stehen in `SPACE_APPS` in `web/src/main.rs`; ihre Einstellungen
+(`SPACE_APP`) liegen im `core` jeder App.
 
 Wer keinen Zugang hat, fragt unter «Anmelden» danach: Es entsteht ein Link mit Name und Nachricht, den die Person
 dem Admin schickt. Öffnet der Admin ihn, erscheint die Anfrage im Adminbereich, der Name ist schon eingetragen.

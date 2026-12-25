@@ -15,16 +15,13 @@ mod working_copy;
 use finanzapp_core::storage::{create_document, file_name_for};
 use finanzapp_core::{FinancialPlan, create_empty_plan};
 use leptos::prelude::*;
-use spaces_core::links::{SpaceRequest, parse_request};
-use spaces_web::browser::{location_hash, replace_url};
 use spaces_web::components::account_pages::AppShell;
 use spaces_web::components::app_menu::AppMenu;
-use spaces_web::components::admin::AdminView;
 use spaces_web::components::gate::Starter;
 use spaces_web::components::switcher::{SpaceNav, provide_space_nav};
 use spaces_web::components::login_gate::LoginGate;
 use spaces_web::mode::is_online;
-use spaces_web::state::{Spaces, active_space, path_only, take_link_from_url};
+use spaces_web::state::{Spaces, active_space, take_link_from_url};
 
 use browser::{load_setting, store_setting, today};
 use components::shared_workspace::SharedWorkspace;
@@ -44,7 +41,6 @@ enum View {
     Wizard(String),
     Workspace(Box<Session>),
     Shared,
-    Admin(Option<SpaceRequest>),
 }
 
 /// A new, not yet saved document for a plan created by the user.
@@ -53,20 +49,8 @@ fn new_session(name: &str, plan: FinancialPlan, note: &str) -> Session {
     Session { file_name: file_name_for(&document), document, target: None, saved_to_file: false, draft: None }
 }
 
-/// The admin area, for #admin or a request link.
-fn admin_view() -> Option<View> {
-    let hash = location_hash();
-    if hash == "#admin" {
-        return Some(View::Admin(None));
-    }
-    parse_request(&hash).map(|request| View::Admin(Some(request)))
-}
-
-/// Where the app opens: the admin area, a fresh link, the online plan last used, or the start page.
+/// Where the app opens: a fresh link, the online plan last used, or the start page.
 fn initial_view(spaces: Spaces) -> View {
-    if let Some(admin) = admin_view() {
-        return admin;
-    }
     if take_link_from_url(spaces) {
         return View::Start;
     }
@@ -90,9 +74,7 @@ fn App() -> impl IntoView {
     };
 
     let on_hash = window_event_listener_untyped("hashchange", move |_| {
-        if let Some(admin) = admin_view() {
-            view.set(admin);
-        } else if take_link_from_url(spaces) {
+        if take_link_from_url(spaces) {
             view.set(View::Start);
         }
     });
@@ -152,18 +134,6 @@ fn App() -> impl IntoView {
             view! { <DocumentWorkspace session=*session on_close=move |_| to_start() /> }.into_any()
         }
         View::Shared => shared().into_any(),
-        View::Admin(request) => view! {
-            <AdminView request
-                on_request_done=move || {
-                    replace_url(&format!("{}#admin", path_only()));
-                    view.set(View::Admin(None));
-                }
-                on_back=move || {
-                    replace_url(&path_only());
-                    to_start();
-                } />
-        }
-        .into_any(),
     }
 }
 

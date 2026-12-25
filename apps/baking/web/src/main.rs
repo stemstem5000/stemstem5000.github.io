@@ -15,20 +15,18 @@ mod photos;
 mod public_api;
 mod working_copy;
 
-use backen_core::links::{SpaceRequest, parse_request};
 use backen_core::storage::document::{create_document, file_name_for};
 use backen_core::{RecipeBook, create_empty_book};
 use leptos::prelude::*;
 use spaces_web::components::account_pages::AppShell;
 use spaces_web::components::app_menu::AppMenu;
-use spaces_web::components::admin::AdminView;
 use spaces_web::components::gate::Starter;
 use spaces_web::components::switcher::{SpaceNav, provide_space_nav};
 use spaces_web::components::login_gate::LoginGate;
 use spaces_web::mode::is_online;
-use spaces_web::state::{Spaces, active_space, path_only, take_link_from_url};
+use spaces_web::state::{Spaces, active_space, take_link_from_url};
 
-use browser::{load_setting, location_hash, now_iso, replace_url, store_setting};
+use browser::{load_setting, now_iso, store_setting};
 use components::local_workspace::LocalWorkspace;
 use components::shared_workspace::SharedWorkspace;
 use components::start_screen::StartScreen;
@@ -43,25 +41,12 @@ enum View {
     Start,
     Local(Box<Session>),
     Shared,
-    Admin(Option<SpaceRequest>),
 }
 
 const LAST_MODE_KEY: &str = "backen-app:last-mode";
 
-/// The admin area, for #admin or a request link.
-fn admin_view() -> Option<View> {
-    let hash = location_hash();
-    if hash == "#admin" {
-        return Some(View::Admin(None));
-    }
-    parse_request(&hash).map(|request| View::Admin(Some(request)))
-}
-
-/// Where the app opens: the admin area, the start page for a link, the online book last used, or the start page.
+/// Where the app opens: the start page for a link, the online book last used, or the start page.
 fn initial_view(spaces: Spaces) -> View {
-    if let Some(admin) = admin_view() {
-        return admin;
-    }
     if take_link_from_url(spaces) {
         return View::Start;
     }
@@ -85,9 +70,7 @@ fn App() -> impl IntoView {
     let view = RwSignal::new_local(initial_view(spaces));
 
     let on_hash = window_event_listener_untyped("hashchange", move |_| {
-        if let Some(admin) = admin_view() {
-            view.set(admin);
-        } else if take_link_from_url(spaces) {
+        if take_link_from_url(spaces) {
             view.set(View::Start);
         }
     });
@@ -143,18 +126,6 @@ fn App() -> impl IntoView {
     };
 
     move || match view.get() {
-        View::Admin(request) => view! {
-            <AdminView request
-                on_request_done=move || {
-                    replace_url(&format!("{}#admin", path_only()));
-                    view.set(View::Admin(None));
-                }
-                on_back=move || {
-                    replace_url(&path_only());
-                    to_start();
-                } />
-        }
-        .into_any(),
         View::Local(session) => view! { <LocalWorkspace session=*session on_close=to_start /> }.into_any(),
         View::Shared => shared().into_any(),
         View::Start => start_screen(),
