@@ -1,5 +1,5 @@
 //! Recipes as small cards, several in a row, or as large ones: one in a row on a
-//! phone, and as many as fit on a wider screen. A preference of this browser.
+//! phone, and as many as fit on a wider screen. Large unless chosen otherwise in this browser.
 
 use leptos::prelude::*;
 
@@ -15,9 +15,9 @@ fn key() -> String {
 }
 
 impl LargeCards {
-    /// As last chosen, for the lists below.
+    /// As last chosen, large at first; for the lists below.
     pub fn provide() -> Self {
-        let cards = Self(RwSignal::new(load_setting(&key()).as_deref() == Some("true")));
+        let cards = Self(RwSignal::new(load_setting(&key()).as_deref() != Some("false")));
         provide_context(cards);
         cards
     }
