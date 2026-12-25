@@ -22,7 +22,7 @@ use crate::history::History;
 use crate::invites::{own_member, renewed_key};
 use crate::offline::{load_copy, store_copy};
 use crate::store::Store;
-use crate::typing::typing;
+use crate::typing::{is_main_tab, typing};
 use crate::web_crypto::WebCrypto;
 
 /// A change is saved this long after; several in a row become one save.
@@ -186,6 +186,14 @@ impl<D: Doc> SpaceEditor<D> {
                 on_cleanup(move || handle.clear());
             }
         });
+
+        // Going to another tab of the app: whatever was changed is done.
+        let tabs = window_event_listener(leptos::ev::click, move |ev| {
+            if is_main_tab(ev.target()) {
+                editor.save_now();
+            }
+        });
+        on_cleanup(move || tabs.remove());
 
         // Look for changes from other devices regularly and whenever the app comes back to the front.
         if let Ok(handle) = set_interval_with_handle(

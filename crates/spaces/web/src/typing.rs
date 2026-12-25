@@ -1,5 +1,6 @@
-//! Whether someone is in the middle of typing: then the text is not worth
-//! saving yet. The same for all apps, so none has to say when a step is finished.
+//! What tells the editor when to save, the same for all apps, so none has to say
+//! when a step is finished: text is not worth saving in the middle of typing, and
+//! going to another tab ends what was being done.
 
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
@@ -56,4 +57,11 @@ pub fn is_text_field(target: Option<EventTarget>) -> bool {
         }
         _ => element.get_attribute("contenteditable").is_some_and(|v| v != "false"),
     }
+}
+
+/// One of the main tabs in the header, not a choice within a page.
+pub fn is_main_tab(target: Option<EventTarget>) -> bool {
+    target
+        .and_then(|t| t.dyn_into::<Element>().ok())
+        .is_some_and(|e| e.closest(".header > .tabs [role='tab']").ok().flatten().is_some())
 }

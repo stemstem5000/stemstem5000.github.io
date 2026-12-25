@@ -148,7 +148,7 @@ liest keine App mehr.
   inzwischen gespeichert, werden beide Änderungen zusammengeführt (Dreiweg-Merge der App).
 - **Wann gespeichert wird**, in allen Apps gleich (`editor.rs`, `typing.rs`): 5 Sekunden nach der letzten Änderung.
   Wer gerade tippt, wird nicht unterbrochen: dann 30 Sekunden nach dem letzten Zeichen, oder 5 Sekunden nachdem die
-  Textfelder verlassen sind. Beim Verlassen der App sofort. Die Apps melden dafür nichts selbst.
+  Textfelder verlassen sind. Beim Wechsel des Reiters und beim Verlassen der App sofort. Die Apps melden dafür nichts selbst.
 - **Schutz vor Manipulation**: Ein Zähler im Geheimtext erkennt alte, zurückgeschriebene
   Dateien. Die neuste echte Version lässt sich aus dem Verlauf wiederherstellen.
 - **Name**: steht verschlüsselt in der Datei; ändern zwei Geräte gleichzeitig, gewinnt

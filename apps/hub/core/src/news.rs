@@ -19,7 +19,8 @@ pub const NEWS: &[News] = &[
         app: "Alle Apps",
         title: "Überall gleich gespeichert",
         text: "Mit Konto speichern jetzt alle Apps nach derselben Regel: 5 Sekunden nach einer Änderung. Solange du tippst, \
-               warten sie, bis du das Feld verlässt. Neu ist das vor allem in Finanzen, wo es bisher 30 Sekunden dauerte.",
+               warten sie, bis du das Feld verlässt. Wechselst du den Reiter, speichern sie sofort. Neu ist das vor allem \
+               in Finanzen, wo es bisher 30 Sekunden dauerte.",
     },
     News {
         date: "2026-12-25",
