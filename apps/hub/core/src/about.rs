@@ -1,10 +1,10 @@
 //! The page about the apps (`#info` in the hub): what someone new wants to
 //! know, by topic. The apps themselves are in [`crate::APPS`].
 
-/// A topic that folds open.
+/// A topic that opens in a window.
 pub struct Topic {
     pub title: &'static str,
-    /// What is in it, shown while it is closed.
+    /// What is in it, shown before it is opened.
     pub hint: &'static str,
     pub blocks: &'static [Block],
 }
@@ -70,14 +70,14 @@ pub const TOPICS: &[Topic] = &[
             ),
             text(
                 "Nach dem Installieren abgemeldet?",
-                "Das kann vorkommen, vor allem auf dem iPhone. Tippe oben rechts auf «Anmelden» und melde dich \
-                 mit Passkey oder mit Benutzername und Passwort an.",
+                "Das kann vorkommen, vor allem auf dem iPhone. Tippe oben rechts auf «Anmelden» und bestätige mit \
+                 deinem Passkey.",
             ),
         ],
     },
     Topic {
         title: "Zugang und Konto",
-        hint: "Anmelden, neues Gerät, Passwort vergessen",
+        hint: "Anmelden, neues Gerät, Passkey verloren",
         blocks: &[
             steps(
                 "So fängst du an",
@@ -93,24 +93,28 @@ pub const TOPICS: &[Topic] = &[
             ),
             text(
                 "Neues Gerät",
-                "Tippe auf «Anmelden» und bestätige mit deinem Passkey. Hast du noch keinen, gib Benutzername und Passwort ein. Alles, was in deinem Konto ist, ist \
-                 wieder da, in allen Apps. Klappt das noch nicht, weil dein Konto älter ist, öffne dort einmal \
-                 deinen Zugangslink, melde dich an und bestätige dein Passwort.",
+                "Tippe auf «Anmelden» und bestätige mit deinem Passkey. Alles, was in deinem Konto ist, ist wieder \
+                 da, in allen Apps.",
             ),
             text(
                 "Passkey",
-                "In den Einstellungen fügst du einen Passkey hinzu. Damit meldest du dich mit Face ID, Fingerabdruck \
-                 oder PIN an, ohne Benutzername und Passwort. Er liegt in deinem Passwortmanager, z. B. in Apple \
-                 Passwörter oder im Google Passwortmanager, und ist auf allen Geräten da, auf denen du diesen \
-                 benutzt. Nicht jeder Speicherort eignet sich, die App sagt es dir beim Erstellen. Hast \
-                 du dich dreimal damit angemeldet, entfernt die App dein Passwort und zeigt dir den \
-                 Wiederherstellungsschlüssel zum Aufschreiben.",
+                "Mit einem Passkey meldest du dich mit Face ID, Fingerabdruck oder PIN an, ohne etwas einzutippen. \
+                 Er liegt dort, wo dein Gerät Passkeys aufbewahrt, z. B. in Apple Passwörter oder im Google \
+                 Passwortmanager, und ist auf allen Geräten da, die denselben Speicherort benutzen. Nicht jeder \
+                 eignet sich, die App sagt es dir beim Erstellen. Weitere Passkeys fügst du in den Einstellungen \
+                 hinzu, z. B. für ein Gerät einer anderen Marke.",
             ),
             text(
-                "Passwort vergessen oder Passkey verloren",
-                "Öffne deinen Zugangslink und wähle «Wiederherstellen»: Mit dem Wiederherstellungsschlüssel legst du einen \
-                 neuen Passkey an. Hast du nichts davon mehr und bist nirgends mehr angemeldet, kommst du nicht mehr an deine Daten. Auch der Admin kann \
-                 dann nicht helfen.",
+                "Passkey verloren",
+                "Öffne deinen Zugangslink und wähle «Wiederherstellen»: Mit dem Wiederherstellungsschlüssel legst \
+                 du einen neuen Passkey an. Hast du auch ihn nicht mehr und bist nirgends mehr angemeldet, kommst \
+                 du nicht mehr an deine Daten. Auch der Admin kann dann nicht helfen.",
+            ),
+            text(
+                "Dein Konto hat noch ein Passwort?",
+                "Das ist nur bei älteren Konten so. Füg in den Einstellungen einen Passkey hinzu. Nach der dritten \
+                 Anmeldung damit entfernt die App das Passwort und zeigt dir den Wiederherstellungsschlüssel zum \
+                 Aufschreiben. Bis dahin kannst du dich auch mit Benutzername und Passwort anmelden.",
             ),
             text(
                 EXPIRY_HEADING,
@@ -159,9 +163,8 @@ pub const TOPICS: &[Topic] = &[
             ),
             text(
                 "Die Verfahren",
-                "Alles ist mit AES-GCM und 256-Bit-Schlüsseln verschlüsselt, mit einem zufälligen Startwert für jede \
-                 Verschlüsselung. AES-GCM bemerkt auch, wenn jemand die verschlüsselten Daten verändert. Aus Passwörtern \
-                 entstehen Schlüssel mit PBKDF2-SHA-256 und 600 000 Durchgängen, damit Raten langsam und teuer ist. \
+                "Alles ist mit AES-GCM und 256-Bit-Schlüsseln verschlüsselt, mit einem zufälligen Startwert für \
+                 jede Verschlüsselung. AES-GCM bemerkt auch, wenn jemand die verschlüsselten Daten verändert. \
                  Gerechnet wird mit der eingebauten Kryptografie des Browsers (Web Crypto).",
             ),
             text(
@@ -180,40 +183,42 @@ pub const TOPICS: &[Topic] = &[
             ),
             text(
                 "Dein Konto",
-                "Dein Konto ist ein verschlüsselter Schlüsselbund mit den Schlüsseln all deiner Bereiche. Er ist mit \
-                 einem zufälligen Kontoschlüssel verschlüsselt. Diesen Kontoschlüssel gibt es mehrfach verpackt: \
-                 mit deinem Passwort, mit deinem Wiederherstellungsschlüssel (160 zufällige Bits) und mit jedem Passkey. \
-                 Dein Passwort wird nirgends gespeichert und nie gesendet. Dein Gerät behält den Kontoschlüssel so, \
-                 dass er sich benutzen, aber nicht auslesen lässt.",
+                "Dein Konto ist ein verschlüsselter Schlüsselbund mit den Schlüsseln all deiner Bereiche. Er ist \
+                 mit einem zufälligen Kontoschlüssel verschlüsselt. Diesen Kontoschlüssel gibt es mehrfach \
+                 verpackt: mit jedem deiner Passkeys und mit deinem Wiederherstellungsschlüssel (160 zufällige \
+                 Bits). Dein Gerät behält den Kontoschlüssel so, dass er sich benutzen, aber nicht auslesen lässt.",
             ),
             text(
                 "Der Zugang",
                 "Dein Zugangslink enthält einen persönlichen GitHub-Token, der nur das Daten-Repository öffnet und \
                  abläuft. Im Konto steht von ihm nur ein Fingerabdruck. Für die Anmeldung ohne Link liegt er \
-                 zusätzlich mit deinem Passwort verschlüsselt auf der Website. Den Namen dieser Datei errechnet die \
-                 App aus Benutzername und Passwort, und die Website zeigt keine Liste ihrer Dateien. Ohne dein \
-                 Passwort findet sie also niemand, und jeder Rateversuch ist eine Anfrage an die Website.",
+                 zusätzlich auf der Website, verschlüsselt mit deinem Passkey. Auch den Namen dieser Datei \
+                 errechnet die App aus dem Passkey, und die Website zeigt keine Liste ihrer Dateien.",
             ),
             text(
                 "Passkeys",
-                "Ein Passkey gibt nach Face ID, Fingerabdruck oder PIN ein Geheimnis aus 256 zufälligen Bits heraus, \
-                 und nur auf dieser Website (WebAuthn mit der Erweiterung PRF). Daraus entsteht ein Schlüssel, der \
-                 deinen Kontoschlüssel und deinen Token ein weiteres Mal verpackt. Zu erraten gibt es dabei nichts, \
-                 und eine gefälschte Website bekommt das Geheimnis nicht. Neue Konten haben nur Passkeys. Hat deines noch ein Passwort, bleibt \
-                 es daneben ein Weg hinein, bis die App es nach der dritten Anmeldung mit einem Passkey entfernt.",
+                "Ein Passkey gibt nach Face ID, Fingerabdruck oder PIN ein Geheimnis aus 256 zufälligen Bits \
+                 heraus, und nur auf dieser Website (WebAuthn mit der Erweiterung PRF). Daraus entsteht ein \
+                 Schlüssel, der deinen Kontoschlüssel und deinen Token verpackt. Zu erraten gibt es dabei nichts, \
+                 und eine gefälschte Website bekommt das Geheimnis nicht.",
+            ),
+            text(
+                "Ältere Konten mit Passwort",
+                "Hier verpackt auch das Passwort den Kontoschlüssel und den Token. Der Schlüssel dafür entsteht mit \
+                 PBKDF2-SHA-256 und 600 000 Durchgängen, damit Raten langsam und teuer ist. Das Passwort wird \
+                 nirgends gespeichert und nie gesendet. Wer einen Zugang hat, kann die Kontodatei aber lesen und \
+                 darin Passwörter durchprobieren. Darum ist ein Passkey sicherer. Ist das Passwort entfernt, öffnet \
+                 es ältere Versionen der Kontodatei im Verlauf weiterhin.",
             ),
             text(
                 "Wo die Grenzen sind",
-                "Wer einen Zugang hat, sieht Benutzernamen, die Namen der Bereiche und wer wann etwas geändert hat, und \
-                 für wen eine Einladung bereitliegt, aber nicht wozu und von wem. Wer entfernt wurde, könnte ältere \
-                 Versionen im Verlauf weiterhin lesen. \
-                 Mit einem Zugang lassen sich Dateien auch löschen, ihr Verlauf bleibt aber bei GitHub. Und die \
-                 Kontodateien lassen sich damit lesen, um darin Passwörter durchzuprobieren. Darum verlangt die App ein Passwort, das schwer zu erraten ist. Ist es entfernt, \
-                 öffnet es ältere Versionen der Kontodatei im Verlauf weiterhin. Wer \
-                 dein entsperrtes Gerät in der Hand hat, kommt an deine Daten: Abmelden löscht die Schlüssel vom \
-                 Gerät. Und die Verschlüsselung schützt dich vor GitHub und vor anderen Nutzern, nicht vor dem Code \
-                 selbst: Wer die Apps ändern kann, könnte eine Version ausliefern, die Schlüssel abgreift. Da \
-                 vertraust du dem Admin.",
+                "Wer einen Zugang hat, sieht Benutzernamen, die Namen der Bereiche und wer wann etwas geändert hat, \
+                 und für wen eine Einladung bereitliegt, aber nicht wozu und von wem. Mit einem Zugang lassen sich \
+                 Dateien auch löschen, ihr Verlauf bleibt aber bei GitHub. Wer entfernt wurde, könnte ältere \
+                 Versionen im Verlauf weiterhin lesen. Wer dein entsperrtes Gerät in der Hand hat, kommt an deine \
+                 Daten: Abmelden löscht die Schlüssel vom Gerät. Und die Verschlüsselung schützt dich vor GitHub \
+                 und vor anderen Nutzern, nicht vor dem Code selbst: Wer die Apps ändern kann, könnte eine Version \
+                 ausliefern, die Schlüssel abgreift. Da vertraust du dem Admin.",
             ),
         ],
     },
