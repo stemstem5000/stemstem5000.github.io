@@ -29,6 +29,7 @@ use crate::editor::Doc;
 use crate::invites::own_member;
 use crate::mode::SETTINGS_HASH;
 use crate::passkey;
+use crate::pictures::own_avatar;
 use crate::state::Spaces;
 use crate::store::open_data_store;
 use crate::web_crypto::WebCrypto;
@@ -685,23 +686,33 @@ pub fn NameSignIn(#[prop(into)] on_signed_in: Callback<String>) -> impl IntoView
     }
 }
 
-/// For the right of an app's header: who is signed in, and the gear that
-/// opens the settings (also where to sign out).
+/// For the right of a header: who is signed in, as the way to the settings
+/// (also where to sign out). A gear without an account.
+#[component]
+pub fn AccountLink() -> impl IntoView {
+    let user = use_context::<Spaces>().map(|s| s.user).unwrap_or_else(|| RwSignal::new(signed_in_user()));
+    move || match user.get() {
+        Some(user) => {
+            let hint = format!("Angemeldet als {user}, Einstellungen öffnen");
+            view! {
+                <a class="account-link" href=SETTINGS_HASH aria-label=hint.clone() title=hint>
+                    <span class="account-link__name">{user.clone()}</span>
+                    {own_avatar(&user)}
+                </a>
+            }
+            .into_any()
+        }
+        None => view! {
+            <a class="account-link" href=SETTINGS_HASH aria-label="Einstellungen" title="Einstellungen">{gear_icon()}</a>
+        }
+        .into_any(),
+    }
+}
+
+/// [`AccountLink`] alone at the right of a header.
 #[component]
 pub fn AccountCorner() -> impl IntoView {
-    let user = use_context::<Spaces>().map(|s| s.user).unwrap_or_else(|| RwSignal::new(signed_in_user()));
-    move || {
-        user.get().map(|user| {
-            view! {
-                <div class="account-corner">
-                    <span class="account-corner__user muted"><span class="account-corner__label">"Angemeldet als "</span> <strong>{user}</strong></span>
-                    <a class="account-corner__settings" href=SETTINGS_HASH aria-label="Einstellungen" title="Einstellungen">
-                        {gear_icon()}
-                    </a>
-                </div>
-            }
-        })
-    }
+    view! { <div class="account-corner"><AccountLink /></div> }
 }
 
 /// A gear (settings), drawn in the text colour.

@@ -1,15 +1,15 @@
 //! The button at the left of every app's header: the app's icon and what is
-//! open. Its menu switches between the spaces, leads to the start page and to
-//! the settings, and to the other apps unless this one is installed on its own.
+//! open. Its menu switches between the spaces, leads to the start page, and to
+//! home and the other apps unless this one is installed on its own. The
+//! settings are at the right of the header (`start::AccountLink`).
 
 use leptos::prelude::*;
 use spaces_core::app::ALL_APPS;
 
-use super::start::gear_icon;
 use super::switcher::{SpaceNav, space_name};
 use crate::config::app;
 use crate::launch::{go_to_hub, is_alone, switch_to};
-use crate::mode::{SETTINGS_HASH, is_online};
+use crate::mode::is_online;
 
 /// Whether a click asks for a new tab or window; the browser handles that.
 fn opens_elsewhere(ev: &leptos::ev::MouseEvent) -> bool {
@@ -97,13 +97,21 @@ pub fn AppMenu(
                 }
             };
             view! {
-                <div class="app-menu__apps">{links}</div>
-                <a class="app-menu__item" href="/" on:click=to_hub>
-                    <span class="app-menu__mark" aria-hidden="true">"←"</span>
-                    <span class="app-menu__text">"Alle Apps"</span>
-                </a>
+                <div class="app-menu__apps">
+                    <a class="app-menu__app" href="/" on:click=to_hub>
+                        <img src="/icons/icon-192.png" alt="" width="40" height="40" />
+                        <span>"Home"</span>
+                    </a>
+                    {links}
+                </div>
             }
         })
+    };
+    // Installed on its own, the start page may have nothing to offer here.
+    let has_items = move || {
+        on_start.is_some()
+            || !is_alone()
+            || (is_online() && nav.is_some_and(|nav| nav.list.with(|l| !l.spaces.is_empty())))
     };
     let panel = move || {
         open.get().then(|| {
@@ -116,12 +124,7 @@ pub fn AppMenu(
                             <span class="app-menu__mark" aria-hidden="true">{if spaces { "＋" } else { "✕" }}</span>
                             <span class="app-menu__text">{start_label}</span>
                         </button>
-                        <hr class="app-menu__line" />
                     })}
-                    <a class="app-menu__item" href=SETTINGS_HASH on:click=move |_| open.set(false)>
-                        <span class="app-menu__mark" aria-hidden="true">{gear_icon()}</span>
-                        <span class="app-menu__text">"Einstellungen"</span>
-                    </a>
                     {other_apps}
                 </nav>
             }
@@ -137,11 +140,11 @@ pub fn AppMenu(
     view! {
         <div class="app-menu">
             <h1 class="app-menu__title">
-                <button type="button" class="app-menu__button" node_ref=button aria-haspopup="true"
+                <button type="button" class="app-menu__button" node_ref=button aria-haspopup="true" disabled=move || !has_items()
                     aria-expanded=move || open.get().to_string() on:click=move |_| open.update(|o| *o = !*o)>
                     <img class="app-menu__icon" src=format!("/{}/icon-192.png", app().data_dir) alt=app().title width="32" height="32" />
                     <span class="app-menu__name">{name}</span>
-                    <span class="app-menu__arrow" aria-hidden="true">"▾"</span>
+                    <Show when=has_items><span class="app-menu__arrow" aria-hidden="true">"▾"</span></Show>
                 </button>
             </h1>
             {panel}

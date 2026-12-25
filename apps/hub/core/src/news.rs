@@ -16,6 +16,14 @@ pub struct News {
 pub const NEWS: &[News] = &[
     News {
         date: "2026-12-25",
+        app: "Alle Apps",
+        title: "Oben rechts siehst du, wer angemeldet ist",
+        text: "Statt des Zahnrads steht dort jetzt dein Profilbild oder dein Anfangsbuchstabe. Tippst du darauf, kommst du zu den \
+               Einstellungen. Im Menü links sind sie nicht mehr doppelt, dafür führt dort das Home-Logo neben den \
+               anderen Apps zur Startseite aller Apps.",
+    },
+    News {
+        date: "2026-12-25",
         app: "Budget und Einkaufen",
         title: "Einträge ziehen statt Pfeile tippen",
         text: "Kategorien und Positionen im Budget und die Abteilungen in Einkaufen verschiebst du jetzt, indem du sie an den \
@@ -40,7 +48,7 @@ pub const NEWS: &[News] = &[
         date: "2026-12-25",
         app: "Alle Apps",
         title: "«Mehr» ist jetzt in den Einstellungen",
-        text: "Leute einladen, umbenennen, Kopie herunterladen oder löschen findest du jetzt beim Zahnrad oben in der App. Die \
+        text: "Leute einladen, umbenennen, Kopie herunterladen oder löschen findest du jetzt oben rechts in der App bei deinem Bild. Die \
                Einstellungen sind geteilt: links das, was gerade offen ist, zum Beispiel dein Budget, rechts dein Konto. \
                Unten bleiben nur noch die Reiter mit deinem Inhalt.",
     },
@@ -108,7 +116,7 @@ pub const NEWS: &[News] = &[
         date: "2026-12-25",
         app: "Alle Apps",
         title: "Anmelden mit Passkey",
-        text: "In den Einstellungen (Zahnrad oben rechts) kannst du jetzt Passkeys hinzufügen. Danach meldest du dich auf \
+        text: "In den Einstellungen (oben rechts) kannst du jetzt Passkeys hinzufügen. Danach meldest du dich auf \
                einem neuen Gerät mit Face ID, Fingerabdruck oder PIN an, ohne Benutzername und Passwort.",
     },
     News {
@@ -632,7 +640,7 @@ pub const NEWS: &[News] = &[
         date: "2026-12-19",
         app: "Home",
         title: "Passwort vergessen? Kein Problem mehr",
-        text: "Dein Konto hat einen Wiederherstellungsschlüssel. Zeig ihn in den Einstellungen (Zahnrad oben rechts) \
+        text: "Dein Konto hat einen Wiederherstellungsschlüssel. Zeig ihn in den Einstellungen (oben rechts) \
                an und schreib ihn auf. Dort änderst du auch Passwort und Benutzernamen.",
     },
     News {

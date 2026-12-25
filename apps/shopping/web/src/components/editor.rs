@@ -5,6 +5,7 @@
 use einkaufen_core::storage::document::export_list;
 use einkaufen_core::{ShoppingList, ValidationIssue};
 use leptos::prelude::*;
+use spaces_web::components::start::AccountLink;
 use spaces_web::components::app_menu::AppMenu;
 use spaces_web::tabs::slide_marker;
 
@@ -96,7 +97,7 @@ pub fn ListEditor(
                     }}
                     {match status {
                         Some(status) => view! { <span class="header__status">{status.run()}</span> }.into_any(),
-                        None => view! { <span class="tag">{mode_label}</span> }.into_any(),
+                        None => view! { <span class="tag">{mode_label}</span> <span class="header__status"><AccountLink /></span> }.into_any(),
                     }}
                 </div>
                 <nav class="tabs" role="tablist" node_ref=tab_row>

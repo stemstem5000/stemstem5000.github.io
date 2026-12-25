@@ -5,6 +5,7 @@ use finanzapp_core::{
     Course, Scenario, describe_path, emergency_fund_id, scenario_course, year_to_close, yearly_growth,
 };
 use leptos::prelude::*;
+use spaces_web::components::start::AccountLink;
 use spaces_web::components::app_menu::AppMenu;
 use spaces_web::history::{History, history_buttons, keep_mine};
 
@@ -371,7 +372,7 @@ pub fn DocumentWorkspace(session: Session, #[prop(into)] on_close: Callback<()>)
             <header class="header">
                 <div class="header__title">
                     <AppMenu title=Signal::derive(move || editor.document.with(|d| d.name.clone())) on_start=close start_label="Schliessen, zur Startseite" spaces=false />
-                    <span class="header__status">{history_buttons(history)}</span>
+                    <span class="header__status">{history_buttons(history)} <AccountLink /></span>
                 </div>
                 <nav class="tabs" role="tablist" node_ref=tab_row>
                     {PLAN_TABS.into_iter().map(|(v, label)| (Tab::Plan(v), label))

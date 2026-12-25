@@ -29,7 +29,7 @@ use spaces_web::components::invitations::{load_waiting, waiting_cards};
 use spaces_web::components::access::AccessCard;
 use spaces_web::components::login_gate::LoginGate;
 use spaces_web::components::account_pages::{RequestPage, SettingsPage, SignInPage};
-use spaces_web::components::start::gear_icon;
+use spaces_web::components::start::AccountLink;
 use spaces_web::device::{drop_old_tokens, store_grant};
 
 /// The apps with shared spaces. The first one (Budget) also reads the accounts, so it stays first.
@@ -280,26 +280,12 @@ fn Home() -> impl IntoView {
     view! {
         <main class="screen">
             <header class="topbar">
-                {match user {
-                    Some(user) => view! {
-                        <p class="topbar__user">"Angemeldet als " <strong>{user}</strong></p>
-                        <a class="topbar__settings" href="#einstellungen" aria-label="Einstellungen" title="Einstellungen">
-                            {gear_icon()}
-                        </a>
-                    }
-                    .into_any(),
-                    None => view! {
-                        <p class="topbar__user">"Nicht angemeldet"</p>
-                        <span class="topbar__actions">
-                            <a class="topbar__sign-in" href="#anmelden">"Anmelden"</a>
-                            // Also without an account: here an app is set to work locally.
-                            <a class="topbar__settings" href="#einstellungen" aria-label="Einstellungen" title="Einstellungen">
-                                {gear_icon()}
-                            </a>
-                        </span>
-                    }
-                    .into_any(),
-                }}
+                {user.is_none().then(|| view! { <p class="topbar__user">"Nicht angemeldet"</p> })}
+                <span class="topbar__actions">
+                    {user.is_none().then(|| view! { <a class="topbar__sign-in" href="#anmelden">"Anmelden"</a> })}
+                    // Also without an account: here an app is set to work locally.
+                    <AccountLink />
+                </span>
             </header>
             <Show when=move || signed_in_user().is_some()>
                 <div class="admin login-hint"><AccessCard />{invitations()}</div>

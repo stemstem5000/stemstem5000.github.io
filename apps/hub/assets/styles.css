@@ -221,16 +221,7 @@ body {
   gap: 1rem;
 }
 .topbar__user { margin: 0; color: var(--text-muted); font-size: 0.85rem; }
-.topbar__user strong { color: var(--text-secondary); font-weight: 600; }
-.topbar__actions { display: inline-flex; align-items: center; gap: 0.4rem; }
-.topbar__settings {
-  display: inline-flex;
-  padding: 0.45rem;
-  border-radius: 999px;
-  color: var(--text-secondary);
-  -webkit-tap-highlight-color: transparent;
-}
-.topbar__settings:hover { color: var(--text-primary); background: var(--surface); }
+.topbar__actions { min-width: 0; margin-left: auto; display: inline-flex; align-items: center; gap: 0.4rem; }
 .topbar__sign-in {
   padding: 0.35rem 0.9rem;
   border: 1px solid var(--border);
@@ -241,7 +232,7 @@ body {
   text-decoration: none;
 }
 .topbar__sign-in:hover { border-color: var(--text-muted); }
-.topbar__settings:focus-visible, .topbar__sign-in:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.topbar__sign-in:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) {
   .app-icon, .more__item {

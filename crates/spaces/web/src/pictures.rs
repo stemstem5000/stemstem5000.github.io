@@ -141,6 +141,22 @@ pub fn avatar(name: &str, picture: Option<&Picture>) -> impl IntoView + use<> {
     }
 }
 
+/// The picture of whoever is signed in; follows when they choose another one.
+pub fn own_avatar(name: &str) -> impl IntoView + use<> {
+    let name = name.to_owned();
+    let mine = RwSignal::new(cached_keyring().and_then(|k| k.picture));
+    let changes = changes();
+    Effect::new(move |_| {
+        changes.track();
+        spawn_local(async move {
+            if let Ok(Some(account)) = current().await {
+                mine.try_set(account.keyring.picture);
+            }
+        });
+    });
+    move || avatar(&name, mine.get().as_ref())
+}
+
 /// In the settings: this person's picture, to choose or remove.
 #[component]
 pub fn OwnPicture(#[prop(into)] name: Signal<String>) -> impl IntoView {

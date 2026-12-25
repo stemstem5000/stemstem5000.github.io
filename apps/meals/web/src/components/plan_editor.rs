@@ -5,6 +5,7 @@
 use std::time::Duration;
 
 use leptos::prelude::*;
+use spaces_web::components::start::AccountLink;
 use spaces_web::tabs::slide_marker;
 use leptos::task::spawn_local;
 use mahlzeiten_core::storage::plan_document::export_plan;
@@ -147,7 +148,7 @@ pub fn PlanEditor(
                     // The save indicator says enough about the mode; without it, the label does.
                     {match status {
                         Some(status) => view! { <span class="header__status">{status.run()}</span> }.into_any(),
-                        None => view! { <span class="tag">{mode_label}</span> }.into_any(),
+                        None => view! { <span class="tag">{mode_label}</span> <span class="header__status"><AccountLink /></span> }.into_any(),
                     }}
                 </div>
                 <nav class="tabs" role="tablist" node_ref=tab_row>

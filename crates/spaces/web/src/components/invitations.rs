@@ -599,7 +599,7 @@ pub fn invite_card<D: Doc, O: SpaceDocument + 'static>(
                         {failed.into_iter().map(|text| view! { <p>{text}</p> }).collect_view()}
                     </div>
                 })}
-                <p class="muted">"Weitere lädst du in den Einstellungen ein (Zahnrad oben)."</p>
+                <p class="muted">"Weitere lädst du in den Einstellungen ein (dein Bild oben)."</p>
                 <button type="button" class="button" on:click=move |_| close()>"Fertig"</button>
             }
             .into_any(),

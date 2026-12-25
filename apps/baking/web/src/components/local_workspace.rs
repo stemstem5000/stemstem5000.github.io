@@ -2,6 +2,7 @@
 
 use backen_core::storage::document::{Revision, latest_revision};
 use leptos::prelude::*;
+use spaces_web::components::start::AccountLink;
 use spaces_web::components::info::Info;
 use spaces_web::history::{History, history_buttons, keep_mine};
 
@@ -195,7 +196,7 @@ pub fn LocalWorkspace(session: Session, #[prop(into)] on_close: Callback<()>) ->
     view! {
         <BookEditor title mode_label="Datei" ctx photos=PhotoSource::Local
             invalid_note="Speichern geht erst, wenn alle Eingaben gültig sind:" on_close=close
-            bar=move || view! { <SaveBar editor /> } status=move || view! { {history_buttons(history)} <span class="tag">"Datei"</span> }
+            bar=move || view! { <SaveBar editor /> } status=move || view! { {history_buttons(history)} <span class="tag">"Datei"</span> <AccountLink /> }
             versions=move || view! {
                 <section class="card">
                     <h2>"Lesbare Kopie"</h2>

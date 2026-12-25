@@ -88,7 +88,7 @@ pub const TOPICS: &[Topic] = &[
                     "Öffne ihn, wähl einen Benutzernamen und leg einen Passkey an: Damit meldest du dich auf jedem Gerät \
                      an, mit Face ID, Fingerabdruck oder PIN. Du brauchst dafür einen aktuellen Browser.",
                     "Schreib deinen Wiederherstellungsschlüssel auf und bewahre ihn sicher auf. Du findest ihn auch in \
-                     den Einstellungen (Zahnrad oben rechts).",
+                     den Einstellungen (dein Bild oben rechts).",
                 ],
             ),
             text(
@@ -142,7 +142,7 @@ pub const TOPICS: &[Topic] = &[
             text(
                 "Oder nur auf deinem Gerät",
                 "Ohne Konto arbeitet jede App mit einer Datei, die du selbst öffnest und speicherst. Dann wird nichts \
-                 hochgeladen. Mit Konto stellst du eine App dafür in den Einstellungen (Zahnrad oben rechts) auf lokal.",
+                 hochgeladen. Mit Konto stellst du eine App dafür in den Einstellungen (dein Bild oben rechts) auf lokal.",
             ),
             text(
                 "Ohne Internet",
@@ -228,7 +228,7 @@ pub const TOPICS: &[Topic] = &[
         blocks: &[
             text(
                 "Einladen",
-                "In den Einstellungen der App (Zahnrad oben) gibst du den Benutzernamen ein. Die andere Person sieht die Einladung auf \
+                "In den Einstellungen der App (dein Bild oben) gibst du den Benutzernamen ein. Die andere Person sieht die Einladung auf \
                  der Startseite und in der App und nimmt sie an oder lehnt ab. Sie braucht einen eigenen Zugang und \
                  ein Konto. Bis sie angenommen hat, kannst du die Einladung zurückziehen.",
             ),

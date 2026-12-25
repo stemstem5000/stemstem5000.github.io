@@ -16,6 +16,7 @@ use einkaufen_core::storage::document::{create_document, file_name_for};
 use einkaufen_core::{ShoppingList, create_empty_list};
 use leptos::prelude::*;
 use recipes::shopping_link::ToShopping;
+use spaces_web::components::start::AccountCorner;
 use spaces_web::components::account_pages::AppShell;
 use spaces_web::components::app_menu::AppMenu;
 use spaces_web::components::gate::Starter;
@@ -129,6 +130,7 @@ fn App() -> impl IntoView {
                 <div class="header__title">
                     <AppMenu on_start=move |()| to_start() />
                 </div>
+                <AccountCorner />
             </header>
         }
         .into_any()

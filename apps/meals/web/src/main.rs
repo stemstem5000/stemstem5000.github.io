@@ -18,6 +18,7 @@ mod working_copy;
 use leptos::prelude::*;
 use mahlzeiten_core::storage::plan_document::{create_document, file_name_for};
 use mahlzeiten_core::{MealPlan, create_empty_plan};
+use spaces_web::components::start::AccountCorner;
 use spaces_web::components::account_pages::AppShell;
 use spaces_web::components::app_menu::AppMenu;
 use spaces_web::components::gate::Starter;
@@ -115,6 +116,7 @@ fn App() -> impl IntoView {
                 <div class="header__title">
                     <AppMenu on_start=move |()| to_start() />
                 </div>
+                <AccountCorner />
             </header>
         }
         .into_any()

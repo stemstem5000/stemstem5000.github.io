@@ -10,7 +10,7 @@ use spaces_core::space::{delete_space, is_alone};
 use super::account_pages::SpaceSettings;
 use super::info::Info;
 use super::invitations::{people_section, waiting_notice};
-use super::start::gear_icon;
+use super::start::AccountLink;
 use crate::account::{cached_member, current};
 use crate::browser::{confirm, format_date_time, now_iso};
 use crate::config::app;
@@ -18,7 +18,6 @@ use crate::device::expiring_access;
 use crate::editor::{Doc, SpaceEditor, SyncStatus};
 use crate::history::history_buttons;
 use crate::invites::withdraw_all;
-use crate::mode::SETTINGS_HASH;
 use crate::web_crypto::WebCrypto;
 
 fn status_text<D: Doc>(editor: SpaceEditor<D>) -> String {
@@ -98,7 +97,7 @@ pub fn sync_status<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
             {move || short_text(editor).map(|text| view! { <span class="syncpill__text" aria-hidden="true">{text}</span> })}
             <span class="syncpill__icon" aria-hidden="true">"↻"</span>
         </button>
-        <a class="header__settings" href=SETTINGS_HASH aria-label="Einstellungen" title="Einstellungen">{gear_icon()}</a>
+        <AccountLink />
     }
 }
 

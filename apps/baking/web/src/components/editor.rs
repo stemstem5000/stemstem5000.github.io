@@ -7,6 +7,7 @@ use std::time::Duration;
 use backen_core::storage::document::export_book;
 use backen_core::{RecipeBook, ValidationIssue};
 use leptos::prelude::*;
+use spaces_web::components::start::AccountLink;
 use spaces_web::tabs::slide_marker;
 use leptos::task::spawn_local;
 use spaces_web::components::app_menu::AppMenu;
@@ -128,7 +129,7 @@ pub fn BookEditor(
                     }}
                     {match status {
                         Some(status) => view! { <span class="header__status">{status.run()}</span> }.into_any(),
-                        None => view! { <span class="tag">{mode_label}</span> }.into_any(),
+                        None => view! { <span class="tag">{mode_label}</span> <span class="header__status"><AccountLink /></span> }.into_any(),
                     }}
                 </div>
                 // A single tab says nothing.

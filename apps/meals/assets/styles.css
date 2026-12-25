@@ -397,10 +397,7 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 .date-input--invalid { border-color: var(--critical); }
 
 /* Start page: who is signed in, and the settings in the hub */
-.account-corner { display: flex; align-items: center; gap: 6px; margin-left: auto; }
-.account-corner__user { font-size: 0.85rem; }
-.account-corner__settings { display: inline-flex; padding: 7px; border-radius: 999px; color: var(--text-secondary); }
-.account-corner__settings:hover { color: var(--text-primary); background: var(--surface-1); }
+.account-corner { margin-left: auto; min-width: 0; }
 
 /* Filter by category (as in Backen). */
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 16px; }
