@@ -347,6 +347,9 @@ fn RemovedOverview(
     }
 }
 
+/// GitHub allows no longer names for tokens.
+const MAX_TOKEN_NAME: usize = 40;
+
 /// A personal access link: the person's own token and a suggestion for their
 /// username. The tokens do not expire, so the link names no day.
 #[component]
@@ -366,11 +369,21 @@ pub fn AccessLinkForm(
         };
         access_link(&grant, &base)
     });
-    // GitHub fills in its form from the address; only the repository is left to choose.
-    let create = format!(
-        "https://github.com/settings/personal-access-tokens/new?target_name={}&expires_in=none&contents=write",
-        app.repo_owner
-    );
+    // GitHub fills in its form from the address; it has no parameter for the
+    // repository, so that step stands out below.
+    let create = move || {
+        let name: String = person.with(|p| p.trim().chars().take(MAX_TOKEN_NAME).collect());
+        let encode = |text: &str| String::from(js_sys::encode_uri_component(text));
+        let mut url = format!(
+            "https://github.com/settings/personal-access-tokens/new?target_name={}&expires_in=none&contents=write",
+            app.repo_owner
+        );
+        if !name.is_empty() {
+            url +=
+                &format!("&name={}&description={}", encode(&name), encode(&format!("Zugang zu den Apps für {name}")));
+        }
+        url
+    };
     view! {
         <section class="card stack">
             <h2>"Zugangslink erstellen"</h2>
@@ -378,28 +391,39 @@ pub fn AccessLinkForm(
                 "Jede Person bekommt einen eigenen Token. Mit dem Link legt sie einmal ihr Konto an, danach meldet sie "
                 "sich mit dem Passkey an."
             </p>
-            <ol class="steps">
-                <li>
-                    <a href=create target="_blank" rel="noopener noreferrer">"Token auf GitHub erstellen"</a>
-                    ": als Namen den der Person, dazu unter «Only select repositories» " <code>{app.repo_name}</code>
-                    " wählen. Vorausgefüllt sein sollten «No expiration» und «Contents: Read and write»."
-                </li>
-                <li>"Name und Token hier eintragen und den Link direkt an die Person schicken."</li>
-            </ol>
             <label class="field">
-                <span class="field__label">"Name der Person"</span>
+                <span class="field__label">"1. Name der Person"</span>
                 <input autocomplete="off" maxlength=MAX_PERSON_NAME.to_string() placeholder="z. B. anna"
                     prop:value=move || person.get() on:input=move |ev| person.set(event_target_value(&ev)) />
-                <span class="field__hint">"Vorschlag für den Benutzernamen, sie kann einen anderen wählen."</span>
+                <span class="field__hint">
+                    "Wird zum Namen des Tokens und zum Vorschlag für den Benutzernamen, sie kann einen anderen wählen."
+                </span>
             </label>
+            <div class="field">
+                <span class="field__label">"2. Token auf GitHub"</span>
+                <div>
+                    <a class="button" href=create target="_blank" rel="noopener noreferrer">"Token auf GitHub erstellen"</a>
+                </div>
+                <span>
+                    <strong>
+                        "Dort unter «Repository access» «Only select repositories» und nur " <code>{app.repo_name}</code>
+                        " wählen."
+                    </strong>
+                    " GitHub kann das nicht vorausfüllen. Ohne diesen Schritt könnte die Person in allen deinen "
+                    "Repositories schreiben."
+                </span>
+                <span class="field__hint">
+                    "Vorausgefüllt sind Name, «No expiration» und «Contents: Read and write»."
+                </span>
+            </div>
             <label class="field">
-                <span class="field__label">"Token"</span>
+                <span class="field__label">"3. Token hier einfügen"</span>
                 <input type="password" autocomplete="off" spellcheck="false"
                     placeholder=if cfg!(debug_assertions) { "Entwicklung: dev" } else { "github_pat_…" }
                     prop:value=move || token.get() on:input=move |ev| token.set(event_target_value(&ev)) />
             </label>
             <Show when=move || token.with(|t| !t.trim().is_empty())>
-                <CopyField label="Zugangslink" value=link share_title="Zugang zu den Apps".to_owned() />
+                <CopyField label="4. Zugangslink, direkt an die Person schicken" value=link share_title="Zugang zu den Apps".to_owned() />
                 <p class="muted">
                     "Der Link enthält den Token: nicht in Gruppen oder öffentlich teilen. Er gilt, bis du den Token auf "
                     "GitHub löschst."
