@@ -42,22 +42,13 @@
 /* Phones: closer together, so three long words fit beside each other in a card. */
 @media (max-width: 600px) { .tab { padding-inline: clamp(5px, 6.5vw - 15px, 14px); } }
 
-/* The header holds the name, undo, saving and the person; the main tabs are
-   below, at the bottom of the screen. A long name is cut off, never wrapped. */
+/* The header is the same on every screen: the name at the left; undo, saving
+   and the person's picture together at the right. A long name is cut off,
+   never wrapped. The main tabs are below, at the bottom of the screen. */
 .header:has(> .tabs) { flex-wrap: nowrap; }
-.header:has(> .tabs) > .header__title { min-width: 0; }
+.header:has(.header__status) > .header__title { width: 100%; min-width: 0; }
 .header__status { flex: none; }
-/* In narrow windows there is room for the picture only. */
-@media (max-width: 900px) {
-  .header__status .account-link__name { display: none; }
-  .header:has(> .tabs) > .header__title { width: 100%; }
-}
-/* On wide screens undo and saving stand beside the name, the person at the very right. */
-@media (min-width: 901px) {
-  .header:has(.header__status) { justify-content: flex-start; gap: 8px; }
-  .header:has(.header__status) > .header__title, .header > .header__title > .header__status { display: contents; }
-  .header__status > .account-link { order: 2; flex: none; margin-left: auto; }
-}
+.header__status .account-link__name { display: none; }
 
 /* On every screen the main tabs sit centred at the bottom and stay there, each
    only as wide as its word. On touch screens they are hidden while typing, so
