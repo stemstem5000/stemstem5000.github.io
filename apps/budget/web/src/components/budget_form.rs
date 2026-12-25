@@ -314,7 +314,7 @@ fn CategoryCard(editor: BudgetDraft, id: String) -> impl IntoView {
                         <span class="field__label">"Total / Monat"</span>
                         <span class="category__total">
                             {move || format_chf(total.get().0)}
-                            <span class="muted">" · " {move || format_percent(total.get().1)}</span>
+                            <span class="muted"><span class="category__dot">" · "</span>{move || format_percent(total.get().1)}</span>
                         </span>
                     </div>
                 </Show>
