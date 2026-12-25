@@ -46,9 +46,9 @@
 .slides { display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
 .slides::-webkit-scrollbar { display: none; }
 .slide { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; }
-/* As high as the view shown. */
-.slides--fit { align-items: flex-start; transition: height 0.25s ease-out; }
-@media (prefers-reduced-motion: reduce) { .slides--fit { transition: none; } }
+/* The frame is as high as the view shown; while swiping, in between (slides.rs). */
+.slides-frame { overflow: hidden; }
+.slides--fit { align-items: flex-start; }
 
 /* Recipes as large cards (card_size.rs): one in a row on phones, else as many as fit. */
 .meal-grid.meal-grid--large { grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 16px; }
@@ -73,37 +73,19 @@
    they do not ride on top of the keyboard. Dialogs are in the top layer and
    cover them.
    The bar is frosted glass one step lighter than the cards, with a clear edge
-   and shadow. Only right around it the content blurs and fades into the page;
-   beside it the content stays clear. Glass and halo are layers of their own:
-   blur on the bar itself would keep the halo from seeing the page. */
+   and shadow. Around it the content stays clear, as in the apps of the iPhone. */
 .header > .tabs {
-  --tabbar-bg: rgba(252, 252, 251, 0.78);
+  --tabbar-bg: rgba(252, 252, 251, 0.84);
   --tabbar-edge: rgba(11, 11, 11, 0.14);
   --tabbar-chosen: rgba(11, 11, 11, 0.08);
   position: fixed; z-index: 20; left: 8px; right: 8px;
   bottom: calc(8px + env(safe-area-inset-bottom));
   display: flex; gap: 2px; width: max-content; max-width: calc(100vw - 16px); margin-inline: auto;
-  background: none;
-  border-color: var(--tabbar-edge);
-}
-.header > .tabs::before, .header > .tabs::after { content: ""; position: absolute; pointer-events: none; }
-.header > .tabs::before {
-  z-index: -1; inset: 0; border-radius: inherit;
   background: var(--tabbar-bg);
   -webkit-backdrop-filter: blur(20px) saturate(180%);
   backdrop-filter: blur(20px) saturate(180%);
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.1);
-}
-.header > .tabs::after {
-  z-index: -2; inset: -28px;
-  background: color-mix(in srgb, var(--page) 60%, transparent);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-  /* Soft on all four sides. */
-  -webkit-mask: linear-gradient(to right, transparent, #000 36px calc(100% - 36px), transparent), linear-gradient(to bottom, transparent, #000 28px calc(100% - 28px), transparent);
-  -webkit-mask-composite: source-in;
-  mask: linear-gradient(to right, transparent, #000 36px calc(100% - 36px), transparent), linear-gradient(to bottom, transparent, #000 28px calc(100% - 28px), transparent);
-  mask-composite: intersect;
+  border-color: var(--tabbar-edge);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14), 0 1px 3px rgba(0, 0, 0, 0.08);
 }
 /* As on the iPhone: a drawing above the name; the chosen one in the app's colour on a quiet ground. */
 .header > .tabs .tab { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 48px; padding: 7px 22px 6px; font-size: 0.7rem; font-weight: 550; line-height: 1.3; color: var(--text-primary); }
@@ -121,11 +103,11 @@
 }
 @media (prefers-color-scheme: dark) {
   .header > .tabs {
-    --tabbar-bg: rgba(46, 46, 44, 0.78);
+    --tabbar-bg: rgba(46, 46, 44, 0.84);
     --tabbar-edge: rgba(255, 255, 255, 0.16);
     --tabbar-chosen: rgba(0, 0, 0, 0.38);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
   }
-  .header > .tabs::before { box-shadow: 0 -2px 24px rgba(0, 0, 0, 0.6), 0 6px 24px rgba(0, 0, 0, 0.5); }
 }
 
 /* Who is signed in, above the cards of the start page. */

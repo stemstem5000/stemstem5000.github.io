@@ -266,7 +266,14 @@ input:disabled { opacity: 0.5; }
 .pie__legend li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto 52px; gap: 10px; align-items: center; padding-bottom: 8px; border-bottom: 1px solid var(--grid); }
 .pie__legend-value { font-weight: 600; font-variant-numeric: tabular-nums; }
 .pie__legend-share { color: var(--text-secondary); text-align: right; font-variant-numeric: tabular-nums; }
-@media (max-width: 700px) { .pie { grid-template-columns: 1fr; } }
+/* Below each other: a smaller ring, so it is not much higher than the flow diagram beside it. */
+@media (max-width: 700px) {
+  .pie { grid-template-columns: 1fr; gap: 14px; }
+  .pie__svg { height: 230px; }
+  .pie__center-value { font-size: 1.2rem; }
+  .pie__legend { gap: 6px; }
+  .pie__legend li { padding-bottom: 6px; }
+}
 
 /* Budget wizard */
 .field__hint { font-size: 0.78rem; color: var(--text-secondary); line-height: 1.35; }

@@ -7,9 +7,6 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
 use web_sys::{Element, HtmlElement, ResizeObserver, ScrollBehavior, ScrollToOptions};
 
-/// How long the slides stand still before their height follows the one shown.
-const SETTLED_MS: u64 = 120;
-
 /// Keeps the `count` slides in `slides` (each `width` wide) and the chosen one `active`
 /// together. Returns the handler for the scroll event of `slides`.
 pub fn follow_slides(
@@ -74,36 +71,36 @@ pub fn follow_slides(
     on_scroll
 }
 
-/// `count` views of different heights to swipe through. The row is as high as the view
-/// shown; it changes its height only once the slides stand still, so the swipe is not disturbed.
+/// `count` views of different heights to swipe through. The frame around them is as high as
+/// the view shown; on the way to the next one its height goes along with the finger. The row
+/// itself stays as high as the highest view: if it changes while gliding, Safari on iOS
+/// glides past the view and jumps back.
 #[component]
 pub fn Slides(active: RwSignal<usize>, count: usize, slide: impl Fn(usize) -> AnyView + 'static) -> impl IntoView {
     let row = NodeRef::<Div>::new();
+    let frame = NodeRef::<Div>::new();
     let width = RwSignal::new(0.0);
     let follow = follow_slides(active, count, row, width.into());
     let fit = move || {
         let Some(row) = row.try_get_untracked().flatten() else { return };
-        let shown = active.get_untracked() as u32;
-        let height = row.children().item(shown).map_or(0, |s| s.unchecked_into::<HtmlElement>().offset_height());
-        if height > 0 {
-            let _ = HtmlElement::style(&row).set_property("height", &format!("{height}px"));
+        let slide_width = f64::from(row.client_width());
+        if slide_width <= 0.0 {
+            return;
+        }
+        // Beyond the first and the last one it only bounces.
+        let place = (f64::from(row.scroll_left()) / slide_width).clamp(0.0, count.saturating_sub(1) as f64);
+        let slides = row.children();
+        let height_of = |index: f64| {
+            slides.item(index as u32).map_or(0.0, |s| f64::from(s.unchecked_into::<HtmlElement>().offset_height()))
+        };
+        let (before, after) = (height_of(place.floor()), height_of(place.ceil()));
+        let height = before + (after - before) * place.fract();
+        if height > 0.0
+            && let Some(frame) = frame.try_get_untracked().flatten()
+        {
+            let _ = HtmlElement::style(&frame).set_property("height", &format!("{height:.1}px"));
         }
     };
-    let waiting = StoredValue::new(None::<TimeoutHandle>);
-    let stop_waiting = move || {
-        if let Some(handle) = waiting.try_update_value(Option::take).flatten() {
-            handle.clear();
-        }
-    };
-    let fit_when_settled = move || {
-        stop_waiting();
-        let handle = set_timeout_with_handle(fit, std::time::Duration::from_millis(SETTLED_MS)).ok();
-        waiting.set_value(handle);
-    };
-    Effect::new(move |_| {
-        active.track();
-        fit_when_settled();
-    });
 
     // The width of the row and the height of what is in the slides.
     let observer = StoredValue::new_local(None::<(ResizeObserver, Closure<dyn Fn()>)>);
@@ -116,7 +113,7 @@ pub fn Slides(active: RwSignal<usize>, count: usize, slide: impl Fn(usize) -> An
                 if width.try_get_untracked().is_some_and(|before| before != now) {
                     width.set(now);
                 }
-                fit_when_settled();
+                fit();
             }
         });
         if let Ok(resize) = ResizeObserver::new(callback.as_ref().unchecked_ref()) {
@@ -129,7 +126,6 @@ pub fn Slides(active: RwSignal<usize>, count: usize, slide: impl Fn(usize) -> An
         }
     });
     on_cleanup(move || {
-        stop_waiting();
         observer.try_update_value(|stored| {
             if let Some((resize, _)) = stored.take() {
                 resize.disconnect();
@@ -139,11 +135,13 @@ pub fn Slides(active: RwSignal<usize>, count: usize, slide: impl Fn(usize) -> An
 
     let on_scroll = move |ev| {
         follow(ev);
-        fit_when_settled();
+        fit();
     };
     view! {
-        <div class="slides slides--fit" node_ref=row on:scroll=on_scroll>
-            {(0..count).map(|i| view! { <div class="slide">{slide(i)}</div> }).collect_view()}
+        <div class="slides-frame" node_ref=frame>
+            <div class="slides slides--fit" node_ref=row on:scroll=on_scroll>
+                {(0..count).map(|i| view! { <div class="slide">{slide(i)}</div> }).collect_view()}
+            </div>
         </div>
     }
 }
