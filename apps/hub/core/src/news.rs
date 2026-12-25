@@ -17,6 +17,13 @@ pub const NEWS: &[News] = &[
     News {
         date: "2026-12-25",
         app: "Alle Apps",
+        title: "Die Reiter sind jetzt immer unten",
+        text: "Auch am Computer wechselst du die Ansicht jetzt unten in der Mitte, wie am Telefon. Die Leiste ist nur so breit, \
+               wie sie sein muss.",
+    },
+    News {
+        date: "2026-12-25",
+        app: "Alle Apps",
         title: "Oben rechts siehst du, wer angemeldet ist",
         text: "Dort steht dein Profilbild oder dein Anfangsbuchstabe. Tippst du darauf, kommst du zu deinem Konto. Im Menü \
                links führt das Home-Logo neben den anderen Apps zur Startseite aller Apps.",

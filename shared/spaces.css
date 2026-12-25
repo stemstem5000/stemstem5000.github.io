@@ -36,63 +36,62 @@
    marker jumping to the new tab first and then back. */
 .tab { -webkit-tap-highlight-color: transparent; }
 
-/* The main tabs have two places only: at the right of the header, or at the
-   bottom of the screen where the header is too narrow for both. They never
-   wrap onto a second line; a long name is cut off instead. */
+/* The header holds the name, undo, saving and the person; the main tabs are
+   below, at the bottom of the screen. A long name is cut off, never wrapped. */
 .header:has(> .tabs) { flex-wrap: nowrap; }
 .header:has(> .tabs) > .header__title { min-width: 0; }
-.header > .tabs, .header__status { flex: none; }
-/* Beside undo, saving and the tabs there is room for the picture only, except on wide screens. */
-@media (max-width: 1200px) { .header__status .account-link__name { display: none; } }
-/* With the tabs in the header, the person still stands at its very right. */
+.header__status { flex: none; }
+/* In narrow windows there is room for the picture only. */
+@media (max-width: 900px) {
+  .header__status .account-link__name { display: none; }
+  .header:has(> .tabs) > .header__title { width: 100%; }
+}
+/* On wide screens undo and saving stand beside the name, the person at the very right. */
 @media (min-width: 901px) {
   .header:has(.header__status) { justify-content: flex-start; gap: 8px; }
   .header:has(.header__status) > .header__title, .header > .header__title > .header__status { display: contents; }
-  .header:has(.header__status) > .tabs { order: 1; margin-left: auto; }
-  .header__status > .account-link { order: 2; flex: none; margin-left: 4px; }
-  .header:not(:has(> .tabs)) .header__status > .account-link { margin-left: auto; }
+  .header__status > .account-link { order: 2; flex: none; margin-left: auto; }
 }
 
-/* Phones, tablets and narrow windows: the main tabs sit at the bottom of the
-   screen and stay there, in reach of the thumb. On touch screens they are hidden
-   while typing, so they do not ride on top of the keyboard. Dialogs are in the
-   top layer and cover them.
+/* On every screen the main tabs sit centred at the bottom and stay there, each
+   only as wide as its word. On touch screens they are hidden while typing, so
+   they do not ride on top of the keyboard. Dialogs are in the top layer and
+   cover them.
    The bar is frosted glass one step lighter than the cards, with a clear edge
    and shadow, and the content fades out into the page before it reaches the
    bar, so cards and tables never run visibly through or below it. */
-@media (max-width: 900px) {
-  .header:has(> .tabs) > .header__title { width: 100%; }
-  .header > .tabs {
-    --tabbar-bg: rgba(252, 252, 251, 0.78);
-    --tabbar-edge: rgba(11, 11, 11, 0.14);
-    position: fixed; z-index: 20; left: 8px; right: 8px;
-    bottom: calc(8px + env(safe-area-inset-bottom));
-    width: max-content; margin-inline: auto;
-    background: var(--tabbar-bg);
-    -webkit-backdrop-filter: blur(20px) saturate(180%);
-    backdrop-filter: blur(20px) saturate(180%);
-    border-color: var(--tabbar-edge);
-    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.1);
-  }
-  .header > .tabs .tab { padding-top: 10px; padding-bottom: 10px; }
-  .app:has(.header > .tabs) { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
-  /* Reaches 200px below the viewport: in Safari the page also scrolls under
-     the floating address bar, below the bottom edge of fixed elements. */
-  .app:has(.header > .tabs)::after {
-    content: ""; position: fixed; z-index: 19; left: 0; right: 0; bottom: -200px;
-    height: calc(296px + env(safe-area-inset-bottom));
-    background: linear-gradient(to bottom, transparent, var(--page) 56px);
-    pointer-events: none;
-  }
+.header > .tabs {
+  --tabbar-bg: rgba(252, 252, 251, 0.78);
+  --tabbar-edge: rgba(11, 11, 11, 0.14);
+  position: fixed; z-index: 20; left: 8px; right: 8px;
+  bottom: calc(8px + env(safe-area-inset-bottom));
+  display: flex; width: max-content; max-width: calc(100vw - 16px); margin-inline: auto;
+  background: var(--tabbar-bg);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  border-color: var(--tabbar-edge);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.1);
 }
+.header > .tabs .tab { flex: none; padding: 10px 14px; white-space: nowrap; }
+.app:has(.header > .tabs) { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+/* Reaches 200px below the viewport: in Safari the page also scrolls under
+   the floating address bar, below the bottom edge of fixed elements. */
+.app:has(.header > .tabs)::after {
+  content: ""; position: fixed; z-index: 19; left: 0; right: 0; bottom: -200px;
+  height: calc(296px + env(safe-area-inset-bottom));
+  background: linear-gradient(to bottom, transparent, var(--page) 56px);
+  pointer-events: none;
+}
+/* Phones: closer together, so five tabs fit side by side. */
 @media (max-width: 600px) {
-  .header > .tabs { width: auto; }
+  .header > .tabs { gap: 2px; }
+  .header > .tabs .tab { padding-inline: clamp(4px, 4.5vw - 9px, 14px); }
 }
-@media (max-width: 900px) and (pointer: coarse) {
+@media (pointer: coarse) {
   body:has(input:focus, textarea:focus, select:focus) .header > .tabs,
   body:has(input:focus, textarea:focus, select:focus) .app::after { display: none; }
 }
-@media (max-width: 900px) and (prefers-color-scheme: dark) {
+@media (prefers-color-scheme: dark) {
   .header > .tabs {
     --tabbar-bg: rgba(46, 46, 44, 0.78);
     --tabbar-edge: rgba(255, 255, 255, 0.16);

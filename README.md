@@ -41,6 +41,7 @@ In allen Apps gelten dieselben Regeln, eigene Reiter gibt es, wo sie sinnvoll si
 - Rechnet eine App etwas aus, steht «Übersicht» vorne, sonst die Sache selbst («Gerichte», «Rezepte», «Liste»).
 - «Plan» ist, was man sich vornimmt: Beträge in Budget und Finanzen, die Gerichte der Woche in Kochen.
 - Bei lokalen Dateien steht «Versionen» am Schluss. Gibt es nur einen Reiter, fällt die Reihe weg (Backen online).
+- Die Hauptreiter sind auf jedem Bildschirm unten in der Mitte, jeder nur so breit wie sein Wort (`shared/spaces.css`).
 - «Einstellungen» ist kein Reiter, sondern eine Seite: das Zahnrad neben dem Namen für den offenen Bereich (Leute, Name,
   Kopie, Löschen). «Konto» ist eine eigene Seite: oben rechts das Bild der angemeldeten Person, ohne Konto ein Zahnrad. Was zum Inhalt einer App gehört, bekommt einen eigenen Namen («Vorgaben», «Läden»).
 
