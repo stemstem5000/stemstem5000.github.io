@@ -133,7 +133,7 @@ fn migration_turns_the_emergency_fund_into_a_cash_asset_also_in_past_years() {
 
 #[test]
 fn migration_keeps_all_totals_unchanged() {
-    let evaluation = evaluate_plan(&migrated(), CalendarDate::new(2026, 11));
+    let evaluation = evaluate_plan(&migrated(), CalendarDate::new(2026, 11, 1));
     assert_eq!(evaluation.summary.wealth.current, 30_000.0);
     assert_eq!(evaluation.summary.wealth.current_invested, 20_000.0);
     assert_eq!(evaluation.projection.rows[0].total, 25_000.0); // 2025: 15'000 + 10'000 as before
@@ -236,4 +236,15 @@ fn the_former_setting_for_cash_is_ignored() {
     let mut raw = serde_json::to_value(common::test_plan()).unwrap();
     raw["assumptions"]["cashCountsForRetirement"] = json!(true);
     assert_eq!(validate_plan_value(raw).unwrap(), common::test_plan());
+}
+
+#[test]
+fn the_contribution_day_is_only_written_if_there_is_one() {
+    let mut plan = common::test_plan();
+    let write = |plan: &FinancialPlan| serialize_document(&create_document("Anna", plan.clone(), "", "2026-12-25T10:00:00Z"));
+    assert!(!write(&plan).contains("contributionDay"));
+    plan.assets[1].contribution_day = Some(25.0);
+    let text = write(&plan);
+    assert!(text.contains("\"contributionDay\": 25\n") || text.contains("\"contributionDay\": 25,"));
+    assert_eq!(parse_document(&text, "Anna.json", "2026-12-25T10:00:00Z").unwrap().revisions[0].plan, plan);
 }

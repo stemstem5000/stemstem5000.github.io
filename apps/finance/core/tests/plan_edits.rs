@@ -120,8 +120,8 @@ fn close_year_with_records_the_entered_values_and_takes_them_as_new_balances() {
 #[test]
 fn year_is_over_once_the_calendar_year_has_passed() {
     let plan = test_plan();
-    assert!(!year_is_over(&plan, CalendarDate::new(2026, 12)));
-    assert!(year_is_over(&plan, CalendarDate::new(2027, 1)));
+    assert!(!year_is_over(&plan, CalendarDate::new(2026, 12, 1)));
+    assert!(year_is_over(&plan, CalendarDate::new(2027, 1, 1)));
 }
 
 #[test]

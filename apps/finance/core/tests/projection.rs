@@ -35,19 +35,19 @@ fn simple_plan() -> FinancialPlan {
 }
 
 /// December 2026: one contribution month left.
-const AS_OF: CalendarDate = CalendarDate { year: 2026, month: 12 };
+const AS_OF: CalendarDate = CalendarDate { year: 2026, month: 12, day: 1 };
 
 #[test]
 fn remaining_months_count_the_running_month() {
-    assert_eq!(remaining_contribution_months(CalendarDate::new(2026, 1), 2026), 12);
-    assert_eq!(remaining_contribution_months(CalendarDate::new(2026, 11), 2026), 2);
-    assert_eq!(remaining_contribution_months(CalendarDate::new(2026, 12), 2026), 1);
+    assert_eq!(remaining_contribution_months(CalendarDate::new(2026, 1, 1), 2026), 12);
+    assert_eq!(remaining_contribution_months(CalendarDate::new(2026, 11, 1), 2026), 2);
+    assert_eq!(remaining_contribution_months(CalendarDate::new(2026, 12, 1), 2026), 1);
 }
 
 #[test]
 fn remaining_months_outside_the_current_year() {
-    assert_eq!(remaining_contribution_months(CalendarDate::new(2025, 6), 2026), 12);
-    assert_eq!(remaining_contribution_months(CalendarDate::new(2027, 6), 2026), 0);
+    assert_eq!(remaining_contribution_months(CalendarDate::new(2025, 6, 1), 2026), 12);
+    assert_eq!(remaining_contribution_months(CalendarDate::new(2027, 6, 1), 2026), 0);
 }
 
 #[test]
@@ -93,7 +93,7 @@ fn reports_an_unmet_pension_goal() {
 
 #[test]
 fn empty_plan_evaluates_to_zero_and_passes_all_checks() {
-    let evaluation = evaluate_plan(&create_empty_plan(2026), CalendarDate::new(2026, 11));
+    let evaluation = evaluate_plan(&create_empty_plan(2026), CalendarDate::new(2026, 11, 1));
     assert_eq!(evaluation.projection.rows.len(), 30);
     assert_eq!(evaluation.projection.target_wealth, 0.0);
     assert_eq!(evaluation.summary.wealth.current, 0.0);
@@ -155,7 +155,7 @@ fn the_extra_monthly_saving_closes_the_gap() {
 
 #[test]
 fn projects_unit_prices_to_retirement() {
-    let summary = evaluate_plan(&common::test_plan(), CalendarDate::new(2026, 12)).summary;
+    let summary = evaluate_plan(&common::test_plan(), CalendarDate::new(2026, 12, 1)).summary;
     let krypto = summary.assets.iter().find(|a| a.asset_id == "krypto").unwrap();
     assert_close(krypto.unit_price_at_retirement.unwrap(), 80_000.0 * 1.1f64.powi(30), 6);
     assert_eq!(summary.assets[0].unit_price_at_retirement, None);
@@ -371,4 +371,23 @@ fn milestones_name_the_first_year_of_each_round_sum() {
     assert_eq!(wealth_milestones(&totals), expected);
     assert_eq!(wealth_milestones(&[80_000.0, 90_000.0]), vec![]);
     assert_eq!(wealth_milestones(&[]), vec![]);
+}
+
+#[test]
+fn a_contribution_already_paid_in_this_month_is_not_added_again() {
+    let mut plan = simple_plan();
+    let estimate = |plan: &FinancialPlan, month, day| {
+        project_wealth(plan, CalendarDate::new(2026, month, day)).rows[0].balances["a"]
+    };
+    assert_eq!(estimate(&plan, 12, 31), 1100.0);
+    plan.assets[0].contribution_day = Some(25.0);
+    assert_eq!(estimate(&plan, 12, 24), 1100.0);
+    assert_eq!(estimate(&plan, 12, 25), 1000.0);
+    // The 31st is the last day in shorter months.
+    plan.assets[0].contribution_day = Some(31.0);
+    assert_eq!(estimate(&plan, 2, 27), 1000.0 + 11.0 * 100.0);
+    assert_eq!(estimate(&plan, 2, 28), 1000.0 + 10.0 * 100.0);
+    // Other years are not touched by the day.
+    assert_eq!(remaining_contributions(&plan.assets[0], CalendarDate::new(2025, 6, 31), 2026), 12);
+    assert_eq!(remaining_contributions(&plan.assets[0], CalendarDate::new(2027, 6, 31), 2026), 0);
 }

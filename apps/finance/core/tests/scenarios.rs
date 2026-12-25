@@ -3,7 +3,7 @@ mod common;
 use common::{assert_close, asset, test_plan};
 use finanzapp_core::*;
 
-const JANUARY: CalendarDate = CalendarDate { year: 2026, month: 1 };
+const JANUARY: CalendarDate = CalendarDate { year: 2026, month: 1, day: 1 };
 
 /// Age 70, lives off `balance` alone: 1000 a month, no inflation.
 fn retired(balance: f64, rate: f64, until: f64) -> FinancialPlan {

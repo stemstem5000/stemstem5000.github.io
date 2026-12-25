@@ -10,10 +10,10 @@ pub fn window() -> web_sys::Window {
     web_sys::window().expect("running in a browser")
 }
 
-/// Today's month in local time, as "today" for the calculation.
+/// Today's date in local time, as "today" for the calculation.
 pub fn today() -> CalendarDate {
     let now = Date::new_0();
-    CalendarDate::new(now.get_full_year() as i32, now.get_month() + 1)
+    CalendarDate::new(now.get_full_year() as i32, now.get_month() + 1, now.get_date())
 }
 
 /// The current moment as ISO 8601 in UTC, e.g. `2026-12-14T10:00:00.000Z`.

@@ -68,6 +68,7 @@ fn asset(id: String, name: &str, category: AssetCategory, savings: &SavingsAnswe
         category,
         balance: savings.balance,
         monthly_contribution: savings.monthly_contribution,
+        contribution_day: None,
         expected_return: savings.expected_return,
         unit_price: None,
         risk: None,

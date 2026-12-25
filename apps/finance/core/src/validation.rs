@@ -54,6 +54,7 @@ const RATE: Range = Range { min: -1.0, max: 10.0, integer: false, unit: Unit::Pe
 const SHARE: Range = Range { min: 0.0, max: 10.0, integer: false, unit: Unit::Percent };
 const YEAR: Range = Range { min: MIN_YEAR, max: MAX_YEAR, integer: true, unit: Unit::Plain };
 const AMOUNT: Range = Range { min: 0.0, max: MAX_AMOUNT, integer: false, unit: Unit::Plain };
+const CONTRIBUTION_DAY: Range = Range { min: 1.0, max: 31.0, integer: true, unit: Unit::Plain };
 const CONTRIBUTION: Range = Range { min: -MAX_AMOUNT, max: MAX_AMOUNT, integer: false, unit: Unit::Plain };
 
 fn show(value: f64, unit: Unit) -> String {
@@ -97,6 +98,11 @@ impl Issues {
         }
         trimmed.to_owned()
     }
+}
+
+/// Whether contributions can be paid in on this day of the month.
+pub(crate) fn is_contribution_day(day: f64) -> bool {
+    day.fract() == 0.0 && (CONTRIBUTION_DAY.min..=CONTRIBUTION_DAY.max).contains(&day)
 }
 
 /// Checks a plan and returns it normalized (ids and names trimmed).
@@ -190,6 +196,9 @@ pub(crate) fn check_plan(plan: &FinancialPlan, prefix: &str, issues: &mut Issues
         out.name = issues.text(at("name"), &out.name, 100);
         issues.number(at("balance"), asset.balance, &CHF);
         issues.number(at("monthlyContribution"), asset.monthly_contribution, &CHF);
+        if let Some(day) = asset.contribution_day {
+            issues.number(at("contributionDay"), day, &CONTRIBUTION_DAY);
+        }
         issues.number(at("expectedReturn"), asset.expected_return, &RATE);
         if let Some(price) = asset.unit_price {
             if !price.is_finite() {
@@ -298,6 +307,7 @@ pub fn describe_path(plan: &FinancialPlan, path: &str) -> String {
                 "category" => "Kategorie",
                 "balance" => "Stand heute",
                 "monthlyContribution" => "Sparen / Monat",
+                "contributionDay" => "Einzahlungstag",
                 "expectedReturn" => "Rendite p.a.",
                 "risk" => "Schwankung",
                 "unitPrice" => "Kurs",

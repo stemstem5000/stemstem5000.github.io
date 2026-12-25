@@ -15,6 +15,13 @@ pub struct News {
 /// Newest first.
 pub const NEWS: &[News] = &[
     News {
+        date: "2026-12-25",
+        app: "Finanzen",
+        title: "Einzahlungstag pro Anlage",
+        text: "Unter «Plan» kannst du bei jeder Anlage, in die du sparst, den Tag im Monat eintragen, an dem deine Einzahlung \
+               ankommt. Ab diesem Tag zählt sie im laufenden Monat als einbezahlt und nicht mehr als Gewinn.",
+    },
+    News {
         date: "2026-12-24",
         app: "Finanzen",
         title: "Crash früher oder später?",

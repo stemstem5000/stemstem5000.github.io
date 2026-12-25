@@ -3,7 +3,7 @@ mod common;
 use common::{assert_close, asset, snapshot, test_plan};
 use finanzapp_core::*;
 
-const JANUARY: CalendarDate = CalendarDate { year: 2026, month: 1 };
+const JANUARY: CalendarDate = CalendarDate { year: 2026, month: 1, day: 1 };
 
 /// Age 70 in 2026; needs 4000, gets 13 × 1200 AHV (1300 on average) and 1700 PK, so 1000 a month from the assets.
 fn retired(balance: f64, rate: f64, inflation: f64, until: f64) -> FinancialPlan {
@@ -162,7 +162,7 @@ fn withdrawals_are_taken_in_proportion_and_cash_stays_as_a_reserve() {
 #[test]
 fn the_current_year_only_takes_the_months_to_come() {
     let plan = retired(60_000.0, 0.0, 0.0, 95.0);
-    let december = evaluate_plan(&plan, CalendarDate::new(2026, 12)).drawdown.unwrap();
+    let december = evaluate_plan(&plan, CalendarDate::new(2026, 12, 1)).drawdown.unwrap();
     assert_close(december.rows[0].total, 59_000.0, 4);
 }
 
@@ -227,7 +227,7 @@ fn an_empty_hidden_field_does_not_block_retirement() {
 fn the_plan_notices_when_retirement_is_reached() {
     let mut plan = test_plan();
     assert_eq!(retirement_reached(&plan, JANUARY), None);
-    assert_eq!(retirement_reached(&plan, CalendarDate::new(2056, 1)), Some(2056));
+    assert_eq!(retirement_reached(&plan, CalendarDate::new(2056, 1, 1)), Some(2056));
     plan.assumptions.retirement_year = 2026.0;
     assert_eq!(retirement_reached(&plan, JANUARY), Some(2026));
     plan.assumptions.retirement_year = 205.0; // while typing 2056

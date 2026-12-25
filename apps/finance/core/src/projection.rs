@@ -91,6 +91,26 @@ pub fn remaining_contribution_months(as_of: CalendarDate, current_year: i32) -> 
     }
 }
 
+/// How many of this year's monthly contributions to `asset` are still outstanding. With a known
+/// day, this month's counts as paid in from that day on; without one, it is outstanding all month.
+pub fn remaining_contributions(asset: &Asset, as_of: CalendarDate, current_year: i32) -> u32 {
+    let months = remaining_contribution_months(as_of, current_year);
+    let is_paid = as_of.year == current_year
+        && asset.contribution_day.is_some_and(|day| {
+            f64::from(as_of.day) >= day.min(f64::from(days_in_month(as_of.year, as_of.month)))
+        });
+    months - u32::from(is_paid)
+}
+
+pub(crate) fn days_in_month(year: i32, month: u32) -> u32 {
+    match month {
+        2 if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    }
+}
+
 pub fn annual_contribution(asset: &Asset) -> f64 {
     asset.monthly_contribution * 12.0
 }
@@ -135,11 +155,12 @@ fn build_balance_rows(plan: &FinancialPlan, as_of: CalendarDate, unexpected: Gro
         })
         .collect();
 
-    let months = f64::from(remaining_contribution_months(as_of, current_year));
+    let outstanding =
+        |a: &Asset| f64::from(remaining_contributions(a, as_of, current_year)) * a.monthly_contribution;
     rows.push(BalanceRow {
         year: current_year,
         kind: RowKind::Estimate,
-        balances: balances_from(assets, |a| a.balance * growth(a, current_year) + months * a.monthly_contribution),
+        balances: balances_from(assets, |a| a.balance * growth(a, current_year) + outstanding(a)),
     });
 
     for year in current_year + 1..retirement_year {

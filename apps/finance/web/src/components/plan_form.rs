@@ -423,6 +423,10 @@ fn CalculationSettings(editor: PlanDraft) -> impl IntoView {
 
 const RETURN_INFO: &str = "Was du im Durchschnitt über viele Jahre realistisch erwartest, weder vorsichtig noch optimistisch: dein Base Case. Den schlechteren und den besseren Fall (Bear und Bull Case) rechnet die Übersicht unter «Szenarien» selbst, je nach Einstufung der Anlage.";
 
+const CONTRIBUTION_DAY_INFO: &str = "Der Tag im Monat, an dem deine Einzahlung ankommt, 1 bis 31. Ab diesem Tag zählt sie \
+    im laufenden Monat als einbezahlt und nicht als Gewinn; dein «Stand heute» sollte sie dann enthalten. Leer: Der laufende \
+    Monat zählt erst, wenn er vorbei ist.";
+
 #[component]
 fn AssetRow(editor: PlanDraft, id: String) -> impl IntoView {
     let draft = editor.draft;
@@ -491,6 +495,25 @@ fn AssetRow(editor: PlanDraft, id: String) -> impl IntoView {
         })
         }
     };
+    // Stays while a day is entered, so an invalid one is never hidden.
+    let has_savings = {
+        let id = id.clone();
+        Memo::new(move |_| {
+            draft.with(|p| {
+                let asset = p.assets.iter().find(|a| a.id == id);
+                asset.is_some_and(|a| a.monthly_contribution != 0.0 || a.contribution_day.is_some())
+            })
+        })
+    };
+    let contribution_day = {
+        let (value, on_change) = (read(|a| a.contribution_day), write(|a, v| a.contribution_day = v));
+        move || {
+            (working.get() && has_savings.get()).then(|| view! {
+            <NumberField label="Einzahlungstag" optional=true placeholder="z. B. 25" value error=err("contributionDay") path=path("contributionDay")
+                info=CONTRIBUTION_DAY_INFO on_change />
+        })
+        }
+    };
     let price = {
         let (value, on_change) = (read(|a| a.unit_price), write(|a, v| a.unit_price = v));
         move || {
@@ -551,6 +574,7 @@ fn AssetRow(editor: PlanDraft, id: String) -> impl IntoView {
             <NumberField label="Stand heute" unit="CHF" value=read(|a| Some(a.balance)) error=err("balance") path=path("balance")
                 on_change=write(|a, v| a.balance = v.unwrap_or(f64::NAN)) />
             {saving}
+            {contribution_day}
             <NumberField label="Rendite p.a." percent=true info=RETURN_INFO value=read(|a| Some(a.expected_return)) error=err("expectedReturn") path=path("expectedReturn")
                 on_change=write(|a, v| a.expected_return = v.unwrap_or(f64::NAN)) />
             {(!fixed).then(|| view! {

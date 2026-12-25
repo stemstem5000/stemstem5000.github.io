@@ -57,7 +57,8 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
   Anlagen. Unter «Projektion» der Weg dorthin: Vermögensentwicklung, Zuwachs pro Jahr (Sparen und
   Rendite), Weg zum Ziel als Kurve und alle Zahlen als zugeklappte Tabelle; im Ruhestand, wer den Bedarf deckt.
   Unter «Rendite» die erzielte Rendite aus der Historie (Modified Dietz), dazu das laufende Jahr bis heute: mit
-  den heutigen Ständen und den geplanten Sparraten der vergangenen Monate. In den Durchschnitt zählen nur
+  den heutigen Ständen und den geplanten Sparraten der vergangenen Monate. Mit dem optionalen «Einzahlungstag» pro
+  Anlage zählt auch der laufende Monat ab diesem Tag als einbezahlt, und die Einzahlungen werden danach gewichtet. In den Durchschnitt zählen nur
   abgeschlossene Jahre. Der Rahmen ist grün bei Gewinn über alle Jahre, rot bei Verlust.
 - **Ruhestand**: Unter «Plan» steht, ob man arbeitet oder pensioniert ist; derselbe Plan
   gilt für beides. Ist das Pensionierungsjahr erreicht, bietet die App das Umstellen an. Im

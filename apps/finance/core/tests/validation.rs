@@ -146,3 +146,14 @@ fn describe_path_numbers_assets_without_a_name() {
         "Historie 2024, Anlage «unbekannt» – Stand Ende Jahr"
     );
 }
+
+#[test]
+fn the_contribution_day_is_a_day_of_the_month_or_missing() {
+    let issues = |day| issue_paths(&with_changes(|p| p.assets[0].contribution_day = day));
+    for day in [None, Some(1.0), Some(31.0)] {
+        assert!(issues(day).is_empty(), "{day:?}");
+    }
+    for day in [0.0, 32.0, 2.5, f64::NAN] {
+        assert_eq!(issues(Some(day)), vec!["assets.0.contributionDay"], "{day}");
+    }
+}

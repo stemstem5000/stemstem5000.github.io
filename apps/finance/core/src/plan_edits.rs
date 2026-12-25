@@ -5,6 +5,7 @@ use crate::drawdown::{pensions_monthly, planned_withdrawals, withdrawal_monthly}
 use crate::emergency_fund::{emergency_fund_id, with_emergency_fund};
 use crate::pensions::{average_monthly_salary, estimated_ahv_monthly, estimated_pension_fund_monthly};
 use crate::plan::{Amounts, Asset, AssetCategory, Assumptions, CalendarDate, FinancialPlan, Phase, YearEndSnapshot};
+use crate::validation::is_contribution_day;
 use crate::wizard::DEFAULT_RETIREMENT_AGE;
 
 /// Common starting values for the general assumptions; users adjust them.
@@ -91,6 +92,7 @@ pub fn retire(plan: &mut FinancialPlan) {
     or(&mut a.target_replacement_rate, defaults.target_replacement_rate);
     for asset in &mut plan.assets {
         or(&mut asset.monthly_contribution, 0.0);
+        asset.contribution_day = asset.contribution_day.filter(|day| is_contribution_day(*day));
     }
     if a.monthly_net_salary > 0.0 {
         let need = (average_monthly_salary(a) * a.target_replacement_rate).round();
@@ -138,6 +140,7 @@ pub fn add_asset(plan: &mut FinancialPlan) {
         category: AssetCategory::Free,
         balance: 0.0,
         monthly_contribution: 0.0,
+        contribution_day: None,
         expected_return: 0.05,
         unit_price: None,
         risk: None,

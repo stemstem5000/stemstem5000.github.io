@@ -40,6 +40,7 @@ pub fn with_emergency_fund(mut plan: FinancialPlan) -> FinancialPlan {
         category: AssetCategory::Cash,
         balance: 0.0,
         monthly_contribution: 0.0,
+        contribution_day: None,
         expected_return: 0.0,
         unit_price: None,
         risk: None,

@@ -122,6 +122,10 @@ pub struct Asset {
     pub balance: f64,
     /// Planned contribution in CHF per month.
     pub monthly_contribution: f64,
+    /// Day of the month the contribution is paid in, 1 to 31 (in shorter months the last day);
+    /// None: unknown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contribution_day: Option<f64>,
     /// Expected annual return as a fraction, e.g. 0.07 for 7 %.
     pub expected_return: f64,
     /// Optional current unit price (e.g. BTC price) to project its development.
@@ -423,10 +427,12 @@ pub struct CalendarDate {
     pub year: i32,
     /// 1 = January … 12 = December.
     pub month: u32,
+    /// Day of the month, from 1.
+    pub day: u32,
 }
 
 impl CalendarDate {
-    pub fn new(year: i32, month: u32) -> Self {
-        Self { year, month }
+    pub fn new(year: i32, month: u32, day: u32) -> Self {
+        Self { year, month, day }
     }
 }

@@ -675,9 +675,10 @@ pub fn ReturnsView(performance: Performance) -> impl IntoView {
         <section class="card" class:card--gain=gained class:card--loss=lost>
             <h2>"Rendite" <Info about="Rendite">
                 "Erzielte Rendite aus der Historie, Beträge in CHF: Gewinn = Endstand − Anfangsstand − Einzahlungen, geteilt durch "
-                "Anfangsstand plus halbe Einzahlungen (sie fliessen übers Jahr verteilt). Der Durchschnitt verkettet die "
+                "Anfangsstand plus etwa die halben Einzahlungen (sie fliessen übers Jahr verteilt; mit Einzahlungstag genauer "
+                "gewichtet). Der Durchschnitt verkettet die "
                 "Jahresrenditen und ist damit unabhängig von der Höhe der Einzahlungen. Das laufende Jahr zählt mit den heutigen "
-                "Ständen aus «Plan» und den geplanten Sparraten bis jetzt; in den Durchschnitt kommt es erst, wenn es "
+                "Ständen aus «Plan» und den geplanten Sparraten bis jetzt (diesen Monat ab dem Einzahlungstag); in den Durchschnitt kommt es erst, wenn es "
                 "abgeschlossen ist. Der Rahmen ist grün bei Gewinn über alle Jahre und rot bei Verlust."
             </Info></h2>
             {body}

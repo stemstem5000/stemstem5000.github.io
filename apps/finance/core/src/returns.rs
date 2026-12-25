@@ -1,9 +1,13 @@
 //! Actual returns from the recorded history.
 //!
-//! A year's return uses the Modified Dietz method: contributions are assumed to
-//! flow in evenly over the year and therefore count half towards the capital:
+//! A year's return uses the Modified Dietz method: contributions count towards the
+//! capital for the share of the year they were invested:
 //!
-//!   rate = (end − start − contributions) / (start + contributions / 2)
+//!   rate = (end − start − contributions) / (start + contributions × share)
+//!
+//! They are assumed to flow in evenly over the year, so the share is one half. If the
+//! day of the month they are paid in is known, it is a bit more early in the month
+//! (54 % on the 1st) and a bit less late in it.
 //!
 //! The start balance is the previous year's end balance, so a year can only be
 //! evaluated if the year before it is recorded as well.
@@ -12,9 +16,9 @@
 //! what was paid in is estimated from the planned savings.
 
 use crate::math::sum;
-use crate::plan::{Amounts, CalendarDate, FinancialPlan, YearEndSnapshot};
+use crate::plan::{Amounts, Asset, CalendarDate, FinancialPlan, YearEndSnapshot};
 use crate::plan_edits::planned_contributions;
-use crate::projection::remaining_contribution_months;
+use crate::projection::{days_in_month, remaining_contribution_months, remaining_contributions};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct YearResult {
@@ -62,11 +66,13 @@ struct Flows {
     start: f64,
     end: f64,
     contributions: f64,
+    /// The contributions, each for the share of the year it was invested.
+    invested: f64,
 }
 
-fn year_result(year: i32, Flows { start, end, contributions }: Flows) -> YearResult {
+fn year_result(year: i32, Flows { start, end, contributions, invested }: Flows) -> YearResult {
     let gain = end - start - contributions;
-    let capital = start + contributions / 2.0;
+    let capital = start + invested;
     YearResult { year, start, end, contributions, gain, rate: (capital > 0.0).then(|| gain / capital) }
 }
 
@@ -97,11 +103,30 @@ fn consecutive_pairs(history: &[YearEndSnapshot]) -> Vec<(&YearEndSnapshot, &Yea
     sorted.windows(2).filter(|w| w[1].year == w[0].year + 1).map(|w| (w[0], w[1])).collect()
 }
 
-fn flows_of(asset_id: &str, previous: &YearEndSnapshot, current: &YearEndSnapshot) -> Flows {
+/// The part of the year that has passed at the beginning of a day; 0 on January 1st.
+fn year_fraction(year: i32, month: u32, day: f64) -> f64 {
+    let days = f64::from(days_in_month(year, month));
+    (f64::from(month - 1) + (day.min(days) - 1.0) / days) / 12.0
+}
+
+/// The average share of the year (up to `until`, if it is still running) that the monthly
+/// contributions paid in so far were invested; one half if their day is unknown.
+fn invested_share(day: Option<f64>, year: i32, until: Option<CalendarDate>) -> f64 {
+    let end = until.map_or(1.0, |d| year_fraction(year, d.month, f64::from(d.day)));
+    let Some(day) = day.filter(|_| end > 0.0) else { return 0.5 };
+    let shares: Vec<f64> =
+        (1..=12).map(|month| (end - year_fraction(year, month, day)) / end).filter(|share| *share >= 0.0).collect();
+    if shares.is_empty() { 0.5 } else { sum(shares.iter().copied()) / shares.len() as f64 }
+}
+
+fn flows_of(asset: &Asset, previous: &YearEndSnapshot, current: &YearEndSnapshot, until: Option<CalendarDate>) -> Flows {
+    let value = |amounts: &Amounts| amounts.get(&asset.id).copied().unwrap_or(0.0);
+    let contributions = value(&current.contributions);
     Flows {
-        start: previous.balances.get(asset_id).copied().unwrap_or(0.0),
-        end: current.balances.get(asset_id).copied().unwrap_or(0.0),
-        contributions: current.contributions.get(asset_id).copied().unwrap_or(0.0),
+        start: value(&previous.balances),
+        end: value(&current.balances),
+        contributions,
+        invested: contributions * invested_share(asset.contribution_day, current.year, until),
     }
 }
 
@@ -118,13 +143,18 @@ fn running_year(plan: &FinancialPlan, as_of: CalendarDate) -> Option<YearEndSnap
     if !plan.assets.iter().any(|a| is_updated(&a.id, a.balance)) {
         return None;
     }
-    // The running month still counts as outstanding, as in the projection.
-    let passed = f64::from(12 - remaining_contribution_months(as_of, year)) / 12.0;
+    // What is outstanding in the projection is not paid in yet. The day only is about savings.
+    let retired = plan.assumptions.is_retired();
+    let passed = |a: &Asset| {
+        let outstanding =
+            if retired { remaining_contribution_months(as_of, year) } else { remaining_contributions(a, as_of, year) };
+        f64::from(12 - outstanding) / 12.0
+    };
     let planned = planned_contributions(plan);
     let contributions: Amounts = plan
         .assets
         .iter()
-        .map(|a| (a.id.clone(), if is_updated(&a.id, a.balance) { planned[&a.id] * passed } else { 0.0 }))
+        .map(|a| (a.id.clone(), if is_updated(&a.id, a.balance) { planned[&a.id] * passed(a) } else { 0.0 }))
         .collect();
     let balances = plan.assets.iter().map(|a| (a.id.clone(), a.balance)).collect();
     Some(YearEndSnapshot { year, balances, contributions })
@@ -135,6 +165,8 @@ pub fn compute_performance(plan: &FinancialPlan, as_of: CalendarDate) -> Perform
     let running_year = running.as_ref().map(|s| s.year);
     let history: Vec<YearEndSnapshot> = plan.history.iter().cloned().chain(running).collect();
     let pairs = consecutive_pairs(&history);
+    // A year that is over but not closed yet counts as a whole one.
+    let until = |year: i32| (Some(year) == running_year && as_of.year == year).then_some(as_of);
 
     let assets = plan
         .assets
@@ -144,7 +176,7 @@ pub fn compute_performance(plan: &FinancialPlan, as_of: CalendarDate) -> Perform
             name: asset.name.clone(),
             expected_return: asset.expected_return,
             summary: summarize(
-                pairs.iter().map(|(prev, cur)| year_result(cur.year, flows_of(&asset.id, prev, cur))).collect(),
+                pairs.iter().map(|(prev, cur)| year_result(cur.year, flows_of(asset, prev, cur, until(cur.year)))).collect(),
                 running_year,
             ),
         })
@@ -153,13 +185,14 @@ pub fn compute_performance(plan: &FinancialPlan, as_of: CalendarDate) -> Perform
     let total_years = pairs
         .iter()
         .map(|(prev, cur)| {
-            let flows: Vec<Flows> = plan.assets.iter().map(|a| flows_of(&a.id, prev, cur)).collect();
+            let flows: Vec<Flows> = plan.assets.iter().map(|a| flows_of(a, prev, cur, until(cur.year))).collect();
             year_result(
                 cur.year,
                 Flows {
                     start: sum(flows.iter().map(|f| f.start)),
                     end: sum(flows.iter().map(|f| f.end)),
                     contributions: sum(flows.iter().map(|f| f.contributions)),
+                    invested: sum(flows.iter().map(|f| f.invested)),
                 },
             )
         })
