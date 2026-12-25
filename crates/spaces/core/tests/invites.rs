@@ -150,8 +150,8 @@ fn a_space_lists_who_is_invited_until_they_are_in() {
     let key = pair(&store, &crypto, "berta", 2).public;
     let (kdf, (_, space_key)) = (random_key_params(&crypto), block_on(new_random_key(&crypto)).unwrap());
     let space = Space { id: ID.into(), key: space_key };
-    let anna = Member { id: "aaaaaaaaaaaaaaaa".into(), name: "anna".into(), key: None };
-    let berta = Member { id: "bbbbbbbbbbbbbbbb".into(), name: "berta".into(), key: Some(key.clone()) };
+    let anna = Member { id: "aaaaaaaaaaaaaaaa".into(), name: "anna".into(), key: None, picture: None };
+    let berta = Member { id: "bbbbbbbbbbbbbbbb".into(), name: "berta".into(), key: Some(key.clone()), picture: None };
     let base =
         block_on(create_space_with(&store, &crypto, &space, &kdf, "WG", Text("a".into()), vec![anna.clone()], NOW))
             .unwrap();

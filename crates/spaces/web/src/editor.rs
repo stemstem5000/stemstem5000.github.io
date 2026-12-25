@@ -348,6 +348,20 @@ impl<D: Doc> SpaceEditor<D> {
     /// this device, then saves once if the file lacks something, e.g. this
     /// person in the list of members.
     pub(crate) fn start(self, from_copy: bool, offline: bool) {
+        // Another profile picture belongs into the list of members, too.
+        let pictures = crate::pictures::changes();
+        Effect::new(move |before: Option<u32>| {
+            let now = pictures.get();
+            if before.is_some_and(|before| before != now) {
+                spawn_local(async move {
+                    let member = own_member().await;
+                    if self.member.try_set_value(member).is_none() {
+                        self.save().await;
+                    }
+                });
+            }
+            now
+        });
         spawn_local(async move {
             if from_copy {
                 self.load_latest().await;

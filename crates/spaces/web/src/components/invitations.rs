@@ -23,6 +23,7 @@ use crate::invites::{
     NewKey, Sender, Waiting, accept, answered, code_with, decline, find_person, invite, renew, staying, waiting,
     withdraw,
 };
+use crate::pictures::avatar;
 use crate::state::Spaces;
 
 /// The emojis both people see if nobody exchanged a key (see
@@ -306,7 +307,7 @@ pub fn people_section<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
                 let (name, label) = (member.name.clone(), format!("{} entfernen", member.name));
                 view! {
                     <li>
-                        <span>{name}{you.then_some(" (du)")}</span>
+                        <span class="person">{avatar(&name, member.picture.as_ref())} <span>{name.clone()}{you.then_some(" (du)")}</span></span>
                         {(!you).then(|| view! {
                             <button type="button" class="link-button" aria-label=label disabled=move || busy.get()
                                 on:click=move |_| change_key(Some(member.clone()))>"Entfernen"</button>

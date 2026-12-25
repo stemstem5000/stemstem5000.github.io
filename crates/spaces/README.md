@@ -19,6 +19,15 @@ Versionen im Verlauf bleiben mit dem alten Schlüssel lesbar. Bereiche von früh
 Passphrase: Wer sie noch nicht im Konto hat, gibt sie beim Öffnen einmal ein (oder lässt sich
 einladen). Einladen und Entfernen geht dort genauso.
 
+### Profilbilder
+
+Seit 2026-12-25, `spaces_core::pictures`. Ein Bild ist eine kleine verschlüsselte Datei `pictures/<id>.json`
+(128 × 128 Pixel, JPEG, höchstens 30 kB) mit eigenem Schlüssel. Id und Schlüssel stehen im Schlüsselbund der Person und
+bei ihrem Namen in `members`: So sehen es nur Leute, die einen Bereich mit ihr teilen, und beim Speichern eines Bereichs
+wird das Bild nicht mitgeschrieben. Ein neues Bild ersetzt den Inhalt derselben Datei. In die Listen der anderen Bereiche
+kommt ein erstes Bild, wenn die Person sie das nächste Mal öffnet. Wer entfernt wurde, behält den Schlüssel des Bildes;
+frühere Bilder bleiben im Verlauf des Repositorys. Löscht ein Admin das Konto, bleibt die Datei liegen (die Id steht nur verschlüsselt im Konto).
+
 ### Einladungen
 
 Seit 2026-12-23, `spaces_core::invites`. Einladungslinks mit Schlüssel (`#join=…`) nimmt die App
@@ -98,7 +107,7 @@ kommen damit an den Kontoschlüssel und bleiben angemeldet.
   zuerst nach dem Passkey, die Felder für das Passwort erscheinen erst danach. Ein neuer Token über den Passkey
   entfernt das Login des Passworts.
 - **Formatversion der Kontodatei**: Konten mit Passkeys haben Version 3, damit Apps von vorher sie nicht öffnen und
-  beim Speichern die neuen Felder verlieren. Wer ein Feld ergänzt (auch im Schlüsselbund), erhöht die Version
+  beim Speichern die neuen Felder verlieren; mit Profilbild ist es aus demselben Grund Version 4. Wer ein Feld ergänzt (auch im Schlüsselbund), erhöht die Version
   (`ACCOUNT_FORMAT_VERSION`). Ältere Apps speichern dann nichts, bis sie neu geladen sind.
 - **Neuer Token** (abgelaufen): mit Benutzername und Passwort anmelden, der neue Fingerabdruck
   kommt dazu. Ein Token gehört zu höchstens einem Konto.

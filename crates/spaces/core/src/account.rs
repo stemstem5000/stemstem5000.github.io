@@ -36,19 +36,20 @@ use crate::crypto::{Crypto, KdfParams, decrypt_text, encrypt_text, new_kdf_param
 use crate::encoding::{base64_to_bytes, bytes_to_base64, hex, is_base64};
 use crate::invites::{KnownPerson, merge_people};
 use crate::passkey::{KnownPasskey, NewPasskey, PasskeyKeys, PasskeyWrap, open_with_passkey, put_passkey, rewrite_logins};
+use crate::pictures::Picture;
 use crate::space::{Cipher, Member};
 use crate::store::DataStore;
 use crate::validation::is_hex_id;
 
 pub const ACCOUNTS_DIR: &str = "users";
 pub const ACCOUNT_FORMAT: &str = "spaces-account";
-/// The newest version. Version 3 is written for accounts with passkeys, else
-/// version 2; version 1 is still read (see the module's documentation).
+/// The newest version. Version 4 is written for accounts that have or had a
+/// profile picture, version 3 for others with passkeys, else version 2; version 1 is still read (see the module's documentation).
 ///
 /// An app from before a new field would drop it when saving. So whatever is
 /// added to the file or the keyring gets a new version: older apps refuse to
 /// open it, and lose nothing, until they have loaded their new version.
-pub const ACCOUNT_FORMAT_VERSION: u32 = 3;
+pub const ACCOUNT_FORMAT_VERSION: u32 = 4;
 /// PBKDF2 rounds for the recovery key: it is random and long, so few suffice.
 pub const RECOVERY_ITERATIONS: u32 = 10_000;
 pub const MIN_USERNAME: usize = 2;
@@ -174,6 +175,12 @@ pub struct Keyring {
     /// password: after a few times the app takes the password out.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub passkey_sign_ins: u32,
+    /// The person's profile picture (see [`crate::pictures`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<Picture>,
+    /// When the picture was last set or removed, ISO 8601: the newer one wins when merging.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub picture_at: String,
 }
 
 fn is_zero(count: &u32) -> bool {
@@ -235,6 +242,10 @@ pub fn merge_keyrings(theirs: &Keyring, mine: &Keyring) -> Keyring {
     }
     if merged.account_id.is_empty() {
         merged.account_id = mine.account_id.clone();
+    }
+    if mine.picture_at > theirs.picture_at {
+        merged.picture = mine.picture.clone();
+        merged.picture_at = mine.picture_at.clone();
     }
     merged.people = merge_people(&theirs.people, &mine.people);
     merged
@@ -308,7 +319,7 @@ impl<K> Account<K> {
     /// How the account appears in a space's list of members; None before it has an id.
     pub fn member(&self) -> Option<Member> {
         (!self.keyring.account_id.is_empty())
-            .then(|| Member { id: self.keyring.account_id.clone(), name: self.username.clone(), key: None })
+            .then(|| Member { id: self.keyring.account_id.clone(), name: self.username.clone(), key: None, picture: self.keyring.picture.clone() })
     }
 
     /// Whether it opens with a password. An account without one has passkeys.
@@ -317,6 +328,9 @@ impl<K> Account<K> {
     }
 
     fn next_version(&self) -> u32 {
+        if !self.keyring.picture_at.is_empty() {
+            return 4;
+        }
         match (&self.wrapped_key, self.passkeys.is_empty()) {
             (_, false) => 3,
             (Some(_), true) => 2,
@@ -439,10 +453,10 @@ pub fn parse_account_file(text: &str, username: &str) -> Result<AccountFile, Err
     let versioned = match file.format_version {
         1 => file.kdf.is_some() && file.wrapped_key.is_none() && file.recovery.is_none() && file.login.is_none() && file.passkeys.is_empty(),
         // The password's parts are all there or none; without a password there are passkeys and a recovery key.
-        2 | 3 => file.wrapped_key.as_ref().is_none_or(|w| is_base64(&w.iv) && is_base64(&w.data))
+        2..=4 => file.wrapped_key.as_ref().is_none_or(|w| is_base64(&w.iv) && is_base64(&w.data))
             && file.kdf.is_some() == file.wrapped_key.is_some()
             && (file.wrapped_key.is_some()
-                || (file.format_version == 3
+                || (file.format_version >= 3
                     && file.login.is_none()
                     && file.recovery.is_some()
                     && !file.passkeys.is_empty()))
@@ -470,7 +484,8 @@ fn checked_keyring(keyring: Keyring) -> Result<Keyring, Error> {
             && !e.app.is_empty()
             && (e.removed || base64_to_bytes(&e.key).is_some_and(|k| k.len() == 32))
             && is_base64(&e.salt)
-    }) && (keyring.account_id.is_empty() || is_hex_id(&keyring.account_id));
+    }) && (keyring.account_id.is_empty() || is_hex_id(&keyring.account_id))
+        && keyring.picture.as_ref().is_none_or(Picture::is_valid);
     if valid { Ok(keyring) } else { Err(invalid_file()) }
 }
 

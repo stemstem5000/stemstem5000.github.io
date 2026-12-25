@@ -539,7 +539,7 @@ fn apps_from_before_passkeys_cannot_open_such_an_account() {
     assert_eq!(file_of(&store, "anna")["formatVersion"], 2);
     // A version from the future is not called damaged.
     let mut newer = file_of(&store, "anna");
-    newer["formatVersion"] = 4.into();
+    newer["formatVersion"] = 5.into();
     assert!(parse_account_file(&newer.to_string(), "anna").unwrap_err().to_string().contains("neueren Version"));
 }
 

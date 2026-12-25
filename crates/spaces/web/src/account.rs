@@ -23,6 +23,7 @@ use spaces_core::passkey::{
 };
 use spaces_core::crypto::{Crypto, DEFAULT_ITERATIONS, KdfParams, PublicJwk};
 use spaces_core::invites::move_person;
+use spaces_core::pictures::Picture;
 use spaces_core::space::{Member, Space, SpaceDocument, load_space, save_space};
 use spaces_core::device::SpaceList;
 use wasm_bindgen::JsCast;
@@ -659,6 +660,16 @@ async fn update(change: impl Fn(&mut Keyring)) -> Result<(), Error> {
     save_account(&*store()?, &WebCrypto, &mut account, change).await?;
     CURRENT.with(|c| *c.borrow_mut() = Some(account));
     Ok(())
+}
+
+/// Notes this person's profile picture in the account; None without one.
+pub(crate) async fn keep_picture(picture: Option<Picture>) -> Result<(), Error> {
+    let now = now_iso();
+    update(move |k| {
+        k.picture = picture.clone();
+        k.picture_at = now.clone();
+    })
+    .await
 }
 
 /// The key of a space from a passphrase, and its raw bytes for the keyring.

@@ -24,6 +24,7 @@ pub mod links;
 pub mod merge;
 pub mod offline;
 pub mod passkey;
+pub mod pictures;
 pub mod restore;
 pub mod space;
 pub mod store;

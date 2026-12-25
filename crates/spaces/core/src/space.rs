@@ -14,6 +14,7 @@ use crate::Error;
 use crate::account::normalize_username;
 use crate::crypto::{Crypto, KdfParams, PublicJwk, decrypt_text, encrypt_text};
 use crate::encoding::is_base64;
+use crate::pictures::Picture;
 use crate::store::DataStore;
 use crate::validation::{ValidationIssue, is_hex_id, js_length};
 
@@ -100,6 +101,9 @@ pub struct Member {
     /// Their public key (see [`crate::invites`]); None until they opened the space with an app that has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<PublicJwk>,
+    /// Their profile picture, if they have one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<Picture>,
 }
 
 /// Someone invited to the space who has not opened it yet.
@@ -302,7 +306,7 @@ pub async fn decrypt_space<C: Crypto, D: SpaceDocument>(
         .unwrap_or_default()
         .into_iter()
         .filter(|m| is_hex_id(&m.id) && !m.name.is_empty() && m.name.len() <= 60)
-        .map(|m| Member { key: m.key.filter(PublicJwk::is_valid), ..m })
+        .map(|m| Member { key: m.key.filter(PublicJwk::is_valid), picture: m.picture.filter(Picture::is_valid), ..m })
         .collect();
     let invited = raw
         .get_mut("invited")

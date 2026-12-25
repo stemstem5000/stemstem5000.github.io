@@ -18,6 +18,7 @@ use crate::components::start::password_hint;
 use crate::browser::{confirm, copy_to_clipboard, window};
 use crate::config::SpaceApp;
 use crate::passkey;
+use crate::pictures::OwnPicture;
 use crate::state::path_only;
 
 pub(super) fn password_input(value: RwSignal<String>, label: &'static str, autocomplete: &'static str) -> impl IntoView {
@@ -564,6 +565,7 @@ pub fn AccountSettings(app: &'static SpaceApp) -> impl IntoView {
             <section class="card stack">
                 <h2>"Dein Konto"</h2>
                 <p class="muted">"Angemeldet als " <strong>{move || user.get()}</strong> "."</p>
+                <OwnPicture name=Signal::derive(move || user.get().unwrap_or_default()) />
             </section>
             {username_card(app, known, user)}
             {passkey_card(app, known, refresh)}

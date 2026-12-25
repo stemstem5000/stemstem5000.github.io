@@ -880,7 +880,7 @@ fn random_space(crypto: &TestCrypto, id: &str) -> (KdfParams, Space<Key>, Vec<u8
 }
 
 fn member(id: &str, name: &str) -> Member {
-    Member { id: id.into(), name: name.into(), key: None }
+    Member { id: id.into(), name: name.into(), key: None, picture: None }
 }
 
 #[test]

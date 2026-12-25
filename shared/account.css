@@ -28,3 +28,14 @@
 @media (prefers-reduced-motion: reduce) {
   .settings .switch, .settings .switch::after { transition: none; }
 }
+
+/* A person's picture, or the first letter of their name (pictures.rs). */
+.avatar { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; overflow: hidden; background: rgba(120, 120, 128, 0.2); font-weight: 600; font-size: 0.9rem; line-height: 1; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+.person { display: inline-flex; align-items: center; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
+.own-picture { display: flex; align-items: center; gap: 14px; }
+.own-picture .avatar { width: 64px; height: 64px; font-size: 1.6rem; }
+.own-picture .button-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.own-picture .file-button { position: relative; cursor: pointer; }
+.own-picture .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.own-picture .button--busy { opacity: 0.6; }
