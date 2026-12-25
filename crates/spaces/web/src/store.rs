@@ -20,11 +20,12 @@ use crate::browser::{load_setting, now_iso, now_millis, setting_keys, store_sett
 use crate::config::{SpaceApp, app};
 use crate::device::load_person;
 
-/// The login published under this name (see `spaces_core::account::login_name`),
-/// from the website; None if there is none. In development the development
+/// The login published under this name (see `spaces_core::account::login_name`,
+/// for passkeys `spaces_core::passkey`), from the website; None if there is none. In development the development
 /// store stands in for the website.
 pub async fn fetch_published_login(name: &str) -> Result<Option<String>, Error> {
     use spaces_core::account::{LOGIN_PATH, parse_account_file, published_login};
+    use spaces_core::passkey::published_passkey;
     // A new query each time: neither the browser nor GitHub's servers answer with an old copy.
     let url = format!("{LOGIN_PATH}/{}.json?t={}", encode(name), now_millis() as u64);
     let init = RequestInit::new();
@@ -42,6 +43,9 @@ pub async fn fetch_published_login(name: &str) -> Result<Option<String>, Error> 
                 let Some(file) = live(&versions) else { continue };
                 let Ok(parsed) = parse_account_file(&file.text, username) else { continue };
                 if let Some((_, login)) = published_login(&parsed).filter(|(n, _)| n == name) {
+                    return Ok(Some(serde_json::to_string(&login).expect("logins serialize")));
+                }
+                if let Some(login) = published_passkey(&parsed, name) {
                     return Ok(Some(serde_json::to_string(&login).expect("logins serialize")));
                 }
             }

@@ -1,18 +1,22 @@
 //! The account's settings (at `#einstellungen`, see `account_pages`): show or renew
-//! the recovery key, a new password, a new username. Each asks for the
-//! password: the device keeps the account's key, but not the password, and
+//! the recovery key, a new password, a new username, passkeys. Each asks for
+//! the password (only removing a passkey does not): the device keeps the account's key, but not the password, and
 //! someone who picks up an unlocked phone should not get the recovery key.
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use spaces_core::account::{MAX_USERNAME, new_password_problem};
+use spaces_core::dates::format_swiss_date;
+use spaces_core::passkey::{KnownPasskey, MAX_LABEL};
 
 use crate::account::{
-    new_recovery_key, reveal_recovery_key, set_new_password, set_new_username, sign_out, signed_in_user,
+    check_password, create_passkey, delete_passkey, new_recovery_key, passkeys, reveal_recovery_key, set_new_password,
+    set_new_username, sign_out, signed_in_user,
 };
 use crate::components::start::password_hint;
 use crate::browser::{confirm, copy_to_clipboard, window};
 use crate::config::SpaceApp;
+use crate::passkey;
 use crate::state::path_only;
 
 pub(super) fn password_input(value: RwSignal<String>, label: &'static str, autocomplete: &'static str) -> impl IntoView {
@@ -186,6 +190,142 @@ fn password_card(app: &'static SpaceApp) -> impl IntoView {
     }
 }
 
+/// The account's passkeys, and a new one: first the password, then a second
+/// tap that opens the browser's dialog (Safari only shows it right after one).
+fn passkey_card(app: &'static SpaceApp) -> impl IntoView {
+    let list = RwSignal::new(Vec::<KnownPasskey>::new());
+    let password = RwSignal::new(String::new());
+    let label = RwSignal::new(passkey::device_name().to_owned());
+    let checked = RwSignal::new(false);
+    let busy = RwSignal::new(false);
+    let error = RwSignal::new(None::<String>);
+    let success = RwSignal::new(None::<String>);
+    let refresh = move || {
+        spawn_local(async move {
+            if let Ok(found) = passkeys(app).await {
+                list.try_set(found);
+            }
+        });
+    };
+    refresh();
+    let start = move || {
+        busy.set(true);
+        error.set(None);
+        success.set(None);
+    };
+    let submit = move |ev: leptos::ev::SubmitEvent| {
+        ev.prevent_default();
+        if busy.get_untracked() || password.with_untracked(String::is_empty) {
+            return;
+        }
+        start();
+        let (secret, name) = (password.get_untracked(), label.get_untracked());
+        let create = checked.get_untracked();
+        spawn_local(async move {
+            let result =
+                if create { create_passkey(app, &secret, &name).await } else { check_password(app, &secret).await };
+            busy.try_set(false);
+            match result {
+                Ok(()) if create => {
+                    checked.try_set(false);
+                    password.try_set(String::new());
+                    success.try_set(Some(
+                        "Passkey gespeichert. In ein paar Minuten kannst du dich damit anmelden.".into(),
+                    ));
+                    refresh();
+                }
+                Ok(()) => {
+                    checked.try_set(true);
+                }
+                Err(e) => {
+                    error.try_set(Some(e.to_string()));
+                }
+            }
+        });
+    };
+    let cancel = move |_| {
+        checked.set(false);
+        password.set(String::new());
+        error.set(None);
+    };
+    let remove = move |known: KnownPasskey| {
+        if busy.get_untracked()
+            || !confirm(&format!(
+                "Den Passkey «{}» entfernen? Damit kann man sich dann nicht mehr anmelden. Geräte, die angemeldet sind, \
+                 bleiben es.",
+                known.label
+            ))
+        {
+            return;
+        }
+        start();
+        spawn_local(async move {
+            let result = delete_passkey(app, &known).await;
+            busy.try_set(false);
+            match result {
+                Ok(()) => {
+                    success.try_set(Some(
+                        "Passkey entfernt. Steht er noch in deinem Passwortmanager, lösch ihn dort auch.".into(),
+                    ));
+                    refresh();
+                }
+                Err(e) => {
+                    error.try_set(Some(e.to_string()));
+                }
+            }
+        });
+    };
+    view! {
+        <form class="card stack" on:submit=submit>
+            <h2>"Passkeys"</h2>
+            <p class="muted">
+                "Mit einem Passkey meldest du dich mit Face ID, Fingerabdruck oder PIN an, ohne Benutzername und "
+                "Passwort. Dein Passwort gilt weiterhin."
+            </p>
+            <For each=move || list.get() key=|p| p.name.clone() children=move |known| {
+                let day = known.created_at.get(..10).map(format_swiss_date).unwrap_or_default();
+                let name = known.label.clone();
+                view! {
+                    <div class="passkey-row">
+                        <span><strong>{name.clone()}</strong> " " <span class="muted">{format!("seit {day}")}</span></span>
+                        <button type="button" class="button button--ghost" aria-label=format!("Passkey {name} entfernen")
+                            disabled=move || busy.get() on:click=move |_| remove(known.clone())>"Entfernen"</button>
+                    </div>
+                }
+            } />
+            {if passkey::supported() {
+                view! {
+                    <Show when=move || checked.get() fallback=move || password_input(password, "Dein Passwort", "current-password")>
+                        <label class="field">
+                            <span class="field__label">"Name für den Passkey"</span>
+                            <input autocomplete="off" maxlength=MAX_LABEL.to_string()
+                                prop:value=move || label.get() on:input=move |ev| label.set(event_target_value(&ev)) />
+                            <span class="field__hint">"Damit du ihn wiedererkennst, z. B. das Gerät oder der Passwortmanager."</span>
+                        </label>
+                    </Show>
+                    <div class="button-row">
+                        <button type="submit" class="button" disabled=move || busy.get() || password.with(String::is_empty)>
+                            {move || match (busy.get(), checked.get()) {
+                                (true, _) => "Einen Moment …",
+                                (_, true) => "Passkey erstellen",
+                                _ => "Passkey hinzufügen",
+                            }}
+                        </button>
+                        <Show when=move || checked.get()>
+                            <button type="button" class="button button--ghost" on:click=cancel
+                                disabled=move || busy.get()>"Abbrechen"</button>
+                        </Show>
+                    </div>
+                }
+                .into_any()
+            } else {
+                view! { <p class="muted">"Dieser Browser kann keine Passkeys anlegen."</p> }.into_any()
+            }}
+            {messages(error, success)}
+        </form>
+    }
+}
+
 fn username_card(app: &'static SpaceApp, user: RwSignal<Option<String>>) -> impl IntoView {
     let name = RwSignal::new(String::new());
     let password = RwSignal::new(String::new());
@@ -254,6 +394,7 @@ pub fn AccountSettings(app: &'static SpaceApp) -> impl IntoView {
                 <p class="muted">"Angemeldet als " <strong>{move || user.get()}</strong> "."</p>
             </section>
             {username_card(app, user)}
+            {passkey_card(app)}
             {password_card(app)}
             {recovery_card(app)}
         }
@@ -266,7 +407,7 @@ pub fn SignOutCard() -> impl IntoView {
     let leave = move |_| {
         if !confirm(
             "Auf diesem Gerät abmelden? Es vergisst deinen Zugang und die Schlüssel deiner Bereiche, in allen Apps. \
-             Zum Anmelden brauchst du wieder Benutzername und Passwort.",
+             Zum Anmelden brauchst du wieder deinen Passkey oder Benutzername und Passwort.",
         ) {
             return;
         }

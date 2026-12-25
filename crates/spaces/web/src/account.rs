@@ -17,6 +17,9 @@ use spaces_core::account::{
     recover_account, renew_recovery_key, save_account, show_recovery_key, sign_in, token_fingerprint,
 };
 use spaces_core::links::AccessGrant;
+use spaces_core::passkey::{
+    KnownPasskey, NewPasskey, add_passkey, open_published_passkey, passkey_keys, remove_passkey, sign_in_with_passkey,
+};
 use spaces_core::crypto::{Crypto, DEFAULT_ITERATIONS, KdfParams, PublicJwk};
 use spaces_core::invites::move_person;
 use spaces_core::space::{Member, Space, SpaceDocument, load_space, save_space};
@@ -30,6 +33,7 @@ use crate::device::{
     StoredKey, access_expiry, clear_own_access, load_own_access, load_seen_revision_of, load_spaces, store_grant, store_key, token_expiry,
 };
 use crate::idb::KeyValueDb;
+use crate::passkey;
 use crate::store::{Store, fetch_published_login, open_account_store, open_data_store_of, open_ticket_store};
 use crate::web_crypto::WebCrypto;
 
@@ -150,6 +154,36 @@ pub async fn sign_in_by_name(username: &str, password: &str) -> Result<String, E
                         .into(),
                 ),
                 // Published before a new password: the old one opens the login, not the account.
+                other => other,
+            })
+        }
+    }
+}
+
+/// Signs in a browser that has no access link with a passkey: it leads to a
+/// published login like the password does. The username.
+pub async fn sign_in_by_passkey() -> Result<String, Error> {
+    let keys = passkey_keys(&WebCrypto, &passkey::secret().await?).await?;
+    let Some(text) = fetch_published_login(&keys.name).await? else {
+        return Err(Error::Other(
+            "Mit diesem Passkey geht die Anmeldung nicht. Ein neuer ist nach ein paar Minuten bereit; vielleicht wurde \
+             er auch aus dem Konto entfernt. Mit Benutzername und Passwort geht es weiterhin."
+                .into(),
+        ));
+    };
+    let secret = open_published_passkey(&WebCrypto, &keys, &text).await?;
+    store_grant(&AccessGrant { token: secret.login.token.clone(), expires: secret.login.expires.clone(), name: None });
+    let opened = async { sign_in_with_passkey(&*store()?, &WebCrypto, &secret.username, &keys).await };
+    match opened.await {
+        Ok(account) => Ok(remember(account).await),
+        Err(error) => {
+            clear_own_access();
+            Err(match error {
+                Error::Access => Error::Other(
+                    "Dein Zugang ist abgelaufen. Bitte den Admin um einen neuen Zugangslink, öffne ihn und melde dich \
+                     dort mit Benutzername und Passwort an; danach geht es wieder mit dem Passkey."
+                        .into(),
+                ),
                 other => other,
             })
         }
@@ -293,6 +327,61 @@ pub async fn set_new_password(app: &'static SpaceApp, old: &str, new: &str) -> R
     let login = own_login()?;
     let account = change_password(&*store_of(app)?, &WebCrypto, &username, old, new, login, DEFAULT_ITERATIONS).await?;
     remember(account).await;
+    Ok(())
+}
+
+/// The account's passkeys, oldest first.
+pub async fn passkeys(app: &'static SpaceApp) -> Result<Vec<KnownPasskey>, Error> {
+    Ok(current_in(app).await?.map(|a| a.keyring.passkeys).unwrap_or_default())
+}
+
+/// Checks the password before the browser makes a passkey: one made for a
+/// wrong password would stay behind in the password manager.
+pub async fn check_password(app: &'static SpaceApp, password: &str) -> Result<(), Error> {
+    reveal_recovery_key(app, password).await.map(|_| ())
+}
+
+/// Makes a passkey in this browser and puts it into the account.
+pub async fn create_passkey(app: &'static SpaceApp, password: &str, label: &str) -> Result<(), Error> {
+    let username = signed_in_or_fail()?;
+    let login = own_login()?;
+    // Without waiting for the repository: Safari wants to be asked right after the tap.
+    let (user_id, existing) = match cached_keyring() {
+        Some(keyring) if !keyring.account_id.is_empty() => {
+            (keyring.account_id, keyring.passkeys.into_iter().map(|p| p.credential).collect::<Vec<_>>())
+        }
+        _ => return Err(Error::Other("Das Konto ist noch nicht geladen. Versuch es noch einmal.".into())),
+    };
+    let created = passkey::create(&user_id, &username, &existing).await?;
+    let result = async {
+        let new = NewPasskey {
+            keys: passkey_keys(&WebCrypto, &created.secret).await?,
+            credential: created.credential.clone(),
+            label: label.to_owned(),
+            created_at: now_iso(),
+        };
+        add_passkey(&*store_of(app)?, &WebCrypto, &username, password, &new, login, DEFAULT_ITERATIONS).await
+    };
+    match result.await {
+        Ok(account) => {
+            remember(account).await;
+            Ok(())
+        }
+        Err(error) => {
+            passkey::forget(&created.credential).await;
+            Err(error)
+        }
+    }
+}
+
+/// Takes a passkey out of the account; devices signed in with it stay so.
+pub async fn delete_passkey(app: &'static SpaceApp, known: &KnownPasskey) -> Result<(), Error> {
+    let gone = || Error::Other("Das Konto gibt es nicht mehr.".into());
+    let account = current_in(app).await?.ok_or_else(gone)?;
+    let store = store_of(app)?;
+    let changed = remove_passkey(&*store, &WebCrypto, &account.username, account.key, &known.name).await?;
+    remember(changed.ok_or_else(gone)?).await;
+    passkey::forget(&known.credential).await;
     Ok(())
 }
 

@@ -16,6 +16,14 @@ pub struct News {
 pub const NEWS: &[News] = &[
     News {
         date: "2026-12-25",
+        app: "Alle Apps",
+        title: "Anmelden mit Passkey",
+        text: "In den Einstellungen (Zahnrad oben rechts) kannst du jetzt Passkeys hinzufügen. Danach meldest du dich auf \
+               einem neuen Gerät mit Face ID, Fingerabdruck oder PIN an, ohne Benutzername und Passwort. Dein Passwort \
+               gilt weiterhin.",
+    },
+    News {
+        date: "2026-12-25",
         app: "Finanzen",
         title: "Einzahlungstag pro Anlage",
         text: "Unter «Plan» kannst du bei jeder Anlage, in die du sparst, den Tag im Monat eintragen, an dem deine Einzahlung \

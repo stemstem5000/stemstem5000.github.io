@@ -35,6 +35,7 @@ use crate::Error;
 use crate::crypto::{Crypto, KdfParams, decrypt_text, encrypt_text, new_kdf_params};
 use crate::encoding::{base64_to_bytes, bytes_to_base64, hex, is_base64};
 use crate::invites::{KnownPerson, merge_people};
+use crate::passkey::{KnownPasskey, PasskeyWrap, rewrite_logins};
 use crate::space::{Cipher, Member};
 use crate::store::DataStore;
 use crate::validation::is_hex_id;
@@ -102,6 +103,9 @@ pub struct AccountFile {
     /// The token and its expiry ([`LoginSecret`]), encrypted with the password's key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub login: Option<Login>,
+    /// The passkeys that open the account too (see [`crate::passkey`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub passkeys: Vec<PasskeyWrap>,
     /// The keyring: encrypted with the account's key (version 1: with the password's).
     pub cipher: Cipher,
     pub data: String,
@@ -156,6 +160,10 @@ pub struct Keyring {
     /// The public keys of people this account dealt with (see [`crate::invites`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub people: Vec<KnownPerson>,
+    /// The account's passkeys. They change only together with the file's own
+    /// list, on its newest version: when merging, the stored ones count.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub passkeys: Vec<KnownPasskey>,
 }
 
 impl Keyring {
@@ -234,6 +242,7 @@ pub struct Account<K> {
     pub recovery: Option<RecoveryWrap>,
     /// See [`AccountFile::login`]; None while the password is too weak to publish it.
     pub login: Option<Login>,
+    pub passkeys: Vec<PasskeyWrap>,
 }
 
 /// The encrypted token and the name it is published under.
@@ -332,7 +341,7 @@ async fn make_login<C: Crypto>(
     Ok(Login { name, iv: encrypted.iv, data: encrypted.data })
 }
 
-async fn unwrap_login<C: Crypto>(crypto: &C, key: &C::Key, username: &str, login: &Login) -> Result<LoginSecret, Error> {
+pub(crate) async fn unwrap_login<C: Crypto>(crypto: &C, key: &C::Key, username: &str, login: &Login) -> Result<LoginSecret, Error> {
     let text = decrypt_text(crypto, key, &login.iv, &login.data, &login_context(username)).await?;
     let secret: LoginSecret = serde_json::from_str(&text).map_err(|_| invalid_file())?;
     if secret.token.is_empty() { Err(invalid_file()) } else { Ok(secret) }
@@ -376,7 +385,7 @@ pub fn published_login(file: &AccountFile) -> Option<(String, PublishedLogin)> {
 }
 const RECOVERY_WRAP: &str = "spaces-account:recovery";
 
-fn invalid_file() -> Error {
+pub(crate) fn invalid_file() -> Error {
     Error::Other("Die Kontodatei ist beschädigt.".into())
 }
 
@@ -388,12 +397,13 @@ pub fn parse_account_file(text: &str, username: &str) -> Result<AccountFile, Err
     let raw: Value = serde_json::from_str(text).map_err(|_| invalid_file())?;
     let file: AccountFile = serde_json::from_value(raw).map_err(|_| invalid_file())?;
     let versioned = match file.format_version {
-        1 => file.wrapped_key.is_none() && file.recovery.is_none() && file.login.is_none(),
+        1 => file.wrapped_key.is_none() && file.recovery.is_none() && file.login.is_none() && file.passkeys.is_empty(),
         2 => file.wrapped_key.as_ref().is_some_and(|w| is_base64(&w.iv) && is_base64(&w.data))
             && file.recovery.as_ref().is_none_or(|r| kdf_ok(&r.kdf) && is_base64(&r.iv) && is_base64(&r.data))
             && file.login.as_ref().is_none_or(|l| {
                 is_base64(&l.iv) && is_base64(&l.data) && (l.name.is_empty() || l.is_published())
-            }),
+            })
+            && file.passkeys.iter().all(PasskeyWrap::is_valid),
         _ => false,
     };
     let valid = file.format == ACCOUNT_FORMAT
@@ -417,20 +427,20 @@ fn checked_keyring(keyring: Keyring) -> Result<Keyring, Error> {
     if valid { Ok(keyring) } else { Err(invalid_file()) }
 }
 
-async fn decrypt_keyring<C: Crypto>(crypto: &C, key: &C::Key, file: &AccountFile) -> Result<Keyring, Error> {
+pub(crate) async fn decrypt_keyring<C: Crypto>(crypto: &C, key: &C::Key, file: &AccountFile) -> Result<Keyring, Error> {
     let context = context(file.format_version, &file.username);
     let text = decrypt_text(crypto, key, &file.cipher.iv, &file.data, &context).await?;
     checked_keyring(serde_json::from_str(&text).map_err(|_| invalid_file())?)
 }
 
-async fn unwrap_key<C: Crypto>(crypto: &C, key: &C::Key, wrapped: &Wrapped, context: &str) -> Result<Vec<u8>, Error> {
+pub(crate) async fn unwrap_key<C: Crypto>(crypto: &C, key: &C::Key, wrapped: &Wrapped, context: &str) -> Result<Vec<u8>, Error> {
     let iv = base64_to_bytes(&wrapped.iv).ok_or(Error::Decryption)?;
     let data = base64_to_bytes(&wrapped.data).ok_or(Error::Decryption)?;
     let raw = crypto.decrypt(key, &iv, context.as_bytes(), &data).await?;
     if raw.len() == 32 { Ok(raw) } else { Err(invalid_file()) }
 }
 
-async fn wrap_key<C: Crypto>(crypto: &C, key: &C::Key, raw: &[u8], context: &str) -> Result<Wrapped, Error> {
+pub(crate) async fn wrap_key<C: Crypto>(crypto: &C, key: &C::Key, raw: &[u8], context: &str) -> Result<Wrapped, Error> {
     let iv = crypto.random_bytes(12);
     let data = crypto.encrypt(key, &iv, context.as_bytes(), raw).await?;
     Ok(Wrapped { iv: bytes_to_base64(&iv), data: bytes_to_base64(&data) })
@@ -449,6 +459,7 @@ async fn account_text_with<C: Crypto>(crypto: &C, account: &Account<C::Key>) -> 
         wrapped_key: account.wrapped_key.clone(),
         recovery: account.recovery.clone(),
         login: account.login.clone(),
+        passkeys: account.passkeys.clone(),
         cipher: Cipher { name: "AES-GCM".into(), iv: encrypted.iv },
         data: encrypted.data,
     };
@@ -674,6 +685,7 @@ pub async fn create_account<C: Crypto>(
         wrapped_key: None,
         recovery: None,
         login: None,
+        passkeys: vec![],
     };
     rekey(crypto, &mut account, password, iterations, &login).await?;
     let text = account_text_with(crypto, &account).await?;
@@ -692,7 +704,7 @@ fn wrong_password() -> Error {
 
 /// Reads the account and opens it with its password. A version 1 account
 /// gets its own key and a recovery key here (`true`: it must be saved).
-async fn open_with_password<C: Crypto>(
+pub(crate) async fn open_with_password<C: Crypto>(
     store: &impl DataStore,
     crypto: &C,
     username: &str,
@@ -729,6 +741,7 @@ async fn open_with_password<C: Crypto>(
         }),
         recovery: file.recovery,
         login: file.login,
+        passkeys: file.passkeys,
     };
     if upgrade {
         set_recovery(crypto, &mut account, &raw, iterations).await?;
@@ -740,7 +753,7 @@ async fn open_with_password<C: Crypto>(
 }
 
 /// The raw bytes of the account's key, from its password.
-async fn raw_key<C: Crypto>(crypto: &C, account: &Account<C::Key>, password: &str) -> Result<Vec<u8>, Error> {
+pub(crate) async fn raw_key<C: Crypto>(crypto: &C, account: &Account<C::Key>, password: &str) -> Result<Vec<u8>, Error> {
     let wrapped = account.wrapped_key.as_ref().ok_or_else(invalid_file)?;
     let key = crypto.derive_key(password, &account.kdf).await?;
     unwrap_key(crypto, &key, wrapped, PASSWORD_WRAP)
@@ -749,7 +762,7 @@ async fn raw_key<C: Crypto>(crypto: &C, account: &Account<C::Key>, password: &st
 }
 
 /// Writes the account over the version it was read from.
-async fn write_account<C: Crypto>(
+pub(crate) async fn write_account<C: Crypto>(
     store: &impl DataStore,
     crypto: &C,
     account: &mut Account<C::Key>,
@@ -787,6 +800,7 @@ pub async fn sign_in_with<C: Crypto>(
     let new_token = !account.tokens.contains(&fingerprint);
     if new_token {
         account.tokens.push(fingerprint);
+        rewrite_logins(crypto, &mut account, |secret| secret.login = login.clone()).await?;
     }
     // A new token (the old one expired) goes into the login; so does the first
     // one once the password is strong enough, and a name to one without.
@@ -848,6 +862,7 @@ pub async fn load_account<C: Crypto>(
         wrapped_key: file.wrapped_key,
         recovery: file.recovery,
         login: file.login,
+        passkeys: file.passkeys,
     }))
 }
 
@@ -882,6 +897,7 @@ pub async fn save_account<C: Crypto>(
                 account.wrapped_key = file.wrapped_key;
                 account.recovery = file.recovery;
                 account.login = file.login;
+                account.passkeys = file.passkeys;
                 for token in file.tokens {
                     if !account.tokens.contains(&token) {
                         account.tokens.push(token);
@@ -898,7 +914,7 @@ pub async fn save_account<C: Crypto>(
 // Settings that need the password. Each reads the newest version of the file
 // first, so nothing another device saved is lost; a conflict is tried again.
 
-const ATTEMPTS: usize = 3;
+pub(crate) const ATTEMPTS: usize = 3;
 
 /// The recovery key, after checking the password.
 pub async fn show_recovery_key<C: Crypto>(
@@ -1014,9 +1030,11 @@ pub async fn recover_account<C: Crypto>(
             wrapped_key: file.wrapped_key,
             recovery: file.recovery,
             login: None,
+            passkeys: file.passkeys,
         };
         // The old login needs the forgotten password: this device's token replaces it.
         set_password(crypto, &mut account, &raw, new_password, iterations, Some(&login)).await?;
+        rewrite_logins(crypto, &mut account, |secret| secret.login = login.clone()).await?;
         if !account.tokens.contains(&fingerprint) {
             account.tokens.push(fingerprint.clone());
         }
@@ -1064,6 +1082,8 @@ pub async fn change_username<C: Crypto>(
         }
         None => None,
     };
+    let name = account.username.clone();
+    rewrite_logins(crypto, &mut account, |secret| secret.username = name.clone()).await?;
     let text = account_text_with(crypto, &account).await?;
     let message = format!("Konto {old_name} heisst jetzt {}", account.username);
     account.sha = match store.write(&account_path(&account.username), &text, None, &message).await {

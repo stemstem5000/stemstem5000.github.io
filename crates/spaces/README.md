@@ -76,6 +76,17 @@ kommen damit an den Kontoschlüssel und bleiben angemeldet.
   neuer Token (neuer Zugangslink), ein neues Passwort, der Wiederherstellungsschlüssel und ein
   neuer Benutzername schreiben `login` neu. Den Zugangslink braucht es nur noch beim ersten Mal
   und wenn der Token abgelaufen ist; er geht weiterhin auch auf einem neuen Gerät.
+- **Passkeys** (seit 2026-12-25, `spaces_core::passkey`, im Browser `spaces_web::passkey`): zusätzlich zum
+  Passwort. Ohne Server prüft niemand die Signatur; es zählt das Geheimnis, das der Passkey mit der
+  WebAuthn-Erweiterung PRF herausgibt (32 Bytes, immer dieselben für `PRF_INPUT`, nur auf dieser Adresse). Daraus
+  entstehen per SHA-256 ein Dateiname und ein Schlüssel. Unter `passkeys` hat die Kontodatei je Passkey den
+  Namen, den Kontoschlüssel und das Login (Benutzername, Token, Ablauf), beides mit dem Schlüssel des Passkeys
+  verschlüsselt. Der Workflow veröffentlicht nur Name und Login, neben denen der Passwörter. Bezeichnung, Datum
+  und Schlüssel der Passkeys stehen im Schlüsselbund: So kommen ein neuer Token und ein neuer Benutzername in
+  alle Logins, ohne jeden Passkey zu fragen. Hinzufügen fragt nach dem Passwort, Entfernen nicht.
+  Ein neuer Zugangslink nach Ablauf braucht das Passwort. Entfernen löscht die Datei auf der
+  Website; ältere Versionen der Kontodatei im Verlauf öffnet der Passkey weiterhin (wie ein altes Passwort). Ein
+  Passkey hängt an der Adresse `stemstem5000.github.io`: Unter einer neuen müssten alle neu angelegt werden.
 - **Neuer Token** (abgelaufen): mit Benutzername und Passwort anmelden, der neue Fingerabdruck
   kommt dazu. Ein Token gehört zu höchstens einem Konto.
 - **Teilen**: Wer eingeladen wird, braucht ein eigenes Konto; danach liegt der Schlüssel darin.

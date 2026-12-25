@@ -98,6 +98,14 @@ pub const TOPICS: &[Topic] = &[
                  deinen Zugangslink, melde dich an und bestätige dein Passwort.",
             ),
             text(
+                "Passkey",
+                "In den Einstellungen fügst du einen Passkey hinzu. Damit meldest du dich mit Face ID, Fingerabdruck \
+                 oder PIN an, ohne Benutzername und Passwort. Er liegt in deinem Passwortmanager, z. B. in Apple \
+                 Passwörter oder im Google Passwortmanager, und ist auf allen Geräten da, auf denen du diesen \
+                 benutzt. Nicht jeder Speicherort eignet sich, die App sagt es dir beim Erstellen. Dein Passwort \
+                 brauchst du weiterhin, z. B. für Änderungen am Konto.",
+            ),
+            text(
                 "Passwort vergessen",
                 "Beim Anmelden setzt du mit dem Wiederherstellungsschlüssel ein neues Passwort. Hast du beides nicht \
                  mehr und bist nirgends mehr angemeldet, kommst du nicht mehr an deine Daten. Auch der Admin kann \
@@ -172,8 +180,8 @@ pub const TOPICS: &[Topic] = &[
             text(
                 "Dein Konto",
                 "Dein Konto ist ein verschlüsselter Schlüsselbund mit den Schlüsseln all deiner Bereiche. Er ist mit \
-                 einem zufälligen Kontoschlüssel verschlüsselt. Diesen Kontoschlüssel gibt es zweimal verpackt: \
-                 einmal mit deinem Passwort und einmal mit deinem Wiederherstellungsschlüssel (160 zufällige Bits). \
+                 einem zufälligen Kontoschlüssel verschlüsselt. Diesen Kontoschlüssel gibt es mehrfach verpackt: \
+                 mit deinem Passwort, mit deinem Wiederherstellungsschlüssel (160 zufällige Bits) und mit jedem Passkey. \
                  Dein Passwort wird nirgends gespeichert und nie gesendet. Dein Gerät behält den Kontoschlüssel so, \
                  dass er sich benutzen, aber nicht auslesen lässt.",
             ),
@@ -184,6 +192,13 @@ pub const TOPICS: &[Topic] = &[
                  zusätzlich mit deinem Passwort verschlüsselt auf der Website. Den Namen dieser Datei errechnet die \
                  App aus Benutzername und Passwort, und die Website zeigt keine Liste ihrer Dateien. Ohne dein \
                  Passwort findet sie also niemand, und jeder Rateversuch ist eine Anfrage an die Website.",
+            ),
+            text(
+                "Passkeys",
+                "Ein Passkey gibt nach Face ID, Fingerabdruck oder PIN ein Geheimnis aus 256 zufälligen Bits heraus, \
+                 und nur auf dieser Website (WebAuthn mit der Erweiterung PRF). Daraus entsteht ein Schlüssel, der \
+                 deinen Kontoschlüssel und deinen Token ein weiteres Mal verpackt. Zu erraten gibt es dabei nichts, \
+                 und eine gefälschte Website bekommt das Geheimnis nicht. Dein Passwort bleibt daneben ein Weg ins Konto.",
             ),
             text(
                 "Wo die Grenzen sind",

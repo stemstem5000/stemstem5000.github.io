@@ -18,7 +18,7 @@ use super::gate::Starter;
 use super::invitations::own_waiting_cards;
 use super::switcher::space_name;
 use crate::account::{
-    add_space, create as create_account, recover_with, sign_in_by_name, sign_in_with,
+    add_space, create as create_account, recover_with, sign_in_by_name, sign_in_by_passkey, sign_in_with,
     signed_in_user, token_owner,
 };
 use crate::browser::{can_share, copy_to_clipboard, hub_url, now_iso, share};
@@ -27,6 +27,7 @@ use crate::device::{load_access, load_own_access, store_key, suggested_username}
 use crate::editor::Doc;
 use crate::invites::own_member;
 use crate::mode::SETTINGS_HASH;
+use crate::passkey;
 use crate::state::Spaces;
 use crate::store::open_data_store;
 use crate::web_crypto::WebCrypto;
@@ -368,8 +369,8 @@ pub fn password_hint() -> &'static str {
      anmeldet, prüft die App, dass es schwer zu erraten ist."
 }
 
-/// Signing in on a browser without access link, with username and password
-/// alone. `on_signed_in` gets the username.
+/// Signing in on a browser without access link, with a passkey or with
+/// username and password alone. `on_signed_in` gets the username.
 #[component]
 pub fn NameSignIn(#[prop(into)] on_signed_in: Callback<String>) -> impl IntoView {
     let username = RwSignal::new(String::new());
@@ -387,6 +388,23 @@ pub fn NameSignIn(#[prop(into)] on_signed_in: Callback<String>) -> impl IntoView
         let (name, secret) = (username.get_untracked(), password.get_untracked());
         spawn_local(async move {
             let result = sign_in_by_name(&name, &secret).await;
+            busy.try_set(false);
+            match result {
+                Ok(user) => on_signed_in.run(user),
+                Err(e) => {
+                    error.try_set(Some(e.to_string()));
+                }
+            }
+        });
+    };
+    let with_passkey = move |_| {
+        if busy.get_untracked() {
+            return;
+        }
+        busy.set(true);
+        error.set(None);
+        spawn_local(async move {
+            let result = sign_in_by_passkey().await;
             busy.try_set(false);
             match result {
                 Ok(user) => on_signed_in.run(user),
@@ -414,6 +432,11 @@ pub fn NameSignIn(#[prop(into)] on_signed_in: Callback<String>) -> impl IntoView
             <button type="submit" class="button button--primary" disabled=move || busy.get() || !ready()>
                 {move || if busy.get() { "Einen Moment …" } else { "Anmelden" }}
             </button>
+            {passkey::supported().then(|| view! {
+                <button type="button" class="button" on:click=with_passkey disabled=move || busy.get()>
+                    "Mit Passkey anmelden"
+                </button>
+            })}
             <p class="muted">
                 "Noch kein Konto? Öffne den persönlichen Zugangslink, den du vom Admin bekommen hast. Hast du die App "
                 "auf dem Home-Bildschirm, lege das Konto im Browser an und melde dich ein paar Minuten später hier an. "
