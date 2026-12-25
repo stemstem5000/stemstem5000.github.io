@@ -5,6 +5,10 @@
 //! The marker moves with the Web Animations API, from where it stood to the new
 //! tab. A CSS transition driven by custom properties showed the marker at the
 //! new tab for a frame first on Safari (iPhone), then slid it from the old one.
+//! The same happened when a tab changed while something scrolled (swiping the
+//! charts in Finanzen), where Safari may start the animation a frame late. So the
+//! marker's own style stays at the old tab until the slide is over: a late start
+//! shows the old place, never the new one.
 //!
 //! Leptos keeps the `.tab-panel` element when the tab changes and only swaps
 //! what is in it, so its fade would run once, on the first tab: the new content
@@ -12,6 +16,7 @@
 //! fade again with each change.
 
 use leptos::prelude::*;
+use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{Element, HtmlElement};
 
@@ -49,6 +54,28 @@ fn frame(transform: &str, width: &str, height: &str) -> JsValue {
     frame.into()
 }
 
+/// Puts the marker itself somewhere, without a slide.
+fn set_place(marker: &HtmlElement, transform: &str, width: &str, height: &str) {
+    let style = marker.style();
+    let _ = style.set_property("transform", transform);
+    let _ = style.set_property("width", width);
+    let _ = style.set_property("height", height);
+}
+
+/// Calls a method without arguments, if the object has it.
+fn call(object: &JsValue, method: &str) -> Option<JsValue> {
+    js_sys::Reflect::get(object, &method.into()).ok()?.dyn_ref::<js_sys::Function>()?.call0(object).ok()
+}
+
+/// Ends the slides of `marker` that still run or hold it at their end.
+fn stop_slides(marker: &HtmlElement) {
+    if let Some(slides) = call(marker, "getAnimations") {
+        for slide in js_sys::Array::from(&slides).iter() {
+            call(&slide, "cancel");
+        }
+    }
+}
+
 /// Puts the marker of `row` under its active tab (`.tab--active`); with `slide`, it
 /// slides there from where it stood.
 fn place(row: &Element, slide: bool) {
@@ -61,8 +88,7 @@ fn place(row: &Element, slide: bool) {
     }
     let row: &HtmlElement = row.unchecked_ref();
     let Some(marker) = marker_of(row) else { return };
-    let style = marker.style();
-    let placed_before = !style.get_property_value("transform").unwrap_or_default().is_empty();
+    let placed_before = !marker.style().get_property_value("transform").unwrap_or_default().is_empty();
     // Where the marker is seen now, also halfway through a slide.
     let seen = window().get_computed_style(&marker).ok().flatten();
     let value = |name: &str| seen.as_ref().and_then(|seen| seen.get_property_value(name).ok()).unwrap_or_default();
@@ -70,14 +96,20 @@ fn place(row: &Element, slide: bool) {
     let to_transform = format!("translate({}px, {}px)", active.offset_left(), active.offset_top());
     let to_width = format!("{}px", active.offset_width());
     let to_height = format!("{}px", active.offset_height());
-    let _ = style.set_property("transform", &to_transform);
-    let _ = style.set_property("width", &to_width);
-    let _ = style.set_property("height", &to_height);
     // From now on the marker stands for the active tab; placed first, it does not slide in.
     let _ = row.class_list().add_1("tabs--marked");
-    if !slide || !placed_before || reduced_motion() {
+    // `Element.animate`; where it is missing, the marker simply stands at the new tab.
+    let animate = js_sys::Reflect::get(&marker, &"animate".into())
+        .ok()
+        .and_then(|animate| animate.dyn_into::<js_sys::Function>().ok());
+    let Some(animate) = animate.filter(|_| slide && placed_before && !reduced_motion()) else {
+        set_place(&marker, &to_transform, &to_width, &to_height);
+        stop_slides(&marker);
         return;
-    }
+    };
+    // It waits where it is seen now; the new place becomes its own only after the slide.
+    set_place(&marker, &from_transform, &from_width, &from_height);
+    stop_slides(&marker);
     let frames = js_sys::Array::of2(
         &frame(&from_transform, &from_width, &from_height),
         &frame(&to_transform, &to_width, &to_height),
@@ -85,12 +117,21 @@ fn place(row: &Element, slide: bool) {
     let options = js_sys::Object::new();
     let _ = js_sys::Reflect::set(&options, &"duration".into(), &SLIDE_MS.into());
     let _ = js_sys::Reflect::set(&options, &"easing".into(), &SLIDE_EASING.into());
-    // `Element.animate`; where it is missing, the marker simply stands at the new tab.
-    if let Ok(animate) = js_sys::Reflect::get(&marker, &"animate".into())
-        && let Some(animate) = animate.dyn_ref::<js_sys::Function>()
-    {
-        let _ = animate.call2(&marker, &frames, &options);
-    }
+    // Holds the marker at the new tab until its own style says so, too.
+    let _ = js_sys::Reflect::set(&options, &"fill".into(), &"both".into());
+    let Ok(animation) = animate.call2(&marker, &frames, &options) else {
+        set_place(&marker, &to_transform, &to_width, &to_height);
+        return;
+    };
+    // Not called for a slide that was cancelled: the next one has taken over.
+    let finished = Closure::once_into_js({
+        let animation = animation.clone();
+        move || {
+            set_place(&marker, &to_transform, &to_width, &to_height);
+            call(&animation, "cancel");
+        }
+    });
+    let _ = js_sys::Reflect::set(&animation, &"onfinish".into(), &finished);
 }
 
 /// The panels the tab row `row` switches: the nearest `.tab-panel`s around it
