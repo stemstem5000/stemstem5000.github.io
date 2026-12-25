@@ -233,7 +233,7 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 
 /* Meals: cards */
 .meal-toolbar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin: 16px 0; }
-.add-meal { display: flex; gap: 8px; flex: 1 1 320px; max-width: 520px; }
+.add-meal { display: flex; gap: 8px; flex: 1 1 320px; min-width: 0; max-width: 520px; }
 .add-meal input { flex: 1; min-width: 0; }
 .meal-toolbar__filters { display: flex; gap: 8px; flex: 0 1 auto; }
 .meal-toolbar__filters input { width: 180px; min-width: 0; }

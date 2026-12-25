@@ -58,45 +58,53 @@
    they do not ride on top of the keyboard. Dialogs are in the top layer and
    cover them.
    The bar is frosted glass one step lighter than the cards, with a clear edge
-   and shadow, and the content fades out into the page before it reaches the
-   bar, so cards and tables never run visibly through or below it. */
+   and shadow. Only right around it the content blurs and fades into the page;
+   beside it the content stays clear. Glass and halo are layers of their own:
+   blur on the bar itself would keep the halo from seeing the page. */
 .header > .tabs {
   --tabbar-bg: rgba(252, 252, 251, 0.78);
   --tabbar-edge: rgba(11, 11, 11, 0.14);
   position: fixed; z-index: 20; left: 8px; right: 8px;
   bottom: calc(8px + env(safe-area-inset-bottom));
   display: flex; width: max-content; max-width: calc(100vw - 16px); margin-inline: auto;
+  background: none;
+  border-color: var(--tabbar-edge);
+}
+.header > .tabs::before, .header > .tabs::after { content: ""; position: absolute; pointer-events: none; }
+.header > .tabs::before {
+  z-index: -1; inset: 0; border-radius: inherit;
   background: var(--tabbar-bg);
   -webkit-backdrop-filter: blur(20px) saturate(180%);
   backdrop-filter: blur(20px) saturate(180%);
-  border-color: var(--tabbar-edge);
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+.header > .tabs::after {
+  z-index: -2; inset: -28px;
+  background: color-mix(in srgb, var(--page) 60%, transparent);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  /* Soft on all four sides. */
+  -webkit-mask: linear-gradient(to right, transparent, #000 36px calc(100% - 36px), transparent), linear-gradient(to bottom, transparent, #000 28px calc(100% - 28px), transparent);
+  -webkit-mask-composite: source-in;
+  mask: linear-gradient(to right, transparent, #000 36px calc(100% - 36px), transparent), linear-gradient(to bottom, transparent, #000 28px calc(100% - 28px), transparent);
+  mask-composite: intersect;
 }
 .header > .tabs .tab { flex: none; padding: 10px 14px; white-space: nowrap; }
 .app:has(.header > .tabs) { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
-/* Reaches 200px below the viewport: in Safari the page also scrolls under
-   the floating address bar, below the bottom edge of fixed elements. */
-.app:has(.header > .tabs)::after {
-  content: ""; position: fixed; z-index: 19; left: 0; right: 0; bottom: -200px;
-  height: calc(296px + env(safe-area-inset-bottom));
-  background: linear-gradient(to bottom, transparent, var(--page) 56px);
-  pointer-events: none;
-}
 /* Phones: closer together, so five tabs fit side by side. */
 @media (max-width: 600px) {
   .header > .tabs { gap: 2px; }
   .header > .tabs .tab { padding-inline: clamp(4px, 4.5vw - 9px, 14px); }
 }
 @media (pointer: coarse) {
-  body:has(input:focus, textarea:focus, select:focus) .header > .tabs,
-  body:has(input:focus, textarea:focus, select:focus) .app::after { display: none; }
+  body:has(input:focus, textarea:focus, select:focus) .header > .tabs { display: none; }
 }
 @media (prefers-color-scheme: dark) {
   .header > .tabs {
     --tabbar-bg: rgba(46, 46, 44, 0.78);
     --tabbar-edge: rgba(255, 255, 255, 0.16);
-    box-shadow: 0 -2px 24px rgba(0, 0, 0, 0.6), 0 6px 24px rgba(0, 0, 0, 0.5);
   }
+  .header > .tabs::before { box-shadow: 0 -2px 24px rgba(0, 0, 0, 0.6), 0 6px 24px rgba(0, 0, 0, 0.5); }
 }
 
 /* Who is signed in, above the cards of the start page. */
