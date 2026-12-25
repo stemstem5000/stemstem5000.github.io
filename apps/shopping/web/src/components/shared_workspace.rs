@@ -8,7 +8,7 @@ use leptos::prelude::*;
 use mahlzeiten_core::MealPlan;
 use spaces_web::components::gate::Opened;
 use spaces_web::components::invitations::invite_card;
-use spaces_web::components::workspace::{more_tab, option_row, sync_notices, sync_status};
+use spaces_web::components::workspace::{offer_space_settings, option_row, sync_notices, sync_status};
 use spaces_web::editor::Notice;
 
 use super::editor::{ListEditor, download_list_copy};
@@ -55,6 +55,9 @@ pub fn SharedWorkspace(
         }
     });
 
+    offer_space_settings(editor, on_leave, move || view! {
+        <BackupCopy name=editor.name list=editor.draft />
+    }.into_any());
     let title = Signal::derive(move || editor.name.get());
     view! {
         <ListEditor title mode_label="Online" switcher=true ctx
@@ -62,9 +65,6 @@ pub fn SharedWorkspace(
             bar=move || view! {
                 {sync_notices(editor)}
                 {invite_card::<_, MealPlan>(editor, &mahlzeiten_core::SPACE_APP, "Wer kauft mit ein?", "Kochen")}
-            } status=move || sync_status(editor)
-            more=move || view! {
-                {more_tab(editor, on_leave, view! { <BackupCopy name=editor.name list=editor.draft /> })}
-            } />
+            } status=move || sync_status(editor) />
     }
 }

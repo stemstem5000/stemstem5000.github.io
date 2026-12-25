@@ -1,6 +1,6 @@
 //! Everything both storage modes share: header with tabs, the list of invalid
 //! inputs and the list. The mode adds its status bar and the content of the
-//! «Mehr» tab (versions, sharing, file).
+//! tab «Versionen» of a file.
 
 use einkaufen_core::storage::document::export_list;
 use einkaufen_core::{ShoppingList, ValidationIssue};
@@ -18,10 +18,10 @@ use crate::list_ctx::ListCtx;
 enum Tab {
     List,
     Departments,
-    More,
+    Versions,
 }
 
-const TABS: [(Tab, &str); 3] = [(Tab::List, "Liste"), (Tab::Departments, "Läden"), (Tab::More, "Mehr")];
+const TABS: [(Tab, &str); 2] = [(Tab::List, "Liste"), (Tab::Departments, "Läden")];
 
 /// Turns «departments.3.name» into «Läden › 4. Abteilung» so issues can be found.
 fn describe_issue(issue: &ValidationIssue) -> String {
@@ -67,12 +67,13 @@ pub fn ListEditor(
     /// Small save indicator at the right of the header (online mode).
     #[prop(optional, into)]
     status: Option<ViewFn>,
-    /// Content of the «Mehr» tab.
-    #[prop(into)]
-    more: ViewFn,
+    /// Content of the tab «Versionen» (with a file; online spaces have settings instead).
+    #[prop(optional, into)]
+    versions: Option<ViewFn>,
 ) -> impl IntoView {
     provide_context(ctx);
     let tab = RwSignal::new(Tab::List);
+    let tabs: Vec<_> = TABS.into_iter().chain(versions.is_some().then_some((Tab::Versions, "Versionen"))).collect();
     let issues = move || ctx.issues();
 
     // The marker slides to the chosen tab; a new tab fades in.
@@ -81,7 +82,7 @@ pub fn ListEditor(
     let content = move || match tab.get() {
         Tab::List => view! { <ListView /> }.into_any(),
         Tab::Departments => view! { <Departments /> }.into_any(),
-        Tab::More => view! { <div class="stack">{more.run()}</div> }.into_any(),
+        Tab::Versions => view! { <div class="stack">{versions.as_ref().map(ViewFn::run)}</div> }.into_any(),
     };
 
     view! {
@@ -99,7 +100,7 @@ pub fn ListEditor(
                     }}
                 </div>
                 <nav class="tabs" role="tablist" node_ref=tab_row>
-                    {TABS.into_iter().map(|(id, label)| view! {
+                    {tabs.into_iter().map(|(id, label)| view! {
                         <button type="button" role="tab" aria-selected=move || (tab.get() == id).to_string()
                             class="tab" class:tab--active=move || tab.get() == id on:click=move |_| { tab.set(id); scroll_to_top(); }>
                             {label}

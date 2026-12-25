@@ -40,8 +40,9 @@ In allen Apps gelten dieselben Regeln, eigene Reiter gibt es, wo sie sinnvoll si
 - Ein Reiter heisst nach dem, was drin ist, nicht nach dem, was man dort tut. Eingaben sind überall erlaubt.
 - Rechnet eine App etwas aus, steht «Übersicht» vorne, sonst die Sache selbst («Gerichte», «Rezepte», «Liste»).
 - «Plan» ist, was man sich vornimmt: Beträge in Budget und Finanzen, die Gerichte der Woche in Kochen.
-- «Mehr» steht am Schluss, bei lokalen Dateien in Budget und Finanzen «Versionen».
-- «Einstellungen» heissen nur die beim Konto. Was zum Inhalt einer App gehört, bekommt einen eigenen Namen («Vorgaben», «Läden»).
+- Bei lokalen Dateien steht «Versionen» am Schluss. Gibt es nur einen Reiter, fällt die Reihe weg (Backen online).
+- «Einstellungen» ist kein Reiter, sondern eine Seite (Zahnrad oben und im Menü), geteilt in den offenen Bereich
+  («Budget», «Haushalt» …: Leute, Name, Kopie, Löschen) und «Konto». Was zum Inhalt einer App gehört, bekommt einen eigenen Namen («Vorgaben», «Läden»).
 
 ## Entwickeln
 

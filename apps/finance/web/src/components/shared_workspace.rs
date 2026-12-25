@@ -1,4 +1,4 @@
-//! An online plan (an encrypted space): the plan's views, and «Mehr» with
+//! An online plan (an encrypted space): the plan's views, and in the settings
 //! invitation, name, wizard, file copy and import, logout and versions.
 //! Saving, versions and invitations come from `spaces-web`.
 
@@ -7,8 +7,9 @@ use finanzapp_core::storage::{create_document, file_name_for, latest_revision, p
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use spaces_web::components::gate::Opened;
+use spaces_web::components::account_pages::close_settings;
 use spaces_web::components::app_menu::AppMenu;
-use spaces_web::components::workspace::{more_tab, option_row, sync_notices, sync_status};
+use spaces_web::components::workspace::{offer_space_settings, option_row, sync_notices, sync_status};
 use spaces_web::editor::SpaceEditor;
 
 use super::wizard::NewClientWizard;
@@ -21,7 +22,6 @@ use crate::file_access::{deliver_file, read_chosen_file};
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tab {
     Plan(PlanView),
-    More,
 }
 
 /// The current state as a plan file, like the ones opened from this device.
@@ -127,6 +127,19 @@ pub fn SharedWorkspace(
             wizard.set(true);
         }
     };
+    // In the settings: the wizard shows in the app, once it was agreed to.
+    let restart_wizard = move || {
+        start_wizard();
+        if wizard.get_untracked() {
+            close_settings();
+        }
+    };
+    offer_space_settings(editor, on_leave, move || view! {
+        {option_row("Assistent", "Fragt alles neu ab und ersetzt danach den aktuellen Stand.", view! {
+            <button type="button" class="button button--ghost" on:click=move |_| restart_wizard()>"Assistent neu durchlaufen"</button>
+        })}
+        <FileCopy editor />
+    }.into_any());
     let empty_card = move || {
         is_empty().then(|| {
             view! {
@@ -153,15 +166,6 @@ pub fn SharedWorkspace(
     let content = move || {
         let view = match tab.get() {
         Tab::Plan(view) => plan_view(plan, view),
-        Tab::More => view! {
-            {more_tab(editor, on_leave, view! {
-                {option_row("Assistent", "Fragt alles neu ab und ersetzt danach den aktuellen Stand.", view! {
-                    <button type="button" class="button button--ghost" on:click=move |_| start_wizard()>"Assistent neu durchlaufen"</button>
-                })}
-                <FileCopy editor />
-            })}
-        }
-        .into_any(),
         };
         view! { <div class="tab-panel">{view}</div> }
     };
@@ -178,7 +182,6 @@ pub fn SharedWorkspace(
                     </div>
                     <nav class="tabs" role="tablist" node_ref=tab_row>
                         {PLAN_TABS.into_iter().map(|(v, label)| (Tab::Plan(v), label))
-                            .chain([(Tab::More, "Mehr")])
                             .map(|(id, label)| view! {
                                 <button type="button" role="tab" aria-selected=move || (tab.get() == id).to_string()
                                     class="tab" class:tab--active=move || tab.get() == id on:click=move |_| tab.set(id)>

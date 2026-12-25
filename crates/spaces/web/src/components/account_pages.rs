@@ -15,6 +15,7 @@ use crate::config::{SpaceApp, app};
 use crate::device::load_own_access;
 use crate::mode::{ModeCard, REQUEST_HASH, SETTINGS_HASH, SIGN_IN_HASH, mode_of};
 use crate::state::{fill_space_lists, path_only};
+use crate::tabs::slide_marker;
 
 /// The frame of these pages.
 #[component]
@@ -30,20 +31,63 @@ pub fn AccountPage(title: &'static str, #[prop(into)] on_back: Callback<()>, chi
     }
 }
 
-/// How `apps` work on this device, and the account. `children` come before signing out.
+/// The settings of what is open in the app, for the page of settings: the
+/// open space offers them (see `workspace::offer_space_settings`).
+#[derive(Clone, Copy)]
+pub struct SpaceSettings {
+    pub(super) view: RwSignal<Option<ViewFn>>,
+    /// Closes the page of settings: back to the app underneath.
+    pub(super) close: Callback<()>,
+}
+
+/// Back from the settings to the app, where they lead to something there.
+pub fn close_settings() {
+    if let Some(settings) = use_context::<SpaceSettings>() {
+        settings.close.run(());
+    }
+}
+
+/// Switches between the settings of the open space and those of the account.
+#[component]
+fn SettingsSwitch(account: RwSignal<bool>) -> impl IntoView {
+    let row = NodeRef::<leptos::html::Nav>::new();
+    slide_marker(move || row.get().map(Into::into), move || account.track());
+    view! {
+        <nav class="tabs tabs--settings" role="tablist" node_ref=row>
+            {[(false, app().words.space), (true, "Konto")].into_iter().map(|(id, label)| view! {
+                <button type="button" role="tab" aria-selected=move || (account.get() == id).to_string()
+                    class="tab" class:tab--active=move || account.get() == id on:click=move |_| account.set(id)>
+                    {label}
+                </button>
+            }).collect_view()}
+        </nav>
+    }
+}
+
+/// In an app with a space open: its settings and, beside them, the account's.
+/// Else only the account's: how `apps` work on this device, and the account. `children` come before signing out.
 #[component]
 pub fn SettingsPage(
     apps: Vec<&'static SpaceApp>,
     #[prop(into)] on_back: Callback<()>,
     #[prop(optional)] children: Option<Children>,
 ) -> impl IntoView {
+    let space = use_context::<SpaceSettings>().map(|s| s.view);
+    let offered = Memo::new(move |_| space.is_some_and(|view| view.with(Option::is_some)));
+    // Not switched by a space that is only opened while the page is there.
+    let account = RwSignal::new(!offered.get_untracked());
+    let shows_space = Memo::new(move |_| offered.get() && !account.get());
     view! {
         <AccountPage title="Einstellungen" on_back>
-            <ModeCard apps />
-            <AccessCard always=true />
-            <AccountSettings app=app() />
-            {children.map(|children| children())}
-            <SignOutCard />
+            <Show when=move || offered.get()><SettingsSwitch account /></Show>
+            {move || shows_space.get().then(|| space.and_then(|view| view.get()).map(|view| view.run()))}
+            <div style:display=move || if shows_space.get() { "none" } else { "contents" }>
+                <ModeCard apps />
+                <AccessCard always=true />
+                <AccountSettings app=app() />
+                {children.map(|children| children())}
+                <SignOutCard />
+            </div>
         </AccountPage>
     }
 }
@@ -163,6 +207,7 @@ pub fn AppShell(children: Children) -> impl IntoView {
         replace_url(&path_only());
         show(None);
     });
+    provide_context(SpaceSettings { view: RwSignal::new(None), close: leave });
     view! {
         <div style:display=move || if current.get().is_some() { "none" } else { "contents" }>{children()}</div>
         {move || current.get().map(|page| match page {

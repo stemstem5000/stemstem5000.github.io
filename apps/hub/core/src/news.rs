@@ -16,6 +16,14 @@ pub struct News {
 pub const NEWS: &[News] = &[
     News {
         date: "2026-12-25",
+        app: "Alle Apps",
+        title: "«Mehr» ist jetzt in den Einstellungen",
+        text: "Leute einladen, umbenennen, Kopie herunterladen oder löschen findest du jetzt beim Zahnrad oben in der App. Die \
+               Einstellungen sind geteilt: links das, was gerade offen ist, zum Beispiel dein Budget, rechts dein Konto. \
+               Unten bleiben nur noch die Reiter mit deinem Inhalt.",
+    },
+    News {
+        date: "2026-12-25",
         app: "Budget und Finanzen",
         title: "Kopieren",
         text: "Tippst du oben auf den Namen und dann auf «Hinzufügen …», kann ein neues Budget oder ein neuer Finanzplan \

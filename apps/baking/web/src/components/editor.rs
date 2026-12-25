@@ -1,6 +1,6 @@
 //! Everything both storage modes share: header with tabs, the list of invalid
 //! inputs and the recipes. The mode adds its status bar and the content of the
-//! «Mehr» tab (versions, sharing, file). No plan: baking is not every day.
+//! tab «Versionen» of a file. No plan: baking is not every day.
 
 use std::time::Duration;
 
@@ -20,10 +20,10 @@ use crate::photos::{PhotoContext, PhotoSource, collect_photos};
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tab {
     Recipes,
-    More,
+    Versions,
 }
 
-const TABS: [(Tab, &str); 2] = [(Tab::Recipes, "Rezepte"), (Tab::More, "Mehr")];
+const TABS: [(Tab, &str); 1] = [(Tab::Recipes, "Rezepte")];
 
 /// Turns «recipes.3.name» into «Rezepte › Zopf › Name» so issues can be found.
 fn describe_issue(book: &RecipeBook, issue: &ValidationIssue) -> String {
@@ -99,13 +99,14 @@ pub fn BookEditor(
     /// Small save indicator at the right of the header (online mode).
     #[prop(optional, into)]
     status: Option<ViewFn>,
-    /// Content of the «Mehr» tab.
-    #[prop(into)]
-    more: ViewFn,
+    /// Content of the tab «Versionen» (with a file; online spaces have settings instead).
+    #[prop(optional, into)]
+    versions: Option<ViewFn>,
 ) -> impl IntoView {
     provide_context(ctx);
     provide_context::<PhotoContext>(StoredValue::new_local(photos));
     let tab = RwSignal::new(Tab::Recipes);
+    let tabs: Vec<_> = TABS.into_iter().chain(versions.is_some().then_some((Tab::Versions, "Versionen"))).collect();
     let issues = move || ctx.issues();
 
     // The marker slides to the chosen tab; a new tab fades in.
@@ -113,7 +114,7 @@ pub fn BookEditor(
     slide_marker(move || tab_row.get().map(Into::into), move || tab.track());
     let content = move || match tab.get() {
         Tab::Recipes => view! { <RecipeList /> }.into_any(),
-        Tab::More => view! { <div class="stack">{more.run()}</div> }.into_any(),
+        Tab::Versions => view! { <div class="stack">{versions.as_ref().map(ViewFn::run)}</div> }.into_any(),
     };
 
     view! {
@@ -130,14 +131,17 @@ pub fn BookEditor(
                         None => view! { <span class="tag">{mode_label}</span> }.into_any(),
                     }}
                 </div>
-                <nav class="tabs" role="tablist" node_ref=tab_row>
-                    {TABS.into_iter().map(|(id, label)| view! {
-                        <button type="button" role="tab" aria-selected=move || (tab.get() == id).to_string()
-                            class="tab" class:tab--active=move || tab.get() == id on:click=move |_| { tab.set(id); scroll_to_top(); }>
-                            {label}
-                        </button>
-                    }).collect_view()}
-                </nav>
+                // A single tab says nothing.
+                {(tabs.len() > 1).then(|| view! {
+                    <nav class="tabs" role="tablist" node_ref=tab_row>
+                        {tabs.into_iter().map(|(id, label)| view! {
+                            <button type="button" role="tab" aria-selected=move || (tab.get() == id).to_string()
+                                class="tab" class:tab--active=move || tab.get() == id on:click=move |_| { tab.set(id); scroll_to_top(); }>
+                                {label}
+                            </button>
+                        }).collect_view()}
+                    </nav>
+                })}
             </header>
             {bar.run()}
             {move || {

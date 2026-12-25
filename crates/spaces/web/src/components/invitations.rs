@@ -598,7 +598,7 @@ pub fn invite_card<D: Doc, O: SpaceDocument + 'static>(
                         {failed.into_iter().map(|text| view! { <p>{text}</p> }).collect_view()}
                     </div>
                 })}
-                <p class="muted">"Weitere lädst du unter «Mehr» ein."</p>
+                <p class="muted">"Weitere lädst du in den Einstellungen ein (Zahnrad oben)."</p>
                 <button type="button" class="button" on:click=move |_| close()>"Fertig"</button>
             }
             .into_any(),
@@ -671,7 +671,7 @@ fn invite_form<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
 pub fn ask_for_invitation() -> impl IntoView {
     view! {
         <p class="muted">
-            "Bitte jemanden, der dabei ist, dich unter «Mehr» einzuladen"
+            "Bitte jemanden, der dabei ist, dich in den Einstellungen einzuladen"
             {signed_in_user().map(|user| view! { ", mit deinem Benutzernamen " <strong>{user}</strong> })}
             ". Die Einladung erscheint dann hier."
         </p>

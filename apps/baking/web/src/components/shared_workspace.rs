@@ -5,7 +5,7 @@ use backen_core::{RecipeBook, SharedRecipe, apply_recipe_updates};
 use leptos::prelude::*;
 use spaces_web::components::gate::Opened;
 use spaces_web::components::handover::provide_handover;
-use spaces_web::components::workspace::{more_tab, option_row, sync_notices, sync_status};
+use spaces_web::components::workspace::{offer_space_settings, option_row, sync_notices, sync_status};
 
 use super::editor::{BookEditor, download_book_copy, today_signal};
 use crate::book_ctx::BookCtx;
@@ -51,15 +51,13 @@ pub fn SharedWorkspace(
     });
 
     let more_photos = StoredValue::new_local(photos.clone());
+    offer_space_settings(editor, on_leave, move || view! {
+        <BackupCopy label=editor.name.get_untracked() book=editor.draft photos=more_photos.get_value() />
+    }.into_any());
     let title = Signal::derive(move || editor.name.get());
     view! {
         <BookEditor title mode_label="Online" switcher=true ctx photos
             invalid_note="Gespeichert wird erst, wenn alle Eingaben gültig sind:" on_close=on_home
-            bar=move || sync_notices(editor) status=move || sync_status(editor)
-            more=move || view! {
-                {more_tab(editor, on_leave, view! {
-                    <BackupCopy label=editor.name.get_untracked() book=editor.draft photos=more_photos.get_value() />
-                })}
-            } />
+            bar=move || sync_notices(editor) status=move || sync_status(editor) />
     }
 }

@@ -2,19 +2,23 @@
 //! people, leaving and deleting the space.
 
 use leptos::prelude::*;
+use leptos::tachys::reactive_graph::OwnedView;
 use leptos::task::spawn_local;
 use spaces_core::Error;
 use spaces_core::space::{delete_space, is_alone};
 
+use super::account_pages::SpaceSettings;
 use super::info::Info;
 use super::invitations::{people_section, waiting_notice};
-use crate::account::{cached_member, current, signed_in_user};
+use super::start::gear_icon;
+use crate::account::{cached_member, current};
 use crate::browser::{confirm, format_date_time, now_iso};
 use crate::config::app;
-use crate::device::{access_expiry, expiring_access};
+use crate::device::expiring_access;
 use crate::editor::{Doc, SpaceEditor, SyncStatus};
 use crate::history::history_buttons;
 use crate::invites::withdraw_all;
+use crate::mode::SETTINGS_HASH;
 use crate::web_crypto::WebCrypto;
 
 fn status_text<D: Doc>(editor: SpaceEditor<D>) -> String {
@@ -94,6 +98,7 @@ pub fn sync_status<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
             {move || short_text(editor).map(|text| view! { <span class="syncpill__text" aria-hidden="true">{text}</span> })}
             <span class="syncpill__icon" aria-hidden="true">"↻"</span>
         </button>
+        <a class="header__settings" href=SETTINGS_HASH aria-label="Einstellungen" title="Einstellungen">{gear_icon()}</a>
     }
 }
 
@@ -114,7 +119,7 @@ fn expiry_notice() -> Option<String> {
     })
 }
 
-/// A line under «Mehr»: what it is about, with the explanation behind an info symbol, and
+/// A line in the settings of a space: what it is about, with the explanation behind an info symbol, and
 /// what can be done, right there.
 pub fn option_row(title: &'static str, info: impl Into<String>, action: impl IntoView) -> impl IntoView {
     let info = info.into();
@@ -126,51 +131,50 @@ pub fn option_row(title: &'static str, info: impl Into<String>, action: impl Int
     }
 }
 
-/// The tab «Mehr»: who shares the space, the space itself (with `extras`, the
-/// lines of the app), and the person's account.
-pub fn more_tab<D: Doc>(
+/// Puts the settings of the open space on the page of settings (see
+/// `account_pages::SettingsPage`), as long as the space is open: who shares
+/// it, and the space itself, with `extras`, the lines of the app.
+pub fn offer_space_settings<D: Doc>(
     editor: SpaceEditor<D>,
     on_leave: Callback<()>,
-    extras: impl IntoView,
-) -> impl IntoView {
+    extras: impl Fn() -> AnyView + Send + Sync + 'static,
+) {
+    let (Some(settings), Some(owner)) = (use_context::<SpaceSettings>(), Owner::current()) else { return };
+    let on_leave = Callback::new(move |()| {
+        settings.close.run(());
+        on_leave.run(());
+    });
+    // Built under the workspace, not under the page: that is where its contexts are.
+    settings.view.set(Some(ViewFn::from(move || {
+        let owner = owner.child();
+        let view = owner.with(|| {
+            // Like going to another tab: whatever was changed is done.
+            on_cleanup(move || editor.save_now());
+            space_settings(editor, on_leave, extras()).into_any()
+        });
+        OwnedView::new_with_owner(view, owner)
+    })));
+    on_cleanup(move || {
+        settings.view.try_set(None);
+    });
+}
+
+fn space_settings<D: Doc>(editor: SpaceEditor<D>, on_leave: Callback<()>, extras: AnyView) -> impl IntoView {
     // A memo: what is typed to confirm stays when the space is saved.
     let alone = Memo::new(move |_| editor.synced.with(|s| is_alone(&s.members, cached_member().as_ref())));
     view! {
-        <div class="stack">
-            <section class="card stack">
-                {people_section(editor)}
-            </section>
-            <section class="card">
-                <h2>{app().words.space}</h2>
-                {name_section(editor)}
-                {extras}
-                {move || (!alone.get()).then(|| leave_section(editor, on_leave))}
-                {move || delete_section(editor, alone.get(), on_leave)}
-            </section>
-            <section class="card">
-                <h2>"Dein Konto"</h2>
-                {access_section()}
-            </section>
-        </div>
-    }
-}
-
-/// Who is signed in, and until when if the access has an end.
-fn access_section() -> impl IntoView {
-    let today: String = now_iso().chars().take(10).collect();
-    let validity = match access_expiry(&today) {
-        Some((day, days)) if days < 0 => format!("Zugang abgelaufen am {}.", format_day(&day)),
-        Some((_, 0)) => "Dein Zugang läuft heute ab.".to_owned(),
-        Some((day, 1)) => format!("Dein Zugang gilt bis {} (noch 1 Tag).", format_day(&day)),
-        Some((day, days)) => format!("Dein Zugang gilt bis {} (noch {days} Tage).", format_day(&day)),
-        None => String::new(),
-    };
-    let renew = expiring_access(&today).is_some().then_some(" Bitte den Admin um einen neuen Zugangslink.");
-    view! {
-        <p class="muted">
-            {signed_in_user().map(|user| view! { "Angemeldet als " <strong>{user}</strong> ". " })}
-            {validity}{renew}
-        </p>
+        // The page covers the header of the workspace, so what went wrong shows here, too.
+        {sync_notices(editor)}
+        <section class="card stack">
+            {people_section(editor)}
+        </section>
+        <section class="card">
+            <h2>{app().words.space}</h2>
+            {name_section(editor)}
+            {extras}
+            {move || (!alone.get()).then(|| leave_section(editor, on_leave))}
+            {move || delete_section(editor, alone.get(), on_leave)}
+        </section>
     }
 }
 

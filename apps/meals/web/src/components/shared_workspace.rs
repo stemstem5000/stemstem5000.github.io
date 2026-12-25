@@ -5,7 +5,7 @@ use leptos::prelude::*;
 use mahlzeiten_core::{MealPlan, SharedRecipe, apply_recipe_updates};
 use spaces_web::components::gate::Opened;
 use spaces_web::components::handover::provide_handover;
-use spaces_web::components::workspace::{more_tab, option_row, sync_notices, sync_status};
+use spaces_web::components::workspace::{offer_space_settings, option_row, sync_notices, sync_status};
 
 use super::plan_editor::{PlanEditor, download_plan_copy, today_signal};
 use crate::photos::PhotoSource;
@@ -51,15 +51,13 @@ pub fn SharedWorkspace(
     });
 
     let more_photos = StoredValue::new_local(photos.clone());
+    offer_space_settings(editor, on_leave, move || view! {
+        <BackupCopy label=editor.name.get_untracked() plan=editor.draft photos=more_photos.get_value() />
+    }.into_any());
     let title = Signal::derive(move || editor.name.get());
     view! {
         <PlanEditor title mode_label="Online" switcher=true ctx photos
             invalid_note="Gespeichert wird erst, wenn alle Eingaben gültig sind:" on_close=on_home
-            bar=move || sync_notices(editor) status=move || sync_status(editor)
-            more=move || view! {
-                {more_tab(editor, on_leave, view! {
-                    <BackupCopy label=editor.name.get_untracked() plan=editor.draft photos=more_photos.get_value() />
-                })}
-            } />
+            bar=move || sync_notices(editor) status=move || sync_status(editor) />
     }
 }

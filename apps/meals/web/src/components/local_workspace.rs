@@ -196,7 +196,7 @@ pub fn LocalWorkspace(session: Session, #[prop(into)] on_close: Callback<()>) ->
         <PlanEditor title mode_label="Datei" ctx photos=PhotoSource::Local
             invalid_note="Speichern geht erst, wenn alle Eingaben gültig sind:" on_close=close
             bar=move || view! { <SaveBar editor /> } status=move || view! { {history_buttons(history)} <span class="tag">"Datei"</span> }
-            more=move || view! {
+            versions=move || view! {
                 <section class="card">
                     <h2>"Lesbare Kopie"</h2>
                     <p class="muted">"Nur der aktuelle Stand, ohne Versionen – z. B. um den Plan als Vorlage weiterzugeben."</p>

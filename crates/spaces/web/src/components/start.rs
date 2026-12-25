@@ -187,7 +187,7 @@ fn create_card<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callback<St
         <form class="card start-card setup" on:submit=submit>
             <h2>{format!("{} anlegen", capitalize(words.a_new_space))}</h2>
             <p class="muted">
-                "Für dich allein oder zum Teilen: Andere lädst du danach unter «Mehr» ein. Die App verschlüsselt "
+                "Für dich allein oder zum Teilen: Andere lädst du danach in den Einstellungen ein. Die App verschlüsselt "
                 {words.content} " auf deinem Gerät mit einem eigenen Schlüssel, der in deinem Konto liegt – "
                 "niemand sonst kann die Daten lesen, auch nicht der Admin."
             </p>
@@ -671,7 +671,7 @@ fn old_link_note(spaces: Spaces) -> impl IntoView {
             <section class="card start-card stack">
                 <h2>"Dieser Einladungslink gilt nicht mehr"</h2>
                 <p class="muted">
-                    "Eingeladen wird jetzt mit dem Benutzernamen: Bitte die Person, dich unter «Mehr» noch einmal einzuladen. "
+                    "Eingeladen wird jetzt mit dem Benutzernamen: Bitte die Person, dich in den Einstellungen noch einmal einzuladen. "
                     "Die Einladung erscheint dann hier. Warst du schon dabei, bleibt alles, wie es ist."
                 </p>
                 <div>

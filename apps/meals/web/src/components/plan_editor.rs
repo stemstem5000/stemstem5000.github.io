@@ -1,6 +1,6 @@
 //! Everything both storage modes share: header with tabs, the list of invalid
 //! inputs and the tabs for plan, meals and settings. The mode adds its status
-//! bar and the content of the «Mehr» tab (versions, sharing, file).
+//! bar and the content of the tab «Versionen» of a file.
 
 use std::time::Duration;
 
@@ -24,11 +24,11 @@ enum Tab {
     Meals,
     Plan,
     Settings,
-    More,
+    Versions,
 }
 
-const TABS: [(Tab, &str); 4] =
-    [(Tab::Meals, "Gerichte"), (Tab::Plan, "Plan"), (Tab::Settings, "Vorgaben"), (Tab::More, "Mehr")];
+const TABS: [(Tab, &str); 3] =
+    [(Tab::Meals, "Gerichte"), (Tab::Plan, "Plan"), (Tab::Settings, "Vorgaben")];
 
 /// Turns «meals.3.name» into «Gerichte › Lasagne › Name» so issues can be found.
 fn describe_issue(plan: &MealPlan, issue: &ValidationIssue) -> String {
@@ -106,9 +106,9 @@ pub fn PlanEditor(
     /// Small save indicator at the right of the header (online mode).
     #[prop(optional, into)]
     status: Option<ViewFn>,
-    /// Content of the «Mehr» tab.
-    #[prop(into)]
-    more: ViewFn,
+    /// Content of the tab «Versionen» (with a file; online spaces have settings instead).
+    #[prop(optional, into)]
+    versions: Option<ViewFn>,
 ) -> impl IntoView {
     provide_context(ctx);
     provide_context::<PhotoContext>(StoredValue::new_local(photos));
@@ -119,6 +119,7 @@ pub fn PlanEditor(
         own_first.set_value(true);
         tab.set(Tab::Meals);
     };
+    let tabs: Vec<_> = TABS.into_iter().chain(versions.is_some().then_some((Tab::Versions, "Versionen"))).collect();
     let issues = move || ctx.issues();
 
     // The marker slides to the chosen tab; a new tab fades in.
@@ -131,7 +132,7 @@ pub fn PlanEditor(
             view! { <MealList own_first /> }.into_any()
         }
         Tab::Settings => view! { <SettingsForm /> }.into_any(),
-        Tab::More => view! { <div class="stack">{more.run()}</div> }.into_any(),
+        Tab::Versions => view! { <div class="stack">{versions.as_ref().map(ViewFn::run)}</div> }.into_any(),
     };
 
     view! {
@@ -150,7 +151,7 @@ pub fn PlanEditor(
                     }}
                 </div>
                 <nav class="tabs" role="tablist" node_ref=tab_row>
-                    {TABS.into_iter().map(|(id, label)| view! {
+                    {tabs.into_iter().map(|(id, label)| view! {
                         <button type="button" role="tab" aria-selected=move || (tab.get() == id).to_string()
                             class="tab" class:tab--active=move || tab.get() == id on:click=move |_| { tab.set(id); scroll_to_top(); }>
                             {label}

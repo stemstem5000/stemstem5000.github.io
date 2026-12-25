@@ -13,7 +13,7 @@ Geteilt wird mit einer **Einladung an den Benutzernamen** (siehe unten). Die Dat
 keine Passphrase sie öffnet; der Salt benennt dann nur den Schlüssel. Im verschlüsselten Inhalt
 steht, **wer dabei ist** (`members`: Konto-Id, Benutzername und öffentlicher Schlüssel),
 eingetragen beim Öffnen, und wer eingeladen ist (`invited`).
-**Entfernen** (unter «Mehr», alle dürfen es) verschlüsselt den Bereich mit einem neuen Schlüssel
+**Entfernen** (in den Einstellungen, alle dürfen es) verschlüsselt den Bereich mit einem neuen Schlüssel
 und schickt ihn allen, die bleiben. Ältere
 Versionen im Verlauf bleiben mit dem alten Schlüssel lesbar. Bereiche von früher behalten ihre
 Passphrase: Wer sie noch nicht im Konto hat, gibt sie beim Öffnen einmal ein (oder lässt sich
@@ -162,7 +162,7 @@ liest keine App mehr.
 - **Verlassen**: Wer geht, trägt sich aus der Liste der Leute aus; der Bereich verschwindet aus
   dem eigenen Konto. Ist sonst niemand eingetragen, lässt sich ein Bereich nur löschen, damit
   keiner zurückbleibt, den niemand mehr öffnen kann.
-- **Löschen**: Wer dabei ist, löscht einen Bereich unter «Mehr» für alle (Name zur Bestätigung
+- **Löschen**: Wer dabei ist, löscht einen Bereich in den Einstellungen für alle (Name zur Bestätigung
   eintippen). Vorher wird eine letzte Version verschlüsselt als gelöscht markiert: Die Geräte der
   anderen erkennen daran ein absichtliches Löschen (statt einer von Fremden entfernten Datei),
   bieten «Von diesem Gerät entfernen» an und können die letzte Version noch zurückholen.

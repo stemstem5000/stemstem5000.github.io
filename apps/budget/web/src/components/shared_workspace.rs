@@ -1,4 +1,4 @@
-//! An online budget (an encrypted space): overview, inputs, and «Mehr» with
+//! An online budget (an encrypted space): overview, inputs, and in the settings
 //! invitation, file copy, import, logout and versions. Saving, versions and
 //! invitations come from `spaces-web`.
 
@@ -10,8 +10,9 @@ use spaces_web::tabs::slide_marker;
 use super::wizard::BudgetWizard;
 use leptos::task::spawn_local;
 use spaces_web::components::gate::Opened;
+use spaces_web::components::account_pages::close_settings;
 use spaces_web::components::app_menu::AppMenu;
-use spaces_web::components::workspace::{more_tab, option_row, sync_notices, sync_status};
+use spaces_web::components::workspace::{offer_space_settings, option_row, sync_notices, sync_status};
 use spaces_web::editor::SpaceEditor;
 
 use super::workspace::{inputs_tab, overview_tab};
@@ -23,10 +24,9 @@ use crate::file_access::{deliver_file, read_chosen_file};
 enum Tab {
     Overview,
     Inputs,
-    More,
 }
 
-const TABS: [(Tab, &str); 3] = [(Tab::Overview, "Übersicht"), (Tab::Inputs, "Plan"), (Tab::More, "Mehr")];
+const TABS: [(Tab, &str); 2] = [(Tab::Overview, "Übersicht"), (Tab::Inputs, "Plan")];
 
 /// The current state as a budget file, like the ones the local mode opens and saves.
 fn download_copy(name: String, budget: Budget) {
@@ -124,6 +124,19 @@ pub fn SharedWorkspace(
             wizard.set(true);
         }
     };
+    // In the settings: the wizard shows in the app, once it was agreed to.
+    let restart_wizard = move || {
+        start_wizard();
+        if wizard.get_untracked() {
+            close_settings();
+        }
+    };
+    offer_space_settings(editor, on_leave, move || view! {
+        {option_row("Assistent", "Fragt alles neu ab und ersetzt danach den aktuellen Stand.", view! {
+            <button type="button" class="button button--ghost" on:click=move |_| restart_wizard()>"Assistent neu durchlaufen"</button>
+        })}
+        <FileCopy editor />
+    }.into_any());
     let empty_card = move || {
         is_empty().then(|| view! {
             <section class="card stack">
@@ -151,15 +164,6 @@ pub fn SharedWorkspace(
         match tab.get() {
         Tab::Overview => overview_tab(inputs).into_any(),
         Tab::Inputs => inputs_tab(inputs).into_any(),
-        Tab::More => view! {
-            {more_tab(editor, on_leave, view! {
-                {option_row("Assistent", "Fragt alles neu ab und ersetzt danach den aktuellen Stand.", view! {
-                    <button type="button" class="button button--ghost" on:click=move |_| start_wizard()>"Assistent neu durchlaufen"</button>
-                })}
-                <FileCopy editor />
-            })}
-        }
-        .into_any(),
     }
     };
 

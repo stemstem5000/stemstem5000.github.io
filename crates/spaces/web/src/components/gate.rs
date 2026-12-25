@@ -520,7 +520,7 @@ fn setup_form<D: Doc>(
             <p class="muted">
                 "Die App erzeugt einen neuen Schlüssel und verschlüsselt " {words.content} " damit vor dem Speichern. "
                 "Er liegt in deinem Konto; niemand sonst kann die Daten lesen, auch nicht der Admin. "
-                "Andere lädst du danach unter «Mehr» ein."
+                "Andere lädst du danach in den Einstellungen ein."
             </p>
             {starter.option.map(|label| view! {
                 <label class="checkbox">

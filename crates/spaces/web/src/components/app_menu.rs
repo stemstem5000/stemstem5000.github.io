@@ -120,7 +120,7 @@ pub fn AppMenu(
                     })}
                     <a class="app-menu__item" href=SETTINGS_HASH on:click=move |_| open.set(false)>
                         <span class="app-menu__mark" aria-hidden="true">{gear_icon()}</span>
-                        <span class="app-menu__text">"Konto und Einstellungen"</span>
+                        <span class="app-menu__text">"Einstellungen"</span>
                     </a>
                     {other_apps}
                 </nav>

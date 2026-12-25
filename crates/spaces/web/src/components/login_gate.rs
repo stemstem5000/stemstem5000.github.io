@@ -194,7 +194,7 @@ fn login_dialog(open: RwSignal<bool>) -> impl IntoView {
                 // Nobody loses their data over this: the device can still read it.
                 <Show when=move || step.get() == Step::Recover>
                     <p class="muted">
-                        "Auch keinen Wiederherstellungsschlüssel? Dann lade deine Daten unter «Mehr» als Sicherungskopie "
+                        "Auch keinen Wiederherstellungsschlüssel? Dann lade deine Daten in den Einstellungen als Sicherungskopie "
                         "herunter, solange dieses Gerät angemeldet ist. "
                         <button type="button" class="login-gate__skip" on:click=skip>"Vorerst weiter"</button>
                     </p>

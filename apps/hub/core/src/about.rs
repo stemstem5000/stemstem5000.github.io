@@ -118,7 +118,7 @@ pub const TOPICS: &[Topic] = &[
             ),
             text(
                 EXPIRY_HEADING,
-                "Dein Zugang hat ein Ablaufdatum. Du siehst es in jeder App unter «Mehr», und die App erinnert dich 30 \
+                "Dein Zugang hat ein Ablaufdatum. Du siehst es in den Einstellungen unter «Konto», und die App erinnert dich 30 \
                  Tage vorher. Den neuen Link vom Admin fügst du auf der Startseite oder in den Einstellungen ein; im \
                  gleichen Konto geht es weiter.",
             ),
@@ -228,7 +228,7 @@ pub const TOPICS: &[Topic] = &[
         blocks: &[
             text(
                 "Einladen",
-                "Unter «Mehr» in der App gibst du den Benutzernamen ein. Die andere Person sieht die Einladung auf \
+                "In den Einstellungen der App (Zahnrad oben) gibst du den Benutzernamen ein. Die andere Person sieht die Einladung auf \
                  der Startseite und in der App und nimmt sie an oder lehnt ab. Sie braucht einen eigenen Zugang und \
                  ein Konto. Bis sie angenommen hat, kannst du die Einladung zurückziehen.",
             ),
@@ -239,7 +239,7 @@ pub const TOPICS: &[Topic] = &[
             ),
             text(
                 "Jemanden ausschliessen",
-                "Unter «Mehr» steht, wer dabei ist, mit «Entfernen» daneben. Alle anderen bleiben dabei und merken \
+                "In den Einstellungen der App steht, wer dabei ist, mit «Entfernen» daneben. Alle anderen bleiben dabei und merken \
                  nichts. Entfernen können alle, die dabei sind.",
             ),
         ],
