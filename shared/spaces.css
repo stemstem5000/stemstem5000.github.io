@@ -42,6 +42,24 @@
 /* Phones: closer together, so three long words fit beside each other in a card. */
 @media (max-width: 600px) { .tab { padding-inline: clamp(5px, 6.5vw - 15px, 14px); } }
 
+/* Views side by side to swipe through (slides.rs), going together with a row of tabs. */
+.slides { display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
+.slides::-webkit-scrollbar { display: none; }
+.slide { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; }
+/* As high as the view shown. */
+.slides--fit { align-items: flex-start; transition: height 0.25s ease-out; }
+@media (prefers-reduced-motion: reduce) { .slides--fit { transition: none; } }
+
+/* Recipes as large cards (card_size.rs): one in a row on phones, else as many as fit. */
+.meal-grid.meal-grid--large { grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 16px; }
+.meal-grid--large .meal-card__photo { aspect-ratio: 3 / 2; }
+.meal-grid--large .meal-card__body { gap: 7px; padding: 14px 16px 16px; }
+.meal-grid--large .meal-card__name { font-size: 1.2rem; }
+.meal-grid--large .meal-card__meta, .meal-grid--large .meal-card__status, .meal-grid--large .meal-card__tags .tag { font-size: 0.82rem; }
+.meal-grid--large .meal-card__recipe { font-size: 0.92rem; -webkit-line-clamp: 4; line-clamp: 4; }
+.card-size { flex: none; display: inline-flex; align-items: center; justify-content: center; }
+.meal-toolbar__filters select { min-width: 0; }
+
 /* The header is the same on every screen: the name at the left; undo, saving
    and the person's picture together at the right. A long name is cut off,
    never wrapped. The main tabs are below, at the bottom of the screen. */
@@ -61,9 +79,10 @@
 .header > .tabs {
   --tabbar-bg: rgba(252, 252, 251, 0.78);
   --tabbar-edge: rgba(11, 11, 11, 0.14);
+  --tabbar-chosen: rgba(11, 11, 11, 0.08);
   position: fixed; z-index: 20; left: 8px; right: 8px;
   bottom: calc(8px + env(safe-area-inset-bottom));
-  display: flex; width: max-content; max-width: calc(100vw - 16px); margin-inline: auto;
+  display: flex; gap: 2px; width: max-content; max-width: calc(100vw - 16px); margin-inline: auto;
   background: none;
   border-color: var(--tabbar-edge);
 }
@@ -86,12 +105,16 @@
   mask: linear-gradient(to right, transparent, #000 36px calc(100% - 36px), transparent), linear-gradient(to bottom, transparent, #000 28px calc(100% - 28px), transparent);
   mask-composite: intersect;
 }
-.header > .tabs .tab { flex: none; padding: 10px 14px; white-space: nowrap; }
-.app:has(.header > .tabs) { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
-/* Phones: closer together, so five tabs fit side by side. */
+/* As on the iPhone: a drawing above the name; the chosen one in the app's colour on a quiet ground. */
+.header > .tabs .tab { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 48px; padding: 7px 22px 6px; font-size: 0.7rem; font-weight: 550; line-height: 1.3; color: var(--text-primary); }
+.header > .tabs .tab--active { color: var(--accent); background: var(--tabbar-chosen); }
+.header > .tabs.tabs--marked .tab--active { background: none; }
+.header > .tabs .tab-marker { background: var(--tabbar-chosen); }
+.tab__icon { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.app:has(.header > .tabs) { padding-bottom: calc(116px + env(safe-area-inset-bottom)); }
+/* Phones: from four tabs on closer together, so five fit side by side. */
 @media (max-width: 600px) {
-  .header > .tabs { gap: 2px; }
-  .header > .tabs .tab { padding-inline: clamp(4px, 4.5vw - 9px, 14px); }
+  .header > .tabs:has(.tab:nth-of-type(4)) .tab { padding-inline: clamp(3px, 5vw - 12px, 22px); }
 }
 @media (pointer: coarse) {
   body:has(input:focus, textarea:focus, select:focus) .header > .tabs { display: none; }
@@ -100,6 +123,7 @@
   .header > .tabs {
     --tabbar-bg: rgba(46, 46, 44, 0.78);
     --tabbar-edge: rgba(255, 255, 255, 0.16);
+    --tabbar-chosen: rgba(0, 0, 0, 0.38);
   }
   .header > .tabs::before { box-shadow: 0 -2px 24px rgba(0, 0, 0, 0.6), 0 6px 24px rgba(0, 0, 0, 0.5); }
 }
@@ -201,6 +225,8 @@ h2 + .option-row { margin-top: 8px; }
 .app-menu__settings svg { width: 20px; height: 20px; }
 .app-menu__settings:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 @media (hover: hover) { .app-menu__settings:hover { color: var(--text-primary); background: var(--grid); } }
+/* Hidden while closed. */
+.app-menu__backdrop[hidden], .app-menu__panel[hidden] { display: none; }
 .app-menu__backdrop { position: fixed; inset: 0; z-index: 40; }
 .app-menu__panel {
   position: absolute; z-index: 41; top: calc(100% + 6px); left: 6px;

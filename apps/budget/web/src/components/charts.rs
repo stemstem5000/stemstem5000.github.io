@@ -1,10 +1,12 @@
-//! Chart card that switches between the flow diagram (Sankey) and a donut, both drawn as SVG.
+//! Chart card with the flow diagram (Sankey) and a donut side by side, to swipe through or
+//! to choose by tab, both drawn as SVG.
 
 use budget_core::donut::{Ring, segments};
 use budget_core::sankey::{Margin, SankeyOptions, layout, leaf_count};
 use budget_core::{BudgetSummary, Figures, Flow, FlowNode, FlowNodeKind, without_items};
 use leptos::html::Div;
 use leptos::prelude::*;
+use spaces_web::slides::Slides;
 use spaces_web::tabs::slide_marker;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
@@ -13,22 +15,18 @@ use web_sys::{ResizeObserver, ResizeObserverEntry};
 use super::overview::{Period, category_color};
 use crate::browser::{format_chf, format_percent, load_setting, store_setting};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum ChartView {
-    Flow,
-    Pie,
-}
-
 struct ViewInfo {
-    id: ChartView,
+    /// How the choice is stored.
+    key: &'static str,
     label: &'static str,
     title: &'static str,
     subtitle: fn(Period) -> &'static str,
 }
 
+/// In the order they stand side by side.
 const VIEWS: [ViewInfo; 2] = [
     ViewInfo {
-        id: ChartView::Flow,
+        key: "flow",
         label: "Fluss",
         title: "Flussdiagramm",
         subtitle: |period| match period {
@@ -37,7 +35,7 @@ const VIEWS: [ViewInfo; 2] = [
         },
     },
     ViewInfo {
-        id: ChartView::Pie,
+        key: "pie",
         label: "Torte",
         title: "Verteilung",
         subtitle: |period| match period {
@@ -52,18 +50,22 @@ const STORAGE_KEY: &str = "budget-app:chart-view";
 
 #[component]
 pub fn BudgetChart(#[prop(into)] figures: Signal<Figures>, #[prop(into)] period: Signal<Period>) -> impl IntoView {
-    let initial = if load_setting(STORAGE_KEY).as_deref() == Some("pie") { ChartView::Pie } else { ChartView::Flow };
-    let view_id = RwSignal::new(initial);
-    let current = move || VIEWS.iter().find(|v| v.id == view_id.get()).expect("known view");
-    let choose = move |id: ChartView| {
-        view_id.set(id);
-        store_setting(STORAGE_KEY, if id == ChartView::Pie { "pie" } else { "flow" });
-    };
+    let stored = load_setting(STORAGE_KEY);
+    let active = RwSignal::new(VIEWS.iter().position(|v| Some(v.key) == stored.as_deref()).unwrap_or(0));
+    let current = move || &VIEWS[active.get()];
+    // Chosen by tab or by swiping.
+    Effect::new(move |previous: Option<usize>| {
+        let index = active.get();
+        if previous.is_some_and(|p| p != index) {
+            store_setting(STORAGE_KEY, VIEWS[index].key);
+        }
+        index
+    });
     let view_row = NodeRef::<Div>::new();
-    slide_marker(move || view_row.get().map(Into::into), move || view_id.track());
+    slide_marker(move || view_row.get().map(Into::into), move || active.track());
     let flow = Signal::derive(move || figures.with(|f| f.flow.clone()));
     let summary = Signal::derive(move || figures.with(|f| f.summary.clone()));
-    let is_empty = move || figures.with(|f| f.flow.links.is_empty());
+    let is_empty = Memo::new(move |_| figures.with(|f| f.flow.links.is_empty()));
 
     view! {
         <section class="card">
@@ -73,27 +75,25 @@ pub fn BudgetChart(#[prop(into)] figures: Signal<Figures>, #[prop(into)] period:
                     <p class="muted">{move || (current().subtitle)(period.get())}</p>
                 </div>
                 <div class="tabs" role="radiogroup" aria-label="Diagrammart" node_ref=view_row>
-                    {VIEWS.iter().map(|v| {
-                        let id = v.id;
-                        view! {
-                            <button type="button" role="radio" aria-checked=move || (view_id.get() == id).to_string()
-                                class="tab" class:tab--active=move || view_id.get() == id
-                                on:click=move |_| choose(id)>
-                                {v.label}
-                            </button>
-                        }
+                    {VIEWS.iter().enumerate().map(|(i, v)| view! {
+                        <button type="button" role="radio" aria-checked=move || (active.get() == i).to_string()
+                            class="tab" class:tab--active=move || active.get() == i on:click=move |_| active.set(i)>
+                            {v.label}
+                        </button>
                     }).collect_view()}
                 </div>
             </div>
-            <div class="tab-panel">{move || if is_empty() {
+            {move || if is_empty.get() {
                 view! {
                     <p class="empty">"Trage unter «Plan» ein Einkommen und Kategorien ein, dann erscheint hier das Diagramm."</p>
                 }.into_any()
-            } else if view_id.get() == ChartView::Flow {
-                view! { <FlowChart flow /> }.into_any()
             } else {
-                view! { <PieChart summary /> }.into_any()
-            }}</div>
+                let chart = move |i: usize| match i {
+                    0 => view! { <FlowChart flow /> }.into_any(),
+                    _ => view! { <PieChart summary /> }.into_any(),
+                };
+                view! { <Slides active count=VIEWS.len() slide=chart /> }.into_any()
+            }}
         </section>
     }
 }

@@ -8,7 +8,7 @@ use backen_core::storage::document::export_book;
 use backen_core::{RecipeBook, ValidationIssue};
 use leptos::prelude::*;
 use spaces_web::components::start::AccountLink;
-use spaces_web::tabs::slide_marker;
+use spaces_web::tabs::{slide_marker, tab_face};
 use leptos::task::spawn_local;
 use spaces_web::components::app_menu::AppMenu;
 
@@ -138,7 +138,7 @@ pub fn BookEditor(
                         {tabs.into_iter().map(|(id, label)| view! {
                             <button type="button" role="tab" aria-selected=move || (tab.get() == id).to_string()
                                 class="tab" class:tab--active=move || tab.get() == id on:click=move |_| { tab.set(id); scroll_to_top(); }>
-                                {label}
+                                {tab_face(label)}
                             </button>
                         }).collect_view()}
                     </nav>

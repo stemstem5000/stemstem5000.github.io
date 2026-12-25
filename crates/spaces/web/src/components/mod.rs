@@ -1,3 +1,4 @@
+pub mod card_size;
 pub mod access;
 pub mod account_pages;
 pub mod admin;

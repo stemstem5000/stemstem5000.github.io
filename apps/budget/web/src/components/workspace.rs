@@ -4,7 +4,7 @@ use budget_core::describe_path;
 use budget_core::storage::{Revision, latest_revision};
 use leptos::prelude::*;
 use spaces_web::components::start::AccountLink;
-use spaces_web::tabs::slide_marker;
+use spaces_web::tabs::{slide_marker, tab_face};
 use spaces_web::components::app_menu::AppMenu;
 use spaces_web::components::info::Info;
 use spaces_web::history::{History, history_buttons, keep_mine};
@@ -267,7 +267,7 @@ pub fn DocumentWorkspace(session: Session, #[prop(into)] on_close: Callback<()>)
                     {TABS.into_iter().map(|(id, label)| view! {
                         <button type="button" role="tab" aria-selected=move || (tab.get() == id).to_string()
                             class="tab" class:tab--active=move || tab.get() == id on:click=move |_| tab.set(id)>
-                            {label}
+                            {tab_face(label)}
                         </button>
                     }).collect_view()}
                 </nav>

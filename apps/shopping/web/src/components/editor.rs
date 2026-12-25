@@ -7,7 +7,7 @@ use einkaufen_core::{ShoppingList, ValidationIssue};
 use leptos::prelude::*;
 use spaces_web::components::start::AccountLink;
 use spaces_web::components::app_menu::AppMenu;
-use spaces_web::tabs::slide_marker;
+use spaces_web::tabs::{slide_marker, tab_face};
 
 use super::departments::Departments;
 use super::list_view::ListView;
@@ -104,7 +104,7 @@ pub fn ListEditor(
                     {tabs.into_iter().map(|(id, label)| view! {
                         <button type="button" role="tab" aria-selected=move || (tab.get() == id).to_string()
                             class="tab" class:tab--active=move || tab.get() == id on:click=move |_| { tab.set(id); scroll_to_top(); }>
-                            {label}
+                            {tab_face(label)}
                         </button>
                     }).collect_view()}
                 </nav>

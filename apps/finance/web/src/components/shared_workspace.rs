@@ -14,7 +14,7 @@ use spaces_web::editor::SpaceEditor;
 
 use super::wizard::NewClientWizard;
 use super::workspace::{PLAN_TABS, PlanView, follow_field_requests, plan_view};
-use spaces_web::tabs::slide_marker;
+use spaces_web::tabs::{slide_marker, tab_face};
 use crate::browser::{confirm, describe_js_error, now_iso};
 use crate::draft::PlanDraft;
 use crate::file_access::{deliver_file, read_chosen_file};
@@ -185,7 +185,7 @@ pub fn SharedWorkspace(
                             .map(|(id, label)| view! {
                                 <button type="button" role="tab" aria-selected=move || (tab.get() == id).to_string()
                                     class="tab" class:tab--active=move || tab.get() == id on:click=move |_| tab.set(id)>
-                                    {label}
+                                    {tab_face(label)}
                                 </button>
                             }).collect_view()}
                     </nav>

@@ -17,6 +17,13 @@ pub const NEWS: &[News] = &[
     News {
         date: "2026-12-25",
         app: "Alle Apps",
+        title: "Grössere Reiter, wischbare Diagramme, grosse Rezeptkarten",
+        text: "Die Reiter unten sind grösser und haben Symbole. Im Budget wischst du zwischen Fluss und Torte. In Kochen und \
+               Backen wechselst du neben der Suche zwischen kleinen und grossen Karten. App-Symbole und dein Profilbild sind beim Öffnen sofort da.",
+    },
+    News {
+        date: "2026-12-25",
+        app: "Alle Apps",
         title: "Die Reiter sind jetzt immer unten",
         text: "Auch am Computer wechselst du die Ansicht jetzt unten in der Mitte, wie am Telefon. Die Leiste ist nur so breit, \
                wie sie sein muss.",

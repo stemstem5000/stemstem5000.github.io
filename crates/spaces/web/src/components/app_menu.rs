@@ -86,7 +86,7 @@ pub fn AppMenu(
                     };
                     view! {
                         <a class="app-menu__app" href=other.href() on:click=open_other>
-                            <img src=other.icon() alt="" width="40" height="40" />
+                            <img src=other.icon() alt="" width="40" height="40" decoding="sync" />
                             <span>{other.title}</span>
                         </a>
                     }
@@ -102,7 +102,7 @@ pub fn AppMenu(
             view! {
                 <div class="app-menu__apps">
                     <a class="app-menu__app" href="/" on:click=to_hub>
-                        <img src="/icons/icon-192.png" alt="" width="40" height="40" />
+                        <img src="/icons/icon-192.png" alt="" width="40" height="40" decoding="sync" />
                         <span>"Home"</span>
                     </a>
                     {links}
@@ -120,22 +120,20 @@ pub fn AppMenu(
     let settings = use_context::<SpaceSettings>().filter(|_| spaces && on_start.is_some());
     let has_settings = move || settings.is_some_and(|s| s.view.with(Option::is_some));
     let settings_label = move || format!("Einstellungen von «{}»", name());
-    let panel = move || {
-        open.get().then(|| {
-            view! {
-                <div class="app-menu__backdrop" on:click=move |_| close()></div>
-                <nav class="app-menu__panel" aria-label=format!("Menü {}", app().title)>
-                    {space_items}
-                    {on_start.map(|start| view! {
-                        <button type="button" class="app-menu__item" on:click=move |_| { close(); start.run(()); }>
-                            <span class="app-menu__mark" aria-hidden="true">{if spaces { "＋" } else { "✕" }}</span>
-                            <span class="app-menu__text">{start_label}</span>
-                        </button>
-                    })}
-                    {other_apps}
-                </nav>
-            }
-        })
+    // Always there and only hidden: new images would be loaded again with every opening.
+    let closed = move || !open.get();
+    let panel = view! {
+        <div class="app-menu__backdrop" hidden=closed on:click=move |_| close()></div>
+        <nav class="app-menu__panel" hidden=closed aria-label=format!("Menü {}", app().title)>
+            {move || { open.track(); space_items() }}
+            {on_start.map(|start| view! {
+                <button type="button" class="app-menu__item" on:click=move |_| { close(); start.run(()); }>
+                    <span class="app-menu__mark" aria-hidden="true">{if spaces { "＋" } else { "✕" }}</span>
+                    <span class="app-menu__text">{start_label}</span>
+                </button>
+            })}
+            {other_apps()}
+        </nav>
     };
     // On the window: Safari does not focus a button when it is clicked.
     let on_key = window_event_listener(leptos::ev::keydown, move |ev| {
@@ -149,7 +147,7 @@ pub fn AppMenu(
             <h1 class="app-menu__title">
                 <button type="button" class="app-menu__button" node_ref=button aria-haspopup="true" disabled=move || !has_items()
                     aria-expanded=move || open.get().to_string() on:click=move |_| open.update(|o| *o = !*o)>
-                    <img class="app-menu__icon" src=format!("/{}/icon-192.png", app().data_dir) alt=app().title width="32" height="32" />
+                    <img class="app-menu__icon" src=format!("/{}/icon-192.png", app().data_dir) alt=app().title width="32" height="32" decoding="sync" />
                     <span class="app-menu__name">{name}</span>
                     <Show when=has_items><span class="app-menu__arrow" aria-hidden="true">"▾"</span></Show>
                 </button>

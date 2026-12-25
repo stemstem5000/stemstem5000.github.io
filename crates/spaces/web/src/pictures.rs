@@ -12,8 +12,8 @@ use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement, ImageBitmap};
 
-use crate::account::{cached_keyring, current, keep_picture};
-use crate::browser::{document, window};
+use crate::account::{cached_keyring, current, keep_picture, signed_in_user};
+use crate::browser::{document, load_setting, remove_setting, store_setting, window};
 use crate::config::app;
 use crate::device::load_own_access;
 use crate::idb::KeyValueDb;
@@ -24,6 +24,19 @@ use crate::web_crypto::WebCrypto;
 const SIDE: u32 = 128;
 
 const CACHE: KeyValueDb = KeyValueDb { name: "spaces-pictures", store: "pictures", key_path: None };
+
+/// This person's own picture once more, with their username and its id on lines of
+/// their own. Whose picture it is is only known once the account was read from the
+/// repository; a setting is there at once, so the header starts with it.
+pub(crate) const OWN_PICTURE_KEY: &str = "spaces:own-picture";
+
+/// The id and the data URL of the own picture, as last shown to `username`.
+fn own_copy(username: &str) -> Option<(String, String)> {
+    let stored = load_setting(OWN_PICTURE_KEY)?;
+    let mut lines = stored.splitn(3, '\n');
+    let (name, id, url) = (lines.next()?, lines.next()?, lines.next()?);
+    (name == username && is_picture(url)).then(|| (id.to_owned(), url.to_owned()))
+}
 
 thread_local! {
     /// The pictures of this page by id: each is read once.
@@ -74,12 +87,13 @@ fn shown(picture: &Picture) -> ArcRwSignal<Option<String>> {
     if let Some(known) = SHOWN.with(|s| s.borrow().get(&picture.id).cloned()) {
         return known;
     }
-    let signal = ArcRwSignal::new(None);
+    let own = signed_in_user().and_then(|user| own_copy(&user)).filter(|(id, _)| *id == picture.id).map(|(_, url)| url);
+    let signal = ArcRwSignal::new(own);
     SHOWN.with(|s| s.borrow_mut().insert(picture.id.clone(), signal.clone()));
     let (picture, target) = (picture.clone(), signal.clone());
     spawn_local(async move {
         let copy = CACHE.get(&picture.id).await.ok().and_then(|v| v.as_string()).filter(|v| is_picture(v));
-        if copy.is_some() {
+        if copy.is_some() && target.get_untracked() != copy {
             target.set(copy.clone());
         }
         let Some(token) = load_own_access() else { return };
@@ -120,6 +134,7 @@ pub async fn set_picture(file: &web_sys::File) -> Result<(), Error> {
 pub async fn drop_picture() -> Result<(), Error> {
     let Some(picture) = current().await?.and_then(|a| a.keyring.picture) else { return Ok(()) };
     let token = load_own_access().ok_or(Error::Access)?;
+    remove_setting(OWN_PICTURE_KEY);
     keep_picture(None).await?;
     changes().update(|n| *n += 1);
     shown(&picture).set(None);
@@ -129,12 +144,16 @@ pub async fn drop_picture() -> Result<(), Error> {
 
 /// Someone's picture beside their name; the first letter of the name without one.
 pub fn avatar(name: &str, picture: Option<&Picture>) -> impl IntoView + use<> {
-    let letter = name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
     let url = picture.map(shown);
+    avatar_of(name, move || url.as_ref().and_then(|url| url.get()))
+}
+
+fn avatar_of<U: Fn() -> Option<String> + Send + 'static>(name: &str, url: U) -> impl IntoView + use<U> {
+    let letter = name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
     view! {
         <span class="avatar" aria-hidden="true">
-            {move || match url.as_ref().and_then(|url| url.get()) {
-                Some(url) => view! { <img src=url alt="" /> }.into_any(),
+            {move || match url() {
+                Some(url) => view! { <img src=url alt="" decoding="sync" /> }.into_any(),
                 None => letter.clone().into_any(),
             }}
         </span>
@@ -144,17 +163,32 @@ pub fn avatar(name: &str, picture: Option<&Picture>) -> impl IntoView + use<> {
 /// The picture of whoever is signed in; follows when they choose another one.
 pub fn own_avatar(name: &str) -> impl IntoView + use<> {
     let name = name.to_owned();
-    let mine = RwSignal::new(cached_keyring().and_then(|k| k.picture));
+    let first = own_copy(&name).map(|(_, url)| url);
+    // None until the account was read; without a connection it stays at that.
+    let mine = RwSignal::new(cached_keyring().map(|k| k.picture));
     let changes = changes();
     Effect::new(move |_| {
         changes.track();
         spawn_local(async move {
             if let Ok(Some(account)) = current().await {
-                mine.try_set(account.keyring.picture);
+                mine.try_set(Some(account.keyring.picture));
             }
         });
     });
-    move || avatar(&name, mine.get().as_ref())
+    // A memo, so the image stays in place while the picture is the same.
+    let url = Memo::new(move |_| match mine.get() {
+        None => first.clone(),
+        Some(picture) => picture.and_then(|p| shown(&p).get()),
+    });
+    let user = name.clone();
+    Effect::new(move |_| match (mine.get(), url.get()) {
+        (Some(None), _) => remove_setting(OWN_PICTURE_KEY),
+        (Some(Some(picture)), Some(url)) if own_copy(&user).is_none_or(|kept| kept != (picture.id.clone(), url.clone())) => {
+            store_setting(OWN_PICTURE_KEY, &format!("{user}\n{}\n{url}", picture.id));
+        }
+        _ => {}
+    });
+    avatar_of(&name, move || url.get())
 }
 
 /// In the settings: this person's picture, to choose or remove.

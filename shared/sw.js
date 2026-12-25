@@ -13,6 +13,9 @@ const pageUrl = scope.href;
 // All apps share one site and so one cache storage: each keeps its own cache.
 const CACHE = `app-files:${scope.pathname}`;
 
+// The icons shown in the pages: /budget/icon-192.png, /icons/icon-192.png.
+const ICON = /^\/[\w-]+\/icon-\d+\.png$/;
+
 let installStarted = 0;
 
 // At once on the first visit: the page and the files of its build.
@@ -64,6 +67,10 @@ function looksAfterItself(client) {
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   const url = new URL(request.url);
+  if (request.method === 'GET' && url.origin === scope.origin && ICON.test(url.pathname)) {
+    event.respondWith(icon(event, request)); // also those of the other apps, for the menu
+    return;
+  }
   if (request.method !== 'GET' || url.origin !== scope.origin || !url.href.startsWith(pageUrl)) {
     return; // GitHub and everything outside the app: straight to the network
   }
@@ -142,7 +149,24 @@ async function file(event, request) {
   return response;
 }
 
-// Icons, manifest: from the network, the stored copy without a connection.
+// Icons: the stored one right away, so they do not appear late; a new one shows the next time.
+async function icon(event, request) {
+  const cache = await caches.open(CACHE);
+  const stored = await cache.match(request);
+  const newest = fetch(request).then(async (response) => {
+    if (response.ok) {
+      await cache.put(request, response.clone());
+    }
+    return response;
+  });
+  if (!stored) {
+    return newest;
+  }
+  event.waitUntil(newest.catch(() => {}));
+  return stored;
+}
+
+// Manifest and the like: from the network, the stored copy without a connection.
 async function other(event, request) {
   const cache = await caches.open(CACHE);
   try {

@@ -18,7 +18,7 @@ use super::retirement::{
     DrawdownBadge, DrawdownKpis, DrawdownStatus, DrawdownTable, RetiredAssetsTable, RetirementNotice,
 };
 use super::scenarios::ScenariosCard;
-use spaces_web::tabs::slide_marker;
+use spaces_web::tabs::{slide_marker, tab_face};
 use super::wealth_chart::{BASE, CaseTabs, WealthChart};
 use super::yearly_charts::{GoalCard, GrowthCard, NeedCard};
 use crate::browser::{confirm, focus_field, format_date_time, today};
@@ -380,7 +380,7 @@ pub fn DocumentWorkspace(session: Session, #[prop(into)] on_close: Callback<()>)
                         .map(|(id, label)| view! {
                         <button type="button" role="tab" aria-selected=move || (tab.get() == id).to_string()
                             class="tab" class:tab--active=move || tab.get() == id on:click=move |_| tab.set(id)>
-                            {label}
+                            {tab_face(label)}
                         </button>
                     }).collect_view()}
                 </nav>

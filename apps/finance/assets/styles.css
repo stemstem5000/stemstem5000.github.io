@@ -280,9 +280,6 @@ input:disabled { opacity: 0.5; }
 /* Bear, base and bull case side by side: swiping or the buttons move from one to the next. */
 .chart-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0 16px; }
 .chart-case { margin: 0 0 12px; font-size: 0.9rem; }
-.chart__slides { display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
-.chart__slides::-webkit-scrollbar { display: none; }
-.chart__slide { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; }
 .chart__svg { display: block; width: 100%; overflow: visible; }
 .chart__grid { stroke: var(--grid); stroke-width: 1; }
 .chart__axis { stroke: var(--axis); stroke-width: 1; }

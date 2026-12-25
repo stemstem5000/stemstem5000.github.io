@@ -853,7 +853,7 @@ pub async fn sign_out() {
             }
         }
     }
-    for key in [USER_KEY, "spaces:access", "spaces:token", "spaces:token-expiry", "spaces:person"] {
+    for key in [USER_KEY, "spaces:access", "spaces:token", "spaces:token-expiry", "spaces:person", crate::pictures::OWN_PICTURE_KEY] {
         remove_setting(key);
     }
     // This app's list is reloaded from storage with the page.

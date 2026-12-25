@@ -8,9 +8,11 @@ use finanzapp_core::{
 use leptos::html::Div;
 use leptos::prelude::*;
 
+use spaces_web::slides::follow_slides;
+
 use super::info::Info;
 use super::scenarios::name;
-use super::wealth_chart::{BOTTOM, LEFT, RIGHT, TOP, follow_case, label_step, observe_width, tooltip_position};
+use super::wealth_chart::{BOTTOM, LEFT, RIGHT, TOP, label_step, observe_width, tooltip_position};
 use crate::browser::{format_chf, format_compact, format_percent, format_whole_percent};
 
 const HEIGHT: f64 = 240.0;
@@ -555,10 +557,10 @@ pub fn NeedCard(drawdown: Drawdown) -> impl IntoView {
 fn CaseSlides(active: RwSignal<usize>, slide: impl Fn(usize) -> AnyView + 'static) -> impl IntoView {
     let slides = NodeRef::<Div>::new();
     let width = observe_width(slides);
-    let on_scroll = follow_case(active, slides, width.into());
+    let on_scroll = follow_slides(active, Scenario::CASES.len(), slides, width.into());
     view! {
-        <div class="chart__slides" node_ref=slides on:scroll=on_scroll>
-            {(0..Scenario::CASES.len()).map(|i| view! { <div class="chart__slide">{slide(i)}</div> }).collect_view()}
+        <div class="slides" node_ref=slides on:scroll=on_scroll>
+            {(0..Scenario::CASES.len()).map(|i| view! { <div class="slide">{slide(i)}</div> }).collect_view()}
         </div>
     }
 }

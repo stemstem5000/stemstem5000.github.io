@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use leptos::prelude::*;
 use spaces_web::components::start::AccountLink;
-use spaces_web::tabs::slide_marker;
+use spaces_web::tabs::{slide_marker, tab_face};
 use leptos::task::spawn_local;
 use mahlzeiten_core::storage::plan_document::export_plan;
 use mahlzeiten_core::{MealPlan, ValidationIssue};
@@ -155,7 +155,7 @@ pub fn PlanEditor(
                     {tabs.into_iter().map(|(id, label)| view! {
                         <button type="button" role="tab" aria-selected=move || (tab.get() == id).to_string()
                             class="tab" class:tab--active=move || tab.get() == id on:click=move |_| { tab.set(id); scroll_to_top(); }>
-                            {label}
+                            {tab_face(label)}
                         </button>
                     }).collect_view()}
                 </nav>

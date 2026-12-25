@@ -6,6 +6,7 @@ use std::collections::HashSet;
 use backen_core::recipe_text::card_excerpt;
 use backen_core::{CATEGORIES, Category, Recipe, create_recipe};
 use leptos::prelude::*;
+use spaces_web::components::card_size::{CardSizeButton, LargeCards};
 use spaces_web::tabs::slide_marker;
 use spaces_web::components::info::Info;
 
@@ -164,6 +165,7 @@ pub fn RecipeList() -> impl IntoView {
     let api = use_context::<PublicRecipes>();
     // The published recipes come first; without sharing there are only the own ones.
     let shown = RwSignal::new(if api.is_some() { View::Public } else { View::Own });
+    let large = LargeCards::provide();
     let view_row = NodeRef::<leptos::html::Div>::new();
     slide_marker(move || view_row.get().map(Into::into), move || shown.track());
     let new_name = RwSignal::new(String::new());
@@ -310,6 +312,7 @@ pub fn RecipeList() -> impl IntoView {
                             <option value="added" selected=move || order.get() == Order::Added>"wie erfasst"</option>
                             <option value="baked" selected=move || order.get() == Order::Baked>"zuletzt gebacken"</option>
                         </select>
+                        <CardSizeButton />
                     </div>
                 </Show>
             </div>
@@ -322,7 +325,7 @@ pub fn RecipeList() -> impl IntoView {
                 view! { <p class="empty">{nothing_found(&query.get_untracked())}</p> }.into_any()
             } else {
                 view! {
-                    <ul class="meal-grid">
+                    <ul class="meal-grid" class:meal-grid--large=move || large.get()>
                         <For each=move || sorted_ids.get() key=|id| id.clone() let:id>
                             <RecipeCard id=id.clone() invalid on_open=move || {
                                 let mode = if invalid.with_untracked(|i| i.contains(&id)) { Mode::Edit } else { Mode::View };

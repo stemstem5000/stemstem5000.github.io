@@ -5,7 +5,7 @@
 use budget_core::Budget;
 use budget_core::storage::{create_document, file_name_for, latest_revision, parse_document, serialize_document};
 use leptos::prelude::*;
-use spaces_web::tabs::slide_marker;
+use spaces_web::tabs::{slide_marker, tab_face};
 
 use super::wizard::BudgetWizard;
 use leptos::task::spawn_local;
@@ -179,7 +179,7 @@ pub fn SharedWorkspace(
                         {TABS.into_iter().map(|(id, label)| view! {
                             <button type="button" role="tab" aria-selected=move || (tab.get() == id).to_string()
                                 class="tab" class:tab--active=move || tab.get() == id on:click=move |_| tab.set(id)>
-                                {label}
+                                {tab_face(label)}
                             </button>
                         }).collect_view()}
                     </nav>

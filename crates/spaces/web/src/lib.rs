@@ -18,6 +18,7 @@ pub mod mode;
 pub mod offline;
 pub mod passkey;
 pub mod pictures;
+pub mod slides;
 pub mod state;
 pub mod store;
 pub mod tabs;

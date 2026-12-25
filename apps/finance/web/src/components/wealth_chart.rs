@@ -11,9 +11,10 @@ use leptos::html::Div;
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
-use web_sys::{ResizeObserver, ResizeObserverEntry, ScrollBehavior, ScrollToOptions};
+use web_sys::{ResizeObserver, ResizeObserverEntry};
 
 use super::scenarios::{description, name};
+use spaces_web::slides::follow_slides;
 use spaces_web::tabs::slide_marker;
 use crate::browser::{format_chf, format_compact, today};
 
@@ -173,7 +174,7 @@ pub fn WealthChart(
         cases.with(|cases| cases.each_ref().map(|c| nice_ticks(c.years.iter().map(|r| r.total).fold(0.0, f64::max), 4)))
     });
 
-    let on_scroll = follow_case(active, slides, width.into());
+    let on_scroll = follow_slides(active, Scenario::CASES.len(), slides, width.into());
 
     let legend = move || {
         let mut items = series.get();
@@ -364,75 +365,15 @@ pub fn WealthChart(
             </p>
             <ul class="legend">{legend}</ul>
             <div class="chart" node_ref=container>
-                <div class="chart__slides" node_ref=slides on:scroll=on_scroll>
+                <div class="slides" node_ref=slides on:scroll=on_scroll>
                     {(0..Scenario::CASES.len()).map(|i| view! {
-                        <div class="chart__slide">{move || chart(i)}</div>
+                        <div class="slide">{move || chart(i)}</div>
                     }).collect_view()}
                 </div>
                 {tooltip}
             </div>
         </section>
     }
-}
-
-/// Keeps the slides of the cases (`.chart__slides`, one `.chart__slide` per case, `width` wide)
-/// and the chosen case `active` together: swiping chooses a case, a case chosen elsewhere scrolls
-/// to its slide. Returns the handler for the slides' scroll event.
-pub fn follow_case(active: RwSignal<usize>, slides: NodeRef<Div>, width: Signal<f64>) -> impl Fn(leptos::ev::Event) + Copy {
-    // The slide being scrolled to: on the way there, the slides passed are not chosen.
-    let target = StoredValue::new(None::<usize>);
-    // Starts at the base case, and stays at its case when the width changes.
-    Effect::new(move |_| {
-        width.track();
-        if let Some(slides) = slides.get() {
-            slides.set_scroll_left(active.get_untracked() as i32 * slides.client_width());
-        }
-    });
-    let on_scroll = move |_: leptos::ev::Event| {
-        let Some(slides) = slides.get_untracked() else { return };
-        let slide_width = f64::from(slides.client_width());
-        // While the width changes, the position still belongs to the old one.
-        if slide_width <= 0.0 || (slide_width - width.get_untracked()).abs() > 1.0 {
-            return;
-        }
-        let shown = (f64::from(slides.scroll_left()) / slide_width).round().max(0.0) as usize;
-        match target.get_value() {
-            Some(t) if t != shown => return,
-            Some(_) => target.set_value(None),
-            None => {}
-        }
-        if shown < Scenario::CASES.len() && shown != active.get_untracked() {
-            active.set(shown);
-        }
-    };
-    let show = move |index: usize| {
-        if let Some(slides) = slides.get_untracked() {
-            let options = ScrollToOptions::new();
-            options.set_left(index as f64 * f64::from(slides.client_width()));
-            let still =
-                window().match_media("(prefers-reduced-motion: reduce)").ok().flatten().is_some_and(|q| q.matches());
-            options.set_behavior(if still { ScrollBehavior::Auto } else { ScrollBehavior::Smooth });
-            slides.scroll_to_with_scroll_to_options(&options);
-        }
-    };
-
-    // A case chosen here or in another chart: scroll to it. Not at the start, the effect above places it.
-    Effect::new(move |previous: Option<()>| {
-        let index = active.get();
-        if previous.is_none() {
-            return;
-        }
-        let Some(element) = slides.get_untracked() else { return };
-        let slide_width = f64::from(element.client_width());
-        let shown =
-            if slide_width > 0.0 { (f64::from(element.scroll_left()) / slide_width).round() as usize } else { index };
-        if shown != index {
-            target.set_value(Some(index));
-            show(index);
-        }
-    });
-
-    on_scroll
 }
 
 /// The cases to choose from, once above the charts of the projection: the choice holds for all.

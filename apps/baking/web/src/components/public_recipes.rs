@@ -9,6 +9,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use recipes::shopping_link::ToShopping;
 use take_over::send::ToListButton;
+use spaces_web::components::card_size::{CardSizeButton, LargeCards};
 use spaces_web::components::handover::use_handover;
 
 use super::parts::{CloseButton, FavoriteButton, Modal, RecipePhoto, RecipeView, excerpt_or_photos};
@@ -88,6 +89,7 @@ pub fn PublicRecipeList(
     on_edit: Callback<String>,
 ) -> impl IntoView {
     let ctx = use_book();
+    let large = expect_context::<LargeCards>();
     let api = expect_context::<PublicRecipes>();
     let query = RwSignal::new(String::new());
     let order = RwSignal::new(Order::Newest);
@@ -179,7 +181,7 @@ pub fn PublicRecipeList(
             } else if shown.is_empty() {
                 view! { <p class="empty">{nothing_found(&query.get_untracked())}</p> }.into_any()
             } else {
-                view! { <ul class="meal-grid">{shown.into_iter().map(card).collect_view()}</ul> }.into_any()
+                view! { <ul class="meal-grid" class:meal-grid--large=move || large.get()>{shown.into_iter().map(card).collect_view()}</ul> }.into_any()
             };
             let rejected_note = (rejected > 0).then(|| {
                 let text = if rejected == 1 {
@@ -206,6 +208,7 @@ pub fn PublicRecipeList(
                         </select>
                         <button type="button" class="button button--ghost button--icon" on:click=move |_| api.reload()
                             title="Veröffentlichte Rezepte neu laden" aria-label="Veröffentlichte Rezepte neu laden">"↻"</button>
+                        <CardSizeButton />
                     </div>
                 </div>
                 <FilterChips used=used_categories filter />

@@ -3,6 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use leptos::prelude::*;
+use spaces_web::components::card_size::{CardSizeButton, LargeCards};
 use spaces_web::tabs::slide_marker;
 use mahlzeiten_core::recipe_text::card_excerpt;
 use mahlzeiten_core::{CATEGORIES, Category, Meal, MealStatus, create_meal, meal_statuses};
@@ -139,6 +140,7 @@ pub fn MealList(
     let open = RwSignal::new(None::<(String, Mode)>);
     // The published recipes come first; without sharing there are only the own ones.
     let shown = RwSignal::new(if api.is_some() && !own_first { View::Public } else { View::Own });
+    let large = LargeCards::provide();
     let view_row = NodeRef::<leptos::html::Div>::new();
     slide_marker(move || view_row.get().map(Into::into), move || shown.track());
     // Search and category belong to one list; the next one starts with everything.
@@ -248,6 +250,7 @@ pub fn MealList(
                             <option value="name" selected=move || order.get() == Order::Name>"nach Name"</option>
                             <option value="category" selected=move || order.get() == Order::Category>"nach Kategorie"</option>
                         </select>
+                        <CardSizeButton />
                     </div>
                 </Show>
             </div>
@@ -260,7 +263,7 @@ pub fn MealList(
                 view! { <p class="empty">{nothing_found(&query.get_untracked())}</p> }.into_any()
             } else {
                 view! {
-                    <ul class="meal-grid">
+                    <ul class="meal-grid" class:meal-grid--large=move || large.get()>
                         <For each=move || sorted_ids.get() key=|id| id.clone() let:id>
                             <MealCard id=id.clone() statuses invalid on_open=move || {
                                 let mode = if invalid.with_untracked(|i| i.contains(&id)) { Mode::Edit } else { Mode::View };
