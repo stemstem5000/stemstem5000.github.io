@@ -36,6 +36,13 @@
    marker jumping to the new tab first and then back. */
 .tab { -webkit-tap-highlight-color: transparent; }
 
+/* Every row of tabs, also the switches within a page, is only as wide as its
+   words, never stretched. */
+.tabs { width: fit-content; max-width: 100%; }
+.tab { flex: none; white-space: nowrap; }
+/* Phones: closer together, so three long words fit beside each other in a card. */
+@media (max-width: 600px) { .tab { padding-inline: clamp(5px, 6.5vw - 15px, 14px); } }
+
 /* The header holds the name, undo, saving and the person; the main tabs are
    below, at the bottom of the screen. A long name is cut off, never wrapped. */
 .header:has(> .tabs) { flex-wrap: nowrap; }
