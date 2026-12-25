@@ -26,6 +26,27 @@ pub fn new_space_id(crypto: &impl Crypto) -> String {
     crypto.random_hex(8)
 }
 
+/// A name for a copy of the space `name` that none of the `taken` names has:
+/// «Budget 2027 (Kopie)», then «Budget 2027 (Kopie 2)». A copy of a copy counts on.
+pub fn copy_name(name: &str, taken: &[String]) -> String {
+    let name = name.trim();
+    let is_count = |c: &str| c.is_empty() || c.strip_prefix(' ').is_some_and(|n| n.parse::<u32>().is_ok());
+    let original = match name.strip_suffix(')').and_then(|n| n.rsplit_once(" (Kopie")) {
+        Some((original, count)) if is_count(count) => original,
+        _ => name,
+    };
+    let numbered = |n: usize| {
+        let suffix = if n == 1 { " (Kopie)".to_owned() } else { format!(" (Kopie {n})") };
+        let mut start = original.to_owned();
+        while js_length(&start) + js_length(&suffix) > MAX_NAME {
+            start.pop();
+        }
+        format!("{}{suffix}", start.trim_end()).trim_start().to_owned()
+    };
+    // One more than there are names: at least one of them is free.
+    (1..=taken.len() + 1).map(numbered).find(|n| !taken.iter().any(|t| t.trim() == n)).unwrap_or_else(|| numbered(1))
+}
+
 /// What an app keeps in a space.
 pub trait SpaceDocument: Clone + PartialEq + Serialize + DeserializeOwned + 'static {
     /// Written as `format` into the file and bound to the ciphertext, e.g. `meal-plan-household`.

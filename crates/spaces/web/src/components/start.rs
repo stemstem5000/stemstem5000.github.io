@@ -10,11 +10,11 @@ use spaces_core::device::KnownSpace;
 use spaces_core::links::{
     DeviceAccess, MAX_REQUEST_MESSAGE, MAX_REQUEST_NAME, SpaceRequest, request_link,
 };
-use spaces_core::space::{MAX_NAME, create_space_with, new_space_id};
+use spaces_core::space::{MAX_NAME, copy_name, create_space_with, new_space_id};
 use spaces_core::Error;
 use wasm_bindgen::JsCast;
 
-use super::gate::Starter;
+use super::gate::{Starter, read_document};
 use super::invitations::own_waiting_cards;
 use super::settings::recovery_key_view;
 use super::switcher::space_name;
@@ -72,7 +72,8 @@ fn capitalize(text: &str) -> String {
     chars.next().map(|c| c.to_uppercase().chain(chars).collect()).unwrap_or_default()
 }
 
-/// Creates a space: its name and the app's start option. Its key is random
+/// Creates a space: its name and the app's start option, or a copy of one
+/// the person has: only its content, not its people or history. Its key is random
 /// and lives in the account; sharing it is an invitation with the key.
 fn create_card<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callback<String>) -> impl IntoView {
     let name = RwSignal::new(String::new());
@@ -82,14 +83,22 @@ fn create_card<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callback<St
     let ready = move || !name.with(|n| n.trim().is_empty());
     let words = app().words;
     let typed = RwSignal::new(false);
+    // The id of the space to copy; empty for a new start.
+    let source = RwSignal::new(String::new());
+    let copied = move || spaces.list.with(|l| l.spaces.iter().find(|s| source.with(|id| *id == s.id)).cloned());
     // The list may arrive later: a name that is taken is not suggested.
     Effect::new(move |_| {
         let user = spaces.user.get().unwrap_or_default();
         let today: String = now_iso().chars().take(10).collect();
         let suggestion = starter.suggest.map(|f| f(&user, &today)).unwrap_or_default();
-        let taken = spaces.list.with(|l| l.spaces.iter().any(|s| s.label.trim() == suggestion));
+        let taken: Vec<String> = spaces.list.with(|l| l.spaces.iter().map(|s| s.label.trim().to_owned()).collect());
+        let suggestion = match copied() {
+            Some(known) => copy_name(&space_name(&known.label, &known.id), &taken),
+            None if taken.contains(&suggestion) => String::new(),
+            None => suggestion,
+        };
         if !typed.get_untracked() {
-            name.set(if taken { String::new() } else { suggestion });
+            name.set(suggestion);
         }
     });
 
@@ -102,10 +111,15 @@ fn create_card<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callback<St
         busy.set(true);
         error.set(None);
         let label = name.get_untracked().trim().to_owned();
-        let document = (starter.document)(starter.option.is_some() && option.get_untracked());
+        let copied = untrack(copied);
+        let fresh = (starter.document)(starter.option.is_some() && option.get_untracked());
         spawn_local(async move {
             let store = open_data_store(&token);
             let result = async {
+                let document = match &copied {
+                    Some(known) => read_document(known).await?,
+                    None => fresh,
+                };
                 let kdf = random_key_params(&WebCrypto);
                 let (raw, key) = new_random_key(&WebCrypto).await?;
                 let members: Vec<_> = own_member().await.into_iter().collect();
@@ -145,6 +159,30 @@ fn create_card<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callback<St
         });
     };
 
+    let copy_choice = move || {
+        (starter.copy && spaces.list.with(|l| !l.spaces.is_empty())).then(|| view! {
+            <label class="field">
+                <span class="field__label">"Anfangen mit"</span>
+                <select on:change=move |ev| source.set(event_target_value(&ev))>
+                    <option value="" prop:selected=move || source.with(String::is_empty)>"Leer"</option>
+                    {spaces.list.with(|l| l.spaces.iter().map(|s| {
+                        let id = s.id.clone();
+                        view! {
+                            <option value=s.id.clone() prop:selected=move || source.with(|chosen| *chosen == id)>
+                                {format!("Kopie von «{}»", space_name(&s.label, &s.id))}
+                            </option>
+                        }
+                    }).collect_view())}
+                </select>
+                {move || copied().map(|_| view! {
+                    <span class="field__hint">
+                        "Die Kopie gehört nur dir. Wer beim Original dabei ist und frühere Versionen kommen nicht mit."
+                    </span>
+                })}
+            </label>
+        })
+    };
+
     view! {
         <form class="card start-card setup" on:submit=submit>
             <h2>{format!("{} anlegen", capitalize(words.a_new_space))}</h2>
@@ -153,6 +191,7 @@ fn create_card<D: Doc>(spaces: Spaces, starter: Starter<D>, on_open: Callback<St
                 {words.content} " auf deinem Gerät mit einem eigenen Schlüssel, der in deinem Konto liegt – "
                 "niemand sonst kann die Daten lesen, auch nicht der Admin."
             </p>
+            {copy_choice}
             <label class="field">
                 <span class="field__label">"Name"</span>
                 <input maxlength=MAX_NAME.to_string() placeholder=format!("z. B. {}", words.example)

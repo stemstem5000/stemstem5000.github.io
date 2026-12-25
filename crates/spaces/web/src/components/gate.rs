@@ -9,7 +9,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use spaces_core::crypto::{new_random_key, random_key_params};
 use spaces_core::device::KnownSpace;
-use spaces_core::offline::open_copy;
+use spaces_core::offline::{open_copy, reapply};
 use spaces_core::space::{
     SpaceFile, create_space_with, deleted_on_purpose, rekeyed_by, find_restorable, open_space_file, parse_space_file, restore_space,
     space_path,
@@ -255,6 +255,25 @@ async fn from_copy<D: Doc>(store: &Rc<Store>, entry: SpaceEntry) -> Result<Phase
     Ok(Phase::Ready(Opened { store: store.clone(), entry, space, synced, offline: true, from_copy: false }))
 }
 
+/// What is in a space right now, for a copy of it: the state in the
+/// repository plus this device's edits that were not sent yet.
+pub async fn read_document<D: Doc>(known: &KnownSpace) -> Result<D, Error> {
+    let store = open_data_store(&load_access().ok_or(Error::Access)?);
+    let name = space_name(&known.label, &known.id);
+    let opened = match resolve::<D>(&store, known, false).await? {
+        Phase::Ready(opened) => opened,
+        Phase::Error { message, .. } => return Err(Error::Other(message)),
+        _ => return Err(Error::Other(format!("«{name}» lässt sich nicht kopieren. Öffne es zuerst: Dort steht, was fehlt."))),
+    };
+    let mut document = opened.synced.document.clone();
+    if let Some(copy) = load_copy(&known.id).await
+        && let Ok((base, Some(pending))) = open_copy::<_, D>(&WebCrypto, &opened.space, &copy, 0).await
+    {
+        document = reapply(&base, pending, &opened.synced).document;
+    }
+    document.check().map_err(|_| Error::Other(format!("In «{name}» sind Eingaben ungültig. Korrigiere sie zuerst.")))
+}
+
 /// Keeps the key on this device and, with its raw bytes, in the account.
 /// Without IndexedDB the passphrase is asked each time on this device.
 async fn remember(space_id: &str, kdf: &KdfParams, key: &CryptoKey, raw: &[u8], name: &str) {
@@ -435,6 +454,9 @@ pub struct Starter<D> {
     /// A name to start with, from the username and today (`YYYY-MM-DD`); not
     /// used if the person has a space of that name already.
     pub suggest: Option<fn(&str, &str) -> String>,
+    /// Whether a new space can start as a copy of one the person has. For apps
+    /// where a second one makes sense: a variant, next year's budget.
+    pub copy: bool,
 }
 
 impl<D> Clone for Starter<D> {

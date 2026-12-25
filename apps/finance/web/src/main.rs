@@ -31,7 +31,7 @@ use components::workspace::DocumentWorkspace;
 use editor::Session;
 
 const STARTER: Starter<FinancialPlan> =
-    Starter { option: None, document: |_| create_empty_plan(today().year), suggest: Some(|user, _| finanzapp_core::person_name(user)) };
+    Starter { option: None, document: |_| create_empty_plan(today().year), suggest: Some(|user, _| finanzapp_core::person_name(user)), copy: true };
 
 const LAST_MODE_KEY: &str = "finanzapp:last-mode";
 

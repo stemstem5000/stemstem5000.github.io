@@ -11,7 +11,7 @@ use spaces_core::links::{
     message_author, parse_access, parse_request, request_link, sign_message,
 };
 use spaces_core::space::{
-    Cipher, Member, SpaceContent, SpaceFile, create_space, create_space_with, delete_space, deleted_on_purpose,
+    Cipher, MAX_NAME, Member, SpaceContent, SpaceFile, copy_name, create_space, create_space_with, delete_space, deleted_on_purpose,
     encrypt_space, find_by_passphrase, find_restorable, is_alone, leave_space, load_space, load_version, rekey_space,
     restore_space, save_space, serialize_space_file, space_path, with_member,
 };
@@ -967,4 +967,18 @@ fn a_new_key_locks_out_the_old_one() {
     let (_, other_key) = block_on(new_random_key(&crypto)).unwrap();
     let stale = block_on(rekey_space(&store, &crypto, &next, &base, other_key, &new_kdf, anna, vec![], NOW));
     assert_eq!(stale.unwrap_err(), Error::Conflict);
+}
+
+#[test]
+fn a_copy_gets_a_name_that_is_free() {
+    let taken = |names: &[&str]| names.iter().map(|n| (*n).to_owned()).collect::<Vec<_>>();
+    assert_eq!(copy_name("Budget 2027", &taken(&["Budget 2027"])), "Budget 2027 (Kopie)");
+    assert_eq!(copy_name("Budget", &taken(&["Budget", "Budget (Kopie)"])), "Budget (Kopie 2)");
+    assert_eq!(copy_name("Budget (Kopie)", &taken(&["Budget", "Budget (Kopie)"])), "Budget (Kopie 2)");
+    assert_eq!(copy_name("Budget (Kopie 2)", &taken(&["Budget (Kopie)", "Budget (Kopie 2)"])), "Budget (Kopie 3)");
+    assert_eq!(copy_name("Ferien (Kopien)", &[]), "Ferien (Kopien) (Kopie)");
+    assert_eq!(copy_name("", &[]), "(Kopie)");
+    let long = copy_name(&"ä".repeat(MAX_NAME), &[]);
+    assert_eq!(long.chars().count(), MAX_NAME);
+    assert!(long.ends_with(" (Kopie)"));
 }

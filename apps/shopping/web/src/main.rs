@@ -31,7 +31,7 @@ use components::start_screen::StartScreen;
 use components::take_dialog::{Take, Waiting};
 use doc_editor::Session;
 
-const STARTER: Starter<ShoppingList> = Starter { option: None, document: |_| create_empty_list(), suggest: None };
+const STARTER: Starter<ShoppingList> = Starter { option: None, document: |_| create_empty_list(), suggest: None, copy: false };
 
 #[derive(Clone)]
 enum View {

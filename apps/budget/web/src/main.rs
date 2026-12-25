@@ -31,7 +31,7 @@ use components::workspace::DocumentWorkspace;
 use editor::Session;
 
 const STARTER: Starter<Budget> =
-    Starter { option: None, document: |_| create_empty_budget(), suggest: Some(|_, today| budget_core::suggested_name(today)) };
+    Starter { option: None, document: |_| create_empty_budget(), suggest: Some(|_, today| budget_core::suggested_name(today)), copy: true };
 
 const LAST_MODE_KEY: &str = "budget-app:last-mode";
 

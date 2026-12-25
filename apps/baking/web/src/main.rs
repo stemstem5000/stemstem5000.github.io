@@ -34,7 +34,7 @@ use doc_editor::Session;
 
 /// Online books start empty; the example recipes are only offered for a book in a file.
 const STARTER: Starter<RecipeBook> =
-    Starter { option: None, document: |_| create_empty_book(), suggest: None };
+    Starter { option: None, document: |_| create_empty_book(), suggest: None, copy: false };
 
 #[derive(Clone)]
 enum View {

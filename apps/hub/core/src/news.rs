@@ -16,6 +16,20 @@ pub struct News {
 pub const NEWS: &[News] = &[
     News {
         date: "2026-12-25",
+        app: "Budget und Finanzen",
+        title: "Kopieren",
+        text: "Tippst du oben auf den Namen und dann auf «Hinzufügen …», kann ein neues Budget oder ein neuer Finanzplan \
+               jetzt als Kopie anfangen, zum Beispiel fürs nächste Jahr oder um etwas auszuprobieren. Die Kopie gehört nur dir, auch wenn du das Original mit anderen teilst.",
+    },
+    News {
+        date: "2026-12-25",
+        app: "Finanzen",
+        title: "Rendite: Jahre erst nach «Bearbeiten» ändern",
+        text: "Die vergangenen Jahre unter «Rendite» stehen jetzt als Text da. Willst du eines ändern oder entfernen, tippst \
+               du bei diesem Jahr auf «Bearbeiten». So verstellst du nichts aus Versehen.",
+    },
+    News {
+        date: "2026-12-25",
         app: "Alle Apps",
         title: "Überall gleich gespeichert",
         text: "Mit Konto speichern jetzt alle Apps nach derselben Regel: 5 Sekunden nach einer Änderung. Solange du tippst, \

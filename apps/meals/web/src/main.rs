@@ -34,7 +34,7 @@ use doc_editor::Session;
 
 /// Online households start empty; the example dishes are only offered for a plan in a file.
 const STARTER: Starter<MealPlan> =
-    Starter { option: None, document: |_| create_empty_plan(), suggest: None };
+    Starter { option: None, document: |_| create_empty_plan(), suggest: None, copy: false };
 
 #[derive(Clone)]
 enum View {
