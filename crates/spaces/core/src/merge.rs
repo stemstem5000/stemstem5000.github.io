@@ -16,7 +16,8 @@ pub fn pick<T: PartialEq + Clone>(base: Option<&T>, mine: Option<&T>, theirs: Op
 }
 
 /// Merges lists of items with keys: their order first, then what only exists
-/// on my side, in my order. `combine` decides per key (see [`pick`],
+/// on my side, in my order. If I moved items, my order counts instead, with
+/// what only exists on their side behind the item it follows there. `combine` decides per key (see [`pick`],
 /// [`pick_fields`]); None drops the item.
 pub fn merge_keyed<T: Clone, K: Clone + Eq + Hash>(
     base: &[T],
@@ -28,13 +29,34 @@ pub fn merge_keyed<T: Clone, K: Clone + Eq + Hash>(
     let by_key = |list: &[T]| list.iter().map(|item| (key(item), item.clone())).collect::<HashMap<_, _>>();
     let (b, m, t) = (by_key(base), by_key(mine), by_key(theirs));
     let mut seen = HashSet::new();
-    theirs
-        .iter()
-        .chain(mine)
-        .map(&key)
-        .filter(|k| seen.insert(k.clone()))
+    let order: Vec<K> = if order_of(base, &key, &m, &t) == order_of(mine, &key, &b, &t) {
+        theirs.iter().chain(mine).map(&key).filter(|k| seen.insert(k.clone())).collect()
+    } else {
+        let mut order: Vec<K> = mine.iter().map(&key).filter(|k| seen.insert(k.clone())).collect();
+        let mut before = None;
+        for k in theirs.iter().map(&key) {
+            if seen.insert(k.clone()) {
+                let at = before.and_then(|b| order.iter().position(|o| *o == b)).map_or(0, |i| i + 1);
+                order.insert(at, k.clone());
+            }
+            before = Some(k);
+        }
+        order
+    };
+    order
+        .into_iter()
         .filter_map(|k| combine(b.get(&k), m.get(&k), t.get(&k)))
         .collect()
+}
+
+/// The keys of a list that both other sides have, too.
+fn order_of<T, K: Eq + Hash>(
+    list: &[T],
+    key: impl Fn(&T) -> K,
+    one: &HashMap<K, T>,
+    other: &HashMap<K, T>,
+) -> Vec<K> {
+    list.iter().map(key).filter(|k| one.contains_key(k) && other.contains_key(k)).collect()
 }
 
 fn as_map<T: Serialize>(value: &T) -> Map<String, Value> {

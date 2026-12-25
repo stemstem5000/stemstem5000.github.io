@@ -114,6 +114,37 @@ fn their_order_counts_for_moved_entries() {
 }
 
 #[test]
+fn my_order_counts_when_i_moved_entries() {
+    let ids = |b: &Budget| b.categories.iter().map(|c| c.id.clone()).collect::<Vec<_>>();
+    let base = test_budget();
+    let mut mine = base.clone();
+    move_category(&mut mine, "category-3", -2);
+    move_item(&mut mine, "category-2", "item-2", -1);
+    let mut theirs = base.clone();
+    set_category_name(&mut theirs, "category-1", "Miete");
+    theirs.categories.insert(1, category("category-9", "Neu", 10.0, vec![]));
+    let merged = merge_budgets(&base, &mine, &theirs);
+    // Their new one stays behind the one it followed.
+    assert_eq!(ids(&merged), ["category-3", "category-1", "category-9", "category-2"]);
+    assert_eq!(merged.categories[1].name, "Miete");
+    assert_eq!(merged.categories[3].items[0].id, "item-2");
+
+    // Undoing a move takes only the move back.
+    let mut later = mine.clone();
+    set_category_amount(&mut later, "category-1", 5.0);
+    let undone = merge_budgets(&mine, &base, &later);
+    assert_eq!(ids(&undone), ids(&base));
+    assert_eq!(undone.categories[0].amount, 5.0);
+
+    // Removing or adding is not moving: their order stays.
+    let mut removed = base.clone();
+    remove_category(&mut removed, "category-1");
+    let mut moved = base.clone();
+    move_category(&mut moved, "category-3", -1);
+    assert_eq!(ids(&merge_budgets(&base, &removed, &moved)), ["category-3", "category-2"]);
+}
+
+#[test]
 fn identical_changes_on_both_sides_are_taken_once() {
     let base = Budget { incomes: vec![income("income-1", "Lohn", 5000.0)], categories: vec![], reserved: vec![] };
     let mut both = base.clone();
