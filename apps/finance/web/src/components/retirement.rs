@@ -355,7 +355,7 @@ pub fn RetirementNotice(plan: PlanDraft) -> impl IntoView {
                         "wächst oder schrumpft und wie viel du daraus nehmen kannst. Anlagen und Historie bleiben erhalten; "
                         "Renten und Entnahme übernimmt die App als Vorschlag."
                     </p>
-                    <p class="muted">"Arbeitest du noch? Dann trag unter «Plan» → «Erweitert» ein späteres Pensionierungsjahr ein."</p>
+                    <p class="muted">"Arbeitest du noch? Dann trag unter «Plan» → «Annahmen» ein späteres Pensionierungsjahr ein."</p>
                     <div class="button-row">
                         <button type="button" class="button button--primary" on:click=move |_| switch_to_retirement(plan)>
                             "Auf Ruhestand umstellen"

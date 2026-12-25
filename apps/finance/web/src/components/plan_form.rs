@@ -5,14 +5,15 @@
 
 use finanzapp_core::pensions::{estimated_ahv_monthly, estimated_pension_fund_monthly};
 use finanzapp_core::{
-    AssetCategory, AssumptionField, Assumptions, DEFAULT_INFLATION, DEFAULT_PLAN_UNTIL_AGE, DEFAULT_RETIREMENT_AGE,
-    DEFAULT_TARGET_REPLACEMENT_RATE, DEFAULT_WITHDRAWAL_RATE, EMERGENCY_FUND_NAME, FinancialPlan, Risk, add_asset,
-    add_past_year, asset_mut, emergency_fund_id, need_monthly, next_past_year, remove_asset, remove_snapshot, resume_work,
-    set_birth_year, set_retirement_year, set_snapshot_balance, set_snapshot_contribution, withdrawal_monthly,
+    Asset, AssetCategory, AssumptionField, Assumptions, DEFAULT_INFLATION, DEFAULT_PLAN_UNTIL_AGE,
+    DEFAULT_RETIREMENT_AGE, DEFAULT_TARGET_REPLACEMENT_RATE, DEFAULT_WITHDRAWAL_RATE, EMERGENCY_FUND_NAME,
+    FinancialPlan, Risk, add_asset, add_past_year, asset_mut, emergency_fund_id, need_monthly, next_past_year,
+    remove_asset, remove_snapshot, resume_work, set_birth_year, set_retirement_year, set_snapshot_balance,
+    set_snapshot_contribution, withdrawal_monthly,
 };
 use leptos::prelude::*;
 
-use super::info::{Info, More};
+use super::info::Info;
 use super::number_field::NumberField;
 use super::retirement::switch_to_retirement;
 use super::risk_field::RiskField;
@@ -35,7 +36,7 @@ const fn input(field: AssumptionField, unit: Option<&'static str>, percent: bool
     AssumptionInput { field, unit, percent }
 }
 
-/// Under «Erweitert»: most people keep the usual values.
+/// Most people keep the usual values.
 const PENSION_INPUTS: [AssumptionInput; 3] = [
     input(AssumptionField::WithdrawalRate, None, true),
     input(AssumptionField::Inflation, None, true),
@@ -71,7 +72,7 @@ fn BirthYearInput(editor: PlanDraft) -> impl IntoView {
         Memo::new(move |_| draft.with(|p| p.assumptions.retirement_year_assumed && p.assumptions.birth_year.is_none()));
     view! {
         <NumberField label="Geburtsjahr" optional=true path="assumptions.birthYear"
-            info="Daraus nimmt die App die Pensionierung mit 65 an. Ein anderes Jahr trägst du unter «Erweitert» ein."
+            info="Daraus nimmt die App die Pensionierung mit 65 an. Ein anderes Jahr trägst du unter «Pensionierungsjahr» ein."
             value=Signal::derive(move || draft.with(|p| p.assumptions.birth_year))
             error=error_at(editor, "assumptions.birthYear".to_owned())
             on_change=move |v| draft.update(|p| set_birth_year(&mut p.assumptions, v)) />
@@ -259,8 +260,6 @@ fn PhaseChoice(editor: PlanDraft) -> impl IntoView {
 fn RetiredAssumptions(editor: PlanDraft) -> impl IntoView {
     type Get = fn(&Assumptions) -> Option<f64>;
     type Set = fn(&mut Assumptions, Option<f64>);
-    let detail =
-        Signal::derive(move || editor.draft.with(|p| format!("Inflation {}", rate_text(p.assumptions.inflation))));
     let draft = editor.draft;
     let field = move |label: &'static str,
                       unit: &'static str,
@@ -311,9 +310,6 @@ fn RetiredAssumptions(editor: PlanDraft) -> impl IntoView {
                     </p>
                 })}
             </fieldset>
-        </div>
-        <More title="Erweitert" detail open=RwSignal::new(false)>
-            <div class="form-groups">
                 <fieldset class="form-group">
                     <legend>"Rechnung"</legend>
                     {assumption_field(editor, &input(AssumptionField::Inflation, None, true))}
@@ -321,43 +317,88 @@ fn RetiredAssumptions(editor: PlanDraft) -> impl IntoView {
                         "Bis zu diesem Alter gehen die Diagramme und Vergleiche. Schrumpft dein Vermögen, sollte es mindestens so lange reichen.",
                         Some(DEFAULT_PLAN_UNTIL_AGE.to_string()), |a| a.plan_until_age, |a, v| a.plan_until_age = v)}
                 </fieldset>
-            </div>
-        </More>
+        </div>
     }
 }
 
+/// A pension per month as text: entered, estimated or none.
+fn pension_text(entered: Option<f64>, estimate: f64, retired: bool) -> String {
+    match entered {
+        Some(amount) if amount.is_finite() => format_chf(amount),
+        None if !retired && estimate.is_finite() => format!("{} (geschätzt)", format_chf(estimate)),
+        _ => "–".to_owned(),
+    }
+}
+
+/// The assumptions as text, label and value, for the phase the plan is in.
+fn assumption_facts(a: &Assumptions) -> Vec<(&'static str, String)> {
+    let amount = |v: Option<f64>| v.filter(|v| v.is_finite()).map_or_else(|| "–".to_owned(), format_chf);
+    let year = |v: f64| if v.is_finite() { v.to_string() } else { "–".to_owned() };
+    let retired = a.is_retired();
+    let mut facts = vec![
+        ("Lebensphase", if retired { "Pensioniert" } else { "Ich arbeite" }.to_owned()),
+        ("Geburtsjahr", a.birth_year.map_or_else(|| "nicht angegeben".to_owned(), year)),
+    ];
+    if !retired {
+        let assumed = if a.retirement_year_assumed { " (Annahme)" } else { "" };
+        facts.push(("Pensionierung", format!("{}{assumed}", year(a.retirement_year))));
+        facts.push((
+            AssumptionField::MonthlyNetSalary.label(),
+            format!("{} × {}", amount(Some(a.monthly_net_salary)), a.salary_payments_per_year),
+        ));
+    }
+    facts.push(("AHV-Rente / Monat", pension_text(a.ahv_monthly, estimated_ahv_monthly(a), retired)));
+    facts.push((
+        "Pensionskasse / Monat",
+        if !retired && a.without_pension_fund && a.pension_fund_monthly.is_none() {
+            "keine".to_owned()
+        } else {
+            pension_text(a.pension_fund_monthly, estimated_pension_fund_monthly(a), retired)
+        },
+    ));
+    if retired {
+        facts.push(("Entnahme / Monat", amount(withdrawal_monthly(a))));
+        facts.push(("Zusammen / Monat", amount(need_monthly(a))));
+        facts.push(("Planen bis Alter", a.plan_until_age().to_string()));
+    } else {
+        facts.push((AssumptionField::TargetReplacementRate.label(), rate_text(a.target_replacement_rate)));
+        facts.push((AssumptionField::WithdrawalRate.label(), rate_text(a.withdrawal_rate)));
+    }
+    facts.push((AssumptionField::Inflation.label(), rate_text(a.inflation)));
+    facts
+}
+
+/// The assumptions as text; the fields show after «Bearbeiten».
 #[component]
 fn AssumptionsSection(editor: PlanDraft) -> impl IntoView {
     let retired = Memo::new(move |_| editor.draft.with(|p| p.assumptions.is_retired()));
+    // Without a salary there is nothing to sum up yet.
+    let blank = editor.draft.with_untracked(|p| !p.assumptions.is_retired() && p.assumptions.monthly_net_salary == 0.0);
+    let (editing, invalid) = editing_state(editor, blank, |path| path.starts_with("assumptions."));
     view! {
-        <PhaseChoice editor />
-        {move || if retired.get() {
-            view! { <RetiredAssumptions editor /> }.into_any()
-        } else {
-            view! { <WorkingAssumptions editor /> }.into_any()
-        }}
+        <div class="card__head">
+            <h2>"Annahmen"</h2>
+            <EditButton about="Annahmen" editing invalid />
+        </div>
+        <Show when=move || editing.get() fallback=move || view! {
+            <dl class="facts">
+                {move || editor.draft.with(|p| assumption_facts(&p.assumptions)).into_iter().map(|(label, value)| view! {
+                    <div><dt>{label}</dt><dd>{value}</dd></div>
+                }).collect_view()}
+            </dl>
+        }>
+            <PhaseChoice editor />
+            {move || if retired.get() {
+                view! { <RetiredAssumptions editor /> }.into_any()
+            } else {
+                view! { <WorkingAssumptions editor /> }.into_any()
+            }}
+        </Show>
     }
 }
 
 #[component]
 fn WorkingAssumptions(editor: PlanDraft) -> impl IntoView {
-    let detail = Signal::derive(move || {
-        editor.draft.with(|p| {
-            let a = &p.assumptions;
-            format!(
-                "Renten {}, Pensionierung {}, Entnahme {}, Inflation {}, nötige Rente {}",
-                match (a.ahv_monthly, a.pension_fund_monthly) {
-                    (Some(_), Some(_)) => "eingetragen",
-                    (None, None) => "geschätzt",
-                    _ => "teils geschätzt",
-                },
-                if a.retirement_year.is_finite() { a.retirement_year.to_string() } else { "–".to_owned() },
-                rate_text(a.withdrawal_rate),
-                rate_text(a.inflation),
-                rate_text(a.target_replacement_rate)
-            )
-        })
-    });
     view! {
         <div class="form-groups">
             <fieldset class="form-group">
@@ -372,9 +413,6 @@ fn WorkingAssumptions(editor: PlanDraft) -> impl IntoView {
                 {setting(editor, WITHOUT_PENSION_FUND_LABEL, WITHOUT_PENSION_FUND_INFO,
                     |a| a.without_pension_fund, |a, v| a.without_pension_fund = v)}
             </fieldset>
-        </div>
-        <More title="Erweitert" detail open=RwSignal::new(false)>
-            <div class="form-groups">
                 <PensionInputs editor />
                 <fieldset class="form-group">
                     <legend>"Pension"</legend>
@@ -382,8 +420,7 @@ fn WorkingAssumptions(editor: PlanDraft) -> impl IntoView {
                     {PENSION_INPUTS.iter().map(|f| assumption_field(editor, f)).collect_view()}
                 </fieldset>
                 <CalculationSettings editor />
-            </div>
-        </More>
+        </div>
     }
 }
 
@@ -427,182 +464,251 @@ const CONTRIBUTION_DAY_INFO: &str = "Der Tag im Monat, an dem deine Einzahlung a
     im laufenden Monat als einbezahlt und nicht als Gewinn; dein «Stand heute» sollte sie dann enthalten. Leer: Der laufende \
     Monat zählt erst, wenn er vorbei ist.";
 
+/// One asset of the plan, for the inputs that read and change it.
+#[derive(Clone, Copy)]
+struct AssetHandle {
+    editor: PlanDraft,
+    id: StoredValue<String>,
+    index: Memo<Option<usize>>,
+}
+
+impl AssetHandle {
+    fn new(editor: PlanDraft, id: String) -> Self {
+        let id = StoredValue::new(id);
+        let index =
+            Memo::new(move |_| editor.draft.with(|p| id.with_value(|id| p.assets.iter().position(|a| a.id == *id))));
+        AssetHandle { editor, id, index }
+    }
+
+    /// What `get` finds in the asset; None once the asset is gone.
+    fn with<T>(self, get: impl FnOnce(&Asset) -> T) -> Option<T> {
+        self.editor.draft.with(|p| self.id.with_value(|id| p.assets.iter().find(|a| a.id == *id)).map(get))
+    }
+
+    fn update(self, change: impl FnOnce(&mut Asset)) {
+        self.editor.draft.update(|p| {
+            if let Some(asset) = self.id.with_value(|id| asset_mut(p, id)) {
+                change(asset);
+            }
+        });
+    }
+
+    fn path(self, field: &'static str) -> Signal<Option<String>> {
+        Signal::derive(move || Some(format!("assets.{}.{field}", self.index.get()?)))
+    }
+
+    fn error(self, field: &'static str) -> Signal<Option<String>> {
+        let path = self.path(field);
+        Signal::derive(move || {
+            let path = path.get()?;
+            self.editor.issues.with(|issues| issues.iter().find(|i| i.path == path).map(|i| i.message.clone()))
+        })
+    }
+
+    fn read(self, get: fn(&Asset) -> Option<f64>) -> Signal<Option<f64>> {
+        Signal::derive(move || self.with(get).flatten())
+    }
+
+    fn write(self, set: fn(&mut Asset, Option<f64>)) -> Callback<Option<f64>> {
+        Callback::new(move |v| self.update(|a| set(a, v)))
+    }
+
+    /// Whether a validation path is one of the fields behind «Bearbeiten»; the balance is always there.
+    fn is_detail(self, path: &str) -> bool {
+        self.index
+            .get()
+            .is_some_and(|index| path.strip_prefix(&format!("assets.{index}.")).is_some_and(|field| field != "balance"))
+    }
+}
+
+/// Whether the fields behind a «Bearbeiten» show, and whether one of them is invalid. They open
+/// by themselves for a field that is invalid or that a notice leads to.
+fn editing_state(
+    editor: PlanDraft,
+    open: bool,
+    is_inside: impl Fn(&str) -> bool + Copy + Send + Sync + 'static,
+) -> (RwSignal<bool>, Memo<bool>) {
+    let editing = RwSignal::new(open);
+    let invalid = Memo::new(move |_| editor.issues.with(|issues| issues.iter().any(|i| is_inside(&i.path))));
+    Effect::new(move |_| {
+        let asked_for = editor.show_field.with(|path| path.as_deref().is_some_and(is_inside));
+        if invalid.get() || asked_for {
+            editing.set(true);
+        }
+    });
+    (editing, invalid)
+}
+
+/// «Bearbeiten», and «Fertig» while the fields show. An invalid field keeps them open, so it is never hidden.
+#[component]
+fn EditButton(#[prop(into)] about: Signal<String>, editing: RwSignal<bool>, invalid: Memo<bool>) -> impl IntoView {
+    let label = move || if editing.get() { "Fertig" } else { "Bearbeiten" };
+    view! {
+        <button type="button" class="button edit-button"
+            aria-label=move || format!("{}: {}", about.get(), label())
+            aria-expanded=move || editing.get().to_string()
+            disabled=move || editing.get() && invalid.get()
+            on:click=move |_| editing.update(|e| *e = !*e)>
+            {label}
+        </button>
+    }
+}
+
+/// What is entered behind «Bearbeiten», in one line.
+fn asset_line(asset: &Asset, fixed: bool, working: bool) -> String {
+    let mut parts = Vec::new();
+    if !fixed && asset.name.trim() != asset.category.label() {
+        parts.push(asset.category.label().to_owned());
+    }
+    if working && asset.monthly_contribution.is_finite() && asset.monthly_contribution != 0.0 {
+        let day = asset.contribution_day.filter(|d| d.is_finite()).map(|d| format!(" am {d}.")).unwrap_or_default();
+        parts.push(format!("{} pro Monat{day}", format_chf(asset.monthly_contribution)));
+    }
+    parts.push(format!("Rendite {}", rate_text(asset.expected_return)));
+    parts.join(" · ")
+}
+
+/// An asset: its balance is always there to update, everything else shows as text until «Bearbeiten».
 #[component]
 fn AssetRow(editor: PlanDraft, id: String) -> impl IntoView {
-    let draft = editor.draft;
-    let index = {
-        let id = id.clone();
-        Memo::new(move |_| draft.with(|p| p.assets.iter().position(|a| a.id == id)))
-    };
-    let path = move |field: &'static str| Signal::derive(move || Some(format!("assets.{}.{field}", index.get()?)));
-    let err = move |field: &'static str| {
-        Signal::derive(move || {
-            let path = path(field).get()?;
-            editor.issues.with(|issues| issues.iter().find(|i| i.path == path).map(|i| i.message.clone()))
-        })
-    };
-    // Reads a field of this asset; None once the asset is gone.
-    let read = {
-        let id = id.clone();
-        move |get: fn(&finanzapp_core::Asset) -> Option<f64>| {
-            let id = id.clone();
-            Signal::derive(move || draft.with(|p| p.assets.iter().find(|a| a.id == id).and_then(get)))
+    // The emergency fund is a fixed part of the plan: no name, category, price or removing.
+    let fixed = editor.draft.with_untracked(|p| emergency_fund_id(p) == Some(id.as_str()));
+    let asset = AssetHandle::new(editor, id);
+    let (editing, invalid) = editing_state(editor, false, move |path| asset.is_detail(path));
+    let name = Signal::derive(move || {
+        if fixed {
+            return EMERGENCY_FUND_NAME.to_owned();
         }
-    };
-    let write = {
-        let id = id.clone();
-        move |set: fn(&mut finanzapp_core::Asset, Option<f64>)| {
-            let id = id.clone();
-            Callback::new(move |v: Option<f64>| {
-                draft.update(|p| {
-                    if let Some(a) = asset_mut(p, &id) {
-                        set(a, v)
-                    }
-                })
-            })
-        }
-    };
-    let name = {
-        let id = id.clone();
-        move || draft.with(|p| p.assets.iter().find(|a| a.id == id).map(|a| a.name.clone()).unwrap_or_default())
-    };
-    let category = {
-        let id = id.clone();
-        move || draft.with(|p| p.assets.iter().find(|a| a.id == id).map(|a| a.category))
-    };
-    let risk = {
-        let id = id.clone();
-        Memo::new(move |_| {
-            draft.with(|p| {
-                let asset = p.assets.iter().find(|a| a.id == id)?;
-                Some((asset.chosen_risk(), asset.estimated_risk()))
-            })
-        })
-    };
-    let id_name = id.clone();
-    let id_category = id.clone();
-    let id_risk = id.clone();
-    let id_remove = id.clone();
-    let name_for_label = name.clone();
+        let name = asset.with(|a| a.name.trim().to_owned()).unwrap_or_default();
+        if name.is_empty() { "Anlage ohne Name".to_owned() } else { name }
+    });
+    let working = Memo::new(move |_| editor.draft.with(|p| !p.assumptions.is_retired()));
+    view! {
+        <div class="asset-row" role="group" aria-label=move || name.get()>
+            <div class="asset-row__head">
+                <div class="asset-row__title">
+                    <h4>
+                        {move || name.get()}
+                        {fixed.then(|| view! {
+                            <Info about=EMERGENCY_FUND_NAME>
+                                "Dein Polster für Unvorhergesehenes, zum Beispiel auf einem Sparkonto. Es bleibt auch im Alter stehen: Die "
+                                "Rente rechnet ohne den Notgroschen und andere Liquidität. Hast du keinen, lass den Stand auf 0. Weiteres Geld "
+                                "auf Konten erfasst du als eigene Anlage mit der Kategorie «Liquidität»."
+                            </Info>
+                        })}
+                    </h4>
+                    <p>{move || asset.with(|a| asset_line(a, fixed, working.get()))}</p>
+                </div>
+                <NumberField label="Stand heute" unit="CHF" value=asset.read(|a| Some(a.balance))
+                    error=asset.error("balance") path=asset.path("balance")
+                    on_change=asset.write(|a, v| a.balance = v.unwrap_or(f64::NAN)) />
+                <EditButton about=name editing invalid />
+            </div>
+            <Show when=move || editing.get()>
+                <AssetDetails asset fixed working />
+            </Show>
+        </div>
+    }
+}
+
+/// The fields of an asset that rarely change.
+#[component]
+fn AssetDetails(asset: AssetHandle, fixed: bool, working: Memo<bool>) -> impl IntoView {
+    let draft = asset.editor.draft;
     // Saving and the price at retirement only matter in working life.
-    let working = Memo::new(move |_| draft.with(|p| !p.assumptions.is_retired()));
-    let saving = {
-        let (value, on_change) =
-            (read(|a| Some(a.monthly_contribution)), write(|a, v| a.monthly_contribution = v.unwrap_or(f64::NAN)));
-        move || {
-            working.get().then(|| view! {
-            <NumberField label="Sparen / Monat" unit="CHF" value error=err("monthlyContribution") path=path("monthlyContribution") on_change />
+    let saving = move || {
+        working.get().then(|| {
+            view! {
+                <NumberField label="Sparen / Monat" unit="CHF" value=asset.read(|a| Some(a.monthly_contribution))
+                    error=asset.error("monthlyContribution") path=asset.path("monthlyContribution")
+                    on_change=asset.write(|a, v| a.monthly_contribution = v.unwrap_or(f64::NAN)) />
+            }
         })
-        }
     };
     // Stays while a day is entered, so an invalid one is never hidden.
-    let has_savings = {
-        let id = id.clone();
-        Memo::new(move |_| {
-            draft.with(|p| {
-                let asset = p.assets.iter().find(|a| a.id == id);
-                asset.is_some_and(|a| a.monthly_contribution != 0.0 || a.contribution_day.is_some())
-            })
+    let has_savings = Memo::new(move |_| {
+        asset.with(|a| a.monthly_contribution != 0.0 || a.contribution_day.is_some()).unwrap_or_default()
+    });
+    let contribution_day = move || {
+        (working.get() && has_savings.get()).then(|| view! {
+            <NumberField label="Einzahlungstag" optional=true placeholder="z. B. 25" info=CONTRIBUTION_DAY_INFO
+                value=asset.read(|a| a.contribution_day) error=asset.error("contributionDay") path=asset.path("contributionDay")
+                on_change=asset.write(|a, v| a.contribution_day = v) />
         })
     };
-    let contribution_day = {
-        let (value, on_change) = (read(|a| a.contribution_day), write(|a, v| a.contribution_day = v));
-        move || {
-            (working.get() && has_savings.get()).then(|| view! {
-            <NumberField label="Einzahlungstag" optional=true placeholder="z. B. 25" value error=err("contributionDay") path=path("contributionDay")
-                info=CONTRIBUTION_DAY_INFO on_change />
+    let price = move || {
+        working.get().then(|| view! {
+            <NumberField label="Kurs (optional)" unit="CHF" optional=true
+                    info="Preis pro Stück, z. B. für Bitcoin. Die Auswertung zeigt dann den Kurs bei der Pensionierung."
+                    value=asset.read(|a| a.unit_price) error=asset.error("unitPrice") path=asset.path("unitPrice")
+                    on_change=asset.write(|a, v| a.unit_price = v) />
         })
-        }
     };
-    let price = {
-        let (value, on_change) = (read(|a| a.unit_price), write(|a, v| a.unit_price = v));
-        move || {
-            working.get().then(|| view! {
-            <More title="Erweitert" detail="Kurs" open=RwSignal::new(false)>
-                <NumberField label="Kurs (optional)" unit="CHF" optional=true value error=err("unitPrice") path=path("unitPrice")
-                    info="Preis pro Stück, z. B. für Bitcoin. Die Auswertung zeigt dann den Kurs bei der Pensionierung." on_change />
-            </More>
-        })
-        }
-    };
-
-    // The emergency fund is a fixed part of the plan: no name, category, price or removing.
-    let fixed = draft.with_untracked(|p| emergency_fund_id(p) == Some(id.as_str()));
-    let identity = if fixed {
+    let identity = move || {
         view! {
-            <h4 class="asset-row__fixed">
-                {EMERGENCY_FUND_NAME}
-                <Info about=EMERGENCY_FUND_NAME>
-                    "Dein Polster für Unvorhergesehenes, zum Beispiel auf einem Sparkonto. Es bleibt auch im Alter stehen: Die "
-                    "Rente rechnet ohne den Notgroschen und andere Liquidität. Hast du keinen, lass den Stand auf 0. Weiteres Geld "
-                    "auf Konten erfasst du als eigene Anlage mit der Kategorie «Liquidität»."
-                </Info>
-            </h4>
-        }.into_any()
-    } else {
-        view! {
-            <label class="field" class:field--invalid=move || err("name").get().is_some()>
+            <label class="field" class:field--invalid=move || asset.error("name").get().is_some()>
                 <span class="field__label">"Name"</span>
                 <input
-                    data-path=move || path("name").get()
-                    prop:value=name
+                    data-path=move || asset.path("name").get()
+                    prop:value=move || asset.with(|a| a.name.clone()).unwrap_or_default()
                     on:input=move |ev| {
                         let value = event_target_value(&ev);
-                        draft.update(|p| if let Some(a) = asset_mut(p, &id_name) { a.name = value });
+                        asset.update(|a| a.name = value);
                     }
                 />
             </label>
             <label class="field">
                 <span class="field__label">"Kategorie"</span>
-                <select data-path=move || path("category").get() on:change=move |ev| {
+                <select data-path=move || asset.path("category").get() on:change=move |ev| {
                     if let Some(c) = AssetCategory::from_key(&event_target_value(&ev)) {
-                        draft.update(|p| if let Some(a) = asset_mut(p, &id_category) { a.category = c });
+                        asset.update(|a| a.category = c);
                     }
                 }>
-                    {AssetCategory::ALL.into_iter().map(|c| {
-                        let category = category.clone();
-                        view! { <option value=c.key() prop:selected=move || category() == Some(c)>{c.label()}</option> }
+                    {AssetCategory::ALL.into_iter().map(|c| view! {
+                        <option value=c.key() prop:selected=move || asset.with(|a| a.category) == Some(c)>{c.label()}</option>
                     }).collect_view()}
                 </select>
             </label>
         }
-        .into_any()
+    };
+    let risk = Memo::new(move |_| asset.with(|a| (a.chosen_risk(), a.estimated_risk())));
+    let remove = move |_| {
+        let id = asset.id.get_value();
+        if confirm(&remove_asset_question(&draft.get_untracked(), &id)) {
+            draft.update(|p| remove_asset(p, &id));
+        }
     };
     view! {
-        <fieldset class="asset-row">
-            {identity}
-            <NumberField label="Stand heute" unit="CHF" value=read(|a| Some(a.balance)) error=err("balance") path=path("balance")
-                on_change=write(|a, v| a.balance = v.unwrap_or(f64::NAN)) />
+        <div class="asset-row__fields">
+            {(!fixed).then(identity)}
             {saving}
             {contribution_day}
-            <NumberField label="Rendite p.a." percent=true info=RETURN_INFO value=read(|a| Some(a.expected_return)) error=err("expectedReturn") path=path("expectedReturn")
-                on_change=write(|a, v| a.expected_return = v.unwrap_or(f64::NAN)) />
+            <NumberField label="Rendite p.a." percent=true info=RETURN_INFO value=asset.read(|a| Some(a.expected_return))
+                error=asset.error("expectedReturn") path=asset.path("expectedReturn")
+                on_change=asset.write(|a, v| a.expected_return = v.unwrap_or(f64::NAN)) />
             {(!fixed).then(|| view! {
-            <RiskField path=path("risk")
-                chosen=Signal::derive(move || risk.get().and_then(|(chosen, _)| chosen))
-                estimate=Signal::derive(move || risk.get().map_or(Risk::Account, |(_, estimate)| estimate))
-                on_change=move |chosen| draft.update(|p| if let Some(a) = asset_mut(p, &id_risk) { a.risk = chosen }) />
-            {price}
-            <button
-                type="button"
-                class="button button--ghost"
-                aria-label=move || format!("{} entfernen", name_for_label())
-                on:click=move |_| {
-                    if confirm(&remove_asset_question(&draft.get_untracked(), &id_remove)) {
-                        draft.update(|p| remove_asset(p, &id_remove));
-                    }
-                }
-            >
-                "Entfernen"
-            </button>
+                <RiskField path=asset.path("risk")
+                    chosen=Signal::derive(move || risk.get().and_then(|(chosen, _)| chosen))
+                    estimate=Signal::derive(move || risk.get().map_or(Risk::Account, |(_, estimate)| estimate))
+                    on_change=move |chosen| asset.update(|a| a.risk = chosen) />
+                {price}
+                <button type="button" class="button button--ghost button--danger asset-row__remove" on:click=remove>
+                    "Anlage entfernen"
+                </button>
             })}
-        </fieldset>
+        </div>
     }
 }
 
 #[component]
 fn AssetsSection(editor: PlanDraft) -> impl IntoView {
     let draft = editor.draft;
+    // A new asset opens with its name ready to be entered.
+    let add = move |_| {
+        draft.update(add_asset);
+        let index = draft.with_untracked(|p| p.assets.len() - 1);
+        editor.show_field.set(Some(format!("assets.{index}.name")));
+    };
     view! {
         <div class="asset-list">
             <For
@@ -629,7 +735,7 @@ fn AssetsSection(editor: PlanDraft) -> impl IntoView {
                     ". Mehr lässt sich nicht einzahlen: Senke die Sparrate oder spare den Rest frei an."
                 </p>
             }))}
-            <button type="button" class="button" on:click=move |_| draft.update(add_asset)>"+ Anlage hinzufügen"</button>
+            <button type="button" class="button" on:click=add>"+ Anlage hinzufügen"</button>
         </div>
     }
 }
@@ -774,15 +880,16 @@ fn HistorySection(editor: PlanDraft) -> impl IntoView {
     }
 }
 
+/// The assets first: their balances are what changes often.
 #[component]
 pub fn PlanForm(editor: PlanDraft) -> impl IntoView {
     view! {
         <section class="card">
-            <h2>"Plan"</h2>
-            <h3>"Annahmen"</h3>
-            <AssumptionsSection editor />
-            <h3>"Anlagen"</h3>
+            <h2>"Anlagen"</h2>
             <AssetsSection editor />
+        </section>
+        <section class="card">
+            <AssumptionsSection editor />
         </section>
     }
 }

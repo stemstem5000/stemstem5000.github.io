@@ -31,11 +31,12 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
   Person, Einkommen, Notgroschen, Säule 3a, weitere Anlagen und Annahmen ab und
   zeigt am Schluss, ob die Vorsorgelücke geschlossen ist.
 - **Plan**: Anlagen (Säule 3a, frei investiert, Liquidität) mit Stand, Sparrate,
-  Rendite und optional einem Kurs. AHV- und PK-Rente pro Monat; leer geschätzt aus dem
+  Rendite und optional einem Kurs. Direkt ändern lässt sich nur der Stand; alles andere und die
+  Annahmen stehen als Text da, bis man «Bearbeiten» wählt. AHV- und PK-Rente pro Monat; leer geschätzt aus dem
   Lohn (AHV-Rentenformel mit den Werten des Planjahrs, PK 25 % des Lohns), die 13. AHV-Rente eingerechnet.
   Standardmässig vorsichtig: Beide Schätzungen nehmen Lücken an und sind 15 % tiefer, eine Faustregel;
   das Kästchen dazu lässt sich wegnehmen, dann gilt die volle Rente.
-  Die Renten-Felder stehen unter «Erweitert».
+  Die Renten-Felder stehen bei den Annahmen.
   Die PK-Rente gilt wie auf dem PK-Ausweis in Franken des Pensionierungsjahres und wird
   mit der Inflation in heutige Kaufkraft umgerechnet, auch die Schätzung (25 % des heutigen
   Lohns, wie ein PK-Ausweis ohne Lohnerhöhungen); die AHV-Rente gilt in heutiger Kaufkraft.
@@ -43,12 +44,12 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
   Dann gelten 20 % des Einkommens bis zum hohen Maximum, und es wird keine PK-Rente geschätzt. Die
   AHV-Renten stehen pro Jahr in `core/src/yearly_limits.rs`; neue Beträge kommen dort dazu, bis
   dahin gelten die letzten bekannten.
-  Erklärungen öffnen sich über ein Info-Symbol, seltener Gebrauchtes steht unter «Erweitert».
+  Erklärungen öffnen sich über ein Info-Symbol, seltener Gebrauchtes steht hinter «Bearbeiten».
   Einstellbar, ob die Sparraten mit der Inflation steigen. Liquidität (Notgroschen) bleibt auch im
   Alter Reserve und zählt nicht zum Vermögen, das die Rente zahlt.
   Annahmen zu Pensionierung, Lohn, Entnahmerate,
   Inflation und Renten. Die Historie vergangener Jahre mit «Jahr abschliessen» steht unter «Rendite».
-  Das Pensionierungsjahr folgt aus dem Geburtsjahr (mit 65), bis jemand unter «Erweitert» ein
+  Das Pensionierungsjahr folgt aus dem Geburtsjahr (mit 65), bis jemand bei den Annahmen ein
   anderes einträgt; Pläne von früher behalten ihres.
 - **Auswertung**: Zuoberst, ob die Vorsorgelücke geschlossen ist: wie viel Prozent des
   Bedarfs gedeckt sind (AHV + PK und eigenes Vermögen als Balken) und, falls nicht, wie viel
@@ -64,7 +65,7 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
   gilt für beides. Ist das Pensionierungsjahr erreicht, bietet die App das Umstellen an. Im
   Ruhestand trägt man die ausbezahlten Renten ein und wie viel man pro Monat aus dem Vermögen nimmt;
   zusammen ist das der Bedarf (`core/src/drawdown.rs`). Die App zeigt, ob das Vermögen bis zum geplanten
-  Alter (vorgegeben 95, unter «Erweitert») in heutiger Kaufkraft wächst, etwa gleich bleibt (±10 %) oder
+  Alter (vorgegeben 95) in heutiger Kaufkraft wächst, etwa gleich bleibt (±10 %) oder
   schrumpft, und beim Schrumpfen, bis wann es reicht, auch über dieses Alter hinaus (höchstens bis 110).
   Dazu, wie viel man höchstens entnehmen kann, damit es erhalten bleibt oder reicht. Pläne von früher mit
   einem Bedarf statt einer Entnahme gelten weiter: Die Entnahme ist dort, was die Renten nicht decken.

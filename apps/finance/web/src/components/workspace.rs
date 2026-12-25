@@ -349,7 +349,12 @@ pub fn DocumentWorkspace(session: Session, #[prop(into)] on_close: Callback<()>)
     };
 
     let plan = editor.plan;
-    follow_field_requests(plan, move |view| tab.set(Tab::Plan(view)));
+    follow_field_requests(plan, move |view| {
+        // Setting the same tab again would build it anew and close what is being edited.
+        if tab.get_untracked() != Tab::Plan(view) {
+            tab.set(Tab::Plan(view));
+        }
+    });
     // A new tab fades in.
     let content = move || {
         let view = match tab.get() {

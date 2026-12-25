@@ -100,7 +100,12 @@ pub fn SharedWorkspace(
     let plan = PlanDraft::new(editor.draft, opened.synced.document.clone());
     let is_empty = move || editor.draft.with(is_blank);
     let tab = RwSignal::new(Tab::Plan(if is_empty() { PlanView::Inputs } else { PlanView::Overview }));
-    follow_field_requests(plan, move |view| tab.set(Tab::Plan(view)));
+    follow_field_requests(plan, move |view| {
+        // Setting the same tab again would build it anew and close what is being edited.
+        if tab.get_untracked() != Tab::Plan(view) {
+            tab.set(Tab::Plan(view));
+        }
+    });
     let wizard = RwSignal::new(false);
     let import_error = RwSignal::new(None::<String>);
     let take_over = take_over_file(editor, import_error);

@@ -16,6 +16,13 @@ pub struct News {
 pub const NEWS: &[News] = &[
     News {
         date: "2026-12-25",
+        app: "Finanzen",
+        title: "«Plan» ist übersichtlicher",
+        text: "Unter «Plan» stehen die Anlagen jetzt zuoberst, und nur ihr Stand lässt sich direkt ändern. Alles andere, \
+               auch deine Annahmen, siehst du als Text und änderst es mit «Bearbeiten».",
+    },
+    News {
+        date: "2026-12-25",
         app: "Alle Apps",
         title: "Ganz ohne Passwort",
         text: "Zum Anmelden genügt jetzt ein Tipp auf «Anmelden» und dein Passkey. Hast du dich dreimal damit angemeldet, \

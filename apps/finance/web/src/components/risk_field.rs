@@ -22,7 +22,7 @@ pub fn RiskField(
         loss => format!("Verlust im Crash {:.0}%.", loss * 100.0),
     };
     view! {
-        <div class="field risk-field">
+        <div class="field">
             <span class="field__label">
                 "Einstufung"
                 <Info about="Einstufung">

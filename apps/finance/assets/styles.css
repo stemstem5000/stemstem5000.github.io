@@ -161,8 +161,19 @@ input:disabled { opacity: 0.5; }
 .field__error { font-size: 0.78rem; color: var(--critical); }
 .field--invalid input { border-color: var(--critical); }
 
-.asset-list { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
-.asset-row { width: 100%; border: 1px solid var(--grid); border-radius: 10px; margin: 0; padding: 12px; display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; align-items: end; }
+.asset-list { margin-top: 12px; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+.asset-row { width: 100%; border: 1px solid var(--grid); border-radius: 10px; padding: 12px; }
+/* The balance is always a field; what rarely changes is text until «Bearbeiten». */
+.asset-row__head { display: grid; grid-template-columns: minmax(0, 1fr) 190px 7.5em; gap: 10px 16px; align-items: center; }
+.asset-row__title h4 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 0.95rem; font-weight: 600; overflow-wrap: anywhere; }
+.asset-row__title p { margin: 2px 0 0; font-size: 0.85rem; color: var(--text-secondary); }
+.asset-row__fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 14px; align-items: start; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--grid); }
+/* As high with an info symbol as without, so the inputs stand on one line. */
+.asset-row__fields .field__label { display: flex; align-items: center; min-height: 22px; }
+.asset-row__remove { grid-column: 1 / -1; justify-self: start; padding-left: 0; }
+.card__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.card__head h2 { margin: 0; }
+.card__head + .facts { margin-top: 0; }
 
 .revisions { list-style: none; padding: 0; margin: 16px 0 0; }
 .revision { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--grid); }
@@ -221,7 +232,10 @@ input:disabled { opacity: 0.5; }
   .savebar__status { font-size: 0.82rem; line-height: 1.3; }
   .savebar .button { padding: 5px 10px; font-size: 0.85rem; }
   .savebar__note { padding: 4px 8px; }
-  .asset-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .asset-row__fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .asset-row__head { grid-template-columns: minmax(0, 1fr) auto; }
+  .asset-row__head .field { grid-column: 1 / -1; grid-row: 2; }
+  .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   input, select { font-size: 16px; } /* prevents iOS from zooming into focused fields */
   .table th, .table td { padding: 6px 6px; }
 }
@@ -487,11 +501,6 @@ p.pension__next { padding: 10px 14px; }
 .more__detail { font-size: 0.82rem; color: var(--text-secondary); }
 .more[open] .more__detail { display: none; }
 .more__content { padding-bottom: 6px; }
-.asset-row__fixed { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; margin: 0; font-size: 0.95rem; }
-.risk-field { grid-column: 1 / -1; padding: 10px 12px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 8%, transparent); }
-.risk-field .field__label { display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--text-primary); }
-.asset-row .more { grid-column: 1 / -1; margin-top: 0; }
-.asset-row .more__content { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-items: start; }
 @media (prefers-reduced-motion: reduce) { .more__title::before { transition: none; } }
 
 /* Overview: today and retirement side by side in one tile, the savings beside them. */

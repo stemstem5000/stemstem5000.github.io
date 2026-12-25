@@ -189,7 +189,7 @@ fn to_answers(d: &Draft) -> Option<WizardAnswers> {
 }
 
 /// The steps with questions; the summary follows. The general assumptions start with the
-/// usual values and are changed later under «Erweitert».
+/// usual values and are changed later under «Annahmen».
 const STEP_COUNT: usize = 5;
 
 fn age_blocker(d: &Draft, current_year: i32) -> Option<&'static str> {
