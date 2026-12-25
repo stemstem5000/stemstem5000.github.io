@@ -5,6 +5,8 @@
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
+use futures_util::stream::{self, StreamExt, TryStreamExt};
+
 use crate::Error;
 use crate::links::{Commit, message_author, message_title};
 
@@ -39,6 +41,20 @@ pub struct TreeFile {
     pub sha: String,
 }
 
+/// How many entries of a list are read at the same time. The admin area loads
+/// the spaces of all apps at once with two requests per entry, and GitHub
+/// refuses more than 100 requests at a time.
+const AT_ONCE: usize = 6;
+
+/// Runs `read` for every item, several at the same time; the results keep the
+/// order, and the first error counts.
+pub async fn read_all<I, T, F: Future<Output = Result<T, Error>>>(
+    items: impl IntoIterator<Item = I>,
+    read: impl FnMut(I) -> F,
+) -> Result<Vec<T>, Error> {
+    stream::iter(items.into_iter().map(read)).buffered(AT_ONCE).try_collect().await
+}
+
 /// Where the files of the spaces are kept. Implemented by GitHub; tests use [`MemoryStore`].
 #[allow(async_fn_in_trait)]
 pub trait DataStore {
@@ -47,6 +63,10 @@ pub trait DataStore {
     async fn write(&self, path: &str, text: &str, sha: Option<&str>, message: &str) -> Result<String, Error>;
     /// Commits that changed the file, newest first, [`HISTORY_PAGE_SIZE`] per page (from 1); an empty page means there are no more.
     async fn history(&self, path: &str, page: usize) -> Result<Vec<Commit>, Error>;
+    /// The newest commit that changed the file, without loading a whole page of them.
+    async fn last_change(&self, path: &str) -> Result<Option<Commit>, Error> {
+        Ok(self.history(path, 1).await?.into_iter().next())
+    }
     async fn read_at(&self, path: &str, commit_sha: &str) -> Result<Option<String>, Error>;
     /// The files and folders directly in a folder; empty if it does not exist.
     async fn list(&self, dir: &str) -> Result<Vec<DirEntry>, Error>;

@@ -982,3 +982,33 @@ fn a_copy_gets_a_name_that_is_free() {
     assert_eq!(long.chars().count(), MAX_NAME);
     assert!(long.ends_with(" (Kopie)"));
 }
+
+#[test]
+fn lists_are_read_several_at_a_time_in_order() {
+    use std::cell::Cell;
+    use std::task::Poll;
+    let (now, most) = (Cell::new(0), Cell::new(0));
+    let read = |n: usize| {
+        let (now, most) = (&now, &most);
+        async move {
+            now.set(now.get() + 1);
+            most.set(most.get().max(now.get()));
+            // Waits as for an answer, the first ones longest.
+            let mut rounds = 30 - n;
+            std::future::poll_fn(|cx| {
+                if rounds == 0 {
+                    return Poll::Ready(());
+                }
+                rounds -= 1;
+                cx.waker().wake_by_ref();
+                Poll::Pending
+            })
+            .await;
+            now.set(now.get() - 1);
+            if n == 25 { Err(Error::Offline) } else { Ok(n) }
+        }
+    };
+    assert_eq!(block_on(spaces_core::store::read_all(0..20, read)).unwrap(), (0..20).collect::<Vec<_>>());
+    assert_eq!(most.get(), 6);
+    assert_eq!(block_on(spaces_core::store::read_all(0..30, read)), Err(Error::Offline));
+}

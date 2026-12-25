@@ -6,6 +6,7 @@
 //! The lists read the repository with this device's access: names are kept in
 //! plain text in each file, so spaces in use can be told from forgotten ones.
 
+use futures_util::future::try_join;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use spaces_core::account::{ACCOUNTS_DIR, AccountFile, account_path, list_accounts, parse_account_file};
@@ -13,6 +14,7 @@ use spaces_core::invites::forget_person;
 use spaces_core::links::{AccessGrant, MAX_PERSON_NAME, access_link};
 use spaces_core::restore::{Removed, find_removed, restore_removed};
 use spaces_core::space::{SPACES_DIR, list_spaces, listed_name, space_path};
+use spaces_core::store::read_all;
 use spaces_core::{DataStore, Error};
 use wasm_bindgen::JsCast;
 
@@ -123,14 +125,16 @@ struct Listed {
 async fn list_all(app: &'static SpaceApp) -> Result<Vec<Listed>, Error> {
     let store = open_data_store_of(app, &access(app)?);
     let known = known_spaces(app);
-    let mut listed = Vec::new();
-    for id in list_spaces(&*store).await? {
-        let last = store.history(&space_path(&id), 1).await?.into_iter().next().unwrap_or_default();
+    let (store, known) = (&*store, &known);
+    let mut listed = read_all(list_spaces(store).await?, |id| async move {
+        let path = space_path(&id);
+        let (last, file) = try_join(store.last_change(&path), store.read(&path)).await?;
+        let last = last.unwrap_or_default();
         let known_label = known.get(&id).map(|k| k.label.clone()).filter(|l| !l.is_empty());
-        let file = store.read(&space_path(&id)).await?;
         let name = file.as_ref().and_then(|f| listed_name(&f.text)).or(known_label);
-        listed.push(Listed { id, changed: last.date, changed_by: last.author, name });
-    }
+        Ok(Listed { id, changed: last.date, changed_by: last.author, name })
+    })
+    .await?;
     // Newest first; ISO dates sort as text.
     listed.sort_by(|a, b| b.changed.cmp(&a.changed));
     Ok(listed)
@@ -478,14 +482,15 @@ struct ListedAccount {
 
 async fn list_all_accounts(app: &'static SpaceApp) -> Result<Vec<ListedAccount>, Error> {
     let store = open_account_store(app, &access(app)?);
-    let mut listed = Vec::new();
-    for username in list_accounts(&*store).await? {
+    let store = &*store;
+    let mut listed = read_all(list_accounts(store).await?, |username| async move {
         let path = account_path(&username);
-        let last = store.history(&path, 1).await?.into_iter().next().unwrap_or_default();
-        let file = store.read(&path).await?.and_then(|file| parse_account_file(&file.text, &username).ok());
+        let (last, file) = try_join(store.last_change(&path), store.read(&path)).await?;
+        let file = file.and_then(|file| parse_account_file(&file.text, &username).ok());
         let stage = file.as_ref().map_or(Stage::Unreadable, Stage::of);
-        listed.push(ListedAccount { username, changed: last.date, stage });
-    }
+        Ok(ListedAccount { username, changed: last.unwrap_or_default().date, stage })
+    })
+    .await?;
     // Those still to switch first.
     listed.sort_by_key(|a| a.stage);
     Ok(listed)

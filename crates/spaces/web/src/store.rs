@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use spaces_core::encoding::{base64_to_bytes, bytes_to_base64};
 use spaces_core::links::{Commit, message_author, message_title, sign_message};
 use spaces_core::store::{
-    EntryType, HISTORY_PAGE_SIZE, RemovedFile, StoredVersion, history_page, list_of, live, may_remove, read_version,
+    EntryType, HISTORY_PAGE_SIZE, RemovedFile, StoredVersion, history_page, list_of, live, may_remove, read_all, read_version,
     removed_of, tree_of,
 };
 use spaces_core::{DataStore, DirEntry, Error, RemoteFile, TreeFile};
@@ -195,8 +195,18 @@ fn commit_of(c: &Value) -> Option<Commit> {
 
 /// One page of the commits that touched `repo_path`, newest first.
 async fn commits_page(app: &SpaceApp, token: &str, repo_path: &str, page: usize) -> Result<Vec<Value>, Error> {
+    commits_of(app, token, repo_path, HISTORY_PAGE_SIZE, page).await
+}
+
+async fn commits_of(
+    app: &SpaceApp,
+    token: &str,
+    repo_path: &str,
+    per_page: usize,
+    page: usize,
+) -> Result<Vec<Value>, Error> {
     let query =
-        format!("path={}&sha={}&per_page={HISTORY_PAGE_SIZE}&page={page}", encode(repo_path), encode(REPO_BRANCH));
+        format!("path={}&sha={}&per_page={per_page}&page={page}", encode(repo_path), encode(REPO_BRANCH));
     let response = call(token, &format!("{}/commits?{query}", base_url(app)), "GET", None).await?;
     if response.status() == 404 {
         ensure_repo_access(app, token).await?;
@@ -364,6 +374,16 @@ impl DataStore for Store {
         }
     }
 
+    async fn last_change(&self, path: &str) -> Result<Option<Commit>, Error> {
+        match &self.backend {
+            Backend::Github { token } => {
+                let commits = commits_of(self.app, token, &repo_path(self.app, path), 1, 1).await?;
+                Ok(commits.first().and_then(commit_of))
+            }
+            Backend::Browser { .. } => Ok(self.history(path, 1).await?.into_iter().next()),
+        }
+    }
+
     async fn read_at(&self, path: &str, commit_sha: &str) -> Result<Option<String>, Error> {
         match &self.backend {
             Backend::Github { token } => Ok(read_ref(self.app, token, path, commit_sha).await?.map(|f| f.text)),
@@ -488,7 +508,7 @@ impl DataStore for Store {
                 let folder = repo_path(self.app, dir);
                 let prefix = format!("{folder}/");
                 let mut found: Vec<RemovedFile> = Vec::new();
-                let mut checked = 0;
+                let mut candidates = Vec::new();
                 'pages: for page in 1..=REMOVED_PAGES {
                     let commits = commits_page(self.app, token, &folder, page).await?;
                     if commits.is_empty() {
@@ -498,32 +518,36 @@ impl DataStore for Store {
                         if !may_remove(c["commit"]["message"].as_str().unwrap_or_default()) {
                             continue;
                         }
-                        if checked == REMOVED_CHECKS {
+                        if candidates.len() == REMOVED_CHECKS {
                             break 'pages;
                         }
-                        checked += 1;
-                        let Some(commit) = commit_of(c) else { continue };
-                        let url = format!("{}/commits/{}", base_url(self.app), encode(&commit.sha));
-                        let response = call(token, &url, "GET", None).await?;
-                        if !response.ok() {
-                            return Err(failure(&response).await);
+                        candidates.extend(commit_of(c));
+                    }
+                }
+                let details = read_all(candidates, |commit| async move {
+                    let url = format!("{}/commits/{}", base_url(self.app), encode(&commit.sha));
+                    let response = call(token, &url, "GET", None).await?;
+                    if !response.ok() {
+                        return Err(failure(&response).await);
+                    }
+                    Ok((commit, json_of(&response).await.unwrap_or_default()))
+                })
+                .await?;
+                for (commit, detail) in details {
+                    for file in detail["files"].as_array().map(Vec::as_slice).unwrap_or_default() {
+                        if file["status"].as_str() != Some("removed") {
+                            continue;
                         }
-                        let detail = json_of(&response).await.unwrap_or_default();
-                        for file in detail["files"].as_array().map(Vec::as_slice).unwrap_or_default() {
-                            if file["status"].as_str() != Some("removed") {
-                                continue;
-                            }
-                            let Some(name) = file["filename"]
-                                .as_str()
-                                .and_then(|f| f.strip_prefix(&prefix))
-                                .filter(|n| !n.is_empty() && !n.contains('/'))
-                            else {
-                                continue;
-                            };
-                            // Newest first: an earlier removal of the same name is older.
-                            if !found.iter().any(|r| r.name == name) {
-                                found.push(RemovedFile { name: name.to_owned(), removed: commit.clone() });
-                            }
+                        let Some(name) = file["filename"]
+                            .as_str()
+                            .and_then(|f| f.strip_prefix(&prefix))
+                            .filter(|n| !n.is_empty() && !n.contains('/'))
+                        else {
+                            continue;
+                        };
+                        // Newest first: an earlier removal of the same name is older.
+                        if !found.iter().any(|r| r.name == name) {
+                            found.push(RemovedFile { name: name.to_owned(), removed: commit.clone() });
                         }
                     }
                 }

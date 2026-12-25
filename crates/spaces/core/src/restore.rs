@@ -6,7 +6,7 @@ use crate::Error;
 use crate::account::ACCOUNTS_DIR;
 use crate::links::Commit;
 use crate::space::SPACES_DIR;
-use crate::store::{DataStore, MAY_REMOVE_LOOKBACK};
+use crate::store::{DataStore, MAY_REMOVE_LOOKBACK, read_all};
 
 /// How [`crate::space::delete_space`] titles the version it marks as deleted
 /// before removing the file. Bringing a space back skips that version, so its
@@ -35,14 +35,18 @@ impl Removed {
 
 /// The files removed from `dir` that can be brought back, newest removal first.
 pub async fn find_removed(store: &impl DataStore, dir: &str) -> Result<Vec<Removed>, Error> {
-    let mut found = Vec::new();
-    for file in store.removed(dir).await? {
-        let path = format!("{dir}/{}", file.name);
-        if let Some((saved, text)) = last_version(store, &path).await? {
-            found.push(Removed { dir: dir.to_owned(), name: file.name, removed: file.removed, text, saved });
-        }
-    }
-    Ok(found)
+    let found = read_all(store.removed(dir).await?, async |file| {
+        let version = last_version(store, &format!("{dir}/{}", file.name)).await?;
+        Ok(version.map(|(saved, text)| Removed {
+            dir: dir.to_owned(),
+            name: file.name,
+            removed: file.removed,
+            text,
+            saved,
+        }))
+    })
+    .await?;
+    Ok(found.into_iter().flatten().collect())
 }
 
 /// The newest version of a removed file, leaving out the one marked as deleted.
