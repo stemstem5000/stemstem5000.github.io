@@ -12,6 +12,7 @@ use recipes::shopping_link::ToShopping;
 use take_over::send::ToListButton;
 use spaces_web::components::handover::use_handover;
 use spaces_web::components::info::Info;
+use spaces_web::tabs::slide_marker;
 
 use super::parts::{MealPhoto, PhotoOf};
 use crate::browser::{clear_after_a_moment, compare_names, random_seed};
@@ -368,6 +369,9 @@ pub fn PlanView(#[prop(into)] on_go_to_meals: Callback<()>) -> impl IntoView {
             dates
         })
     });
+    let show_past = RwSignal::new(false);
+    let days_row = NodeRef::<leptos::html::Div>::new();
+    slide_marker(move || days_row.get().map(Into::into), move || show_past.track());
     let end = move || dates.with(|d| d.last().cloned()).unwrap_or_else(|| ctx.today.get());
     let open_slots = move || {
         ctx.plan.with(|p| {
@@ -465,16 +469,25 @@ pub fn PlanView(#[prop(into)] on_go_to_meals: Callback<()>) -> impl IntoView {
         })}
 
         <section class="card">
-            <DayList dates=dates moves />
+            <div class="tabs tabs--compact plan-days" role="tablist" aria-label="Tage" node_ref=days_row>
+                {[(false, "Ab heute"), (true, "Frühere Tage")].into_iter().map(|(past, label)| view! {
+                    <button type="button" role="tab" aria-selected=move || (show_past.get() == past).to_string()
+                        class="tab" class:tab--active=move || show_past.get() == past on:click=move |_| show_past.set(past)>
+                        {label}
+                    </button>
+                }).collect_view()}
+            </div>
+            {move || if show_past.get() {
+                view! {
+                    <p class="muted">
+                        "Was an vergangenen Tagen im Plan steht, gilt als gegessen und bestimmt, wann ein Gericht wieder dran ist. "
+                        "Wurde etwas anderes gekocht, hier korrigieren."
+                    </p>
+                    <DayList dates=past_dates moves />
+                }.into_any()
+            } else {
+                view! { <DayList dates=dates moves /> }.into_any()
+            }}
         </section>
-
-        <details class="card history">
-            <summary>"Frühere Tage"</summary>
-            <p class="muted">
-                "Was an vergangenen Tagen im Plan steht, gilt als gegessen und bestimmt, wann ein Gericht wieder dran ist. "
-                "Wurde etwas anderes gekocht, hier korrigieren."
-            </p>
-            <DayList dates=past_dates moves />
-        </details>
     }
 }

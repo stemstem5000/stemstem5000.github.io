@@ -10,7 +10,7 @@ use spaces_web::history::{History, history_buttons, keep_mine};
 
 use super::close_year::CloseYearDialog;
 use super::overview::{
-    AssetSummaryTable, ChecksPanel, KpiTiles, PensionBadge, PensionStatus, ProjectionTable, ReturnsView, ShownIssue,
+    AllFigures, AssetSummaryTable, ChecksPanel, KpiTiles, PensionBadge, PensionStatus, ProjectionTable, ReturnsView, ShownIssue,
 };
 use super::plan_form::{HistoryCard, PlanForm};
 use super::retirement::{
@@ -126,7 +126,7 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
             {move || match drawdown.get() {
                 Some(drawdown) => view! {
                     <NeedCard drawdown=drawdown.clone() />
-                    <DrawdownTable drawdown />
+                    <AllFigures content=move || view! { <DrawdownTable drawdown=drawdown.clone() /> } />
                 }.into_any(),
                 None => {
                     let projection = projection.get();
@@ -146,7 +146,9 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
                     view! {
                         <GrowthCard cases=growths active=case />
                         <GoalCard cases retirement_year=retirement_year() active=case />
-                        <ProjectionTable projection growth assets=growing />
+                        <AllFigures content=move || view! {
+                            <ProjectionTable projection=projection.clone() growth=growth.clone() assets=growing.clone() />
+                        } />
                     }.into_any()
                 }
             }}

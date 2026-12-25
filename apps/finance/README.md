@@ -56,7 +56,7 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
   zusätzliches Sparen pro Monat oder Vermögen sie schliessen würde. Dieselbe Angabe steht als
   Zeile über den Eingaben und ändert sich beim Tippen. Dazu Kennzahlen und die
   Anlagen. Unter «Projektion» der Weg dorthin: Vermögensentwicklung, Zuwachs pro Jahr (Sparen und
-  Rendite), Weg zum Ziel als Kurve und alle Zahlen als Tabelle; im Ruhestand, wer den Bedarf deckt.
+  Rendite), Weg zum Ziel als Kurve und, in einem Fenster, alle Zahlen als Tabelle; im Ruhestand, wer den Bedarf deckt.
   Unter «Rendite» die erzielte Rendite aus der Historie (Modified Dietz), dazu das laufende Jahr bis heute: mit
   den heutigen Ständen und den geplanten Sparraten der vergangenen Monate. Mit dem optionalen «Einzahlungstag» pro
   Anlage zählt auch der laufende Monat ab diesem Tag als einbezahlt, und die Einzahlungen werden danach gewichtet. In den Durchschnitt zählen nur

@@ -10,6 +10,7 @@ pub mod invitations;
 pub mod login_gate;
 mod passkey_prompt;
 pub mod settings;
+pub mod sheet;
 pub mod start;
 pub mod switcher;
 pub mod workspace;

@@ -6,7 +6,7 @@ use einkaufen_core::{
     short_day, suggested_shops,
 };
 use leptos::prelude::*;
-use spaces_web::components::workspace::fold;
+use spaces_web::components::sheet::sheet;
 
 use super::parts::ShopChoice;
 use crate::browser::random_id;
@@ -52,10 +52,8 @@ fn DepartmentRow(id: String, order: Memo<Vec<String>>) -> impl IntoView {
 #[component]
 fn KnownArticles() -> impl IntoView {
     let ctx = use_list();
-    let count = Signal::derive(move || match ctx.list.with(|l| l.articles.len()) {
-        0 => "noch keine".to_owned(),
-        n => n.to_string(),
-    });
+    let count = Memo::new(move |_| ctx.list.with(|l| l.articles.len()));
+    let open = RwSignal::new(false);
     let rows = move || {
         let mut names: Vec<String> = ctx.list.with(|l| l.articles.iter().map(|a| a.name.clone()).collect());
         names.sort_by_key(|n| n.to_lowercase());
@@ -74,14 +72,21 @@ fn KnownArticles() -> impl IntoView {
             })
             .collect_view()
     };
-    fold(
-        "Gemerkte Artikel",
-        count,
-        view! {
+    view! {
+        <section class="card">
+            <h2>"Gemerkte Artikel"</h2>
             <p class="muted">"Was ihr gekauft oder in eine andere Abteilung verschoben habt. Daraus kommen die Vorschläge beim Eintippen."</p>
-            <ul class="known">{rows}</ul>
-        },
-    )
+            // Soon a long list, so it has a window of its own.
+            <button type="button" class="button" disabled=move || count.get() == 0 on:click=move |_| open.set(true)>
+                {move || match count.get() {
+                    0 => "Noch keine".to_owned(),
+                    1 => "1 Artikel ansehen".to_owned(),
+                    n => format!("{n} Artikel ansehen"),
+                }}
+            </button>
+            {sheet(open, "Gemerkte Artikel", move || view! { <ul class="known">{rows}</ul> })}
+        </section>
+    }
 }
 
 /// What is bought regularly, and how often.
@@ -89,10 +94,6 @@ fn KnownArticles() -> impl IntoView {
 fn Regulars() -> impl IntoView {
     let ctx = use_list();
     let found = Memo::new(move |_| ctx.list.with(regulars));
-    let count = Signal::derive(move || match found.with(Vec::len) {
-        0 => "noch nichts".to_owned(),
-        n => n.to_string(),
-    });
     let rows = move || {
         found
             .get()
@@ -113,17 +114,17 @@ fn Regulars() -> impl IntoView {
             })
             .collect_view()
     };
-    fold(
-        "Regelmässig",
-        count,
-        view! {
+    view! {
+        <section class="card">
+            <h2>"Regelmässig"</h2>
             <p class="muted">
                 "Was ihr dreimal in ähnlichem Abstand gekauft habt, steht hier von selbst. Ist es wohl bald leer, schlägt "
                 "die Liste es vor. Wie oft, kannst du beim Artikel unter «⋯» auch selbst einstellen."
             </p>
+            {move || found.with(Vec::is_empty).then(|| view! { <p class="muted">"Noch nichts."</p> })}
             <ul class="regulars">{rows}</ul>
-        },
-    )
+        </section>
+    }
 }
 
 #[component]
@@ -206,7 +207,6 @@ fn Shops() -> impl IntoView {
 fn Staples() -> impl IntoView {
     let ctx = use_list();
     let names = Memo::new(move |_| ctx.list.with(|l| l.staples()));
-    let count = Signal::derive(move || names.with(|n| if n.is_empty() { "nichts".to_owned() } else { n.join(", ") }));
     let new_name = RwSignal::new(String::new());
     let add = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
@@ -233,10 +233,9 @@ fn Staples() -> impl IntoView {
             })
             .collect_view()
     };
-    fold(
-        "Immer im Haus",
-        count,
-        view! {
+    view! {
+        <section class="card">
+            <h2>"Immer im Haus"</h2>
             <p class="muted">"Ist beim Übernehmen aus Rezepten schon abgewählt."</p>
             <ul class="known">{rows}</ul>
             <form class="add__row" on:submit=add>
@@ -244,8 +243,8 @@ fn Staples() -> impl IntoView {
                     prop:value=move || new_name.get() on:input=move |ev| new_name.set(event_target_value(&ev)) />
                 <button type="submit" class="button" disabled=move || new_name.with(|n| n.trim().is_empty())>"Hinzufügen"</button>
             </form>
-        },
-    )
+        </section>
+    }
 }
 
 #[component]

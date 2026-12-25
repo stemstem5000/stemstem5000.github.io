@@ -6,6 +6,7 @@ use leptos::task::spawn_local;
 use spaces_core::Error;
 use spaces_core::space::{delete_space, is_alone};
 
+use super::info::Info;
 use super::invitations::{people_section, waiting_notice};
 use crate::account::{cached_member, current, signed_in_user};
 use crate::browser::{confirm, format_date_time, now_iso};
@@ -113,23 +114,20 @@ fn expiry_notice() -> Option<String> {
     })
 }
 
-/// A folded line: what it is about, and in a few words what it holds. The content
-/// stays in place while folded, so nothing being worked on gets lost.
-pub fn fold(title: &'static str, detail: impl Into<Signal<String>>, content: impl IntoView) -> impl IntoView {
-    let detail = detail.into();
+/// A line under «Mehr»: what it is about, with the explanation behind an info symbol, and
+/// what can be done, right there.
+pub fn option_row(title: &'static str, info: impl Into<String>, action: impl IntoView) -> impl IntoView {
+    let info = info.into();
     view! {
-        <details class="fold">
-            <summary>
-                <span class="fold__title">{title}</span>
-                <span class="fold__detail">{move || detail.get()}</span>
-            </summary>
-            <div class="fold__content stack">{content}</div>
-        </details>
+        <div class="option-row">
+            <span class="option-row__title">{title} <Info about=title>{info}</Info></span>
+            <div class="option-row__action">{action}</div>
+        </div>
     }
 }
 
-/// The tab «Mehr»: who shares the space, the space itself (with `extras`, the folded
-/// lines of the app), and the person's account. Only what is used often is open.
+/// The tab «Mehr»: who shares the space, the space itself (with `extras`, the
+/// lines of the app), and the person's account.
 pub fn more_tab<D: Doc>(
     editor: SpaceEditor<D>,
     on_leave: Callback<()>,
@@ -146,15 +144,8 @@ pub fn more_tab<D: Doc>(
                 <h2>{app().words.space}</h2>
                 {name_section(editor)}
                 {extras}
-                {move || if alone.get() {
-                    fold("Löschen", "niemand sonst ist dabei".to_owned(), delete_section(editor, true, on_leave)).into_any()
-                } else {
-                    fold("Verlassen oder löschen", "nur für dich oder für alle".to_owned(), view! {
-                        {leave_section(editor, on_leave)}
-                        {delete_section(editor, false, on_leave)}
-                    })
-                    .into_any()
-                }}
+                {move || (!alone.get()).then(|| leave_section(editor, on_leave))}
+                {move || delete_section(editor, alone.get(), on_leave)}
             </section>
             <section class="card">
                 <h2>"Dein Konto"</h2>
@@ -233,18 +224,21 @@ fn name_section<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
             editor.rename(&draft.get_untracked());
         }
     };
-    let content = view! {
-        <form class="stack" on:submit=submit>
+    let form = view! {
+        <form on:submit=submit>
             <div class="rename-row">
                 <input maxlength=spaces_core::space::MAX_NAME.to_string() aria-label="Name"
                     prop:value=move || draft.get() on:input=move |ev| draft.set(event_target_value(&ev)) />
                 <button type="submit" class="button" disabled=move || !changed()>"Umbenennen"</button>
             </div>
-            <p class="muted">"Der Name ist nicht verschlüsselt, damit der Admin die Bereiche auseinanderhalten kann: Er und alle "
-                "mit einem Zugangslink können ihn sehen. Der Inhalt bleibt verschlüsselt."</p>
         </form>
     };
-    fold("Name", Signal::derive(move || editor.name.get()), content)
+    option_row(
+        "Name",
+        "Der Name ist nicht verschlüsselt, damit der Admin die Bereiche auseinanderhalten kann: Er und alle mit einem \
+         Zugangslink können ihn sehen. Der Inhalt bleibt verschlüsselt.",
+        form,
+    )
 }
 
 /// Take the person out of the space, and the space out of their account (on
@@ -284,19 +278,19 @@ fn leave_section<D: Doc>(editor: SpaceEditor<D>, on_leave: Callback<()>) -> impl
             }
         });
     };
-    view! {
-        <div class="stack">
-            <p class="muted">
-                "Verlassen nimmt " {words.content} " aus deinem Konto, auf all deinen Geräten. Für die anderen bleibt alles, wie es ist."
-            </p>
-            <div>
-                <button type="button" class="button button--ghost button--danger" disabled=move || busy.get() on:click=leave>
-                    {format!("{} verlassen", words.space)}
-                </button>
-            </div>
+    option_row(
+        "Verlassen",
+        format!(
+            "Verlassen nimmt {} aus deinem Konto, auf all deinen Geräten. Für die anderen bleibt alles, wie es ist.",
+            words.content
+        ),
+        view! {
+            <button type="button" class="button button--danger" disabled=move || busy.get() on:click=leave>
+                {format!("{} verlassen …", words.space)}
+            </button>
             {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
-        </div>
-    }
+        },
+    )
 }
 
 /// Delete the space for everyone in it; the name must be typed to confirm.
@@ -337,49 +331,46 @@ fn delete_section<D: Doc>(editor: SpaceEditor<D>, alone: bool, on_deleted: Callb
             }
         });
     };
-    view! {
-        <div class="stack">
-            {if alone {
-                view! {
-                    <p class="muted">
-                        "Ausser dir ist niemand eingetragen. Darum kannst du " {words.content} " nur löschen, nicht verlassen: "
-                        "Sonst bliebe etwas zurück, das niemand mehr öffnen kann. Auch wer eingeladen ist, aber noch nie "
-                        "geöffnet hat, kommt danach nicht mehr hinein. Brauchst du die Daten noch, lade vorher eine Kopie herunter."
-                    </p>
-                }
-                .into_any()
-            } else {
-                view! {
-                    <p class="muted">
-                        "Löscht " {words.content} " für alle, die dabei sind – nicht nur auf diesem Gerät. "
-                        "Ihre Geräte zeigen danach, dass gelöscht wurde. Wer dabei war, kann die letzte Version "
-                        "noch zurückholen."
-                    </p>
-                }
-                .into_any()
-            }}
-            <Show when=move || open.get() fallback=move || view! {
-                <button type="button" class="button button--ghost button--danger" on:click=move |_| open.set(true)>
-                    {format!("{} löschen …", words.space)}
-                </button>
-            }>
-                <form class="stack" on:submit=submit>
-                    <label class="field">
-                        <span class="field__label">"Zum Bestätigen «" {expected} "» eintippen"</span>
-                        <input autocomplete="off" spellcheck="false" autofocus
-                            prop:value=move || typed.get() on:input=move |ev| typed.set(event_target_value(&ev)) />
-                    </label>
-                    <div class="button-row">
-                        <button type="submit" class="button button--danger" disabled=move || busy.get() || !matches()>
-                            {move || if busy.get() { "Lösche …" } else { "Endgültig löschen" }}
-                        </button>
-                        <button type="button" class="button button--ghost" on:click=move |_| { open.set(false); typed.set(String::new()); }>
-                            "Abbrechen"
-                        </button>
-                    </div>
-                    {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
-                </form>
-            </Show>
-        </div>
-    }
+    let info = if alone {
+        format!(
+            "Ausser dir ist niemand eingetragen. Darum kannst du {} nur löschen, nicht verlassen: Sonst bliebe etwas \
+             zurück, das niemand mehr öffnen kann. Auch wer eingeladen ist, aber noch nie geöffnet hat, kommt danach \
+             nicht mehr hinein. Brauchst du die Daten noch, lade vorher eine Kopie herunter.",
+            words.content
+        )
+    } else {
+        format!(
+            "Löscht {} für alle, die dabei sind – nicht nur auf diesem Gerät. Ihre Geräte zeigen danach, dass gelöscht \
+             wurde. Wer dabei war, kann die letzte Version noch zurückholen.",
+            words.content
+        )
+    };
+    // Said again before the last step, where nobody should have to look for it.
+    let warning = StoredValue::new(info.clone());
+    let action = view! {
+        <Show when=move || open.get() fallback=move || view! {
+            <button type="button" class="button button--danger" on:click=move |_| open.set(true)>
+                {format!("{} löschen …", words.space)}
+            </button>
+        }>
+            <form class="stack" on:submit=submit>
+                <p class="muted">{warning.get_value()}</p>
+                <label class="field">
+                    <span class="field__label">"Zum Bestätigen «" {expected} "» eintippen"</span>
+                    <input autocomplete="off" spellcheck="false" autofocus
+                        prop:value=move || typed.get() on:input=move |ev| typed.set(event_target_value(&ev)) />
+                </label>
+                <div class="button-row">
+                    <button type="submit" class="button button--danger" disabled=move || busy.get() || !matches()>
+                        {move || if busy.get() { "Lösche …" } else { "Endgültig löschen" }}
+                    </button>
+                    <button type="button" class="button button--ghost" on:click=move |_| { open.set(false); typed.set(String::new()); }>
+                        "Abbrechen"
+                    </button>
+                </div>
+                {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
+            </form>
+        </Show>
+    };
+    option_row("Löschen", info, action)
 }

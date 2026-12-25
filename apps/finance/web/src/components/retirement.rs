@@ -299,36 +299,33 @@ pub fn DrawdownTable(drawdown: Drawdown) -> impl IntoView {
         })
         .collect_view();
     view! {
-        <section class="card">
-            <h2>"Alle Zahlen"</h2>
-            <p class="muted">
-                "Beträge in CHF pro Jahr, in Franken des jeweiligen Jahres. Was die Renten nicht decken, kommt zu Beginn des "
-                "Jahres anteilig aus deinen Anlagen. Renten über dem Bedarf gelten als ausgegeben. Vom laufenden Jahr zählen "
-                "nur die Monate, die noch kommen. «real» ist das Vermögen in heutiger Kaufkraft."
-            </p>
-            <div class="table-scroll">
-                <table class="table projection-table">
-                    <thead>
-                        <tr class="table__groups">
-                            <th class="sticky-col"></th>
-                            <th class="group"></th>
-                            <th colspan="3" class="group">"Im Jahr"</th>
-                            <th colspan="2" class="group">"Vermögen Ende Jahr"</th>
-                        </tr>
-                        <tr>
-                            <th class="sticky-col">"Jahr"</th>
-                            <th class="num group-end">"Alter"</th>
-                            <th class="num">"Bedarf"</th>
-                            <th class="num">"AHV + PK"</th>
-                            <th class="num group-end">"Entnahme"</th>
-                            <th class="num">"nominal"</th>
-                            <th class="num">"real"</th>
-                        </tr>
-                    </thead>
-                    <tbody>{rows}</tbody>
-                </table>
-            </div>
-        </section>
+        <p class="muted">
+            "Beträge in CHF pro Jahr, in Franken des jeweiligen Jahres. Was die Renten nicht decken, kommt zu Beginn des "
+            "Jahres anteilig aus deinen Anlagen. Renten über dem Bedarf gelten als ausgegeben. Vom laufenden Jahr zählen "
+            "nur die Monate, die noch kommen. «real» ist das Vermögen in heutiger Kaufkraft."
+        </p>
+        <div class="table-scroll">
+            <table class="table projection-table">
+                <thead>
+                    <tr class="table__groups">
+                        <th class="sticky-col"></th>
+                        <th class="group"></th>
+                        <th colspan="3" class="group">"Im Jahr"</th>
+                        <th colspan="2" class="group">"Vermögen Ende Jahr"</th>
+                    </tr>
+                    <tr>
+                        <th class="sticky-col">"Jahr"</th>
+                        <th class="num group-end">"Alter"</th>
+                        <th class="num">"Bedarf"</th>
+                        <th class="num">"AHV + PK"</th>
+                        <th class="num group-end">"Entnahme"</th>
+                        <th class="num">"nominal"</th>
+                        <th class="num">"real"</th>
+                    </tr>
+                </thead>
+                <tbody>{rows}</tbody>
+            </table>
+        </div>
     }
 }
 

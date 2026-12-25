@@ -95,7 +95,6 @@ code { font-size: 0.85em; color: var(--text-secondary); }
 
 .savebar { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 14px; }
 .savebar__status { color: var(--text-secondary); font-size: 0.9rem; margin-right: auto; }
-.savebar__error { color: var(--critical); font-size: 0.9rem; }
 .savebar__note { min-width: 220px; }
 /* Narrower: status and buttons share one line, the note gets the next while there is something to save. */
 @media (max-width: 960px) {
@@ -116,9 +115,6 @@ input:disabled { opacity: 0.5; }
 
 .field { display: flex; flex-direction: column; gap: 3px; }
 .field__label { font-size: 0.8rem; color: var(--text-secondary); }
-.field__control { display: flex; align-items: center; gap: 6px; }
-.field__control input { width: 100%; text-align: right; }
-.field__unit { font-size: 0.8rem; color: var(--text-muted); min-width: 26px; }
 .field__error { font-size: 0.78rem; color: var(--critical); }
 .field--invalid input { border-color: var(--critical); }
 
@@ -174,10 +170,6 @@ a.button { text-decoration: none; }
 textarea { font: inherit; color: var(--text-primary); background: var(--page); border: 1px solid var(--axis); border-radius: 8px; padding: 6px 8px; width: 100%; resize: vertical; }
 textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 
-
-.history summary { cursor: pointer; font-weight: 600; font-size: 1.05rem; }
-.history[open] summary { margin-bottom: 8px; }
-
 /* Dialogs */
 .modal { border: 0; padding: 0; border-radius: 16px; width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
   background: var(--surface-1); color: var(--text-primary); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3); }
@@ -185,32 +177,16 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .modal__content { display: flex; flex-direction: column; }
 .modal__actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 8px; }
 .modal__actions .button--danger { margin-left: auto; }
-.button--disabled { opacity: 0.45; pointer-events: none; }
 
-.field--wide { grid-column: 1 / -1; }
-.checkbox-group { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 4px; }
 .checkbox { display: flex; align-items: center; gap: 6px; font-size: 0.9rem; }
 .checkbox input { accent-color: var(--accent); }
 
-.row-actions { display: flex; }
-
-@media (max-width: 700px) {
-}
-
 /* Spaces, sync */
 .app--narrow { max-width: 720px; }
-.savebar__dot { width: 9px; height: 9px; border-radius: 50%; background: var(--good); flex: none; }
-.savebar--pending .savebar__dot, .savebar--saving .savebar__dot { background: var(--accent); }
-.savebar--invalid .savebar__dot, .savebar--error .savebar__dot { background: var(--critical); }
-.savebar--offline .savebar__dot { background: var(--text-muted); }
 .invite-link { margin-top: 10px; font-size: 0.8rem; word-break: break-all; }
 .copy-button { align-self: flex-start; margin-top: 4px; }
 .households { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; }
 .household { border-bottom: 1px solid var(--grid); padding: 10px 0; }
-.household__head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
-.household__head .muted { margin: 0; font-size: 0.8rem; }
-.household__head .row-actions { margin-left: auto; }
-.household__name { font-weight: 600; }
 .invite { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; margin-top: 8px; border-radius: 10px; background: var(--page); }
 .setup .checkbox { align-self: flex-start; }
 
@@ -220,31 +196,10 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .mode__intro .muted { margin: 2px 0 0; max-width: 70ch; }
 .header__title .tag { align-self: center; }
 
-.tabs--compact { flex: none; align-self: flex-start; }
-@media (max-width: 640px) {
-  .tabs--compact { width: 100%; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; }
-}
-
 /* Household requests */
 .request-panel { padding: 14px; border: 1px solid var(--accent); border-radius: 12px; }
 .request-panel h3 { margin: 0 0 6px; }
 .request-panel__message { white-space: pre-wrap; margin: 0 0 6px; }
-
-/* Shared versions, grouped by editing session */
-.revision--group { display: block; }
-.revision__row { display: flex; align-items: center; gap: 12px; }
-.revision__count { display: block; margin-top: 2px; font-size: 0.82rem; color: var(--text-secondary); text-decoration: none; }
-.revisions--nested { margin: 6px 0 0 14px; }
-.revisions--nested .revision:last-child { border-bottom: 0; }
-
-/* The shared mode's status bar stays one line on phones: it is sticky and must not hide the content. */
-@media (max-width: 640px) {
-  .savebar--sync { flex-wrap: nowrap; padding: 6px 6px 6px 12px; }
-  .savebar--sync .savebar__status { width: auto; flex: 1; min-width: 0; font-size: 0.82rem; }
-  .savebar--sync .button { padding: 4px 8px; font-size: 0.82rem; }
-}
-
-/* Several households on one device (spaces-web) */
 
 /* Rename an online space: field and button in one row. */
 .rename-row { display: flex; gap: 8px; max-width: 520px; }
@@ -281,19 +236,6 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 .modal__content { position: relative; }
 .modal__close { position: absolute; top: 12px; right: 12px; z-index: 1; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--page); color: var(--text-primary); font: inherit; font-size: 1.35rem; line-height: 1; cursor: pointer; }
 .modal__close:hover { background: var(--grid); }
-
-/* Folding sections glide open and shut, where the browser can. */
-@supports selector(::details-content) {
-  details { interpolate-size: allow-keywords; }
-  details::details-content {
-    block-size: 0; overflow-y: clip; overflow-clip-margin: 6px;
-    transition: block-size 0.25s ease, content-visibility 0.25s allow-discrete;
-  }
-  details[open]::details-content { block-size: auto; }
-}
-@media (prefers-reduced-motion: reduce) {
-  details::details-content { transition: none; }
-}
 
 /* What only shows with unsaved changes fades in. */
 .savebar__note, .savebar .button--ghost { animation: savebar-in 0.2s ease-out; }

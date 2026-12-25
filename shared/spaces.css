@@ -122,26 +122,29 @@
 .update-note { position: fixed; top: calc(10px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 100; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 24px); padding: 8px 8px 8px 16px; border-radius: 14px; background: #222; color: #fff; font-size: 0.9rem; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.15); }
 .update-note button { flex: none; border: 0; border-radius: 999px; padding: 9px 16px; background: #fff; color: #111; font: inherit; font-weight: 600; cursor: pointer; }
 
-/* «Mehr»: folded lines, each saying what it holds. */
-.fold { border-top: 1px solid var(--grid); }
-.fold > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; padding: 12px 0; cursor: pointer; list-style: none; }
-.fold > summary::-webkit-details-marker { display: none; }
-.fold > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
-.fold__title { font-weight: 600; }
-.fold__title::before { content: '›'; display: inline-block; width: 14px; color: var(--text-secondary); transition: transform 160ms ease; transform-origin: 30% 55%; }
-.fold[open] > summary .fold__title::before { transform: rotate(90deg); }
-.fold__detail { font-size: 0.85rem; color: var(--text-secondary); min-width: 0; overflow-wrap: anywhere; }
-.fold__content { padding: 2px 0 16px; gap: 12px; }
-.fold__content .stack { gap: 12px; }
-.fold__content .muted { margin: 0; }
-.fold__detail:empty { display: none; }
-.fold__content .button { align-self: flex-start; border-color: var(--border); }
-.fold:last-child > summary { padding-bottom: 4px; }
-.fold[open]:last-child > summary { padding-bottom: 12px; }
-.fold:last-child > .fold__content { padding-bottom: 4px; }
-h2 + .fold { margin-top: 8px; }
+/* «Mehr»: a line for each thing, with what can be done at its right. */
+.option-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 0; border-top: 1px solid var(--grid); }
+.option-row:last-child { padding-bottom: 0; }
+.option-row__title { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.option-row__action { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
+.option-row__action .button { border-color: var(--border); }
+.option-row__action .banner { flex-basis: 100%; margin: 0; }
+.option-row__action .muted { margin: 0; }
+/* With something to fill in, the action takes a line of its own. */
+.option-row__action:has(form) { flex: 1 1 260px; }
+.option-row__action form { flex: 1; min-width: 0; }
+.option-row:has(form.stack) { align-items: flex-start; }
+h2 + .option-row { margin-top: 8px; }
+
+/* A window over the page (sheet.rs) */
+.sheet { width: min(560px, calc(100vw - 24px)); max-width: none; max-height: calc(100dvh - 24px); overflow-y: auto; margin: auto; padding: 0; border: 0; border-radius: 16px; background: var(--surface-1); color: var(--text-primary); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3); }
+.sheet:focus { outline: none; }
+.sheet::backdrop { background: rgba(0, 0, 0, 0.45); }
+.sheet__content { display: flex; flex-direction: column; gap: 14px; padding: 20px 22px 22px; }
+.sheet__content h2, .sheet__content > p { margin: 0; }
+/* Stays in reach, however long the text is. */
+.sheet__actions { position: sticky; bottom: 0; margin: 0 -22px -22px; padding: 12px 22px; background: var(--surface-1); border-top: 1px solid var(--border); }
 .invite-note { margin: 10px 0 12px; }
-@media (prefers-reduced-motion: reduce) { .fold__title::before { transition: none; } }
 
 /* The info symbol next to a title or label; its text is a popover. */
 .info { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 17px; height: 17px;

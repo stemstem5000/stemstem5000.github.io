@@ -11,6 +11,8 @@ pub fn Modal(#[prop(into)] label: String, #[prop(into)] on_close: Callback<()>, 
             && !dialog.open()
         {
             let _ = dialog.show_modal();
+            // It scrolls to the first button, which is at the end of a long table.
+            dialog.set_scroll_top(0);
         }
     });
     view! {

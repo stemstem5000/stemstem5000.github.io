@@ -1,7 +1,6 @@
 # Einkaufen
 
-Die gemeinsame Einkaufsliste, in Rust als WebAssembly im Browser. Das Konzept steht in
-[`PLAN-einkaufen.md`](../../PLAN-einkaufen.md).
+Die gemeinsame Einkaufsliste, in Rust als WebAssembly im Browser.
 
 **Website:** https://stemstem5000.github.io/shopping/
 
@@ -40,6 +39,15 @@ Die gemeinsame Einkaufsliste, in Rust als WebAssembly im Browser. Das Konzept st
   30). Änderungen werden zusammengeführt. Schreibt jemand Milch dazu, während sie im Laden abgehakt
   wird, bleibt die neue offen: Auf der Liste steht jede Eingabe für sich, erst die Anzeige fasst
   gleiche Artikel zusammen.
+
+## Bewusst so
+
+- **Zutaten**: Lieber zwei Zeilen als eine falsche Summe. Was die App nicht sicher erkennt, bleibt stehen, wie es
+  geschrieben ist. Rezepte haben kein Feld für Portionen, darum gibt es Faktoren statt «für 3 Personen».
+- **Zutaten als Foto** kann die App nicht lesen; solche Gerichte sind mit einem Hinweis markiert.
+- **Einladen**: Bereiche gelten pro App. Wer im Haushalt ist, braucht für die Liste eine eigene Einladung.
+- **Mehrere Listen** nebeneinander sind mehrere Bereiche.
+- **Nicht dabei**: Preise, Strichcodes, Vorratshaltung und Benachrichtigungen (dafür fehlt ein Server).
 
 ## Aufbau
 

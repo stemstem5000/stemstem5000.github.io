@@ -1,10 +1,11 @@
 //! About the apps (at `#info`): what each one does, how to install them, the
-//! account and the data. The texts are in `hub_core`; the topics fold open.
+//! account and the data. The texts are in `hub_core`; each topic opens in a window.
 
 use hub_core::APPS;
 use hub_core::about::{Block, EXPIRY_HEADING, TOPICS, Topic};
 use leptos::prelude::*;
 use spaces_web::browser::now_iso;
+use spaces_web::components::sheet::sheet;
 use spaces_web::device::access_expiry;
 
 pub const HASH: &str = "#info";
@@ -53,18 +54,19 @@ pub fn InfoPage(#[prop(into)] on_back: Callback<()>) -> impl IntoView {
 fn topic(topic: &'static Topic) -> impl IntoView {
     let today: String = now_iso().chars().take(10).collect();
     let expires = access_expiry(&today).is_some();
-    let blocks = topic.blocks.iter().filter(move |b| expires || b.heading != EXPIRY_HEADING);
+    let open = RwSignal::new(false);
     view! {
-        <details class="card info__topic">
-            <summary>
-                <span class="more__text">
-                    <strong>{topic.title}</strong>
-                    <span>{topic.hint}</span>
-                </span>
-                {crate::chevron()}
-            </summary>
-            <div class="info__blocks">{blocks.map(block).collect_view()}</div>
-        </details>
+        <button type="button" class="more__item info__topic" on:click=move |_| open.set(true)>
+            <span class="more__text">
+                <strong>{topic.title}</strong>
+                <span>{topic.hint}</span>
+            </span>
+            {crate::chevron()}
+        </button>
+        {sheet(open, topic.title, move || {
+            let blocks = topic.blocks.iter().filter(|b| expires || b.heading != EXPIRY_HEADING);
+            view! { <div class="info info__blocks">{blocks.map(block).collect_view()}</div> }
+        })}
     }
 }
 

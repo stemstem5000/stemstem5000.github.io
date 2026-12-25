@@ -10,7 +10,8 @@ use spaces_core::invites::Trust;
 use spaces_core::links::{DeviceAccess, INVITATIONS_HASH};
 use spaces_core::space::{Invited, Member, is_alone};
 
-use super::workspace::fold;
+use super::sheet::sheet;
+use super::workspace::option_row;
 use crate::account::{add_space, cached_member, read_spaces_of, signed_in_user};
 use crate::browser::{
     app_url, can_share, confirm, copy_to_clipboard, format_date_time, load_setting, share, store_setting,
@@ -46,18 +47,15 @@ fn safety_code(name: String, key: PublicJwk) -> impl IntoView {
     }
 }
 
-/// A folded line with the codes for these people; they are slow to work out, so only once it is open.
-fn codes_fold(title: &'static str, people: Vec<(String, PublicJwk)>, note: &'static str) -> impl IntoView {
-    let opened = RwSignal::new(false);
+/// A button to the codes for these people in a window; they are slow to work out, so only once it is open.
+fn codes_button(title: &'static str, people: Vec<(String, PublicJwk)>, note: &'static str) -> impl IntoView {
+    let open = RwSignal::new(false);
     view! {
-        <div on:click=move |_| opened.set(true)>
-            {fold(title, "freiwillig vergleichen".to_owned(), view! {
-                {move || opened.get().then(|| {
-                    people.iter().cloned().map(|(name, key)| safety_code(name, key)).collect_view()
-                })}
-                <p class="muted">{note}</p>
-            })}
-        </div>
+        <button type="button" class="button button--ghost" on:click=move |_| open.set(true)>{title} " vergleichen"</button>
+        {sheet(open, title, move || view! {
+            {people.iter().cloned().map(|(name, key)| safety_code(name, key)).collect_view()}
+            <p class="muted">{note}</p>
+        })}
     }
 }
 
@@ -154,12 +152,12 @@ fn waiting_card(
                 <button type="button" class="button button--ghost" disabled=move || busy.get() on:click=move |_| answer(false)>
                     "Ablehnen"
                 </button>
+                {codes_button(
+                    "Prüfcode",
+                    vec![(from, sender)],
+                    "Sieht die andere Person dieselben Emojis, kommt die Einladung sicher von ihr.",
+                )}
             </div>
-            {codes_fold(
-                "Prüfcode",
-                vec![(from, sender)],
-                "Sieht die andere Person dieselben Emojis, kommt die Einladung sicher von ihr.",
-            )}
             {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
         </section>
     }
@@ -326,12 +324,9 @@ pub fn people_section<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
             .filter_map(|m| m.key.map(|key| (m.name, key)))
             .collect();
         (!others.is_empty()).then(|| {
-            codes_fold(
-                "Prüfcodes",
-                others,
-                "Sieht die andere Person dieselben Emojis in derselben Reihenfolge, hat niemand unterwegs einen \
-                 Schlüssel ausgetauscht. Vergleicht sie am besten, wenn ihr euch seht oder telefoniert.",
-            )
+            const NOTE: &str = "Sieht die andere Person dieselben Emojis in derselben Reihenfolge, hat niemand unterwegs \
+                einen Schlüssel ausgetauscht. Vergleicht sie am besten, wenn ihr euch seht oder telefoniert.";
+            option_row("Prüfcodes", format!("Freiwillig. {NOTE}"), codes_button("Prüfcodes", others, NOTE))
         })
     };
     view! {
@@ -357,17 +352,16 @@ pub fn people_section<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
             {invite_form(editor)}
             <div>
                 {codes}
-                {fold("Schlüssel erneuern", "alle bleiben dabei".to_owned(), view! {
-                    <p class="muted">
-                        "Nötig ist das selten, zum Beispiel wenn jemand selbst gegangen ist, ein alter Einladungslink "
-                        "herumliegt oder ein Gerät verloren ging. Wer dabei ist, bekommt den neuen Schlüssel von selbst. "
-                        "Ältere Versionen im Verlauf bleiben mit dem alten Schlüssel verschlüsselt."
-                    </p>
-                    <div>
+                {option_row(
+                    "Schlüssel",
+                    "Erneuern ist selten nötig, zum Beispiel wenn jemand selbst gegangen ist, ein alter Einladungslink \
+                     herumliegt oder ein Gerät verloren ging. Wer dabei ist, bekommt den neuen Schlüssel von selbst. \
+                     Ältere Versionen im Verlauf bleiben mit dem alten Schlüssel verschlüsselt.",
+                    view! {
                         <button type="button" class="button button--ghost" disabled=move || busy.get()
                             on:click=move |_| change_key(None)>"Schlüssel erneuern …"</button>
-                    </div>
-                })}
+                    },
+                )}
             </div>
         </div>
     }

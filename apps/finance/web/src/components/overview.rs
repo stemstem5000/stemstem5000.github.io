@@ -9,6 +9,7 @@ use finanzapp_core::{
 use leptos::prelude::*;
 
 use super::info::Info;
+use super::modal::Modal;
 use super::wealth_chart::asset_color;
 use crate::browser::{format_amount, format_chf, format_percent, format_signed_amount, format_whole_percent};
 
@@ -447,6 +448,32 @@ fn year_cell(year: i32, kind: RowKind) -> impl IntoView {
     }
 }
 
+/// A button that opens the figures behind the charts in a window: for looking up, so not on
+/// the page itself.
+#[component]
+pub fn AllFigures(
+    /// The tables.
+    #[prop(into)]
+    content: ViewFn,
+) -> impl IntoView {
+    let open = RwSignal::new(false);
+    let content = StoredValue::new(content);
+    view! {
+        <button type="button" class="button all-figures" on:click=move |_| open.set(true)>"Alle Zahlen"</button>
+        <Show when=move || open.get()>
+            <Modal label="Alle Zahlen" on_close=move |()| open.set(false)>
+                <div class="close-year figures stack">
+                    <h2>"Alle Zahlen"</h2>
+                    {content.with_value(ViewFn::run)}
+                    <div class="modal__actions">
+                        <button type="button" class="button button--primary" on:click=move |_| open.set(false)>"Schliessen"</button>
+                    </div>
+                </div>
+            </Modal>
+        </Show>
+    }
+}
+
 /// The figures behind the charts, year by year.
 #[component]
 pub fn ProjectionTable(
@@ -458,8 +485,6 @@ pub fn ProjectionTable(
     let details = projection.rows.clone();
     let names = assets.clone();
     view! {
-            <section class="card">
-                <h2>"Alle Zahlen"</h2>
                 <p class="muted">
     "Beträge in CHF, Vermögen jeweils Ende Jahr. Sparen und Rendite ergeben zusammen, wie stark es sich im Jahr verändert hat; "
     "eine Rendite unter null ist ein Verlust. «Ziel» ist der Anteil am Vermögen bei der Pensionierung, den du auch ohne "
@@ -526,7 +551,6 @@ pub fn ProjectionTable(
                         </table>
                     </div>
                 })}
-            </section>
         }
 }
 

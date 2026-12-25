@@ -91,11 +91,6 @@ code { font-size: 0.85em; color: var(--text-secondary); }
 
 .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; min-width: 0; }
 
-.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
-.kpi__label { font-size: 0.85rem; font-weight: 500; color: var(--text-secondary); margin: 0; }
-.kpi__value { font-size: 1.75rem; font-weight: 600; margin: 4px 0; font-variant-numeric: tabular-nums; }
-.kpi__detail { margin: 0; font-size: 0.85rem; color: var(--text-secondary); }
-
 .grid-2 { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
 .grid-2--inputs { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
 @media (max-width: 960px) { .grid-2, .grid-2--inputs { grid-template-columns: 1fr; } }
@@ -109,15 +104,8 @@ code { font-size: 0.85em; color: var(--text-secondary); }
 .table .num { text-align: right; }
 .table .strong { font-weight: 600; }
 .table tbody tr:hover { background: var(--page); }
-.row--actual td { color: var(--text-secondary); }
 
 .tag { display: inline-block; font-size: 0.75rem; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-secondary); }
-.tag--estimate { border-color: var(--accent); color: var(--accent); }
-
-.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 16px 0 0; }
-.facts div { display: flex; flex-direction: column; }
-.facts dt { font-size: 0.8rem; color: var(--text-secondary); }
-.facts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 .checks { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 10px; }
 .check { display: flex; gap: 10px; align-items: flex-start; font-size: 0.9rem; }
@@ -131,7 +119,6 @@ code { font-size: 0.85em; color: var(--text-secondary); }
 
 .savebar { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 14px; }
 .savebar__status { color: var(--text-secondary); font-size: 0.9rem; margin-right: auto; }
-.savebar__error { color: var(--critical); font-size: 0.9rem; }
 .savebar__note { min-width: 220px; }
 /* Narrower: status and buttons share one line, the note gets the next while there is something to save. */
 @media (max-width: 960px) {
@@ -150,10 +137,6 @@ input:disabled { opacity: 0.5; }
 .button--primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .button--ghost { border-color: transparent; background: none; color: var(--text-secondary); }
 
-.form-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
-.form-group { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; }
-.form-group legend { font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); margin-bottom: 4px; }
-
 .field { display: flex; flex-direction: column; gap: 3px; }
 .field__label { font-size: 0.8rem; color: var(--text-secondary); }
 .field__control { display: flex; align-items: center; gap: 6px; }
@@ -161,9 +144,6 @@ input:disabled { opacity: 0.5; }
 .field__unit { font-size: 0.8rem; color: var(--text-muted); min-width: 26px; }
 .field__error { font-size: 0.78rem; color: var(--critical); }
 .field--invalid input { border-color: var(--critical); }
-
-.asset-list { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
-.asset-row { width: 100%; border: 1px solid var(--grid); border-radius: 10px; margin: 0; padding: 12px; display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; align-items: end; }
 
 .revisions { list-style: none; padding: 0; margin: 16px 0 0; }
 .revision { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--grid); }
@@ -180,16 +160,6 @@ input:disabled { opacity: 0.5; }
 
 .clients { list-style: none; padding: 0; margin: 8px 0 0; }
 .client { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--grid); }
-.client__open { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 8px; margin: 0 -8px; border: 0; border-radius: 8px; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-.client__open:hover { background: var(--page); }
-.client__open .muted { margin: 0; font-size: 0.82rem; }
-.client__name { font-weight: 600; }
-.client__actions { display: flex; gap: 2px; }
-.client__rename { flex: 1; display: flex; gap: 8px; padding: 8px 0; }
-.client__rename input { flex: 1; }
-.create-client { display: flex; flex-direction: column; gap: 12px; }
-.create-client .button--primary { align-self: flex-start; }
-.create-client input[type='file'] { border: 0; padding: 0; background: none; }
 .link-button { border: 0; padding: 0; background: none; font: inherit; color: var(--accent); cursor: pointer; text-decoration: underline; }
 
 .start-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; align-items: start; }
@@ -200,7 +170,6 @@ input:disabled { opacity: 0.5; }
 .file-button { position: relative; display: inline-block; }
 .button-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .banner p { margin: 0 0 8px; }
-.privacy-note { font-size: 0.85rem; }
 .mode-note { font-size: 0.85rem; margin: 20px 0 0; }
 .mode-note a { color: inherit; }
 .signed-out { margin-bottom: 20px; }
@@ -215,17 +184,12 @@ input:disabled { opacity: 0.5; }
   .header__title h1 { font-size: 1.2rem; }
   .tabs { width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); }
   .tab { padding: 6px 4px; font-size: 0.85rem; }
-  .kpis { grid-template-columns: 1fr 1fr; gap: 10px; }
-  .kpi__value { font-size: 1.2rem; }
-  .kpi__detail { font-size: 0.78rem; }
   .savebar { padding: 6px 6px 6px 12px; gap: 6px; }
   .savebar__status { font-size: 0.82rem; line-height: 1.3; }
   .savebar .button { padding: 5px 10px; font-size: 0.85rem; }
   .savebar__note { padding: 4px 8px; }
-  .asset-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   input, select { font-size: 16px; } /* prevents iOS from zooming into focused fields */
 }
-
 
 /* Budget */
 .field--text input { width: 100%; }
@@ -233,15 +197,9 @@ input:disabled { opacity: 0.5; }
 .sticky-side { position: sticky; top: 76px; }
 @media (max-width: 960px) { .sticky-side { position: static; } }
 
-.kpis--compact { grid-template-columns: 1fr; gap: 10px; }
-.kpis--compact .kpi { padding: 14px 16px; }
-.kpis--compact .kpi__value { font-size: 1.35rem; }
-.kpi__value--good { color: var(--good); }
-.kpi__value--critical { color: var(--critical); }
-
 .flow-container { margin-top: 8px; }
 /* The diagram always fits its card; nothing inside it scrolls. */
-.flow, .flow .recharts-wrapper { overflow: hidden; overflow: clip; }
+.flow { overflow: hidden; overflow: clip; }
 .flow__label { font-size: 12.5px; font-weight: 600; fill: var(--text-primary); }
 /* Halo so labels stay readable where they cross a flow band */
 .flow__label, .flow__value { paint-order: stroke; stroke: var(--surface-1); stroke-width: 3px; stroke-linejoin: round; }
@@ -364,40 +322,19 @@ input:disabled { opacity: 0.5; }
 
 /* Shared budgets (spaces-web): switcher, sync bar, gate, invitations, versions, admin */
 .start-heading { margin: 24px 0 10px; font-size: 1.1rem; }
-.checkbox-group { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 4px; }
 .checkbox { display: flex; align-items: center; gap: 6px; font-size: 0.9rem; }
 .checkbox input { accent-color: var(--accent); }
-.row-actions { display: flex; }
 .app--narrow { max-width: 720px; }
-.savebar__dot { width: 9px; height: 9px; border-radius: 50%; background: var(--good); flex: none; }
-.savebar--pending .savebar__dot, .savebar--saving .savebar__dot { background: var(--accent); }
-.savebar--invalid .savebar__dot, .savebar--error .savebar__dot { background: var(--critical); }
-.savebar--offline .savebar__dot { background: var(--text-muted); }
 .invite-link { margin-top: 10px; font-size: 0.8rem; word-break: break-all; }
 .copy-button { align-self: flex-start; margin-top: 4px; }
 .households { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; }
 .household { border-bottom: 1px solid var(--grid); padding: 10px 0; }
-.household__head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
-.household__head .muted { margin: 0; font-size: 0.8rem; }
-.household__head .row-actions { margin-left: auto; }
-.household__name { font-weight: 600; }
 .invite { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; margin-top: 8px; border-radius: 10px; background: var(--page); }
 .setup .checkbox { align-self: flex-start; }
 .request-panel { padding: 14px; border: 1px solid var(--accent); border-radius: 12px; }
 .request-panel h3 { margin: 0 0 6px; }
 .request-panel__message { white-space: pre-wrap; margin: 0 0 6px; }
-.revision--group { display: block; }
-.revision__row { display: flex; align-items: center; gap: 12px; }
-.revision__count { display: block; margin-top: 2px; font-size: 0.82rem; color: var(--text-secondary); text-decoration: none; }
-.revisions--nested { margin: 6px 0 0 14px; }
-.revisions--nested .revision:last-child { border-bottom: 0; }
 
-/* The shared mode's status bar stays one line on phones: it is sticky and must not hide the content. */
-@media (max-width: 640px) {
-  .savebar--sync { flex-wrap: nowrap; padding: 6px 6px 6px 12px; }
-  .savebar--sync .savebar__status { width: auto; flex: 1; min-width: 0; font-size: 0.82rem; }
-  .savebar--sync .button { padding: 4px 8px; font-size: 0.82rem; }
-}
 .start-intro { margin: -4px 0 12px; }
 
 /* Rename an online space: field and button in one row. */
@@ -467,19 +404,6 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 .account-corner__user { font-size: 0.85rem; }
 .account-corner__settings { display: inline-flex; padding: 7px; border-radius: 999px; color: var(--text-secondary); }
 .account-corner__settings:hover { color: var(--text-primary); background: var(--surface-1); }
-
-/* Folding sections glide open and shut, where the browser can. */
-@supports selector(::details-content) {
-  details { interpolate-size: allow-keywords; }
-  details::details-content {
-    block-size: 0; overflow-y: clip; overflow-clip-margin: 6px;
-    transition: block-size 0.25s ease, content-visibility 0.25s allow-discrete;
-  }
-  details[open]::details-content { block-size: auto; }
-}
-@media (prefers-reduced-motion: reduce) {
-  details::details-content { transition: none; }
-}
 
 /* A new step of the assistant slides in from its side. */
 /* Spaced like the card around it, which it stands in for. */

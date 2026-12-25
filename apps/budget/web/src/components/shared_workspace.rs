@@ -11,7 +11,7 @@ use super::wizard::BudgetWizard;
 use leptos::task::spawn_local;
 use spaces_web::components::gate::Opened;
 use spaces_web::components::app_menu::AppMenu;
-use spaces_web::components::workspace::{fold, more_tab, sync_notices, sync_status};
+use spaces_web::components::workspace::{more_tab, option_row, sync_notices, sync_status};
 use spaces_web::editor::SpaceEditor;
 
 use super::workspace::{inputs_tab, overview_tab};
@@ -75,20 +75,18 @@ fn FileCopy(editor: SpaceEditor<Budget>) -> impl IntoView {
     let error = RwSignal::new(None::<String>);
     let download = move |_| download_copy(editor.name.get_untracked(), editor.draft.get_untracked());
     let chosen = take_over_file(editor, error);
-    fold("Datei", "herunterladen oder übernehmen".to_owned(), view! {
-            <p class="muted">
-                "Lädt das Budget als unverschlüsselte Budget-Datei herunter. Sie lässt sich öffnen, "
-                "wenn die App in den Einstellungen auf «Lokal» steht. Umgekehrt übernimmt «Datei übernehmen» ein Budget aus einer Datei hierher."
-            </p>
-            <div class="button-row">
-                <button type="button" class="button" on:click=download>"Als Datei herunterladen"</button>
-                <label class="button button--ghost file-button">
-                    "Datei übernehmen …"
-                    <input type="file" accept="application/json,.json" class="visually-hidden" on:change=chosen />
-                </label>
-            </div>
+    option_row(
+        "Datei",
+        "Lädt das Budget als unverschlüsselte Budget-Datei herunter. Sie lässt sich öffnen, wenn die App in den Einstellungen auf «Lokal» steht. Umgekehrt übernimmt «Datei übernehmen» ein Budget aus einer Datei hierher.",
+        view! {
+            <button type="button" class="button" on:click=download>"Als Datei herunterladen"</button>
+            <label class="button button--ghost file-button">
+                "Datei übernehmen …"
+                <input type="file" accept="application/json,.json" class="visually-hidden" on:change=chosen />
+            </label>
             {move || error.get().map(|message| view! { <p class="banner banner--error" role="alert">{message}</p> })}
-    })
+        },
+    )
 }
 
 #[component]
@@ -155,11 +153,8 @@ pub fn SharedWorkspace(
         Tab::Inputs => inputs_tab(inputs).into_any(),
         Tab::More => view! {
             {more_tab(editor, on_leave, view! {
-                {fold("Assistent", "alles neu abfragen".to_owned(), view! {
-                    <p class="muted">"Fragt alles neu ab und ersetzt danach den aktuellen Stand."</p>
-                    <div class="button-row">
-                        <button type="button" class="button button--ghost" on:click=move |_| start_wizard()>"Assistent neu durchlaufen"</button>
-                    </div>
+                {option_row("Assistent", "Fragt alles neu ab und ersetzt danach den aktuellen Stand.", view! {
+                    <button type="button" class="button button--ghost" on:click=move |_| start_wizard()>"Assistent neu durchlaufen"</button>
                 })}
                 <FileCopy editor />
             })}

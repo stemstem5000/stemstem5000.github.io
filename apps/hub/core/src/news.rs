@@ -16,6 +16,22 @@ pub struct News {
 pub const NEWS: &[News] = &[
     News {
         date: "2026-12-25",
+        app: "Alle Apps",
+        title: "Ruhige Titelleiste am Computer",
+        text: "Hast du eine App auf dem Mac oder PC installiert, hat ihre Titelleiste jetzt die Farbe der Seite statt \
+               einer kräftigen, die nicht dazu passte.",
+    },
+    News {
+        date: "2026-12-25",
+        app: "Alle Apps",
+        title: "Nichts mehr zum Aufklappen",
+        text: "Unter «Mehr» siehst du alles auf einen Blick, Erklärungen stehen hinter dem kleinen «i». In Kochen sind beim \
+               Bearbeiten alle Felder direkt da, und zwischen kommenden und früheren Tagen wechselst du im Plan oben. In \
+               Einkaufen stehen «Regelmässig» und «Immer im Haus» offen bei den Läden. In Finanzen öffnet ein Knopf unter \
+               «Projektion» alle Zahlen in einem Fenster.",
+    },
+    News {
+        date: "2026-12-25",
         app: "Finanzen",
         title: "Crash: Du wählst das Jahr",
         text: "Bei den Belastungsproben auf der Übersicht tippst du jetzt das Jahr an, in dem es passiert, und siehst sofort, \

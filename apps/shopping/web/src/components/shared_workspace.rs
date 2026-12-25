@@ -8,7 +8,7 @@ use leptos::prelude::*;
 use mahlzeiten_core::MealPlan;
 use spaces_web::components::gate::Opened;
 use spaces_web::components::invitations::invite_card;
-use spaces_web::components::workspace::{fold, more_tab, sync_notices, sync_status};
+use spaces_web::components::workspace::{more_tab, option_row, sync_notices, sync_status};
 use spaces_web::editor::Notice;
 
 use super::editor::{ListEditor, download_list_copy};
@@ -22,15 +22,10 @@ const POLL_INTERVAL: Duration = Duration::from_secs(10);
 #[component]
 fn BackupCopy(#[prop(into)] name: Signal<String>, list: RwSignal<ShoppingList>) -> impl IntoView {
     let download = move |_| list.with_untracked(|list| download_list_copy(&name.get_untracked(), list));
-    fold(
+    option_row(
         "Sicherungskopie",
-        "als Datei herunterladen".to_owned(),
-        view! {
-            <div>
-                <p class="muted">"Lädt die Liste als unverschlüsselte JSON-Datei herunter. Sie lässt sich öffnen, wenn die App in den Einstellungen auf «Lokal» steht."</p>
-                <button type="button" class="button" on:click=download>"Kopie herunterladen"</button>
-            </div>
-        },
+        "Lädt die Liste als unverschlüsselte JSON-Datei herunter. Sie lässt sich öffnen, wenn die App in den Einstellungen auf «Lokal» steht.",
+        view! { <button type="button" class="button" on:click=download>"Kopie herunterladen"</button> },
     )
 }
 

@@ -5,7 +5,7 @@ use leptos::prelude::*;
 use mahlzeiten_core::{MealPlan, SharedRecipe, apply_recipe_updates};
 use spaces_web::components::gate::Opened;
 use spaces_web::components::handover::provide_handover;
-use spaces_web::components::workspace::{fold, more_tab, sync_notices, sync_status};
+use spaces_web::components::workspace::{more_tab, option_row, sync_notices, sync_status};
 
 use super::plan_editor::{PlanEditor, download_plan_copy, today_signal};
 use crate::photos::PhotoSource;
@@ -16,12 +16,11 @@ use crate::public_api::{PublicRecipes, PublicState};
 fn BackupCopy(label: String, plan: RwSignal<MealPlan>, photos: PhotoSource) -> impl IntoView {
     let photos = StoredValue::new_local(photos);
     let download = move |_| download_plan_copy(label.clone(), plan.get_untracked(), photos.get_value());
-    fold("Sicherungskopie", "als Datei herunterladen".to_owned(), view! {
-        <div>
-            <p class="muted">"Lädt den aktuellen Plan als unverschlüsselte JSON-Datei herunter. Sie lässt sich öffnen, wenn die App in den Einstellungen auf «Lokal» steht."</p>
-            <button type="button" class="button" on:click=download>"Kopie herunterladen"</button>
-        </div>
-    })
+    option_row(
+        "Sicherungskopie",
+        "Lädt den aktuellen Plan als unverschlüsselte JSON-Datei herunter. Sie lässt sich öffnen, wenn die App in den Einstellungen auf «Lokal» steht.",
+        view! { <button type="button" class="button" on:click=download>"Kopie herunterladen"</button> },
+    )
 }
 
 #[component]
