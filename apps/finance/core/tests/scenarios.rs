@@ -239,8 +239,8 @@ fn worthless_crypto_leaves_the_rest_as_expected() {
     assert!(max(&pensioner, Scenario::CryptoWorthless) > 1_000.0);
 }
 
-fn shock(plan: &FinancialPlan, scenario: Scenario, year: i32, recovers: bool) -> f64 {
-    match run_shock(plan, Shock { scenario, year, recovers }, JANUARY) {
+fn shock(plan: &FinancialPlan, scenario: Scenario, year: i32) -> f64 {
+    match run_shock(plan, Shock { scenario, year }, JANUARY) {
         Outcome::Working { surplus_monthly, .. } => surplus_monthly,
         other => panic!("{other:?}"),
     }
@@ -248,14 +248,15 @@ fn shock(plan: &FinancialPlan, scenario: Scenario, year: i32, recovers: bool) ->
 
 #[test]
 fn an_early_crash_only_hits_what_is_saved_so_far() {
-    // Without savings the moment does not matter.
+    // Without savings the moment does not matter, for something that does not recover.
     let mut plan = worker(2040.0);
-    assert_close(shock(&plan, Scenario::Crash, 2027, false), shock(&plan, Scenario::Crash, 2039, false), 6);
+    plan.assets[0].risk = Some(Risk::SingleStocks);
+    assert_close(shock(&plan, Scenario::Crash, 2027), shock(&plan, Scenario::Crash, 2039), 6);
     plan.assets[0].monthly_contribution = 500.0;
-    assert!(shock(&plan, Scenario::Crash, 2027, false) > shock(&plan, Scenario::Crash, 2033, false));
-    assert!(shock(&plan, Scenario::Crash, 2033, false) > shock(&plan, Scenario::Crash, 2039, false));
+    assert!(shock(&plan, Scenario::Crash, 2027) > shock(&plan, Scenario::Crash, 2033));
+    assert!(shock(&plan, Scenario::Crash, 2033) > shock(&plan, Scenario::Crash, 2039));
     // The stress test is the last of these moments, too late to recover.
-    assert_eq!(shock(&plan, Scenario::Crash, 2039, true), surplus(&plan, Scenario::Crash));
+    assert_eq!(shock(&plan, Scenario::Crash, 2039), surplus(&plan, Scenario::Crash));
 }
 
 #[test]
@@ -263,21 +264,22 @@ fn a_recovery_brings_broad_investments_back_to_where_they_were() {
     // Crash in 2027, back at 300'000 by the end of 2033, then six years of 5 %.
     let mut plan = worker(2040.0);
     let own = 300_000.0 * 1.05f64.powi(6) * 0.04 / 12.0;
-    assert_close(shock(&plan, Scenario::Crash, 2027, true), own - 1_000.0, 6);
-    assert!(shock(&plan, Scenario::Crash, 2027, true) < surplus(&plan, Scenario::Base));
+    assert_close(shock(&plan, Scenario::Crash, 2027), own - 1_000.0, 6);
+    assert!(shock(&plan, Scenario::Crash, 2027) < surplus(&plan, Scenario::Base));
     // Nobody can count on it for single stocks.
     plan.assets[0].risk = Some(Risk::SingleStocks);
-    assert_eq!(shock(&plan, Scenario::Crash, 2027, true), shock(&plan, Scenario::Crash, 2027, false));
+    let own = 300_000.0 * 0.3 * 1.05f64.powi(12) * 0.04 / 12.0;
+    assert_close(shock(&plan, Scenario::Crash, 2027), own - 1_000.0, 6);
 }
 
 #[test]
 fn after_the_end_of_crypto_its_savings_go_into_a_world_etf() {
     let mut plan = worker(2040.0);
     plan.assets = vec![asset("btc", "Bitcoin", AssetCategory::Free, 50_000.0, 100.0, 0.1)];
-    // The savings of 2030 to 2039 at 5 %, not at the 10 % expected of crypto.
-    let own = (0..10).map(|years| 1_200.0 * 1.05f64.powi(years)).sum::<f64>() * 0.04 / 12.0;
-    assert_close(shock(&plan, Scenario::CryptoWorthless, 2030, false), own - 1_000.0, 6);
-    assert_eq!(shock(&plan, Scenario::CryptoWorthless, 2039, false), surplus(&plan, Scenario::CryptoWorthless));
+    // The savings of 2030 to 2039 at 7 %, not at the 10 % expected of crypto.
+    let own = (0..10).map(|years| 1_200.0 * 1.07f64.powi(years)).sum::<f64>() * 0.04 / 12.0;
+    assert_close(shock(&plan, Scenario::CryptoWorthless, 2030), own - 1_000.0, 6);
+    assert_eq!(shock(&plan, Scenario::CryptoWorthless, 2039), surplus(&plan, Scenario::CryptoWorthless));
 }
 
 #[test]

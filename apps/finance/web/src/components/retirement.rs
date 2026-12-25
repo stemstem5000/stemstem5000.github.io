@@ -4,7 +4,7 @@
 use finanzapp_core::{Asset, Drawdown, OLDEST_AGE, PlanSummary, RowKind, Trend, retire, retirement_reached};
 use leptos::prelude::*;
 
-use super::info::{Info, More};
+use super::info::Info;
 use super::overview::{StatusIcon, mix_bar};
 use super::wealth_chart::asset_color;
 use crate::browser::{format_amount, format_chf, format_percent, format_whole_percent, today};
@@ -269,7 +269,7 @@ pub fn RetiredAssetsTable(summary: PlanSummary, assets: Vec<Asset>) -> impl Into
 
 /// Year by year: age, need, pensions, what is taken from the wealth and what is left.
 #[component]
-pub fn DrawdownTable(drawdown: Drawdown, open: RwSignal<bool>) -> impl IntoView {
+pub fn DrawdownTable(drawdown: Drawdown) -> impl IntoView {
     let rows = drawdown
         .rows
         .into_iter()
@@ -300,7 +300,7 @@ pub fn DrawdownTable(drawdown: Drawdown, open: RwSignal<bool>) -> impl IntoView 
         .collect_view();
     view! {
         <section class="card">
-            <More title="Alle Zahlen" detail="Jahr für Jahr als Tabelle" open>
+            <h2>"Alle Zahlen"</h2>
             <p class="muted">
                 "Beträge in CHF pro Jahr, in Franken des jeweiligen Jahres. Was die Renten nicht decken, kommt zu Beginn des "
                 "Jahres anteilig aus deinen Anlagen. Renten über dem Bedarf gelten als ausgegeben. Vom laufenden Jahr zählen "
@@ -328,7 +328,6 @@ pub fn DrawdownTable(drawdown: Drawdown, open: RwSignal<bool>) -> impl IntoView 
                     <tbody>{rows}</tbody>
                 </table>
             </div>
-            </More>
         </section>
     }
 }

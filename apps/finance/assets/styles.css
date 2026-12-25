@@ -500,17 +500,6 @@ p.pension__next { padding: 10px 14px; }
 .account-corner__settings:hover { color: var(--text-primary); background: var(--surface-1); }
 
 
-/* Folded section: its line says what is inside. */
-.more { margin-top: 14px; border-top: 1px solid var(--grid); }
-.more summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; padding: 11px 0; cursor: pointer; list-style: none; }
-.more summary::-webkit-details-marker { display: none; }
-.more__title { font-size: 0.95rem; font-weight: 600; color: var(--text-secondary); }
-.more__title::before { content: '›'; display: inline-block; width: 14px; transition: transform 160ms ease; transform-origin: 30% 55%; }
-.more[open] .more__title::before { transform: rotate(90deg); }
-.more__detail { font-size: 0.82rem; color: var(--text-secondary); }
-.more[open] .more__detail { display: none; }
-.more__content { padding-bottom: 6px; }
-@media (prefers-reduced-motion: reduce) { .more__title::before { transition: none; } }
 
 /* Overview: today and retirement side by side in one tile, the savings beside them. */
 .kpis--pairs { grid-template-columns: 2fr 2fr 1.2fr; }
@@ -533,11 +522,6 @@ p.pension__next { padding: 10px 14px; }
 .kpi--pair .kpi__figure { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 0; }
 .kpi--pair .kpi__label { align-self: end; }
 
-/* A card that is nothing but a fold */
-.card > .more:only-child { margin: 0; border-top: 0; }
-.card > .more:only-child > summary { padding: 0; }
-.card > .more:only-child .more__title { font-size: 1.05rem; color: var(--text-primary); }
-.card > .more:only-child > .more__content { padding: 8px 0 0; }
 
 /* Charts per year under «Projektion» */
 .chart__bar { stroke: var(--surface-1); stroke-width: 1; }

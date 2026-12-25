@@ -178,22 +178,19 @@ fn stress_tests_by_year(plan: &FinancialPlan, chosen: RwSignal<Option<i32>>) -> 
     let plan = plan.clone();
     let rows = move || {
         let year = year.get();
-        let shock = |scenario, recovers| run_shock(&plan, Shock { scenario, year, recovers }, today());
+        let shock = |scenario| run_shock(&plan, Shock { scenario, year }, today());
         losses
             .iter()
             .map(|&scenario| match scenario {
                 Scenario::Crash => {
                     let loss = description(scenario);
                     // At the end there is no time left to recover.
-                    let recovered = (year < last).then(|| {
-                        scenario_row(
-                            "Börsencrash mit Erholung",
-                            format!("{loss}, nach {RECOVERY_YEARS} Jahren wieder aufgeholt"),
-                            shock(scenario, true),
-                        )
-                    });
-                    let detail = if year < last { format!("{loss}, nichts wird aufgeholt") } else { loss };
-                    view! { {scenario_row(name(scenario), detail, shock(scenario, false))} {recovered} }.into_any()
+                    let detail = if year < last {
+                        format!("{loss} und erholen sich danach in {RECOVERY_YEARS} Jahren")
+                    } else {
+                        loss
+                    };
+                    scenario_row(name(scenario), detail, shock(scenario))
                 }
                 _ => {
                     let detail = if year < last {
@@ -201,7 +198,7 @@ fn stress_tests_by_year(plan: &FinancialPlan, chosen: RwSignal<Option<i32>>) -> 
                     } else {
                         description(scenario)
                     };
-                    scenario_row(name(scenario), detail, shock(scenario, false)).into_any()
+                    scenario_row(name(scenario), detail, shock(scenario))
                 }
             })
             .collect_view()
@@ -292,8 +289,8 @@ fn AssumptionsDialog(
                 } else {
                     view! {
                         <p class="muted">
-                            "Mit Erholung sind Aktien und gemischte Anlagen nach " {RECOVERY_YEARS} " Jahren wieder auf dem Stand vor "
-                            "dem Crash, danach gilt wieder deine Rendite. Das ist eine Annahme: Es kann auch länger dauern. "
+                            "Nach einem Crash sind Aktien und gemischte Anlagen nach " {RECOVERY_YEARS} " Jahren wieder auf dem Stand "
+                            "davor, danach gilt wieder deine Rendite. Das ist eine Annahme: Es kann auch länger dauern. "
                             "Einzelne Aktien und Krypto erholen sich in dieser Rechnung nicht."
                         </p>
                         {crypto.then(|| view! {

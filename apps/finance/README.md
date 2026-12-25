@@ -56,7 +56,7 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
   zusätzliches Sparen pro Monat oder Vermögen sie schliessen würde. Dieselbe Angabe steht als
   Zeile über den Eingaben und ändert sich beim Tippen. Dazu Kennzahlen und die
   Anlagen. Unter «Projektion» der Weg dorthin: Vermögensentwicklung, Zuwachs pro Jahr (Sparen und
-  Rendite), Weg zum Ziel als Kurve und alle Zahlen als zugeklappte Tabelle; im Ruhestand, wer den Bedarf deckt.
+  Rendite), Weg zum Ziel als Kurve und alle Zahlen als Tabelle; im Ruhestand, wer den Bedarf deckt.
   Unter «Rendite» die erzielte Rendite aus der Historie (Modified Dietz), dazu das laufende Jahr bis heute: mit
   den heutigen Ständen und den geplanten Sparraten der vergangenen Monate. Mit dem optionalen «Einzahlungstag» pro
   Anlage zählt auch der laufende Monat ab diesem Tag als einbezahlt, und die Einzahlungen werden danach gewichtet. In den Durchschnitt zählen nur
@@ -81,12 +81,11 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
   Renditen, je nach «Einstufung» der Anlage: Konto ±0,5 Prozentpunkte, gemischt ±1,5, Aktien ±2,
   einzelne Aktien und Krypto ±5 (nie unter 0 %). Dazu Belastungsproben: Inflation 1,5 Punkte
   höher und ein Börsencrash im ungünstigsten Moment (im letzten Jahr vor der Pensionierung, im
-  Ruhestand im ersten vollen Jahr), danach die normale Rendite ohne Aufholen. Verlust im Crash:
+  Ruhestand im ersten vollen Jahr, danach die normale Rendite ohne Aufholen). Verlust im Crash:
   Konto 0 %, gemischt 20 %, Aktien 40 %, einzelne Aktien und Krypto 70 %. Ist Krypto im Plan, kommt
   dessen Totalverlust im selben Moment als dritte Probe dazu. Im Arbeitsleben wählt
-  man über den Proben, wann der Verlust kommt (nächstes Jahr, Mitte, fünf Jahre vor dem letzten, letztes Jahr). Vor dem
-  letzten Jahr kommt der Crash mit Erholung dazu: Aktien und Gemischtes sind nach 6 Jahren wieder auf dem Stand
-  vor dem Crash. Ist Krypto auf null, fliesst dessen Sparrate in einen Welt-ETF mit 5 % (`WORLD_ETF_RETURN`).
+  man über den Proben, wann der Verlust kommt (nächstes Jahr, Mitte, fünf Jahre vor dem letzten, letztes Jahr). Nach einem
+  Crash sind Aktien und Gemischtes nach 6 Jahren wieder auf dem Stand davor; im letzten Jahr bleibt dafür keine Zeit. Ist Krypto auf null, fliesst dessen Sparrate in einen Welt-ETF mit 7 % (`WORLD_ETF_RETURN`).
   Renditen und Verluste pro Anlage zeigt «Womit gerechnet wird» in einem Fenster. Ohne Auswahl erkennt die App Krypto am
   Namen (Bitcoin, BTC, ETH …) und schätzt den Rest aus Kategorie und Rendite; einzelne Aktien wählt
   man selbst. Das Diagramm der Vermögensentwicklung zeigt

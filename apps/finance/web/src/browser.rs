@@ -27,10 +27,6 @@ pub fn focus_field(path: &str) -> bool {
     let Some(element) = window().document().and_then(|d| d.query_selector(&selector).ok().flatten()) else {
         return false;
     };
-    // A field inside a folded section shows only once the section is open.
-    if let Ok(Some(folded)) = element.closest("details:not([open])") {
-        let _ = folded.set_attribute("open", "");
-    }
     let call = |method: &str, argument: JsValue| {
         if let Ok(function) = Reflect::get(&element, &method.into()).and_then(|f| f.dyn_into::<Function>()) {
             let _ = function.call1(&element, &argument);

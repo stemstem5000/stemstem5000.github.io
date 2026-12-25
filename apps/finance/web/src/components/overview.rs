@@ -8,7 +8,7 @@ use finanzapp_core::{
 };
 use leptos::prelude::*;
 
-use super::info::{Info, More};
+use super::info::Info;
 use super::wealth_chart::asset_color;
 use crate::browser::{format_amount, format_chf, format_percent, format_signed_amount, format_whole_percent};
 
@@ -447,20 +447,19 @@ fn year_cell(year: i32, kind: RowKind) -> impl IntoView {
     }
 }
 
-/// The figures behind the charts, year by year, folded to look them up.
+/// The figures behind the charts, year by year.
 #[component]
 pub fn ProjectionTable(
     projection: Projection,
     growth: Vec<YearGrowth>,
     /// Shown one by one: all but the emergency fund.
     assets: Vec<Asset>,
-    open: RwSignal<bool>,
 ) -> impl IntoView {
     let details = projection.rows.clone();
     let names = assets.clone();
     view! {
             <section class="card">
-                <More title="Alle Zahlen" detail="Jahr für Jahr als Tabelle, auch pro Anlage" open>
+                <h2>"Alle Zahlen"</h2>
                 <p class="muted">
     "Beträge in CHF, Vermögen jeweils Ende Jahr. Sparen und Rendite ergeben zusammen, wie stark es sich im Jahr verändert hat; "
     "eine Rendite unter null ist ein Verlust. «Ziel» ist der Anteil am Vermögen bei der Pensionierung, den du auch ohne "
@@ -527,7 +526,6 @@ pub fn ProjectionTable(
                         </table>
                     </div>
                 })}
-                </More>
             </section>
         }
 }

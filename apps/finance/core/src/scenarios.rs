@@ -11,8 +11,8 @@ use crate::summary::summarize_plan;
 pub const RECOVERY_YEARS: i32 = 6;
 
 /// What a broad world ETF is assumed to bring per year: the savings for crypto go there once
-/// it is worthless. On the careful side, the same as the app proposes for a new asset.
-pub const WORLD_ETF_RETURN: f64 = 0.05;
+/// it is worthless. About the long-term average of the stock market.
+pub const WORLD_ETF_RETURN: f64 = 0.07;
 
 /// Percentage points the inflation is higher.
 pub const HIGHER_INFLATION: f64 = 0.015;
@@ -28,8 +28,8 @@ pub enum Scenario {
     /// Returns above the expected ones, year after year.
     Bull,
     HigherInflation,
-    /// One year with heavy losses at the worst moment, then the expected returns
-    /// again, without making up for the loss.
+    /// One year with heavy losses at the worst moment: too late in working life to recover,
+    /// and in retirement the expected returns again, without making up for the loss.
     Crash,
     /// Crypto becomes worthless at the worst moment; everything else goes as expected.
     CryptoWorthless,
@@ -138,15 +138,13 @@ fn plan_under(plan: &FinancialPlan, scenario: Scenario) -> FinancialPlan {
     plan
 }
 
-/// A loss in working life in a year of choice.
+/// A loss in working life in a year of choice. After a crash broad investments are back where
+/// they were after [`RECOVERY_YEARS`]; single stocks and crypto are not: nobody can count on that.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Shock {
     /// [`Scenario::Crash`] or [`Scenario::CryptoWorthless`].
     pub scenario: Scenario,
     pub year: i32,
-    /// Whether broad investments are back where they were after [`RECOVERY_YEARS`]. Single
-    /// stocks and crypto are not: nobody can count on that.
-    pub recovers: bool,
 }
 
 impl Shock {
@@ -159,7 +157,7 @@ impl Shock {
             0 => Some(left),
             // What would have gone into crypto goes into a world ETF from then on.
             _ if self.scenario == Scenario::CryptoWorthless => Some(1.0 + WORLD_ETF_RETURN),
-            1..=RECOVERY_YEARS if self.recovers && matches!(asset.risk(), Risk::Mixed | Risk::Stocks) => {
+            1..=RECOVERY_YEARS if matches!(asset.risk(), Risk::Mixed | Risk::Stocks) => {
                 Some((1.0 / left).powf(1.0 / f64::from(RECOVERY_YEARS)).max(expected))
             }
             _ => None,
@@ -196,7 +194,7 @@ fn course_of(plan: &FinancialPlan, scenario: Scenario, as_of: CalendarDate) -> C
         Some(drawdown) => Course::Retired(drawdown),
         None => {
             // The worst moment: the most money is invested and no time is left to recover.
-            let shock = Shock { scenario, year: plan.assumptions.retirement_year() - 1, recovers: false };
+            let shock = Shock { scenario, year: plan.assumptions.retirement_year() - 1 };
             Course::Working(project_wealth_with(plan, as_of, &|asset, year| shock.growth(asset, year)))
         }
     }

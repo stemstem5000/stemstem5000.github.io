@@ -75,7 +75,6 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
     let year_over =
         Signal::derive(move || plan.draft.with(|p| year_is_over(p, today()).then(|| p.assumptions.current_year())));
     let on_close_year = Callback::new(move |()| plan.closing_year.set(true));
-    let table_open = RwSignal::new(false);
     // The case shown, the same in all charts of the projection.
     let case = RwSignal::new(BASE);
     match view {
@@ -127,7 +126,7 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
             {move || match drawdown.get() {
                 Some(drawdown) => view! {
                     <NeedCard drawdown=drawdown.clone() />
-                    <DrawdownTable drawdown open=table_open />
+                    <DrawdownTable drawdown />
                 }.into_any(),
                 None => {
                     let projection = projection.get();
@@ -147,7 +146,7 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
                     view! {
                         <GrowthCard cases=growths active=case />
                         <GoalCard cases retirement_year=retirement_year() active=case />
-                        <ProjectionTable projection growth assets=growing open=table_open />
+                        <ProjectionTable projection growth assets=growing />
                     }.into_any()
                 }
             }}
