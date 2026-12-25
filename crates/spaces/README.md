@@ -87,15 +87,16 @@ kommen damit an den Kontoschlüssel und bleiben angemeldet.
   Kontodatei im Verlauf öffnet der Passkey weiterhin (wie ein altes Passwort). Ein Passkey hängt an der Adresse
   `stemstem5000.github.io`: Unter einer neuen müssten alle neu angelegt werden.
 - **Ohne Passwort** (seit 2026-12-25): Einstellungen bestätigt man mit Passwort oder Passkey (`Proof`); nur der
-  Benutzername braucht das Passwort, solange es eines gibt (das Login hängt daran). «Passwort entfernen»
-  (`remove_password`) fragt nach einem Passkey und dem Wiederherstellungsschlüssel und löscht `kdf`, `wrappedKey` und
-  `login`. Der letzte Passkey lässt sich dann nicht entfernen. Neue Konten entstehen nur mit
+  Benutzername braucht das Passwort, solange es eines gibt (das Login hängt daran). Bei der dritten
+  Anmeldung mit einem Passkey (`passkeySignIns` im Schlüsselbund) entfernt die App das Passwort (`remove_password`:
+  `kdf`, `wrappedKey` und `login`), in den Einstellungen geht es sofort. Danach zeigt dieses Gerät den
+  Wiederherstellungsschlüssel, bis die Person bestätigt, dass sie ihn gespeichert hat (`key_to_save`). Der letzte Passkey lässt sich dann nicht entfernen. Neue Konten entstehen nur mit
   Passkey, und ein Konto ohne Passwort bekommt nie wieder eines. Sind alle Passkeys verloren, legt man mit
   Zugangslink und Wiederherstellungsschlüssel einen neuen an (`recover_with_passkey`); ein vergessenes Passwort
-  fällt dabei weg. Nur Konten mit Passwort können stattdessen ein neues Passwort setzen, für Browser ohne Passkeys. `components/passkey_prompt.rs` fordert auf, einen Passkey anzulegen, und schlägt nach drei Anmeldungen
-  damit (`passkeySignIns` im Schlüsselbund) vor, das Passwort zu entfernen; «Später» gilt 14 Tage pro Gerät. Der
-  Adminbereich zeigt pro Konto, wie weit es ist. Ein neuer Token über den Passkey entfernt das Login des Passworts; die
-  App fragt dann einmal nach dem Passwort.
+  fällt dabei weg. Nur Konten mit Passwort können stattdessen ein neues Passwort setzen, für Browser ohne Passkeys. `components/passkey_prompt.rs` fordert auf, einen Passkey anzulegen; «Später» gilt 14 Tage pro Gerät. Der
+  Adminbereich zeigt pro Konto, wie weit es ist. «Anmelden» fragt
+  zuerst nach dem Passkey, die Felder für das Passwort erscheinen erst danach. Ein neuer Token über den Passkey
+  entfernt das Login des Passworts.
 - **Formatversion der Kontodatei**: Konten mit Passkeys haben Version 3, damit Apps von vorher sie nicht öffnen und
   beim Speichern die neuen Felder verlieren. Wer ein Feld ergänzt (auch im Schlüsselbund), erhöht die Version
   (`ACCOUNT_FORMAT_VERSION`). Ältere Apps speichern dann nichts, bis sie neu geladen sind.

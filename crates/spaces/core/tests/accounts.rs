@@ -4,7 +4,7 @@ use spaces_core::account::{
     Keyring, LoginSecret, WEAK_PASSWORD, change_password, enable_login, login_name, new_password_problem, open_published_login,
     parse_account_file, published_login, change_username, normalize_recovery_key, recover_account, renew_recovery_key,
     show_recovery_key, sign_in_with, account_path, create_account, entry_key, find_account, keyring_entry, list_accounts, load_account,
-    create_account_with_passkey, check_recovery_key, recover_with_passkey, remove_password, merge_keyrings, normalize_username, save_account, sign_in, token_fingerprint,
+    create_account_with_passkey, check_recovery_key, recover_with_passkey, remove_password, ways_in, merge_keyrings, normalize_username, save_account, sign_in, token_fingerprint,
 };
 use spaces_core::crypto::{Crypto, decrypt_text, encrypt_text, new_kdf_params};
 use spaces_core::passkey::{
@@ -550,10 +550,12 @@ fn an_account_goes_on_without_its_password() {
     let (phone, laptop) = (passkey(&crypto, 1), passkey(&crypto, 2));
     block_on(add_passkey(&store, &crypto, "anna", PASSWORD, &phone, "x", 1000)).unwrap();
     let code = account.keyring.recovery_key.clone();
-    assert!(block_on(remove_password(&store, &crypto, "anna", &phone.keys, "FALSCH")).is_err());
-    assert!(block_on(remove_password(&store, &crypto, "anna", &laptop.keys, &code)).is_err());
-    let without = block_on(remove_password(&store, &crypto, "anna", &phone.keys, &code.to_lowercase())).unwrap();
+    assert_eq!(block_on(ways_in(&store, "anna")).unwrap(), (true, true));
+    assert!(block_on(remove_password(&store, &crypto, "anna", &laptop.keys)).is_err());
+    let without = block_on(remove_password(&store, &crypto, "anna", &phone.keys)).unwrap();
     assert!(!without.has_password());
+    assert_eq!(without.keyring.recovery_key, code);
+    assert_eq!(block_on(ways_in(&store, "anna")).unwrap(), (false, true));
     let file = file_of(&store, "anna");
     for gone in ["kdf", "wrappedKey", "login"] {
         assert!(file.get(gone).is_none(), "{gone} is still there");

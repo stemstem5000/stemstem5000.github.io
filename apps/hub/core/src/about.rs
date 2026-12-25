@@ -93,7 +93,7 @@ pub const TOPICS: &[Topic] = &[
             ),
             text(
                 "Neues Gerät",
-                "Tippe auf «Anmelden» und nimm deinen Passkey, oder gib Benutzername und Passwort ein. Alles, was in deinem Konto ist, ist \
+                "Tippe auf «Anmelden» und bestätige mit deinem Passkey. Hast du noch keinen, gib Benutzername und Passwort ein. Alles, was in deinem Konto ist, ist \
                  wieder da, in allen Apps. Klappt das noch nicht, weil dein Konto älter ist, öffne dort einmal \
                  deinen Zugangslink, melde dich an und bestätige dein Passwort.",
             ),
@@ -102,8 +102,9 @@ pub const TOPICS: &[Topic] = &[
                 "In den Einstellungen fügst du einen Passkey hinzu. Damit meldest du dich mit Face ID, Fingerabdruck \
                  oder PIN an, ohne Benutzername und Passwort. Er liegt in deinem Passwortmanager, z. B. in Apple \
                  Passwörter oder im Google Passwortmanager, und ist auf allen Geräten da, auf denen du diesen \
-                 benutzt. Nicht jeder Speicherort eignet sich, die App sagt es dir beim Erstellen. Läuft \
-                 alles gut, kannst du dein Passwort in den Einstellungen entfernen.",
+                 benutzt. Nicht jeder Speicherort eignet sich, die App sagt es dir beim Erstellen. Hast \
+                 du dich dreimal damit angemeldet, entfernt die App dein Passwort und zeigt dir den \
+                 Wiederherstellungsschlüssel zum Aufschreiben.",
             ),
             text(
                 "Passwort vergessen oder Passkey verloren",
@@ -199,7 +200,7 @@ pub const TOPICS: &[Topic] = &[
                  und nur auf dieser Website (WebAuthn mit der Erweiterung PRF). Daraus entsteht ein Schlüssel, der \
                  deinen Kontoschlüssel und deinen Token ein weiteres Mal verpackt. Zu erraten gibt es dabei nichts, \
                  und eine gefälschte Website bekommt das Geheimnis nicht. Neue Konten haben nur Passkeys. Hat deines noch ein Passwort, bleibt \
-                 es daneben ein Weg hinein. Du kannst es in den Einstellungen entfernen.",
+                 es daneben ein Weg hinein, bis die App es nach der dritten Anmeldung mit einem Passkey entfernt.",
             ),
             text(
                 "Wo die Grenzen sind",
@@ -207,7 +208,7 @@ pub const TOPICS: &[Topic] = &[
                  für wen eine Einladung bereitliegt, aber nicht wozu und von wem. Wer entfernt wurde, könnte ältere \
                  Versionen im Verlauf weiterhin lesen. \
                  Mit einem Zugang lassen sich Dateien auch löschen, ihr Verlauf bleibt aber bei GitHub. Und die \
-                 Kontodateien lassen sich damit lesen, um darin Passwörter durchzuprobieren. Darum verlangt die App ein Passwort, das schwer zu erraten ist. Entfernst du es, \
+                 Kontodateien lassen sich damit lesen, um darin Passwörter durchzuprobieren. Darum verlangt die App ein Passwort, das schwer zu erraten ist. Ist es entfernt, \
                  öffnet es ältere Versionen der Kontodatei im Verlauf weiterhin. Wer \
                  dein entsperrtes Gerät in der Hand hat, kommt an deine Daten: Abmelden löscht die Schlüssel vom \
                  Gerät. Und die Verschlüsselung schützt dich vor GitHub und vor anderen Nutzern, nicht vor dem Code \

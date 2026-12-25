@@ -18,10 +18,9 @@ pub const NEWS: &[News] = &[
         date: "2026-12-25",
         app: "Alle Apps",
         title: "Ganz ohne Passwort",
-        text: "Hast du einen Passkey, kannst du dein Passwort in den Einstellungen entfernen. Nach ein paar Anmeldungen mit \
-               dem Passkey schlägt die App es dir auch von selbst vor. Halte dafür deinen Wiederherstellungsschlüssel \
-               bereit. Änderungen am Konto bestätigst du jetzt auch mit dem Passkey, und neue Konten haben von Anfang \
-               an nur noch Passkeys.",
+        text: "Zum Anmelden genügt jetzt ein Tipp auf «Anmelden» und dein Passkey. Hast du dich dreimal damit angemeldet, \
+               entfernt die App dein Passwort und zeigt dir deinen Wiederherstellungsschlüssel: Schreib ihn auf. Änderungen \
+               am Konto bestätigst du auch mit dem Passkey, und neue Konten haben von Anfang an nur noch Passkeys.",
     },
     News {
         date: "2026-12-25",

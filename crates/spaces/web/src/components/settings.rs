@@ -11,7 +11,7 @@ use spaces_core::dates::format_swiss_date;
 use spaces_core::passkey::{KnownPasskey, MAX_LABEL};
 
 use crate::account::{
-    Confirmed, Ways, check, create_passkey, delete_passkey, drop_password, new_recovery_key, reveal_recovery_key,
+    Confirmed, Ways, check, create_passkey, delete_passkey, drop_password, key_is_saved, key_to_save, new_recovery_key, reveal_recovery_key,
     set_new_password, set_new_username, sign_out, signed_in_user, ways,
 };
 use crate::components::start::password_hint;
@@ -361,29 +361,46 @@ pub(super) fn add_passkey_form(app: &'static SpaceApp, known: Known, done: Callb
     .into_any()
 }
 
-/// Doing without the password: the recovery key as typed shows that it is at
-/// hand, a passkey that it works. `done` once the password is gone.
-pub(super) fn drop_password_form(app: &'static SpaceApp, done: Callback<()>) -> impl IntoView {
-    let code = RwSignal::new(String::new());
+/// The recovery key after the password went. `done` once the person says it is saved.
+pub(super) fn save_key_view(key: String, done: Callback<()>) -> impl IntoView {
+    view! {
+        <p class="muted">
+            "Dein Passkey funktioniert, darum hat dein Konto jetzt kein Passwort mehr. Verlierst du deine Passkeys, kommst "
+            "du nur mit diesem Wiederherstellungsschlüssel wieder hinein. Schreib ihn am besten auf Papier und gib ihn "
+            "niemandem. In den Einstellungen kannst du ihn wieder anzeigen."
+        </p>
+        {recovery_key_view(key)}
+        <div>
+            <button type="button" class="button button--primary" on:click=move |_| { key_is_saved(); done.run(()); }>
+                "Ich habe ihn gespeichert"
+            </button>
+        </div>
+    }
+}
+
+/// Doing without the password at once, after asking for a passkey; then the recovery key.
+fn drop_password_view(app: &'static SpaceApp, known: Known, refresh: Callback<()>) -> impl IntoView {
     let busy = RwSignal::new(false);
     let error = RwSignal::new(None::<String>);
-    let success = RwSignal::new(None::<String>);
-    let submit = move |ev: leptos::ev::SubmitEvent| {
-        ev.prevent_default();
-        if busy.get_untracked() || code.with_untracked(|c| c.trim().is_empty()) {
+    let key = RwSignal::new(None::<String>);
+    let run = move |_| {
+        if busy.get_untracked()
+            || !confirm(
+                "Das Passwort entfernen? Danach meldest du dich nur noch mit dem Passkey an, ein Zurück zum Passwort gibt es \
+                 nicht. Die App zeigt dir dann deinen Wiederherstellungsschlüssel zum Aufschreiben.",
+            )
+        {
             return;
         }
         busy.set(true);
         error.set(None);
-        let typed = code.get_untracked();
         spawn_local(async move {
-            let result = drop_password(app, &typed).await;
+            let result = drop_password(app).await;
             busy.try_set(false);
             match result {
                 Ok(()) => {
-                    code.try_set(String::new());
-                    success.try_set(Some("Passwort entfernt. Ab jetzt meldest du dich mit deinem Passkey an.".into()));
-                    done.run(());
+                    key.try_set(key_to_save());
+                    refresh.run(());
                 }
                 Err(e) => {
                     error.try_set(Some(e.to_string()));
@@ -391,26 +408,14 @@ pub(super) fn drop_password_form(app: &'static SpaceApp, done: Callback<()>) -> 
             }
         });
     };
+    let can_drop = move || known.with(|w| w.as_ref().is_some_and(|w| w.password && !w.passkeys.is_empty()));
     view! {
-        <form class="stack" on:submit=submit>
-            <Show when=move || success.with(Option::is_none)>
-                <p class="muted">
-                    "Danach gibt es kein Zurück zum Passwort. Verlierst du deine Passkeys, kommst du nur noch mit dem Wiederherstellungsschlüssel ins Konto. "
-                    "Gib ihn hier ein, damit sicher ist, dass du ihn hast. Du findest ihn in den Einstellungen."
-                </p>
-                <label class="field">
-                    <span class="field__label">"Wiederherstellungsschlüssel"</span>
-                    <input autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-…"
-                        prop:value=move || code.get() on:input=move |ev| code.set(event_target_value(&ev)) />
-                </label>
-                <div>
-                    <button type="submit" class="button" disabled=move || busy.get() || code.with(|c| c.trim().is_empty())>
-                        {move || if busy.get() { "Einen Moment …" } else { "Passwort entfernen (mit Passkey)" }}
-                    </button>
-                </div>
-            </Show>
-            {messages(error, success)}
-        </form>
+        <Show when=move || can_drop() && key.with(Option::is_none)>
+            <p class="muted">"Nach der dritten Anmeldung mit einem Passkey entfernt die App dein Passwort von selbst."</p>
+            <button type="button" class="link-button" on:click=run disabled=move || busy.get()>"Passwort jetzt entfernen …"</button>
+        </Show>
+        {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
+        {move || key.get().map(|k| save_key_view(k, Callback::new(move |()| key.set(None))))}
     }
 }
 
@@ -419,8 +424,6 @@ fn passkey_card(app: &'static SpaceApp, known: Known, refresh: Callback<()>) -> 
     let busy = RwSignal::new(false);
     let error = RwSignal::new(None::<String>);
     let success = RwSignal::new(None::<String>);
-    // Stays while its last message shows.
-    let dropping = RwSignal::new(false);
     let remove = move |passkey: KnownPasskey| {
         if busy.get_untracked()
             || !confirm(&format!(
@@ -451,7 +454,6 @@ fn passkey_card(app: &'static SpaceApp, known: Known, refresh: Callback<()>) -> 
         });
     };
     let list = move || known.with(|w| w.as_ref().map(|w| w.passkeys.clone()).unwrap_or_default());
-    let can_drop = move || known.with(|w| w.as_ref().is_some_and(|w| w.password && !w.passkeys.is_empty()));
     view! {
         <section class="card stack">
             <h2>"Passkeys"</h2>
@@ -471,13 +473,7 @@ fn passkey_card(app: &'static SpaceApp, known: Known, refresh: Callback<()>) -> 
             } />
             {messages(error, success)}
             {add_passkey_form(app, known, refresh)}
-            <Show when=move || can_drop() && !dropping.get()>
-                <button type="button" class="link-button" on:click=move |_| dropping.set(true)>"Passwort entfernen …"</button>
-            </Show>
-            <Show when=move || dropping.get()>
-                <h3>"Passwort entfernen"</h3>
-                {drop_password_form(app, refresh)}
-            </Show>
+            {drop_password_view(app, known, refresh)}
         </section>
     }
 }

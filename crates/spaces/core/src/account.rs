@@ -170,8 +170,8 @@ pub struct Keyring {
     /// list, on its newest version: when merging, the stored ones count.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub passkeys: Vec<KnownPasskey>,
-    /// How often the person signed in with a passkey, up to a few times: then
-    /// the app suggests to do without the password.
+    /// How often the person signed in with a passkey while the account had a
+    /// password: after a few times the app takes the password out.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub passkey_sign_ins: u32,
 }
@@ -523,6 +523,13 @@ pub async fn find_account(store: &impl DataStore, crypto: &impl Crypto, token: &
         }
     }
     Ok(None)
+}
+
+/// Whether an account has a password, and whether it has passkeys, as its file shows.
+pub async fn ways_in(store: &impl DataStore, username: &str) -> Result<(bool, bool), Error> {
+    let Some(remote) = store.read(&account_path(username)).await? else { return Ok((true, true)) };
+    let file = parse_account_file(&remote.text, username)?;
+    Ok((file.kdf.is_some(), !file.passkeys.is_empty()))
 }
 
 /// The usernames of all accounts.
@@ -1291,9 +1298,9 @@ pub async fn change_username<C: Crypto>(
 }
 
 /// Takes the password out of the account, for good: from then on only passkeys and the
-/// recovery key open it. `passkey` shows that one works, `recovery_key` (as
-/// typed) that the person has it at hand: without a password it is the only
-/// way back once the passkeys are gone.
+/// recovery key open it. `passkey` shows that one works. The app then shows
+/// the recovery key (in the account's keyring): without a password it is the
+/// only way back once the passkeys are gone.
 ///
 /// Older versions of the file stay in the repository's history and still open
 /// with the old password.
@@ -1302,13 +1309,11 @@ pub async fn remove_password<C: Crypto>(
     crypto: &C,
     username: &str,
     passkey: &PasskeyKeys,
-    recovery_key: &str,
 ) -> Result<Account<C::Key>, Error> {
     for _ in 0..ATTEMPTS {
         let Opened { mut account, .. } = open_with_passkey(store, crypto, username, passkey).await?;
-        let known = normalize_recovery_key(&account.keyring.recovery_key);
-        if account.recovery.is_none() || known.is_empty() || known != normalize_recovery_key(recovery_key) {
-            return Err(Error::Other("Der Wiederherstellungsschlüssel stimmt nicht.".into()));
+        if account.recovery.is_none() || account.keyring.recovery_key.is_empty() {
+            return Err(Error::Other("Dein Konto hat noch keinen Wiederherstellungsschlüssel.".into()));
         }
         account.kdf = None;
         account.wrapped_key = None;

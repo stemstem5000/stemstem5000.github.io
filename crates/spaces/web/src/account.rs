@@ -14,7 +14,7 @@ use spaces_core::Error;
 use spaces_core::account::{
     Account, Keyring, LoginSecret, Proof, change_password, change_username, check_recovery_key, create_account_with_passkey,
     enable_login, entry_key, find_account, keyring_entry, list_accounts, load_account, login_name, normalize_username,
-    open_published_login, recover_account, recover_with_passkey, remove_password, renew_recovery_key, save_account, show_recovery_key, sign_in, token_fingerprint,
+    open_published_login, recover_account, recover_with_passkey, remove_password, renew_recovery_key, save_account, show_recovery_key, sign_in, token_fingerprint, ways_in,
 };
 use spaces_core::links::AccessGrant;
 use spaces_core::passkey::{
@@ -100,6 +100,11 @@ async fn remember(account: Account<CryptoKey>) -> String {
 pub async fn token_owner() -> Result<Option<String>, Error> {
     let token = load_own_access().ok_or(Error::Access)?;
     find_account(&*store()?, &WebCrypto, &token).await
+}
+
+/// Whether an account has a password, and whether it has passkeys.
+pub async fn ways_of(username: &str) -> Result<(bool, bool), Error> {
+    ways_in(&*store()?, username).await
 }
 
 /// This device's own token and its expiry, for the account's login.
@@ -227,14 +232,33 @@ pub async fn sign_in_by_passkey() -> Result<String, Error> {
     })
 }
 
-/// After so many sign-ins with a passkey it has proven itself.
+/// At this sign-in with a passkey it has proven itself, and the password goes.
 pub const PROVEN_SIGN_INS: u32 = 3;
+
+/// Whose recovery key this device still has to show: their password just went.
+const SAVE_KEY_KEY: &str = "spaces:save-recovery-key";
+
+/// The recovery key to show until the person says it is saved.
+pub fn key_to_save() -> Option<String> {
+    let user = signed_in_user()?;
+    let key = cached_keyring()?.recovery_key;
+    (load_setting(SAVE_KEY_KEY)? == user && !key.is_empty()).then_some(key)
+}
+
+pub fn key_is_saved() {
+    remove_setting(SAVE_KEY_KEY);
+}
 
 async fn finish_passkey_sign_in(username: &str, keys: &PasskeyKeys) -> Result<String, Error> {
     let store = store()?;
     let mut account = sign_in_with_passkey(&*store, &WebCrypto, username, keys, own_login()?).await?;
-    if account.has_password() && account.keyring.passkey_sign_ins < PROVEN_SIGN_INS {
-        // Only for the suggestion: signing in works without.
+    // Best effort, tried again next time: signing in works without.
+    if account.has_password() && account.keyring.passkey_sign_ins + 1 >= PROVEN_SIGN_INS {
+        if let Ok(without) = remove_password(&*store, &WebCrypto, username, keys).await {
+            store_setting(SAVE_KEY_KEY, username);
+            account = without;
+        }
+    } else if account.has_password() {
         let mut counted = account.clone();
         if save_account(&*store, &WebCrypto, &mut counted, |k| k.passkey_sign_ins += 1).await.is_ok() {
             account = counted;
@@ -377,11 +401,10 @@ pub async fn renew_access(new: NewAccess, confirmed: &Confirmed) -> Result<(), E
     }
 }
 
-/// Whether new browsers can sign in to this account, by name if it has a
-/// password (None if unknown, e.g. offline).
+/// Whether new browsers can sign in to this account, with a passkey or by name (None if unknown, e.g. offline).
 pub async fn has_login(app: &'static SpaceApp) -> Option<bool> {
     let account = current_in(app).await.ok()??;
-    Some(!account.has_password() || account.login.as_ref().is_some_and(spaces_core::account::Login::is_published))
+    Some(!account.passkeys.is_empty() || account.login.as_ref().is_some_and(spaces_core::account::Login::is_published))
 }
 
 /// What opens the account.
@@ -390,15 +413,13 @@ pub struct Ways {
     pub password: bool,
     /// Oldest first.
     pub passkeys: Vec<KnownPasskey>,
-    /// See [`PROVEN_SIGN_INS`].
-    pub sign_ins: u32,
 }
 
 /// None if unknown, e.g. offline.
 pub async fn ways(app: &'static SpaceApp) -> Option<Ways> {
     let account = current_in(app).await.ok()??;
     let password = account.has_password();
-    Some(Ways { password, sign_ins: account.keyring.passkey_sign_ins, passkeys: account.keyring.passkeys })
+    Some(Ways { password, passkeys: account.keyring.passkeys })
 }
 
 /// How the person showed that it is them.
@@ -472,10 +493,11 @@ pub async fn set_new_password(app: &'static SpaceApp, confirmed: &Confirmed, new
 }
 
 /// Takes the password out of the account for good, after asking for a passkey.
-pub async fn drop_password(app: &'static SpaceApp, recovery_key: &str) -> Result<(), Error> {
+pub async fn drop_password(app: &'static SpaceApp) -> Result<(), Error> {
     let username = signed_in_or_fail()?;
     let Confirmed::Passkey(keys) = Confirmed::with(None).await? else { return Err(Error::Decryption) };
-    let account = remove_password(&*store_of(app)?, &WebCrypto, &username, &keys, recovery_key).await?;
+    let account = remove_password(&*store_of(app)?, &WebCrypto, &username, &keys).await?;
+    store_setting(SAVE_KEY_KEY, &username);
     remember(account).await;
     Ok(())
 }

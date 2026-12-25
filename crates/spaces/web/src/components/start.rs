@@ -20,7 +20,7 @@ use super::settings::recovery_key_view;
 use super::switcher::space_name;
 use crate::account::{
     Recovery, add_space, check_recovery, create_with_passkey, recover_by_passkey, recover_with, sign_in_by_name, sign_in_by_passkey, sign_in_with,
-    signed_in_user, token_owner, usernames,
+    signed_in_user, token_owner, usernames, ways_of,
 };
 use crate::browser::{can_share, copy_to_clipboard, hub_url, now_iso, share};
 use crate::config::app;
@@ -199,6 +199,10 @@ fn account_form(on_signed_in: Callback<String>) -> impl IntoView {
     let recovery_key = RwSignal::new(String::new());
     // Recovering an older account that has a password sets a new one, where a passkey is not possible or wanted.
     let by_password = RwSignal::new(!passkey::supported());
+    // Signing in asks for a passkey; the fields for the password only show once that failed or was not wanted.
+    let typed = RwSignal::new(!passkey::supported());
+    // What the account of this device's token has: a password, passkeys.
+    let has = RwSignal::new((true, true));
     // The recovery key was right: the next tap makes the passkey.
     let proven = RwSignal::new(None::<Recovery>);
     let taken = RwSignal::new(Vec::<String>::new());
@@ -209,6 +213,10 @@ fn account_form(on_signed_in: Callback<String>) -> impl IntoView {
     spawn_local(async move {
         match token_owner().await {
             Ok(Some(name)) => {
+                if let Ok((password, passkeys)) = ways_of(&name).await {
+                    has.try_set((password, passkeys));
+                    typed.try_update(|t| *t = password && (*t || !passkeys));
+                }
                 username.try_set(name.clone());
                 owner.try_set(Some(name));
                 mode.try_set(Mode::SignIn);
@@ -237,7 +245,7 @@ fn account_form(on_signed_in: Callback<String>) -> impl IntoView {
     let ready = move || match mode.get() {
         Mode::Checking => false,
         Mode::Create => passkey::supported() && !username.with(|u| u.trim().is_empty()) && !is_taken(),
-        Mode::SignIn => !username.with(|u| u.trim().is_empty()) && !password.with(String::is_empty),
+        Mode::SignIn => !typed.get() || (!username.with(|u| u.trim().is_empty()) && !password.with(String::is_empty)),
         Mode::Recover => {
             !username.with(|u| u.trim().is_empty())
                 && !recovery_key.with(|k| k.trim().is_empty())
@@ -247,9 +255,31 @@ fn account_form(on_signed_in: Callback<String>) -> impl IntoView {
     let creating = move || mode.get() == Mode::Create;
     let recovering = move || mode.get() == Mode::Recover;
     let new_password = move || recovering() && by_password.get();
+    let sign_in_passkey = move || {
+        if busy.get_untracked() {
+            return;
+        }
+        busy.set(true);
+        error.set(None);
+        spawn_local(async move {
+            let result = sign_in_by_passkey().await;
+            busy.try_set(false);
+            match result {
+                Ok(user) => on_signed_in.run(user),
+                Err(e) => {
+                    error.try_set(Some(e.to_string()));
+                    typed.try_set(has.get_untracked().0);
+                }
+            }
+        });
+    };
     let submit = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
         if !ready() || busy.get_untracked() {
+            return;
+        }
+        if mode.get_untracked() == Mode::SignIn && !typed.get_untracked() {
+            sign_in_passkey();
             return;
         }
         busy.set(true);
@@ -297,23 +327,6 @@ fn account_form(on_signed_in: Callback<String>) -> impl IntoView {
             }
         });
     };
-    let sign_in_passkey = move |_| {
-        if busy.get_untracked() {
-            return;
-        }
-        busy.set(true);
-        error.set(None);
-        spawn_local(async move {
-            let result = sign_in_by_passkey().await;
-            busy.try_set(false);
-            match result {
-                Ok(user) => on_signed_in.run(user),
-                Err(e) => {
-                    error.try_set(Some(e.to_string()));
-                }
-            }
-        });
-    };
     let switch = move |_| {
         error.set(None);
         mode.update(|m| *m = if *m == Mode::SignIn { Mode::Create } else { Mode::SignIn });
@@ -343,8 +356,8 @@ fn account_form(on_signed_in: Callback<String>) -> impl IntoView {
             neuen Passkey an. Du findest den Schlüssel dort, wo du ihn aufgeschrieben hast."
             .to_owned(),
         Mode::SignIn => match owner.get() {
-            Some(name) => format!("Dein Zugang gehört zum Konto «{name}». Melde dich mit Passwort oder Passkey an."),
-            None => "Mit Benutzername und Passwort deines Kontos, oder mit deinem Passkey. Dieser Zugang wird dann Teil davon, \
+            Some(name) => format!("Dein Zugang gehört zum Konto «{name}». Melde dich damit an."),
+            None => "Melde dich mit deinem Konto an. Dieser Zugang wird dann Teil davon, \
                 z. B. ein neuer Link, weil der alte abgelaufen ist."
                 .to_owned(),
         },
@@ -358,7 +371,7 @@ fn account_form(on_signed_in: Callback<String>) -> impl IntoView {
                 _ => "Anmelden",
             }}</h2>
             <p class="muted">{intro}</p>
-            <label class="field" hidden=move || checking() || (owner.with(Option::is_some) && !recovering())>
+            <label class="field" hidden=move || checking() || (mode.get() == Mode::SignIn && !typed.get()) || (owner.with(Option::is_some) && !recovering())>
                 <span class="field__label">"Benutzername"</span>
                 <input autocomplete="username" autocapitalize="none" spellcheck="false"
                     maxlength=MAX_USERNAME.to_string() placeholder="z. B. anna"
@@ -377,7 +390,7 @@ fn account_form(on_signed_in: Callback<String>) -> impl IntoView {
                         prop:value=move || recovery_key.get() on:input=move |ev| { recovery_key.set(event_target_value(&ev)); proven.set(None); } />
                 </label>
             </Show>
-            <label class="field" hidden=move || checking() || creating() || (recovering() && !by_password.get())
+            <label class="field" hidden=move || checking() || creating() || (mode.get() == Mode::SignIn && !typed.get()) || (recovering() && !by_password.get())
                 class:field--invalid=move || new_password() && !password.with(String::is_empty) && too_short()>
                 <span class="field__label">{move || if recovering() { "Neues Passwort" } else { "Passwort" }}</span>
                 <input type="password" autocomplete=move || if new_password() { "new-password" } else { "current-password" }
@@ -417,8 +430,13 @@ fn account_form(on_signed_in: Callback<String>) -> impl IntoView {
                     }
                 }}
             </button>
-            <Show when=move || mode.get() == Mode::SignIn && passkey::supported()>
-                <button type="button" class="button" on:click=sign_in_passkey disabled=move || busy.get()>
+            <Show when=move || mode.get() == Mode::SignIn && !typed.get() && has.get().0>
+                <button type="button" class="link-button" on:click=move |_| { error.set(None); typed.set(true); }>
+                    "Mit Passwort anmelden"
+                </button>
+            </Show>
+            <Show when=move || mode.get() == Mode::SignIn && typed.get() && has.get().1 && passkey::supported()>
+                <button type="button" class="button" on:click=move |_| sign_in_passkey() disabled=move || busy.get()>
                     "Mit Passkey anmelden"
                 </button>
             </Show>
@@ -469,18 +487,41 @@ pub fn password_hint() -> &'static str {
      anmeldet, prüft die App, dass es schwer zu erraten ist."
 }
 
-/// Signing in on a browser without access link, with a passkey or with
-/// username and password alone. `on_signed_in` gets the username.
+/// Signing in on a browser without access link, with a passkey. The fields
+/// for username and password only show once that failed or was not wanted. `on_signed_in` gets the username.
 #[component]
 pub fn NameSignIn(#[prop(into)] on_signed_in: Callback<String>) -> impl IntoView {
     let username = RwSignal::new(String::new());
     let password = RwSignal::new(String::new());
     let busy = RwSignal::new(false);
     let error = RwSignal::new(None::<String>);
-    let ready = move || !username.with(|u| u.trim().is_empty()) && !password.with(String::is_empty);
+    let typed = RwSignal::new(!passkey::supported());
+    let ready = move || !typed.get() || (!username.with(|u| u.trim().is_empty()) && !password.with(String::is_empty));
+    let with_passkey = move || {
+        if busy.get_untracked() {
+            return;
+        }
+        busy.set(true);
+        error.set(None);
+        spawn_local(async move {
+            let result = sign_in_by_passkey().await;
+            busy.try_set(false);
+            match result {
+                Ok(user) => on_signed_in.run(user),
+                Err(e) => {
+                    error.try_set(Some(e.to_string()));
+                    typed.try_set(true);
+                }
+            }
+        });
+    };
     let submit = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
         if !ready() || busy.get_untracked() {
+            return;
+        }
+        if !typed.get_untracked() {
+            with_passkey();
             return;
         }
         busy.set(true);
@@ -497,34 +538,21 @@ pub fn NameSignIn(#[prop(into)] on_signed_in: Callback<String>) -> impl IntoView
             }
         });
     };
-    let with_passkey = move |_| {
-        if busy.get_untracked() {
-            return;
-        }
-        busy.set(true);
-        error.set(None);
-        spawn_local(async move {
-            let result = sign_in_by_passkey().await;
-            busy.try_set(false);
-            match result {
-                Ok(user) => on_signed_in.run(user),
-                Err(e) => {
-                    error.try_set(Some(e.to_string()));
-                }
-            }
-        });
-    };
     view! {
         <form class="card start-card setup" on:submit=submit>
             <h2>"Anmelden"</h2>
-            <p class="muted">"Mit Benutzername und Passwort deines Kontos, für alle Apps."</p>
-            <label class="field">
+            <p class="muted">{move || if typed.get() {
+                "Mit Benutzername und Passwort deines Kontos, für alle Apps."
+            } else {
+                "Mit deinem Passkey, für alle Apps."
+            }}</p>
+            <label class="field" hidden=move || !typed.get()>
                 <span class="field__label">"Benutzername"</span>
                 <input autocomplete="username" autocapitalize="none" spellcheck="false"
                     maxlength=MAX_USERNAME.to_string() placeholder="z. B. anna"
                     prop:value=move || username.get() on:input=move |ev| username.set(event_target_value(&ev)) />
             </label>
-            <label class="field">
+            <label class="field" hidden=move || !typed.get()>
                 <span class="field__label">"Passwort"</span>
                 <input type="password" autocomplete="current-password"
                     prop:value=move || password.get() on:input=move |ev| password.set(event_target_value(&ev)) />
@@ -533,9 +561,15 @@ pub fn NameSignIn(#[prop(into)] on_signed_in: Callback<String>) -> impl IntoView
                 {move || if busy.get() { "Einen Moment …" } else { "Anmelden" }}
             </button>
             {passkey::supported().then(|| view! {
-                <button type="button" class="button" on:click=with_passkey disabled=move || busy.get()>
-                    "Mit Passkey anmelden"
-                </button>
+                <Show when=move || typed.get() fallback=move || view! {
+                    <button type="button" class="link-button" on:click=move |_| { error.set(None); typed.set(true); }>
+                        "Mit Passwort anmelden"
+                    </button>
+                }>
+                    <button type="button" class="button" on:click=move |_| with_passkey() disabled=move || busy.get()>
+                        "Mit Passkey anmelden"
+                    </button>
+                </Show>
             })}
             <p class="muted">
                 "Noch kein Konto? Öffne den persönlichen Zugangslink, den du vom Admin bekommen hast. Hast du die App "
