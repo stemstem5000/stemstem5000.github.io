@@ -368,7 +368,7 @@ pub(super) fn save_key_view(key: String, done: Callback<()>) -> impl IntoView {
         <p class="muted">
             "Dein Passkey funktioniert, darum hat dein Konto jetzt kein Passwort mehr. Verlierst du deine Passkeys, kommst "
             "du nur mit diesem Wiederherstellungsschlüssel wieder hinein. Schreib ihn am besten auf Papier und gib ihn "
-            "niemandem. In den Einstellungen kannst du ihn wieder anzeigen."
+            "niemandem. Unter «Konto» kannst du ihn wieder anzeigen."
         </p>
         {recovery_key_view(key)}
         <div>

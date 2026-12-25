@@ -18,9 +18,8 @@ pub const NEWS: &[News] = &[
         date: "2026-12-25",
         app: "Alle Apps",
         title: "Oben rechts siehst du, wer angemeldet ist",
-        text: "Statt des Zahnrads steht dort jetzt dein Profilbild oder dein Anfangsbuchstabe. Tippst du darauf, kommst du zu den \
-               Einstellungen. Im Menü links sind sie nicht mehr doppelt, dafür führt dort das Home-Logo neben den \
-               anderen Apps zur Startseite aller Apps.",
+        text: "Dort steht dein Profilbild oder dein Anfangsbuchstabe. Tippst du darauf, kommst du zu deinem Konto. Im Menü \
+               links führt das Home-Logo neben den anderen Apps zur Startseite aller Apps.",
     },
     News {
         date: "2026-12-25",
@@ -40,7 +39,7 @@ pub const NEWS: &[News] = &[
         date: "2026-12-25",
         app: "Alle Apps",
         title: "Dein Profilbild",
-        text: "In den Einstellungen unter «Konto» kannst du ein Bild von dir wählen. Es steht dann neben deinem Namen in der \
+        text: "Unter «Konto» kannst du ein Bild von dir wählen. Es steht dann neben deinem Namen in der \
                Liste, wer dabei ist. Sehen können es nur Leute, mit denen du etwas teilst. Ohne Bild steht dort dein \
                Anfangsbuchstabe.",
     },
@@ -48,9 +47,8 @@ pub const NEWS: &[News] = &[
         date: "2026-12-25",
         app: "Alle Apps",
         title: "«Mehr» ist jetzt in den Einstellungen",
-        text: "Leute einladen, umbenennen, Kopie herunterladen oder löschen findest du jetzt oben rechts in der App bei deinem Bild. Die \
-               Einstellungen sind geteilt: links das, was gerade offen ist, zum Beispiel dein Budget, rechts dein Konto. \
-               Unten bleiben nur noch die Reiter mit deinem Inhalt.",
+        text: "Leute einladen, umbenennen, Kopie herunterladen oder löschen findest du jetzt beim Zahnrad oben neben dem \
+               Namen, zum Beispiel neben deinem Budget. Unten bleiben nur noch die Reiter mit deinem Inhalt.",
     },
     News {
         date: "2026-12-25",

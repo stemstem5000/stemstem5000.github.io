@@ -571,7 +571,7 @@ fn account_form(on_signed_in: Callback<String>) -> impl IntoView {
                 <p class="muted">
                     "Dein Konto ist angelegt. Verlierst du deinen Passkey, kommst du nur mit diesem "
                     "Wiederherstellungsschlüssel wieder hinein. Schreib ihn am besten auf Papier und gib ihn niemandem. "
-                    "In den Einstellungen kannst du ihn wieder anzeigen."
+                    "Unter «Konto» kannst du ihn wieder anzeigen."
                 </p>
                 {recovery_key_view(key)}
                 <div>
@@ -686,14 +686,14 @@ pub fn NameSignIn(#[prop(into)] on_signed_in: Callback<String>) -> impl IntoView
     }
 }
 
-/// For the right of a header: who is signed in, as the way to the settings
+/// For the right of a header: who is signed in, as the way to the account
 /// (also where to sign out). A gear without an account.
 #[component]
 pub fn AccountLink() -> impl IntoView {
     let user = use_context::<Spaces>().map(|s| s.user).unwrap_or_else(|| RwSignal::new(signed_in_user()));
     move || match user.get() {
         Some(user) => {
-            let hint = format!("Angemeldet als {user}, Einstellungen öffnen");
+            let hint = format!("Angemeldet als {user}, Konto öffnen");
             view! {
                 <a class="account-link" href=SETTINGS_HASH aria-label=hint.clone() title=hint>
                     <span class="account-link__name">{user.clone()}</span>

@@ -87,8 +87,8 @@ pub const TOPICS: &[Topic] = &[
                     "Du bekommst deinen persönlichen Zugangslink zurück. Er gilt für alle Apps.",
                     "Öffne ihn, wähl einen Benutzernamen und leg einen Passkey an: Damit meldest du dich auf jedem Gerät \
                      an, mit Face ID, Fingerabdruck oder PIN. Du brauchst dafür einen aktuellen Browser.",
-                    "Schreib deinen Wiederherstellungsschlüssel auf und bewahre ihn sicher auf. Du findest ihn auch in \
-                     den Einstellungen (dein Bild oben rechts).",
+                    "Schreib deinen Wiederherstellungsschlüssel auf und bewahre ihn sicher auf. Du findest ihn auch \
+                     unter «Konto» (dein Bild oben rechts).",
                 ],
             ),
             text(
@@ -101,7 +101,7 @@ pub const TOPICS: &[Topic] = &[
                 "Mit einem Passkey meldest du dich mit Face ID, Fingerabdruck oder PIN an, ohne etwas einzutippen. \
                  Er liegt dort, wo dein Gerät Passkeys aufbewahrt, z. B. in Apple Passwörter oder im Google \
                  Passwortmanager, und ist auf allen Geräten da, die denselben Speicherort benutzen. Nicht jeder \
-                 eignet sich, die App sagt es dir beim Erstellen. Weitere Passkeys fügst du in den Einstellungen \
+                 eignet sich, die App sagt es dir beim Erstellen. Weitere Passkeys fügst du unter «Konto» \
                  hinzu, z. B. für ein Gerät einer anderen Marke.",
             ),
             text(
@@ -112,14 +112,14 @@ pub const TOPICS: &[Topic] = &[
             ),
             text(
                 "Dein Konto hat noch ein Passwort?",
-                "Das ist nur bei älteren Konten so. Füg in den Einstellungen einen Passkey hinzu. Nach der dritten \
+                "Das ist nur bei älteren Konten so. Füg unter «Konto» einen Passkey hinzu. Nach der dritten \
                  Anmeldung damit entfernt die App das Passwort und zeigt dir den Wiederherstellungsschlüssel zum \
                  Aufschreiben. Bis dahin kannst du dich auch mit Benutzername und Passwort anmelden.",
             ),
             text(
                 EXPIRY_HEADING,
-                "Dein Zugang hat ein Ablaufdatum. Du siehst es in den Einstellungen unter «Konto», und die App erinnert dich 30 \
-                 Tage vorher. Den neuen Link vom Admin fügst du auf der Startseite oder in den Einstellungen ein; im \
+                "Dein Zugang hat ein Ablaufdatum. Du siehst es unter «Konto», und die App erinnert dich 30 \
+                 Tage vorher. Den neuen Link vom Admin fügst du auf der Startseite oder unter «Konto» ein; im \
                  gleichen Konto geht es weiter.",
             ),
         ],
@@ -142,7 +142,7 @@ pub const TOPICS: &[Topic] = &[
             text(
                 "Oder nur auf deinem Gerät",
                 "Ohne Konto arbeitet jede App mit einer Datei, die du selbst öffnest und speicherst. Dann wird nichts \
-                 hochgeladen. Mit Konto stellst du eine App dafür in den Einstellungen (dein Bild oben rechts) auf lokal.",
+                 hochgeladen. Mit Konto stellst du eine App dafür unter «Konto» (dein Bild oben rechts) auf lokal.",
             ),
             text(
                 "Ohne Internet",
@@ -228,7 +228,7 @@ pub const TOPICS: &[Topic] = &[
         blocks: &[
             text(
                 "Einladen",
-                "In den Einstellungen der App (dein Bild oben) gibst du den Benutzernamen ein. Die andere Person sieht die Einladung auf \
+                "In den Einstellungen (Zahnrad oben neben dem Namen) gibst du den Benutzernamen ein. Die andere Person sieht die Einladung auf \
                  der Startseite und in der App und nimmt sie an oder lehnt ab. Sie braucht einen eigenen Zugang und \
                  ein Konto. Bis sie angenommen hat, kannst du die Einladung zurückziehen.",
             ),
@@ -239,7 +239,7 @@ pub const TOPICS: &[Topic] = &[
             ),
             text(
                 "Jemanden ausschliessen",
-                "In den Einstellungen der App steht, wer dabei ist, mit «Entfernen» daneben. Alle anderen bleiben dabei und merken \
+                "In den Einstellungen (Zahnrad oben) steht, wer dabei ist, mit «Entfernen» daneben. Alle anderen bleiben dabei und merken \
                  nichts. Entfernen können alle, die dabei sind.",
             ),
         ],

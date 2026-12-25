@@ -58,7 +58,10 @@ pub fn use_mode(spaces: Spaces) -> Signal<AppMode> {
 }
 
 /// The pages of the account, in the hub and in every app (see `components::account_pages`).
+/// The account and how the app works on this device.
 pub const SETTINGS_HASH: &str = "#einstellungen";
+/// The settings of the open space.
+pub const SPACE_HASH: &str = "#bereich";
 pub const SIGN_IN_HASH: &str = "#anmelden";
 pub const REQUEST_HASH: &str = "#zugang";
 
@@ -98,10 +101,10 @@ pub fn ModeNote(spaces: Spaces, #[prop(into)] mode: Signal<AppMode>) -> impl Int
             view! {
                 <p class="muted mode-note">
                     {move || match mode.get() {
-                        AppMode::Online => "Lieber mit einer Datei auf diesem Gerät arbeiten? Stell die App in den ",
-                        AppMode::Local => "Diese App arbeitet lokal, nur mit Dateien auf diesem Gerät. Stell sie in den ",
+                        AppMode::Online => "Lieber mit einer Datei auf diesem Gerät arbeiten? Stell die App unter ",
+                        AppMode::Local => "Diese App arbeitet lokal, nur mit Dateien auf diesem Gerät. Stell sie unter ",
                     }}
-                    <a href=SETTINGS_HASH>"Einstellungen"</a>
+                    <a href=SETTINGS_HASH>"Konto"</a>
                     {move || match mode.get() {
                         AppMode::Online => " auf lokal.",
                         AppMode::Local => " auf online, um sie auf allen Geräten oder mit anderen zu nutzen.",

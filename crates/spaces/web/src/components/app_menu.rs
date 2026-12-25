@@ -1,15 +1,18 @@
 //! The button at the left of every app's header: the app's icon and what is
 //! open. Its menu switches between the spaces, leads to the start page, and to
-//! home and the other apps unless this one is installed on its own. The
-//! settings are at the right of the header (`start::AccountLink`).
+//! home and the other apps unless this one is installed on its own. The gear
+//! beside it opens the settings of the open space; the account is at the right
+//! of the header (`start::AccountLink`).
 
 use leptos::prelude::*;
 use spaces_core::app::ALL_APPS;
 
+use super::account_pages::SpaceSettings;
+use super::start::gear_icon;
 use super::switcher::{SpaceNav, space_name};
 use crate::config::app;
 use crate::launch::{go_to_hub, is_alone, switch_to};
-use crate::mode::is_online;
+use crate::mode::{SPACE_HASH, is_online};
 
 /// Whether a click asks for a new tab or window; the browser handles that.
 fn opens_elsewhere(ev: &leptos::ev::MouseEvent) -> bool {
@@ -113,6 +116,10 @@ pub fn AppMenu(
             || !is_alone()
             || (is_online() && nav.is_some_and(|nav| nav.list.with(|l| !l.spaces.is_empty())))
     };
+    // Only what is open here has settings, and only online.
+    let settings = use_context::<SpaceSettings>().filter(|_| spaces && on_start.is_some());
+    let has_settings = move || settings.is_some_and(|s| s.view.with(Option::is_some));
+    let settings_label = move || format!("Einstellungen von «{}»", name());
     let panel = move || {
         open.get().then(|| {
             view! {
@@ -147,6 +154,9 @@ pub fn AppMenu(
                     <Show when=has_items><span class="app-menu__arrow" aria-hidden="true">"▾"</span></Show>
                 </button>
             </h1>
+            <Show when=has_settings>
+                <a class="app-menu__settings" href=SPACE_HASH aria-label=settings_label title=settings_label>{gear_icon()}</a>
+            </Show>
             {panel}
         </div>
     }

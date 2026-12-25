@@ -76,7 +76,7 @@ fn FileCopy(editor: SpaceEditor<FinancialPlan>) -> impl IntoView {
     let chosen = take_over_file(editor, error);
     option_row(
         "Datei",
-        "Lädt den Finanzplan als unverschlüsselte Datei herunter. Sie lässt sich öffnen, wenn die App in den Einstellungen auf «Lokal» steht. Umgekehrt übernimmt «Datei übernehmen» einen Plan aus einer Datei hierher.",
+        "Lädt den Finanzplan als unverschlüsselte Datei herunter. Sie lässt sich öffnen, wenn die App unter «Konto» auf «Lokal» steht. Umgekehrt übernimmt «Datei übernehmen» einen Plan aus einer Datei hierher.",
         view! {
             <button type="button" class="button" on:click=download>"Als Datei herunterladen"</button>
             <label class="button button--ghost file-button">

@@ -124,10 +124,10 @@ kommen damit an den Kontoschlüssel und bleiben angemeldet.
   Ablauf, danach, und wenn GitHub den Token ablehnt; in den Einstellungen immer, wenn es
   ein Ablaufdatum gibt. Wer einen Zugang ohne Ablauf hat, sieht nichts davon.
 - **Menü** (`components/app_menu.rs`): Das App-Symbol oben links wechselt zwischen den Bereichen, führt zur
-  Startseite der App, zu den Einstellungen und zu den anderen Apps. Einzeln installiert fehlen die anderen Apps
+  Startseite der App und zu den anderen Apps. Das Zahnrad daneben öffnet die Einstellungen des offenen Bereichs (`#bereich`). Einzeln installiert fehlen die anderen Apps
   (`launch.rs`: als App gestartet und in diesem Tab nie im Hub gewesen). «Home» im App-Menü geht im Verlauf zum Hub
   zurück oder ersetzt die App durch ihn, eine andere App ersetzt die offene: «Zurück» führt danach nicht wieder hinein.
-- **Einstellungen** (`#einstellungen`, im Hub und in jeder App selbst, `components/account_pages.rs`; ebenso
+- **Konto** (`#einstellungen`, oben rechts das Bild der Person, im Hub und in jeder App selbst, `components/account_pages.rs`; ebenso
   `#anmelden` und `#zugang`): Wiederherstellungsschlüssel anzeigen oder neu
   erzeugen, Passwort ändern, Benutzername ändern. Alles fragt nach dem Passwort. Ein neues
   Passwort lässt die anderen Geräte angemeldet (der Kontoschlüssel bleibt); ein neuer

@@ -107,13 +107,13 @@ fn expiry_notice() -> Option<String> {
     let (day, days) = expiring_access(&today)?;
     let date = format_day(&day);
     Some(if days < 0 {
-        format!("Dein Zugang ist am {date} abgelaufen. Bitte den Admin um einen neuen Zugangslink und füg ihn in den Einstellungen ein.")
+        format!("Dein Zugang ist am {date} abgelaufen. Bitte den Admin um einen neuen Zugangslink und füg ihn unter «Konto» ein.")
     } else if days == 0 {
-        "Dein Zugang läuft heute ab. Bitte den Admin um einen neuen Zugangslink und füg ihn in den Einstellungen ein.".to_owned()
+        "Dein Zugang läuft heute ab. Bitte den Admin um einen neuen Zugangslink und füg ihn unter «Konto» ein.".to_owned()
     } else {
         format!(
             "Dein Zugang läuft am {date} ab (in {days} Tagen). Bitte den Admin rechtzeitig um einen neuen \
-             Zugangslink und füg ihn in den Einstellungen ein."
+             Zugangslink und füg ihn unter «Konto» ein."
         )
     })
 }
@@ -130,8 +130,8 @@ pub fn option_row(title: &'static str, info: impl Into<String>, action: impl Int
     }
 }
 
-/// Puts the settings of the open space on the page of settings (see
-/// `account_pages::SettingsPage`), as long as the space is open: who shares
+/// Offers the settings of the open space for their page (see
+/// `account_pages::SpaceSettings`), as long as the space is open: who shares
 /// it, and the space itself, with `extras`, the lines of the app.
 pub fn offer_space_settings<D: Doc>(
     editor: SpaceEditor<D>,
