@@ -166,15 +166,19 @@ pub fn rename_department(list: &mut ShoppingList, id: &str, name: &str) {
     }
 }
 
-/// Moves a department one place up (-1) or down (1): in this shop, or in the usual order.
+/// Moves a department by some places, up if negative; the ones between make room: in this shop, or in the usual order.
 pub fn move_department(list: &mut ShoppingList, shop: Option<&str>, id: &str, by: isize) {
     let mut order: Vec<String> = departments_in(list, shop).into_iter().map(|d| d.id).collect();
     let Some(from) = order.iter().position(|d| d == id) else { return };
     let Some(to) = from.checked_add_signed(by).filter(|to| *to < order.len()) else { return };
-    order.swap(from, to);
+    let moved = order.remove(from);
+    order.insert(to, moved);
     match shop.and_then(|shop| list.shops.iter_mut().find(|s| s.id == shop)) {
         Some(shop) => shop.order = order,
-        None => list.departments.swap(from, to),
+        None => {
+            let moved = list.departments.remove(from);
+            list.departments.insert(to, moved);
+        }
     }
 }
 

@@ -22,7 +22,7 @@ Die gemeinsame Einkaufsliste, in Rust als WebAssembly im Browser.
   änderbar unter «Läden»), ist schon abgewählt. Übernommene Gerichte sind markiert. Braucht ein Konto
   und Verbindung; Einkaufen liest nur und speichert in Kochen und Backen nichts.
 - **Kommentar** zu jedem Artikel («die grosse Packung»), unter «⋯».
-- **Abteilungen** in der Reihenfolge des Ladens, umbenennbar und verschiebbar. Wer einen Artikel in
+- **Abteilungen** in der Reihenfolge des Ladens, umbenennbar und durch Ziehen an den sechs Punkten verschiebbar. Wer einen Artikel in
   eine andere Abteilung nimmt, tut es für alle und dauerhaft.
 - **Läden** (Migros, Apotheke, Bäckerei, Baumarkt …), angelegt im Tab «Läden». Ein *Supermarkt* hat alles, mit eigener
   Reihenfolge der Abteilungen; jeder andere Laden nur die Artikel, die ihm unter «⋯» zugeteilt sind. Sie stehen auf der

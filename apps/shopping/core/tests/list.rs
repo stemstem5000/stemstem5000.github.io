@@ -137,6 +137,17 @@ fn the_list_follows_the_order_of_the_shop() {
     assert_eq!(order(&list), ["bread 1", "produce 2", "drinks 1"]);
     move_department(&mut list, None, "bread", -1);
     assert_eq!(order(&list), ["bread 1", "produce 2", "drinks 1"]);
+    // Over several places the others keep their order, in a shop as well.
+    let usual = department_ids(&create_empty_list()).into_iter().map(str::to_owned).collect::<Vec<_>>();
+    let mut far = create_empty_list();
+    add_shop(&mut far, "Coop", "c".into());
+    for shop in [None, Some("c")] {
+        move_department(&mut far, shop, &usual[0], 3);
+        let ids: Vec<String> = departments_in(&far, shop).into_iter().map(|d| d.id).collect();
+        assert_eq!(ids[..5], [&usual[1], &usual[2], &usual[3], &usual[0], &usual[4]].map(String::clone));
+        move_department(&mut far, shop, &usual[0], -3);
+        assert_eq!(departments_in(&far, shop).into_iter().map(|d| d.id).collect::<Vec<_>>(), usual);
+    }
     add_department(&mut list, "Metzger", "x".into());
     assert_eq!(department_ids(&list).iter().rev().take(2).collect::<Vec<_>>(), [&OTHER, &"x"]);
 }

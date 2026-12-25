@@ -6,6 +6,7 @@ use einkaufen_core::{
     short_day, suggested_shops,
 };
 use leptos::prelude::*;
+use spaces_web::components::reorder::DragHandle;
 use spaces_web::components::sheet::sheet;
 
 use super::parts::ShopChoice;
@@ -21,25 +22,19 @@ fn DepartmentRow(id: String, order: Memo<Vec<String>>) -> impl IntoView {
             .with(|l| l.departments.iter().find(|d| id.with_value(|id| d.id == *id)).map(|d| d.name.clone()))
             .unwrap_or_default()
     });
-    let is_at = move |last: bool| {
-        order.with(|ids| {
-            let end = if last { ids.last() } else { ids.first() };
-            end.is_some_and(|end| id.with_value(|id| end == id))
-        })
-    };
+    let place = Signal::derive(move || {
+        order.with(|ids| (id.with_value(|id| ids.iter().position(|o| o == id)).unwrap_or(0), ids.len()))
+    });
     let step = move |by: isize| {
         let shop = untrack(|| ctx.supermarket());
         ctx.edit(|list| id.with_value(|id| move_department(list, shop.as_deref(), id, by)));
     };
     let removable = id.with_value(|id| id != OTHER);
     view! {
-        <li class="department-row">
+        <li class="department-row" data-sortable="">
             <input aria-label="Name der Abteilung" maxlength="100" prop:value=move || name.get()
                 on:input=move |ev| ctx.edit(|list| id.with_value(|id| rename_department(list, id, &event_target_value(&ev)))) />
-            <button type="button" class="button button--icon" aria-label=move || format!("{} nach oben", name.get())
-                disabled=move || is_at(false) on:click=move |_| step(-1)>"↑"</button>
-            <button type="button" class="button button--icon" aria-label=move || format!("{} nach unten", name.get())
-                disabled=move || is_at(true) on:click=move |_| step(1)>"↓"</button>
+            <DragHandle name place on_move=step />
             <button type="button" class="button button--icon button--ghost button--danger" class:department-row__fixed=!removable
                 aria-label=move || format!("{} entfernen", name.get()) disabled=!removable
                 on:click=move |_| ctx.edit(|list| id.with_value(|id| remove_department(list, id)))>"✕"</button>
