@@ -125,6 +125,27 @@ fn year_is_over_once_the_calendar_year_has_passed() {
 }
 
 #[test]
+fn a_year_can_be_closed_from_its_last_day_on() {
+    let mut plan = test_plan();
+    let last_day = CalendarDate::new(2026, 12, 31);
+    assert_eq!(year_to_close(&plan, CalendarDate::new(2026, 12, 30)), None);
+    assert_eq!(year_to_close(&plan, last_day), Some(2026));
+    assert_eq!(year_to_close(&create_empty_plan(2026), last_day), None);
+    assert_eq!(year_to_close(&plan, CalendarDate::new(2027, 1, 1)), Some(2026));
+    assert_eq!(year_to_close(&plan, CalendarDate::new(2028, 2, 1)), Some(2026));
+    // Closed on the last day, the plan is a day ahead of the calendar: nothing is wrong with that.
+    close_year(&mut plan);
+    assert_eq!(year_to_close(&plan, last_day), None);
+    let year_fits = |today| {
+        let checks = evaluate_plan(&plan, today).checks;
+        checks.iter().find(|c| c.id == "current-year-matches-date").unwrap().passed
+    };
+    assert!(year_fits(last_day));
+    assert!(year_fits(CalendarDate::new(2027, 1, 1)));
+    assert!(!year_fits(CalendarDate::new(2026, 12, 30)));
+}
+
+#[test]
 fn reports_pillar3a_payments_above_the_yearly_maximum() {
     let mut plan = create_empty_plan(2026);
     assert_eq!(plan.pillar3a_max_yearly(), 7258.0);

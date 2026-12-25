@@ -16,6 +16,13 @@ pub struct News {
 pub const NEWS: &[News] = &[
     News {
         date: "2026-12-25",
+        app: "Finanzen",
+        title: "Jahr abschliessen ab dem 31. Dezember",
+        text: "Am letzten Tag des Jahres schlägt dir Finanzen vor, das Jahr abzuschliessen: Du trägst die Stände vom 31.12. \
+               ein, danach rechnet der Plan mit dem neuen Jahr weiter. Der Vorschlag bleibt stehen, bis du Zeit dafür hast.",
+    },
+    News {
+        date: "2026-12-25",
         app: "Alle Apps",
         title: "Dein Profilbild",
         text: "In den Einstellungen unter «Konto» kannst du ein Bild von dir wählen. Es steht dann neben deinem Namen in der \

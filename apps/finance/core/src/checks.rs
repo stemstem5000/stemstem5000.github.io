@@ -52,7 +52,7 @@ fn year_check(plan: &FinancialPlan, as_of: CalendarDate) -> CheckResult {
         id: "current-year-matches-date",
         kind: CheckKind::Integrity,
         label: "Aktuelles Jahr entspricht heutigem Datum",
-        passed: plan_year == as_of.year,
+        passed: as_of.is_plan_year(plan_year),
         detail: format!("Plan: {plan_year}, heute: {}", as_of.year),
     }
 }

@@ -11,7 +11,7 @@ use leptos::prelude::*;
 use super::info::Info;
 use super::modal::Modal;
 use super::wealth_chart::asset_color;
-use crate::browser::{format_amount, format_chf, format_percent, format_signed_amount, format_whole_percent};
+use crate::browser::{format_amount, format_chf, format_percent, format_signed_amount, format_whole_percent, today};
 
 /// How the parts of the pension compare with the need: a bar with AHV + PK and the
 /// pension from own wealth, a marker at the need and, if short, the gap hatched.
@@ -368,7 +368,7 @@ pub fn ChecksPanel(
     /// Leads to the input of an issue, by its path.
     #[prop(into)]
     on_show_issue: Callback<String>,
-    /// The plan's year if it is over and should be closed.
+    /// The plan's year if it can be closed: on its last day and after it.
     #[prop(into)]
     year_over: Signal<Option<i32>>,
     /// Opens the year-end closing.
@@ -379,7 +379,7 @@ pub fn ChecksPanel(
         let issues = issues.get();
         let year_over = year_over.get();
         // The pension gap is a result, not a fault: it has its own card (PensionStatus).
-        // A year that is over gets its own line with the way out, below.
+        // A year that is over is nothing wrong either: it gets a card with the way on.
         let failed: Vec<_> = checks
             .get()
             .into_iter()
@@ -387,23 +387,20 @@ pub fn ChecksPanel(
             .filter(|check| !(year_over.is_some() && check.id == "current-year-matches-date"))
             .collect();
         let closing = year_over.map(|year| view! {
-            <li class="check">
-                <StatusIcon passed=false />
-                <span class="stack stack--tight">
-                    <span>
-                        <strong>"Das Jahr " {year} " ist vorbei."</strong>
-                        " Schliesse es ab: Du trägst die Stände am 31.12." {year} " ein, danach rechnet der Plan ab "
-                        {year + 1} " weiter."
-                    </span>
-                    <span>
-                        <button type="button" class="button button--primary" on:click=move |_| on_close_year.run(())>
-                            "Jahr " {year} " abschliessen …"
-                        </button>
-                    </span>
-                </span>
-            </li>
+            <section class="card stack" role="status">
+                <h2>"Das Jahr " {year} {if year == today().year { " endet heute" } else { " ist vorbei" }}</h2>
+                <p class="muted">
+                    "Schliesse es ab: Du trägst die Stände am 31.12." {year} " ein, danach rechnet der Plan ab "
+                    {year + 1} " weiter. Hast du die Zahlen noch nicht, hat es Zeit."
+                </p>
+                <div>
+                    <button type="button" class="button button--primary" on:click=move |_| on_close_year.run(())>
+                        "Jahr " {year} " abschliessen …"
+                    </button>
+                </div>
+            </section>
         });
-        (!issues.is_empty() || !failed.is_empty() || closing.is_some()).then(|| view! {
+        let problems = (!issues.is_empty() || !failed.is_empty()).then(|| view! {
             <section class="card checks-notice" role="status">
                 <h2>"Bitte prüfen"</h2>
                 {(!issues.is_empty()).then(|| view! {
@@ -423,7 +420,6 @@ pub fn ChecksPanel(
                             </span>
                         </li>
                     }).collect_view()}
-                    {closing}
                     {failed.into_iter().map(|check| view! {
                         <li class="check">
                             <StatusIcon passed=false />
@@ -432,7 +428,8 @@ pub fn ChecksPanel(
                     }).collect_view()}
                 </ul>
             </section>
-        })
+        });
+        view! { {closing} {problems} }
     }
 }
 

@@ -258,3 +258,11 @@ pub fn close_year(plan: &mut FinancialPlan) {
 pub fn year_is_over(plan: &FinancialPlan, today: CalendarDate) -> bool {
     plan.assumptions.current_year() < today.year
 }
+
+/// The plan's year if it is time to close it: from its last day on. A plan
+/// without any balance, just begun on that day, has nothing to close yet.
+pub fn year_to_close(plan: &FinancialPlan, today: CalendarDate) -> Option<i32> {
+    let year = plan.assumptions.current_year();
+    let ends_today = year == today.year && today.is_last_of_year() && plan.assets.iter().any(|a| a.balance != 0.0);
+    (year_is_over(plan, today) || ends_today).then_some(year)
+}

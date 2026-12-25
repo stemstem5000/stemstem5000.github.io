@@ -53,9 +53,9 @@ fn rate_text(rate: f64) -> String {
 #[component]
 fn CurrentYearInput(editor: PlanDraft) -> impl IntoView {
     let needed = Memo::new(move |_| {
-        let now = f64::from(today().year);
+        let now = today();
         let year = editor.draft.with(|p| p.assumptions.current_year);
-        year != now && year != now - 1.0
+        year.fract() != 0.0 || !(now.is_plan_year(year as i32) || year == f64::from(now.year - 1))
     });
     view! {
         <Show when=move || needed.get()>

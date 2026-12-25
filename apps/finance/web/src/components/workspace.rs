@@ -2,7 +2,7 @@
 
 use finanzapp_core::storage::{Revision, latest_revision};
 use finanzapp_core::{
-    Course, Scenario, describe_path, emergency_fund_id, scenario_course, year_is_over, yearly_growth,
+    Course, Scenario, describe_path, emergency_fund_id, scenario_course, year_to_close, yearly_growth,
 };
 use leptos::prelude::*;
 use spaces_web::components::app_menu::AppMenu;
@@ -72,8 +72,7 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
         })
     });
     let on_show_issue = Callback::new(move |path: String| plan.show_field.set(Some(path)));
-    let year_over =
-        Signal::derive(move || plan.draft.with(|p| year_is_over(p, today()).then(|| p.assumptions.current_year())));
+    let year_over = Signal::derive(move || plan.draft.with(|p| year_to_close(p, today())));
     let on_close_year = Callback::new(move |()| plan.closing_year.set(true));
     // The case shown, the same in all charts of the projection.
     let case = RwSignal::new(BASE);

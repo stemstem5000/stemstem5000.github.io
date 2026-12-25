@@ -435,4 +435,14 @@ impl CalendarDate {
     pub fn new(year: i32, month: u32, day: u32) -> Self {
         Self { year, month, day }
     }
+
+    pub fn is_last_of_year(self) -> bool {
+        self.month == 12 && self.day == 31
+    }
+
+    /// Whether a plan can be in this year today: on the last day of a year it
+    /// may be closed already, and the plan is in the next one.
+    pub fn is_plan_year(self, year: i32) -> bool {
+        year == self.year || (self.is_last_of_year() && year == self.year + 1)
+    }
 }

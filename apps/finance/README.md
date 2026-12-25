@@ -49,6 +49,7 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
   Alter Reserve und zählt nicht zum Vermögen, das die Rente zahlt.
   Annahmen zu Pensionierung, Lohn, Entnahmerate,
   Inflation und Renten. Die Historie vergangener Jahre mit «Jahr abschliessen» steht unter «Rendite»,
+  ab dem 31.12. schlägt ein Hinweis in allen Reitern den Abschluss vor;
   jedes Jahr als Text, bis man bei ihm «Bearbeiten» wählt.
   Das Pensionierungsjahr folgt aus dem Geburtsjahr (mit 65), bis jemand bei den Annahmen ein
   anderes einträgt; Pläne von früher behalten ihres.
