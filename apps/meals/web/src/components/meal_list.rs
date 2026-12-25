@@ -296,10 +296,9 @@ pub fn MealList(
                     <MealEditor id status
                         on_done=move || {
                             open.set(Some((done_id.clone(), Mode::View)));
-                            ctx.step_done();
                             if let Some(api) = api { api.publish_changes(&done_id); }
                         }
-                        on_removed=move || { open.set(None); ctx.step_done(); } />
+                        on_removed=move || { open.set(None) } />
                 }
                 .into_any()
             }

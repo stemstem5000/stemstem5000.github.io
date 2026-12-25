@@ -73,7 +73,7 @@ impl Editor {
 
         let latest = Memo::new(move |_| document.with(|d| latest_revision(d).clone()));
         let validation = Memo::new(move |_| draft.with(validate_budget));
-        let inputs = BudgetDraft::new(draft, validation, fallback, None);
+        let inputs = BudgetDraft::new(draft, validation, fallback);
         let is_dirty = Memo::new(move |_| draft.with(|budget| latest.with(|l| *budget != l.budget)));
         let has_unsaved_work = Memo::new(move |_| is_dirty.get() || !saved_to_file.get());
 

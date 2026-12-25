@@ -9,6 +9,8 @@ use std::time::Duration;
 
 use leptos::prelude::*;
 
+use crate::typing::is_text_field;
+
 /// Changes closer together than this are one step, unless a step was finished
 /// in between or there was a click or a move to another field.
 const GROUP_WINDOW_MS: f64 = 1500.0;
@@ -190,20 +192,11 @@ pub fn keep_mine<T: Clone>(_base: &T, mine: &T, _theirs: &T) -> T {
     mine.clone()
 }
 
-/// The two arrows for the header. `on_change` runs after an undo or redo
-/// (e.g. to save soon). Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z do the same, outside
+/// The two arrows for the header. Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z do the same, outside
 /// text fields (those have their own undo).
-pub fn history_buttons<T: Clone + PartialEq + Send + Sync + 'static>(
-    history: History<T>,
-    on_change: Option<Callback<()>>,
-) -> impl IntoView {
-    let done = move |did: bool| {
-        if let (true, Some(on_change)) = (did, on_change) {
-            on_change.run(());
-        }
-    };
+pub fn history_buttons<T: Clone + PartialEq + Send + Sync + 'static>(history: History<T>) -> impl IntoView {
     let keys = window_event_listener(leptos::ev::keydown, move |ev| {
-        if !(ev.meta_key() || ev.ctrl_key()) || ev.alt_key() || in_text_field(&ev) {
+        if !(ev.meta_key() || ev.ctrl_key()) || ev.alt_key() || is_text_field(ev.target()) {
             return;
         }
         let key = ev.key().to_lowercase();
@@ -211,13 +204,17 @@ pub fn history_buttons<T: Clone + PartialEq + Send + Sync + 'static>(
         let undo = key == "z" && !ev.shift_key();
         if undo || redo {
             ev.prevent_default();
-            done(if undo { history.undo() } else { history.redo() });
+            let _ = if undo { history.undo() } else { history.redo() };
         }
     });
     // A click or another field starts a new step; typing in one field stays one.
     let pointer = window_event_listener_untyped("pointerdown", move |_| history.seal_now());
     let focus = window_event_listener_untyped("focusin", move |_| history.seal_now());
+    // What a click, a choice or Enter changed is a step of its own.
+    let finished =
+        ["click", "change", "submit"].map(|name| window_event_listener_untyped(name, move |_| history.seal()));
     on_cleanup(move || {
+        finished.into_iter().for_each(|listener| listener.remove());
         keys.remove();
         pointer.remove();
         focus.remove();
@@ -225,31 +222,17 @@ pub fn history_buttons<T: Clone + PartialEq + Send + Sync + 'static>(
     view! {
         <span class="history" role="group" aria-label="Verlauf">
             <button type="button" class="history__button" title="Rückgängig" aria-label="Rückgängig"
-                disabled=move || !history.can_undo() on:click=move |_| done(history.undo())>
+                disabled=move || !history.can_undo() on:click=move |_| { history.undo(); }>
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
                 </svg>
             </button>
             <button type="button" class="history__button" title="Wiederholen" aria-label="Wiederholen"
-                disabled=move || !history.can_redo() on:click=move |_| done(history.redo())>
+                disabled=move || !history.can_redo() on:click=move |_| { history.redo(); }>
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="m15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
                 </svg>
             </button>
         </span>
     }
-}
-
-fn in_text_field(ev: &web_sys::KeyboardEvent) -> bool {
-    use wasm_bindgen::JsCast;
-    let Some(element) = ev.target().and_then(|t| t.dyn_into::<web_sys::Element>().ok()) else { return false };
-    let tag = element.tag_name().to_lowercase();
-    if tag == "textarea" || tag == "select" {
-        return true;
-    }
-    if tag == "input" {
-        let kind = element.get_attribute("type").unwrap_or_default().to_lowercase();
-        return !matches!(kind.as_str(), "checkbox" | "radio" | "button" | "submit" | "range" | "file");
-    }
-    element.get_attribute("contenteditable").is_some_and(|v| v != "false")
 }

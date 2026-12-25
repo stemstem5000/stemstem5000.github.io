@@ -199,7 +199,7 @@ pub fn TakeDialog(take: Take, #[prop(into)] on_close: Callback<()>) -> impl Into
         step.try_set(next);
     });
     let take_all = move |taken: Taken| {
-        ctx.edit_step(|list| taken.put_on(list));
+        ctx.edit(|list| taken.put_on(list));
         on_close.run(());
     };
     let back = choosing.then(|| Callback::new(move |()| step.set(Step::Choose(sources.get_value()))));

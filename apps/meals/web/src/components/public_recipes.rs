@@ -101,7 +101,7 @@ pub fn PublicRecipeList(
     let copy = move |entry: PublicEntry| {
         let recipe = entry.listed.public.recipe;
         let mut meal_id = String::new();
-        ctx.edit_step(|p| meal_id = import_recipe(p, &recipe, true));
+        ctx.edit(|p| meal_id = import_recipe(p, &recipe, true));
         open.set(None);
         on_taken.run(meal_id);
     };
@@ -266,7 +266,7 @@ fn PublicRecipeDetail(
         let entry = entry.clone();
         Callback::new(move |()| {
             let on = !favorite.get_untracked();
-            ctx.edit_step(|p| match here(p, &entry).map(|r| r.id.clone()) {
+            ctx.edit(|p| match here(p, &entry).map(|r| r.id.clone()) {
                 Some(id) => update_meal(p, &id, |r| r.set_favorite(on)),
                 None if !entry.own => {
                     import_recipe(p, &entry.listed.public.recipe, false);
@@ -342,7 +342,7 @@ pub fn SourceNote(#[prop(into)] meal: Signal<Option<Meal>>) -> impl IntoView {
                     meal.name
                 );
                 if confirm(&message) {
-                    ctx.edit_step(|p| detach_meal(p, &meal.id));
+                    ctx.edit(|p| detach_meal(p, &meal.id));
                 }
             }
         };
@@ -378,7 +378,7 @@ pub fn PublishPanel(#[prop(into)] meal: Signal<Option<Meal>>) -> impl IntoView {
         let Some(meal) = meal.get_untracked() else { return };
         run(Box::pin(async move {
             let published = api.publish(meal.clone()).await?;
-            ctx.edit_step(|p| update_meal(p, &meal.id, |m| m.published = Some(published)));
+            ctx.edit(|p| update_meal(p, &meal.id, |m| m.published = Some(published)));
             Ok(())
         }));
     };
@@ -393,7 +393,7 @@ pub fn PublishPanel(#[prop(into)] meal: Signal<Option<Meal>>) -> impl IntoView {
         }
         run(Box::pin(async move {
             api.withdraw(meal.clone()).await?;
-            ctx.edit_step(|p| update_meal(p, &meal.id, |m| m.published = None));
+            ctx.edit(|p| update_meal(p, &meal.id, |m| m.published = None));
             Ok(())
         }));
     };

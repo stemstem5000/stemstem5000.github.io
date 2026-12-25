@@ -88,7 +88,7 @@ pub fn ItemDialog(group: Group, #[prop(into)] on_close: Callback<()>) -> impl In
         }
         let group = group.get_value();
         let (name, quantity) = (name.get_untracked(), quantity.get_untracked());
-        ctx.edit_step(|list| {
+        ctx.edit(|list| {
             let note = note.get_untracked();
             if note.trim() != group.note {
                 set_note(list, &group.key, group.done, &note);
@@ -113,7 +113,7 @@ pub fn ItemDialog(group: Group, #[prop(into)] on_close: Callback<()>) -> impl In
     };
     let remove = move |_| {
         let group = group.get_value();
-        ctx.edit_step(|list| remove_group(list, &group.key, group.done));
+        ctx.edit(|list| remove_group(list, &group.key, group.done));
         on_close.run(());
     };
     let options = move || {

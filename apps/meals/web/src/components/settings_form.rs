@@ -57,7 +57,7 @@ pub fn SettingsForm() -> impl IntoView {
             format!("«{name}» entfernen?")
         };
         if confirm(&message) {
-            ctx.edit_step(|p| remove_slot(p, &slot_id));
+            ctx.edit(|p| remove_slot(p, &slot_id));
         }
     };
 
@@ -80,14 +80,14 @@ pub fn SettingsForm() -> impl IntoView {
                 <label class="field field--text" class:field--invalid=move || error().is_some()>
                     <span class="visually-hidden">"Name"</span>
                     <input prop:value=move || name.get() maxlength="100"
-                        on:input=move |ev| { let value = event_target_value(&ev); ctx.edit_step(|p| rename_slot(p, &rename_id, &value)); } />
+                        on:input=move |ev| { let value = event_target_value(&ev); ctx.edit(|p| rename_slot(p, &rename_id, &value)); } />
                     {move || error().map(|e| view! { <span class="field__error">{e}</span> })}
                 </label>
                 <span class="row-actions">
                     <button type="button" class="button button--ghost button--icon" aria-label="Nach oben" disabled=move || index.get() == 0
-                        on:click=move |_| ctx.edit_step(|p| move_slot(p, &up_id, -1))>"↑"</button>
+                        on:click=move |_| ctx.edit(|p| move_slot(p, &up_id, -1))>"↑"</button>
                     <button type="button" class="button button--ghost button--icon" aria-label="Nach unten" disabled=move || index.get() + 1 == count()
-                        on:click=move |_| ctx.edit_step(|p| move_slot(p, &down_id, 1))>"↓"</button>
+                        on:click=move |_| ctx.edit(|p| move_slot(p, &down_id, 1))>"↓"</button>
                     <button type="button" class="button button--ghost button--icon" aria-label=move || format!("{} entfernen", name.get())
                         disabled=move || count() == 1 on:click=move |_| remove(remove_id.clone(), name.get_untracked())>"✕"</button>
                 </span>
@@ -125,7 +125,7 @@ pub fn SettingsForm() -> impl IntoView {
                                 <select aria-label=format!("{} am {day_name}", slot.name) class:select--off=move || current.get().is_none()
                                     on:change=move |ev| {
                                         let effort = Effort::from_key(&event_target_value(&ev));
-                                        ctx.edit_step(|p| set_slot_rule(p, day, &slot_id, effort));
+                                        ctx.edit(|p| set_slot_rule(p, day, &slot_id, effort));
                                     }>
                                     <option value="" selected=move || current.get().is_none()>"– nicht planen –"</option>
                                     {options}
@@ -149,7 +149,7 @@ pub fn SettingsForm() -> impl IntoView {
                 <ul class="slots">
                     <For each=move || slots.with(|l| l.iter().map(|s| s.id.clone()).collect::<Vec<_>>()) key=|id| id.clone() children=slot_row />
                 </ul>
-                <button type="button" class="button" on:click=move |_| ctx.edit_step(add_slot)>"+ Mahlzeit hinzufügen"</button>
+                <button type="button" class="button" on:click=move |_| ctx.edit(add_slot)>"+ Mahlzeit hinzufügen"</button>
             </section>
 
             <section class="card">
@@ -179,11 +179,11 @@ pub fn SettingsForm() -> impl IntoView {
                     <DaysField label="Plan reicht (Tage)" max=MAX_HORIZON_DAYS error_path="settings.horizonDays"
                         info="Wie viele Tage ab heute der Plan zeigt und vorschlägt, z. B. 14 für zwei Wochen."
                         value=Signal::derive(move || ctx.plan.with(|p| p.settings.horizon_days))
-                        on_change=move |v| ctx.edit_step(|p| set_horizon_days(p, v)) />
+                        on_change=move |v| ctx.edit(|p| set_horizon_days(p, v)) />
                     <DaysField label="Frühestens wieder nach (Tagen)" max=MAX_REPEAT_DAYS error_path="settings.minRepeatDays"
                         info="Ein Gericht wird innerhalb dieser Anzahl Tage nicht nochmals vorgeschlagen."
                         value=Signal::derive(move || ctx.plan.with(|p| p.settings.min_repeat_days))
-                        on_change=move |v| ctx.edit_step(|p| set_min_repeat_days(p, v)) />
+                        on_change=move |v| ctx.edit(|p| set_min_repeat_days(p, v)) />
                 </div>
             </section>
         </div>

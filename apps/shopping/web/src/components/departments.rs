@@ -29,21 +29,20 @@ fn DepartmentRow(id: String, order: Memo<Vec<String>>) -> impl IntoView {
     };
     let step = move |by: isize| {
         let shop = untrack(|| ctx.supermarket());
-        ctx.edit_step(|list| id.with_value(|id| move_department(list, shop.as_deref(), id, by)));
+        ctx.edit(|list| id.with_value(|id| move_department(list, shop.as_deref(), id, by)));
     };
     let removable = id.with_value(|id| id != OTHER);
     view! {
         <li class="department-row">
             <input aria-label="Name der Abteilung" maxlength="100" prop:value=move || name.get()
-                on:input=move |ev| ctx.edit(|list| id.with_value(|id| rename_department(list, id, &event_target_value(&ev))))
-                on:change=move |_| ctx.step_done() />
+                on:input=move |ev| ctx.edit(|list| id.with_value(|id| rename_department(list, id, &event_target_value(&ev)))) />
             <button type="button" class="button button--icon" aria-label=move || format!("{} nach oben", name.get())
                 disabled=move || is_at(false) on:click=move |_| step(-1)>"↑"</button>
             <button type="button" class="button button--icon" aria-label=move || format!("{} nach unten", name.get())
                 disabled=move || is_at(true) on:click=move |_| step(1)>"↓"</button>
             <button type="button" class="button button--icon button--ghost button--danger" class:department-row__fixed=!removable
                 aria-label=move || format!("{} entfernen", name.get()) disabled=!removable
-                on:click=move |_| ctx.edit_step(|list| id.with_value(|id| remove_department(list, id)))>"✕"</button>
+                on:click=move |_| ctx.edit(|list| id.with_value(|id| remove_department(list, id)))>"✕"</button>
         </li>
     }
 }
@@ -66,7 +65,7 @@ fn KnownArticles() -> impl IntoView {
                     <li class="known__item">
                         {shown}
                         <button type="button" class="known__forget" aria-label=label
-                            on:click=move |_| ctx.edit_step(|list| forget_article(list, &name))>"✕"</button>
+                            on:click=move |_| ctx.edit(|list| forget_article(list, &name))>"✕"</button>
                     </li>
                 }
             })
@@ -108,7 +107,7 @@ fn Regulars() -> impl IntoView {
                     <li class="regular">
                         <span>{regular.name} " " <span class="muted">{detail}</span></span>
                         <button type="button" class="known__forget" aria-label=label
-                            on:click=move |_| ctx.edit_step(|list| set_rhythm(list, &name, Some(NEVER)))>"✕"</button>
+                            on:click=move |_| ctx.edit(|list| set_rhythm(list, &name, Some(NEVER)))>"✕"</button>
                     </li>
                 }
             })
@@ -140,15 +139,14 @@ fn ShopRow(id: String) -> impl IntoView {
     view! {
         <li class="department-row shop-row">
             <input aria-label="Name des Ladens" maxlength="100" prop:value=move || name.get()
-                on:input=move |ev| ctx.edit(|list| id.with_value(|id| rename_shop(list, id, &event_target_value(&ev))))
-                on:change=move |_| ctx.step_done() />
+                on:input=move |ev| ctx.edit(|list| id.with_value(|id| rename_shop(list, id, &event_target_value(&ev)))) />
             <button type="button" class="button button--icon button--ghost button--danger"
                 aria-label=move || format!("{} entfernen", name.get())
-                on:click=move |_| ctx.edit_step(|list| id.with_value(|id| remove_shop(list, id)))>"✕"</button>
+                on:click=move |_| ctx.edit(|list| id.with_value(|id| remove_shop(list, id)))>"✕"</button>
             <label class="checkbox">
                 <input type="checkbox" prop:checked=is_general on:change=move |ev| {
                     let special = !event_target_checked(&ev);
-                    ctx.edit_step(|list| id.with_value(|id| set_special(list, id, special)));
+                    ctx.edit(|list| id.with_value(|id| set_special(list, id, special)));
                 } />
                 "Supermarkt, hier gibt es alles"
             </label>
@@ -167,7 +165,7 @@ fn Shops() -> impl IntoView {
         let name = new_name.get_untracked();
         if !name.trim().is_empty() {
             let id = random_id();
-            ctx.edit_step(|list| add_shop(list, &name, id));
+            ctx.edit(|list| add_shop(list, &name, id));
             new_name.set(String::new());
         }
     };
@@ -175,7 +173,7 @@ fn Shops() -> impl IntoView {
     let suggestions = move || {
         let chips = suggested.get().into_iter().map(|name| {
             view! {
-                <button type="button" class="chip" on:click=move |_| ctx.edit_step(|list| add_shop(list, name, random_id()))>
+                <button type="button" class="chip" on:click=move |_| ctx.edit(|list| add_shop(list, name, random_id()))>
                     "+ " {name}
                 </button>
             }
@@ -212,7 +210,7 @@ fn Staples() -> impl IntoView {
         ev.prevent_default();
         let name = new_name.get_untracked().trim().to_owned();
         if !name.is_empty() {
-            ctx.edit_step(|list| set_staple(list, &name, true));
+            ctx.edit(|list| set_staple(list, &name, true));
             new_name.set(String::new());
         }
     };
@@ -227,7 +225,7 @@ fn Staples() -> impl IntoView {
                     <li class="known__item">
                         {shown}
                         <button type="button" class="known__forget" aria-label=label
-                            on:click=move |_| ctx.edit_step(|list| set_staple(list, &name, false))>"✕"</button>
+                            on:click=move |_| ctx.edit(|list| set_staple(list, &name, false))>"✕"</button>
                     </li>
                 }
             })
@@ -261,7 +259,7 @@ pub fn Departments() -> impl IntoView {
         ev.prevent_default();
         let name = new_name.get_untracked();
         if !name.trim().is_empty() {
-            ctx.edit_step(|list| add_department(list, &name, random_id()));
+            ctx.edit(|list| add_department(list, &name, random_id()));
             new_name.set(String::new());
         }
     };

@@ -99,7 +99,7 @@ pub fn SharedWorkspace(
     let fallback = opened.synced.document.clone();
     let starts_empty = fallback.incomes.is_empty();
     let inputs =
-        BudgetDraft::new(editor.draft, editor.validation, fallback, Some(Callback::new(move |()| editor.step_done())));
+        BudgetDraft::new(editor.draft, editor.validation, fallback);
     let tab = RwSignal::new(if starts_empty { Tab::Inputs } else { Tab::Overview });
     let has_issues = move || inputs.issues.with(|i| !i.is_empty());
     let wizard = RwSignal::new(false);

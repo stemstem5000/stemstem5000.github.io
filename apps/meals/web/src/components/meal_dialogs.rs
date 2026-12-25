@@ -87,7 +87,7 @@ pub fn MealDetail(
     };
     let favorite = Signal::derive(move || meal.with(|m| m.as_ref().is_some_and(Meal::is_favorite)));
     let meal_id = id.clone();
-    let toggle_favorite = move |()| ctx.edit_step(|p| update_meal(p, &id, |m| m.set_favorite(!m.is_favorite())));
+    let toggle_favorite = move |()| ctx.edit(|p| update_meal(p, &id, |m| m.set_favorite(!m.is_favorite())));
     // A memo, so the open dialog stays when something else changes.
     let has_ingredients = Memo::new(move |_| meal.with(|m| m.as_ref().is_some_and(|m| !m.ingredients.trim().is_empty())));
     let to_list = move || {

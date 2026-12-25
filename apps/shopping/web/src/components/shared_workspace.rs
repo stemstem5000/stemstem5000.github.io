@@ -37,7 +37,7 @@ pub fn SharedWorkspace(
 ) -> impl IntoView {
     let editor = opened.editor();
     let id = editor.space.with_value(|s| s.id.clone());
-    let ctx = ListCtx::new(editor.draft, editor.validation, Some(Callback::new(move |()| editor.step_done())), &id);
+    let ctx = ListCtx::new(editor.draft, editor.validation, &id);
 
     let look = move || {
         if is_visible() {

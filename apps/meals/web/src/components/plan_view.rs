@@ -49,7 +49,7 @@ struct Moves {
 
 impl Moves {
     fn swap(self, ctx: PlanCtx, source: SlotRef, target: SlotRef) {
-        ctx.edit_step(|p| swap_entries(p, &source, &target));
+        ctx.edit(|p| swap_entries(p, &source, &target));
         self.moving.set(None);
     }
 
@@ -62,7 +62,7 @@ impl Moves {
             ))),
             Some(next) => {
                 self.notice.set(None);
-                ctx.edit_step(|p| *p = next);
+                ctx.edit(|p| *p = next);
             }
         }
     }
@@ -121,7 +121,7 @@ fn SlotCell(date: IsoDate, slot_id: String, moves: Moves) -> impl IntoView {
 
     let pin = {
         let (date, slot_id) = (date.clone(), slot_id.clone());
-        move |_| ctx.edit_step(|p| toggle_pinned(p, &date, &slot_id))
+        move |_| ctx.edit(|p| toggle_pinned(p, &date, &slot_id))
     };
     let reroll = {
         let here = here.clone();
@@ -162,7 +162,7 @@ fn SlotCell(date: IsoDate, slot_id: String, moves: Moves) -> impl IntoView {
         let (date, slot_id) = (date.clone(), slot_id.clone());
         move |ev| {
             let content = content_of(&event_target_value(&ev));
-            ctx.edit_step(|p| set_entry(p, &date, &slot_id, content, true));
+            ctx.edit(|p| set_entry(p, &date, &slot_id, content, true));
         }
     };
     let value = {
@@ -425,7 +425,7 @@ pub fn PlanView(#[prop(into)] on_go_to_meals: Callback<()>) -> impl IntoView {
     let suggest = move |_| {
         let today = ctx.today.get_untracked();
         let seed = random_seed();
-        ctx.edit_step(|p| *p = suggest_plan(p, &today, seed));
+        ctx.edit(|p| *p = suggest_plan(p, &today, seed));
     };
 
     view! {

@@ -22,14 +22,14 @@ use crate::history::History;
 use crate::invites::{own_member, renewed_key};
 use crate::offline::{load_copy, store_copy};
 use crate::store::Store;
+use crate::typing::typing;
 use crate::web_crypto::WebCrypto;
 
+/// A change is saved this long after; several in a row become one save.
+const SAVE_DELAY: Duration = Duration::from_secs(5);
 /// Every save is a commit in the data repository, so typing must not save each
-/// pause. A finished step (closing a dialog, a click in the plan) is saved
-/// shortly after; anything else at the latest this long after the last change.
-const IDLE_SAVE_DELAY: Duration = Duration::from_secs(30);
-/// After a finished step; several clicks in a row become one save.
-const STEP_SAVE_DELAY: Duration = Duration::from_secs(5);
+/// pause: while someone is typing (see [`typing`]), this long after the last letter.
+const TYPING_SAVE_DELAY: Duration = Duration::from_secs(30);
 /// After a failed save, try again after this long.
 const RETRY_DELAY: Duration = Duration::from_secs(15);
 /// How often to look for changes made on other devices.
@@ -90,8 +90,6 @@ pub struct SpaceEditor<D: Doc> {
     /// The repository could not be reached the last time it was tried.
     pub offline: RwSignal<bool>,
     saving: RwSignal<bool>,
-    /// A finished step is waiting to be saved.
-    step_done: RwSignal<bool>,
     busy: StoredValue<bool>,
     pub store: StoredValue<Rc<Store>, LocalStorage>,
     pub space: StoredValue<Space<CryptoKey>, LocalStorage>,
@@ -145,7 +143,6 @@ impl<D: Doc> SpaceEditor<D> {
             notice: RwSignal::new(None),
             offline,
             saving,
-            step_done: RwSignal::new(false),
             busy: StoredValue::new(false),
             store: StoredValue::new_local(store),
             space: StoredValue::new_local(space),
@@ -170,7 +167,8 @@ impl<D: Doc> SpaceEditor<D> {
             });
         }
 
-        // Save automatically: soon after a finished step, otherwise once the edits have rested a while.
+        // Save automatically: soon, but not in the middle of typing.
+        let typing = typing();
         Effect::new(move |_| {
             draft.track();
             name.track();
@@ -179,10 +177,10 @@ impl<D: Doc> SpaceEditor<D> {
             }
             let delay = if error.with(Option::is_some) || offline.get() {
                 RETRY_DELAY
-            } else if editor.step_done.get() {
-                STEP_SAVE_DELAY
+            } else if typing.get() {
+                TYPING_SAVE_DELAY
             } else {
-                IDLE_SAVE_DELAY
+                SAVE_DELAY
             };
             if let Ok(handle) = set_timeout_with_handle(move || editor.save_now(), delay) {
                 on_cleanup(move || handle.clear());
@@ -236,30 +234,9 @@ impl<D: Doc> SpaceEditor<D> {
         self.member.with_value(|m| m.as_ref().and_then(|m| with_member(&synced.members, m)))
     }
 
-    /// A step is finished (dialog closed, click in the plan): save soon instead of waiting.
-    pub fn step_done(&self) {
-        self.step_done.set(true);
-        self.history.seal();
-    }
-
-    /// Takes back the newest edit; saved soon after.
-    pub fn undo(&self) {
-        if self.history.undo() {
-            self.step_done.set(true);
-        }
-    }
-
-    /// Does the edit undone last again; saved soon after.
-    pub fn redo(&self) {
-        if self.history.redo() {
-            self.step_done.set(true);
-        }
-    }
-
-    /// Makes another document (an older version, an imported file) the current one; it is saved right after.
+    /// Makes another document (an older version, an imported file) the current one; it is saved soon after.
     pub fn replace(&self, document: D) {
         self.draft.set(document);
-        self.step_done();
     }
 
     /// Keeps the encrypted copy on this device up to date: the state last
@@ -336,7 +313,6 @@ impl<D: Doc> SpaceEditor<D> {
         self.history.rebase(&document);
         self.draft.set(document);
         self.name.set(name);
-        self.step_done.set(true);
         self.notice.set(Some(Notice::Restored));
     }
 
@@ -353,7 +329,6 @@ impl<D: Doc> SpaceEditor<D> {
     /// Renames the space; saved soon after.
     pub fn rename(&self, name: &str) {
         self.name.set(name.trim().to_owned());
-        self.step_done.set(true);
     }
 
     /// The salt that names the space's key.
@@ -406,7 +381,6 @@ impl<D: Doc> SpaceEditor<D> {
                 if self.name.get_untracked().trim() == name {
                     self.name.set(result.synced.name.clone());
                 }
-                self.step_done.set(false);
                 // Keep edits made while saving: merge them onto what was saved.
                 let history = self.history;
                 self.draft.update(|current| {

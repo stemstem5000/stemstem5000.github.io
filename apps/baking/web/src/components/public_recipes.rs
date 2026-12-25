@@ -104,7 +104,7 @@ pub fn PublicRecipeList(
     let copy = move |entry: PublicEntry| {
         let shared = entry.listed.public.recipe;
         let mut id = String::new();
-        ctx.edit_step(|b| id = import_recipe(b, &shared, true));
+        ctx.edit(|b| id = import_recipe(b, &shared, true));
         open.set(None);
         on_taken.run(id);
     };
@@ -270,7 +270,7 @@ fn PublicRecipeDetail(
         let entry = entry.clone();
         Callback::new(move |()| {
             let on = !favorite.get_untracked();
-            ctx.edit_step(|b| match here(b, &entry).map(|r| r.id.clone()) {
+            ctx.edit(|b| match here(b, &entry).map(|r| r.id.clone()) {
                 Some(id) => update_recipe(b, &id, |r| r.set_favorite(on)),
                 None if !entry.own => {
                     import_recipe(b, &entry.listed.public.recipe, false);
@@ -348,7 +348,7 @@ pub fn SourceNote(#[prop(into)] recipe: Signal<Option<Recipe>>) -> impl IntoView
                     recipe.name
                 );
                 if confirm(&message) {
-                    ctx.edit_step(|b| detach_recipe(b, &recipe.id));
+                    ctx.edit(|b| detach_recipe(b, &recipe.id));
                 }
             }
         };
@@ -384,7 +384,7 @@ pub fn PublishPanel(#[prop(into)] recipe: Signal<Option<Recipe>>) -> impl IntoVi
         let Some(recipe) = recipe.get_untracked() else { return };
         run(Box::pin(async move {
             let published = api.publish(recipe.clone()).await?;
-            ctx.edit_step(|b| update_recipe(b, &recipe.id, |r| r.published = Some(published)));
+            ctx.edit(|b| update_recipe(b, &recipe.id, |r| r.published = Some(published)));
             Ok(())
         }));
     };
@@ -399,7 +399,7 @@ pub fn PublishPanel(#[prop(into)] recipe: Signal<Option<Recipe>>) -> impl IntoVi
         }
         run(Box::pin(async move {
             api.withdraw(recipe.clone()).await?;
-            ctx.edit_step(|b| update_recipe(b, &recipe.id, |r| r.published = None));
+            ctx.edit(|b| update_recipe(b, &recipe.id, |r| r.published = None));
             Ok(())
         }));
     };

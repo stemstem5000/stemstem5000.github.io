@@ -33,7 +33,7 @@ pub fn SharedWorkspace(
     provide_handover(editor);
     let Opened { store, space: household, .. } = opened;
     let today = today_signal();
-    let ctx = PlanCtx::new(editor.draft, editor.validation, today, Some(Callback::new(move |()| editor.step_done())));
+    let ctx = PlanCtx::new(editor.draft, editor.validation, today);
     let photos = PhotoSource::Shared { store: store.clone(), household: household.clone() };
     let api = PublicRecipes::new(store, household, photos.clone(), ctx, editor.name);
     provide_context(api);
@@ -47,7 +47,6 @@ pub fn SharedWorkspace(
         let mut plan = editor.draft.get();
         if apply_recipe_updates(&mut plan, &recipes) {
             editor.draft.set(plan);
-            editor.step_done();
         }
     });
 

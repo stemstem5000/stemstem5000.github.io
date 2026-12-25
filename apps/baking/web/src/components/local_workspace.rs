@@ -171,7 +171,7 @@ pub fn LocalWorkspace(session: Session, #[prop(into)] on_close: Callback<()>) ->
     let editor = DocEditor::new(session);
     let history = History::new(editor.draft, keep_mine);
     let today = today_signal();
-    let ctx = BookCtx::new(editor.draft, editor.validation, today, None);
+    let ctx = BookCtx::new(editor.draft, editor.validation, today);
 
     let close = move || {
         let message = "Es gibt Änderungen, die noch nicht in der Datei gespeichert sind. Trotzdem schliessen? \
@@ -195,7 +195,7 @@ pub fn LocalWorkspace(session: Session, #[prop(into)] on_close: Callback<()>) ->
     view! {
         <BookEditor title mode_label="Datei" ctx photos=PhotoSource::Local
             invalid_note="Speichern geht erst, wenn alle Eingaben gültig sind:" on_close=close
-            bar=move || view! { <SaveBar editor /> } status=move || view! { {history_buttons(history, None)} <span class="tag">"Datei"</span> }
+            bar=move || view! { <SaveBar editor /> } status=move || view! { {history_buttons(history)} <span class="tag">"Datei"</span> }
             more=move || view! {
                 <section class="card">
                     <h2>"Lesbare Kopie"</h2>

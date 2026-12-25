@@ -49,7 +49,7 @@ fn AddForm() -> impl IntoView {
     let add = move |text: String| {
         let mut already = vec![];
         let shop = untrack(|| ctx.shop());
-        ctx.edit_step(|list| already = add_entries_in(list, shop.as_deref(), &text, random_id));
+        ctx.edit(|list| already = add_entries_in(list, shop.as_deref(), &text, random_id));
         typed.set(String::new());
         // What belongs to another shop is not in sight.
         let elsewhere = ctx.list.with_untracked(|list| {
@@ -130,7 +130,7 @@ fn AddForm() -> impl IntoView {
                         <span class="due">
                             <button type="button" class="due__add" on:click=move |_| add(to_add.clone())>"+ " {label}</button>
                             <button type="button" class="known__forget" title="Hat noch" aria-label=format!("{name}: hat noch")
-                                on:click=move |_| ctx.edit_step(|list| still_enough(list, &enough, &local_today()))>"✕"</button>
+                                on:click=move |_| ctx.edit(|list| still_enough(list, &enough, &local_today()))>"✕"</button>
                         </span>
                     }
                 })
@@ -179,7 +179,7 @@ fn Row(group: Group, on_edit: Callback<Group>) -> impl IntoView {
     view! {
         <li class="item" class:item--done=done>
             <button type="button" class="item__check" role="checkbox" aria-checked=done.to_string()
-                on:click=move |_| ctx.edit_step(|list| set_done(list, &key, !done))>
+                on:click=move |_| ctx.edit(|list| set_done(list, &key, !done))>
                 <span class="item__box" aria-hidden="true">{done.then_some("✓")}</span>
                 <span class="item__name"><span class="item__title">{name}{shop}</span>{note}{dishes}</span>
                 <span class="item__quantity">{quantity}</span>

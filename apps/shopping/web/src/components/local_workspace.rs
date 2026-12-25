@@ -169,8 +169,7 @@ fn RevisionList(editor: DocEditor) -> impl IntoView {
 pub fn LocalWorkspace(session: Session, #[prop(into)] on_close: Callback<()>) -> impl IntoView {
     let editor = DocEditor::new(session);
     let history = History::new(editor.draft, keep_mine);
-    // Each tick and each «Einkauf fertig» can be taken back on its own.
-    let ctx = ListCtx::new(editor.draft, editor.validation, Some(Callback::new(move |()| history.seal())), "local");
+    let ctx = ListCtx::new(editor.draft, editor.validation, "local");
 
     let close = move || {
         let message = "Es gibt Änderungen, die noch nicht in der Datei gespeichert sind. Trotzdem schliessen? \
@@ -191,7 +190,7 @@ pub fn LocalWorkspace(session: Session, #[prop(into)] on_close: Callback<()>) ->
     view! {
         <ListEditor title mode_label="Datei" ctx
             invalid_note="Speichern geht erst, wenn alle Eingaben gültig sind:" on_close=close
-            bar=move || view! { <SaveBar editor /> } status=move || view! { {history_buttons(history, None)} <span class="tag">"Datei"</span> }
+            bar=move || view! { <SaveBar editor /> } status=move || view! { {history_buttons(history)} <span class="tag">"Datei"</span> }
             more=move || view! {
                 <section class="card">
                     <h2>"Lesbare Kopie"</h2>

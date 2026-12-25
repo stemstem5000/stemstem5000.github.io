@@ -85,7 +85,7 @@ pub fn sync_status<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
         _ => status_text(editor),
     };
     view! {
-        {history_buttons(editor.history, Some(Callback::new(move |()| editor.step_done())))}
+        {history_buttons(editor.history)}
         <button type="button" role="status"
             class=move || format!("syncpill syncpill--{}", status_class(editor.status.get()))
             title=hint aria-label=hint on:click=action

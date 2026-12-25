@@ -77,13 +77,13 @@ pub fn RecipeDetail(
     };
     let toggle_favorite = {
         let id = id.clone();
-        move |()| ctx.edit_step(|b| update_recipe(b, &id, |r| r.set_favorite(!r.is_favorite())))
+        move |()| ctx.edit(|b| update_recipe(b, &id, |r| r.set_favorite(!r.is_favorite())))
     };
     let baked = {
         let id = id.clone();
         move |_| {
             let today = ctx.today.get_untracked();
-            ctx.edit_step(|b| update_recipe(b, &id, |r| r.last_baked = Some(today)));
+            ctx.edit(|b| update_recipe(b, &id, |r| r.last_baked = Some(today)));
         }
     };
 

@@ -489,7 +489,7 @@ impl PublicRecipes {
         self.busy.set(Some(meal.id.clone()));
         spawn_local(async move {
             match api.publish(meal.clone()).await {
-                Ok(published) => api.plan.edit_step(|p| update_meal(p, &meal.id, |m| m.published = Some(published))),
+                Ok(published) => api.plan.edit(|p| update_meal(p, &meal.id, |m| m.published = Some(published))),
                 Err(message) => fail(&meal, message),
             }
             api.busy.set(None);

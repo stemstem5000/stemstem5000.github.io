@@ -17,6 +17,13 @@ pub const NEWS: &[News] = &[
     News {
         date: "2026-12-25",
         app: "Alle Apps",
+        title: "Überall gleich gespeichert",
+        text: "Mit Konto speichern jetzt alle Apps nach derselben Regel: 5 Sekunden nach einer Änderung. Solange du tippst, \
+               warten sie, bis du das Feld verlässt. Neu ist das vor allem in Finanzen, wo es bisher 30 Sekunden dauerte.",
+    },
+    News {
+        date: "2026-12-25",
+        app: "Alle Apps",
         title: "Ruhige Titelleiste am Computer",
         text: "Hast du eine App auf dem Mac oder PC installiert, hat ihre Titelleiste jetzt die Farbe der Seite statt \
                einer kräftigen, die nicht dazu passte.",

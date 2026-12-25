@@ -33,7 +33,7 @@ pub fn SharedWorkspace(
     provide_handover(editor);
     let Opened { store, space, .. } = opened;
     let today = today_signal();
-    let ctx = BookCtx::new(editor.draft, editor.validation, today, Some(Callback::new(move |()| editor.step_done())));
+    let ctx = BookCtx::new(editor.draft, editor.validation, today);
     let photos = PhotoSource::Shared { store: store.clone(), space: space.clone() };
     let api = PublicRecipes::new(store, space, photos.clone(), ctx, editor.name);
     provide_context(api);
@@ -47,7 +47,6 @@ pub fn SharedWorkspace(
         let mut book = editor.draft.get();
         if apply_recipe_updates(&mut book, &published) {
             editor.draft.set(book);
-            editor.step_done();
         }
     });
 

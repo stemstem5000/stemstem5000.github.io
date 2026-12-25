@@ -372,7 +372,7 @@ pub fn DocumentWorkspace(session: Session, #[prop(into)] on_close: Callback<()>)
             <header class="header">
                 <div class="header__title">
                     <AppMenu title=Signal::derive(move || editor.document.with(|d| d.name.clone())) on_start=close start_label="Schliessen, zur Startseite" spaces=false />
-                    <span class="header__status">{history_buttons(history, None)}</span>
+                    <span class="header__status">{history_buttons(history)}</span>
                 </div>
                 <nav class="tabs" role="tablist" node_ref=tab_row>
                     {PLAN_TABS.into_iter().map(|(v, label)| (Tab::Plan(v), label))

@@ -20,6 +20,7 @@ pub mod passkey;
 pub mod state;
 pub mod store;
 pub mod tabs;
+pub mod typing;
 pub mod web_crypto;
 
 pub use config::{SpaceApp, Words, app, configure};
