@@ -1,7 +1,7 @@
 /* What every app with online spaces shows the same way (crate spaces-web).
    Uses the colour variables of the app's own styles.css. */
 
-/* Save indicator at the right of the header: dot, a word unless all is saved, refresh. */
+/* Save indicator at the right of the header: a dot, and a word unless all is saved. */
 .header__status { margin-left: auto; display: flex; align-items: center; gap: 6px; }
 .history { display: inline-flex; gap: 2px; }
 .history__button {
@@ -13,7 +13,8 @@
 .history__button:hover:not(:disabled) { background: var(--surface-1); border-color: var(--border); }
 .history__button:disabled { opacity: 0.3; cursor: default; }
 .syncpill {
-  display: inline-flex; align-items: center; gap: 6px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-width: 32px; min-height: 32px;
   font: inherit; font-size: 0.8rem; line-height: 1; white-space: nowrap;
   color: var(--text-secondary); background: var(--surface-1);
   border: 1px solid var(--border); border-radius: 999px;
@@ -26,8 +27,6 @@
 .syncpill--invalid .syncpill__dot, .syncpill--error .syncpill__dot { background: var(--critical); }
 .syncpill--offline .syncpill__dot { background: var(--text-muted); }
 .syncpill--error { color: var(--critical); }
-.syncpill__icon { font-size: 0.9rem; opacity: 0.7; }
-.syncpill:disabled .syncpill__icon { visibility: hidden; }
 .header__title > .button { white-space: nowrap; }
 .header__title > h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -37,8 +36,8 @@
 .tab { -webkit-tap-highlight-color: transparent; }
 
 /* Every row of tabs, also the switches within a page, is only as wide as its
-   words, never stretched. */
-.tabs { width: fit-content; max-width: 100%; }
+   words, never stretched. The switches stand at the right on every screen. */
+.tabs { width: fit-content; max-width: 100%; margin-left: auto; }
 .tab { flex: none; white-space: nowrap; }
 /* Phones: closer together, so three long words fit beside each other in a card. */
 @media (max-width: 600px) { .tab { padding-inline: clamp(5px, 6.5vw - 15px, 14px); } }
@@ -239,8 +238,6 @@ h2 + .option-row { margin-top: 8px; }
   .app-menu__settings { width: 30px; }
   .header__title, .header__status { gap: 2px; }
   .history { gap: 0; }
-  .syncpill { min-width: 32px; min-height: 32px; justify-content: center; }
-  .syncpill__icon { display: none; }
 }
 
 /* The account's pages inside an app (account_pages.rs). */

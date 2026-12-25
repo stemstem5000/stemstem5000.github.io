@@ -95,7 +95,6 @@ pub fn sync_status<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
             disabled=move || matches!(editor.status.get(), SyncStatus::Saving | SyncStatus::Invalid)>
             <span class="syncpill__dot" aria-hidden="true"></span>
             {move || short_text(editor).map(|text| view! { <span class="syncpill__text" aria-hidden="true">{text}</span> })}
-            <span class="syncpill__icon" aria-hidden="true">"↻"</span>
         </button>
         <AccountLink />
     }

@@ -254,10 +254,6 @@ input:disabled { opacity: 0.5; }
   .row--reserved > .button--icon { justify-self: end; }
 }
 
-/* Month or year in the overview */
-.tabs--period { align-self: flex-end; }
-@media (max-width: 600px) { .tabs--period { align-self: flex-start; } }
-
 /* Chart switch: flow / pie */
 .card__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 

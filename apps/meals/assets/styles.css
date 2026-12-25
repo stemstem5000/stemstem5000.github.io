@@ -341,7 +341,7 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .header__title .tag { align-self: center; }
 
 /* Published recipes */
-.tabs--compact { flex: none; align-self: flex-start; }
+.tabs--compact { flex: none; }
 .public-panel { display: grid; gap: 8px; padding: 12px 14px; border: 1px dashed var(--border); border-radius: 12px; background: var(--page); }
 .public-panel p { margin: 0; }
 .public-panel .button { justify-self: start; }
