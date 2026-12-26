@@ -15,6 +15,15 @@ pub struct News {
 /// Newest first.
 pub const NEWS: &[News] = &[
     News {
+        date: "2026-12-26",
+        app: "Finanzen",
+        title: "Szenarien im Vergleich und Umschichten vor der Pensionierung",
+        text: "In der Übersicht zeigen Balken, wie weit jedes Szenario deinen Bedarf deckt. Einzelereignisse wie einen \
+               Börsencrash rechnest du jetzt auch im Bear und im Bull Case. Neu siehst du, was es kostet und bringt, vor der \
+               Pensionierung einen Teil deiner Anlagen sicher anzulegen. Neue Pläne rechnen mit 1.5 % Inflation statt 2 %, \
+               bestehende bleiben, wie sie sind.",
+    },
+    News {
         date: "2026-12-25",
         app: "Alle Apps",
         title: "Grössere Reiter, wischbare Diagramme, grosse Rezeptkarten",

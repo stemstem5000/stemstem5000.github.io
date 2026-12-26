@@ -10,7 +10,8 @@ use crate::wizard::DEFAULT_RETIREMENT_AGE;
 
 /// Common starting values for the general assumptions; users adjust them.
 pub const DEFAULT_WITHDRAWAL_RATE: f64 = 0.04;
-pub const DEFAULT_INFLATION: f64 = 0.02;
+/// Cautious: Swiss prices rose by 0.6 % a year over the 30 years to 2025, 1.15 % over 40.
+pub const DEFAULT_INFLATION: f64 = 0.015;
 pub const DEFAULT_TARGET_REPLACEMENT_RATE: f64 = 0.8;
 
 /// Default horizon for a new plan until the user enters a retirement year.

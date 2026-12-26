@@ -14,6 +14,10 @@ pub const RECOVERY_YEARS: i32 = 6;
 /// it is worthless. About the long-term average of the stock market.
 pub const WORLD_ETF_RETURN: f64 = 0.07;
 
+/// What money moved to safety before retirement is assumed to bring per year: about what
+/// Swiss savings accounts and bonds of good quality pay when interest rates are low.
+pub const SAFE_RETURN: f64 = 0.005;
+
 /// Percentage points the inflation is higher.
 pub const HIGHER_INFLATION: f64 = 0.015;
 
@@ -38,7 +42,10 @@ pub enum Scenario {
 impl Scenario {
     /// How the returns turn out over the years, compared with not investing at all.
     pub const CASES: [Scenario; 4] = [Self::SavingOnly, Self::Bear, Self::Base, Self::Bull];
-    /// Single things going wrong, with the expected returns otherwise; the end of crypto
+    /// The cases a single event can happen in.
+    pub const EVENT_CASES: [Scenario; 3] = [Self::Bear, Self::Base, Self::Bull];
+
+    /// Single things going wrong, with the returns of a case otherwise; the end of crypto
     /// only for a plan with crypto in it.
     pub fn stress_tests(plan: &FinancialPlan) -> Vec<Scenario> {
         let has_crypto =
@@ -65,6 +72,16 @@ impl Scenario {
             Scenario::Bear if base > 0.0 => (base - spread).max(0.0),
             Scenario::Bull => base + spread,
             _ => base,
+        }
+    }
+
+    /// What a broad world ETF brings in this case.
+    pub fn world_etf_return(self) -> f64 {
+        let spread = Risk::Stocks.return_spread();
+        match self {
+            Scenario::Bear => WORLD_ETF_RETURN - spread,
+            Scenario::Bull => WORLD_ETF_RETURN + spread,
+            _ => WORLD_ETF_RETURN,
         }
     }
 }
@@ -144,6 +161,8 @@ fn plan_under(plan: &FinancialPlan, scenario: Scenario) -> FinancialPlan {
 pub struct Shock {
     /// [`Scenario::Crash`] or [`Scenario::CryptoWorthless`].
     pub scenario: Scenario,
+    /// How the returns turn out otherwise, one of [`Scenario::EVENT_CASES`].
+    pub case: Scenario,
     pub year: i32,
 }
 
@@ -156,7 +175,7 @@ impl Shock {
             ..0 => None,
             0 => Some(left),
             // What would have gone into crypto goes into a world ETF from then on.
-            _ if self.scenario == Scenario::CryptoWorthless => Some(1.0 + WORLD_ETF_RETURN),
+            _ if self.scenario == Scenario::CryptoWorthless => Some(1.0 + self.case.world_etf_return()),
             1..=RECOVERY_YEARS if matches!(asset.risk(), Risk::Mixed | Risk::Stocks) => {
                 Some((1.0 / left).powf(1.0 / f64::from(RECOVERY_YEARS)).max(expected))
             }
@@ -178,7 +197,7 @@ pub fn shock_years(plan: &FinancialPlan) -> Vec<i32> {
 
 /// How a (validated) plan of working life ends with a shock.
 pub fn run_shock(plan: &FinancialPlan, shock: Shock, as_of: CalendarDate) -> Outcome {
-    let plan = plan_under(plan, shock.scenario);
+    let plan = plan_under(&plan_under(plan, shock.case), shock.scenario);
     let projection = project_wealth_with(&plan, as_of, &|asset, year| shock.growth(asset, year));
     working_outcome(&plan, &projection)
 }
@@ -194,7 +213,7 @@ fn course_of(plan: &FinancialPlan, scenario: Scenario, as_of: CalendarDate) -> C
         Some(drawdown) => Course::Retired(drawdown),
         None => {
             // The worst moment: the most money is invested and no time is left to recover.
-            let shock = Shock { scenario, year: plan.assumptions.retirement_year() - 1 };
+            let shock = Shock { scenario, case: Scenario::Base, year: plan.assumptions.retirement_year() - 1 };
             Course::Working(project_wealth_with(plan, as_of, &|asset, year| shock.growth(asset, year)))
         }
     }
@@ -209,9 +228,73 @@ pub fn scenario_course(plan: &FinancialPlan, scenario: Scenario, as_of: Calendar
 pub fn run_scenario(plan: &FinancialPlan, scenario: Scenario, as_of: CalendarDate) -> Outcome {
     let plan = plan_under(plan, scenario);
     match course_of(&plan, scenario, as_of) {
-        Course::Retired(d) => {
-            Outcome::from(&d)
-        }
+        Course::Retired(d) => Outcome::from(&d),
         Course::Working(projection) => working_outcome(&plan, &projection),
     }
+}
+
+/// How a (validated) plan ends if a single thing goes wrong at the worst moment while the
+/// returns otherwise turn out as in `case`.
+pub fn run_event(plan: &FinancialPlan, case: Scenario, event: Scenario, as_of: CalendarDate) -> Outcome {
+    run_scenario(&plan_under(plan, case), event, as_of)
+}
+
+/// Moving a part of what fluctuates to safety step by step before retirement: the same
+/// step every year, so that `share` of it is safe in the last year.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shift {
+    pub share: f64,
+    /// Over how many years, the last one being the last before retirement.
+    pub years: i32,
+}
+
+impl Shift {
+    /// The share that is safe during `year`.
+    fn safe_share(self, year: i32, last_year: i32) -> f64 {
+        let steps = self.years - (last_year - year);
+        self.share * (f64::from(steps) / f64::from(self.years.max(1))).clamp(0.0, 1.0)
+    }
+}
+
+/// What moving to safety does to the end of working life.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ShiftOutcome {
+    /// Everything goes as expected.
+    pub usual: Outcome,
+    /// A crash in the last year before retirement.
+    pub crash: Outcome,
+}
+
+/// The periods to choose from for [`Shift::years`]: five or ten years, or what is left until
+/// retirement if that is less. Empty in retirement, without a full year before it, and
+/// without anything that fluctuates.
+pub fn shift_periods(plan: &FinancialPlan) -> Vec<i32> {
+    let a = &plan.assumptions;
+    let left = a.retirement_year() - 1 - a.current_year();
+    let fluctuates = |x: &Asset| x.risk() != Risk::Account && (x.balance > 0.0 || x.monthly_contribution > 0.0);
+    if a.is_retired() || left < 1 || !plan.assets.iter().any(fluctuates) {
+        return Vec::new();
+    }
+    let mut periods = [5, 10].map(|years: i32| years.min(left)).to_vec();
+    periods.dedup();
+    periods
+}
+
+/// How a (validated) plan of working life ends when a part is moved to safety before
+/// retirement, with and without a crash in the last year.
+pub fn run_shift(plan: &FinancialPlan, shift: Shift, as_of: CalendarDate) -> ShiftOutcome {
+    let plan = plan_under(plan, Scenario::Base);
+    let last_year = plan.assumptions.retirement_year() - 1;
+    let end = |crash: bool| {
+        let growth = |asset: &Asset, year: i32| {
+            if asset.risk() == Risk::Account || year == plan.assumptions.current_year() {
+                return None;
+            }
+            let exposed = if crash && year == last_year { -asset.risk().crash_loss() } else { asset.expected_return };
+            let safe = shift.safe_share(year, last_year);
+            Some(1.0 + safe * SAFE_RETURN + (1.0 - safe) * exposed)
+        };
+        working_outcome(&plan, &project_wealth_with(&plan, as_of, &growth))
+    };
+    ShiftOutcome { usual: end(false), crash: end(true) }
 }

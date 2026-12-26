@@ -34,7 +34,7 @@ fn derives_the_years_and_takes_over_income_and_assumptions() {
             monthly_net_salary: 6000.0,
             salary_payments_per_year: 13.0,
             withdrawal_rate: 0.04,
-            inflation: 0.02,
+            inflation: 0.015,
             ahv_monthly: None,
             pension_fund_monthly: Some(1500.0),
             without_pension_fund: false,

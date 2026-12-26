@@ -31,7 +31,10 @@ pub use projection::{
     remaining_contribution_months, remaining_contributions, returns_lead_from, wealth_milestones, yearly_growth,
 };
 pub use returns::{AssetPerformance, Performance, PerformanceSummary, YearResult, average_rate, compute_performance};
-pub use scenarios::{Course, Outcome, Scenario, Shock, run_scenario, run_shock, scenario_course, shock_years};
+pub use scenarios::{
+    Course, Outcome, Scenario, Shift, ShiftOutcome, Shock, run_event, run_scenario, run_shift, run_shock,
+    scenario_course, shift_periods, shock_years,
+};
 pub use summary::{PlanSummary, summarize_plan};
 pub use validation::{ValidationIssue, ValidationResult, describe_path, validate_plan, validate_plan_value};
 pub use wizard::*;

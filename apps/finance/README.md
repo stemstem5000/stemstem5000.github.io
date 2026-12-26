@@ -79,20 +79,25 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
   Entfernen. Pläne ohne einen bekommen beim Laden einen mit Stand 0; ein umbenannter heisst wieder so.
 - **Szenarien** (`core/src/scenarios.rs`): Die eingegebene Rendite ist der Base Case. Die Übersicht
   stellt ihm «Nur sparen» (nichts angelegt: Konten behalten ihren Zins, alles andere bringt 0 %)
-  sowie einen Bear und einen Bull Case gegenüber, mit jedes Jahr tieferen oder höheren
+  sowie einen Bear und einen Bull Case gegenüber, im Arbeitsleben mit Balken bis zum Bedarf, mit jedes Jahr tieferen oder höheren
   Renditen, je nach «Einstufung» der Anlage: Konto ±0,5 Prozentpunkte, gemischt ±1,5, Aktien ±2,
-  einzelne Aktien und Krypto ±5 (nie unter 0 %). Dazu Belastungsproben: Inflation 1,5 Punkte
+  einzelne Aktien und Krypto ±5 (nie unter 0 %). Dazu «Einzelereignisse», wahlweise im
+  Bear, Base oder Bull Case: Inflation 1,5 Punkte
   höher und ein Börsencrash im ungünstigsten Moment (im letzten Jahr vor der Pensionierung, im
   Ruhestand im ersten vollen Jahr, danach die normale Rendite ohne Aufholen). Verlust im Crash:
   Konto 0 %, gemischt 20 %, Aktien 40 %, einzelne Aktien und Krypto 70 %. Ist Krypto im Plan, kommt
   dessen Totalverlust im selben Moment als dritte Probe dazu. Im Arbeitsleben wählt
-  man über den Proben, wann der Verlust kommt (nächstes Jahr, Mitte, fünf Jahre vor dem letzten, letztes Jahr). Nach einem
-  Crash sind Aktien und Gemischtes nach 6 Jahren wieder auf dem Stand davor; im letzten Jahr bleibt dafür keine Zeit. Ist Krypto auf null, fliesst dessen Sparrate in einen Welt-ETF mit 7 % (`WORLD_ETF_RETURN`).
+  man über den Verlusten, wann der Verlust kommt (nächstes Jahr, Mitte, fünf Jahre vor dem letzten, letztes Jahr). Nach einem
+  Crash sind Aktien und Gemischtes nach 6 Jahren wieder auf dem Stand davor; im letzten Jahr bleibt dafür keine Zeit. Ist Krypto auf null, fliesst dessen Sparrate in einen Welt-ETF mit 7 % (`WORLD_ETF_RETURN`; Bear 5 %, Bull 9 %).
   Renditen und Verluste pro Anlage zeigt «Womit gerechnet wird» in einem Fenster. Ohne Auswahl erkennt die App Krypto am
   Namen (Bitcoin, BTC, ETH …) und schätzt den Rest aus Kategorie und Rendite; einzelne Aktien wählt
   man selbst. Das Diagramm der Vermögensentwicklung zeigt
   zuerst den Base Case; Wischen oder die Knöpfe darüber führen zu «Nur sparen», zum Bear und zum
   Bull Case, jeder Fall mit eigener Skala.
+- **Umschichten vor der Pensionierung** (`run_shift` in `core/src/scenarios.rs`, nur im Arbeitsleben):
+  Was es kostet und bringt, in den letzten 5 oder 10 Jahren schrittweise einen Viertel, die Hälfte oder drei
+  Viertel der schwankenden Anlagen sicher anzulegen: gedeckter Bedarf bei normalem Verlauf und bei einem Crash im
+  letzten Jahr. Sichere Anlagen bringen 0,5 % (`SAFE_RETURN`, eine Annahme). Ohne Steuern und Gebühren.
 - **Ohne Verbindung**: Ein Service Worker (`assets/sw.js`) hält die App auf dem Gerät, sie
   startet auch offline. Online-Bereiche, die das Gerät schon einmal geöffnet hat, öffnen sich
   aus einer verschlüsselten Kopie; Änderungen werden gesendet, sobald wieder Verbindung

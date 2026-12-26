@@ -364,7 +364,18 @@ p.pension__next { padding: 10px 14px; }
 .scenario:first-child { border-top: 0; padding-top: 0; }
 .scenario__name { flex: 1; min-width: 0; }
 .scenario__result { text-align: right; font-variant-numeric: tabular-nums; }
-.scenarios + h3 { margin-top: 20px; }
+.scenario { flex-wrap: wrap; }
+/* The need covered: the line marks all of it. */
+.scenario__bar { position: relative; flex: 0 0 100%; height: 6px; border-radius: 3px; background: var(--grid); }
+.scenario__bar > span { display: block; height: 100%; border-radius: 3px; background: var(--good); }
+.scenario__bar--gap > span { background: var(--critical); }
+.scenario__bar > i { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -2px; background: var(--text-primary); }
+.scenarios__note { margin: 4px 0 0; font-size: 0.8rem; }
+.card__head .tabs--case { flex: none; }
+.shift__conclusion { margin: 0 0 12px; }
+.shift-table :is(th, td):first-child { white-space: normal; }
+.shift--enough { color: var(--good); }
+.shift--short { color: var(--critical); }
 .card--gain { border: 2px solid var(--good); }
 .card--loss { border: 2px solid var(--critical); }
 /* When the loss comes: one button per year, the figures below follow. */
@@ -375,8 +386,8 @@ p.pension__next { padding: 10px 14px; }
 .scenario-table td:first-child { white-space: normal; }
 .moments__intro { margin: 0; padding: 12px 0 8px; border-top: 1px solid var(--grid); }
 @media (max-width: 600px) {
-  .scenario-table th, .scenario-table td { padding: 6px 0 6px 8px; }
-  .scenario-table th:first-child, .scenario-table td:first-child { padding-left: 0; }
+  .scenario-table th, .scenario-table td, .shift-table th, .shift-table td { padding: 6px 0 6px 8px; }
+  .scenario-table th:first-child, .scenario-table td:first-child, .shift-table th:first-child, .shift-table td:first-child { padding-left: 0; }
 }
 .scenarios__assumptions { margin-top: 14px; }
 .all-figures { align-self: flex-start; }

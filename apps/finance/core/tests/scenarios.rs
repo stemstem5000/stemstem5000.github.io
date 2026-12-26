@@ -240,7 +240,7 @@ fn worthless_crypto_leaves_the_rest_as_expected() {
 }
 
 fn shock(plan: &FinancialPlan, scenario: Scenario, year: i32) -> f64 {
-    match run_shock(plan, Shock { scenario, year }, JANUARY) {
+    match run_shock(plan, Shock { scenario, case: Scenario::Base, year }, JANUARY) {
         Outcome::Working { surplus_monthly, .. } => surplus_monthly,
         other => panic!("{other:?}"),
     }
@@ -288,4 +288,81 @@ fn the_moments_to_compare_lie_between_today_and_retirement() {
     assert_eq!(shock_years(&worker(2030.0)), [2027, 2028, 2029]);
     assert_eq!(shock_years(&worker(2028.0)), [2027]);
     assert!(shock_years(&worker(2027.0)).is_empty());
+}
+
+#[test]
+fn an_event_can_happen_in_the_bear_and_the_bull_case_too() {
+    // 2027 grows by 3, 5 or 7 %, 2028 loses 40 %.
+    let plan = worker(2029.0);
+    for (case, rate) in Scenario::EVENT_CASES.into_iter().zip([1.03, 1.05, 1.07]) {
+        let own = 300_000.0 * rate * 0.6 * 0.04 / 12.0;
+        let Outcome::Working { surplus_monthly, .. } =
+            run_shock(&plan, Shock { scenario: Scenario::Crash, case, year: 2028 }, JANUARY)
+        else {
+            panic!("not retired")
+        };
+        assert_close(surplus_monthly, own - 1_000.0, 6);
+        assert_eq!(
+            run_event(&plan, case, Scenario::Crash, JANUARY),
+            run_shock(&plan, Shock { scenario: Scenario::Crash, case, year: 2028 }, JANUARY)
+        );
+    }
+    // In the base case it is the stress test; in retirement each case ends better than the one before.
+    assert_eq!(run_event(&plan, Scenario::Base, Scenario::Crash, JANUARY), run_scenario(&plan, Scenario::Crash, JANUARY));
+    let pensioner = retired(300_000.0, 0.05, 95.0);
+    let max = Scenario::EVENT_CASES.map(|case| match run_event(&pensioner, case, Scenario::Crash, JANUARY) {
+        Outcome::Retired { max_monthly, .. } => max_monthly,
+        other => panic!("{other:?}"),
+    });
+    assert!(max[0] < max[1] && max[1] < max[2], "{max:?}");
+}
+
+#[test]
+fn the_world_etf_after_crypto_follows_the_case() {
+    assert_eq!(Scenario::EVENT_CASES.map(|c| (c.world_etf_return() * 100.0).round()), [5.0, 7.0, 9.0]);
+}
+
+fn shifted(plan: &FinancialPlan, share: f64, years: i32) -> (f64, f64) {
+    let surplus = |outcome| match outcome {
+        Outcome::Working { surplus_monthly, .. } => surplus_monthly,
+        other => panic!("{other:?}"),
+    };
+    let outcome = run_shift(plan, Shift { share, years }, JANUARY);
+    (surplus(outcome.usual), surplus(outcome.crash))
+}
+
+#[test]
+fn without_moving_anything_the_plan_stays_the_same() {
+    let plan = test_plan();
+    let (usual, crash) = shifted(&plan, 0.0, 5);
+    assert_close(usual, surplus(&plan, Scenario::Base), 6);
+    assert_close(crash, surplus(&plan, Scenario::Crash), 6);
+}
+
+#[test]
+fn moving_to_safety_costs_return_and_softens_the_crash() {
+    // Half is safe in the end, over two years: a quarter in 2027, a half in 2028.
+    let (usual, crash) = shifted(&worker(2029.0), 0.5, 2);
+    let first = 300_000.0 * (0.25 * 1.005 + 0.75 * 1.05);
+    let monthly = |wealth: f64| wealth * 0.04 / 12.0 - 1_000.0;
+    assert_close(usual, monthly(first * (0.5 * 1.005 + 0.5 * 1.05)), 6);
+    assert_close(crash, monthly(first * (0.5 * 1.005 + 0.5 * 0.6)), 6);
+
+    let plan = test_plan();
+    let all: Vec<_> = [0.0, 0.25, 0.5, 0.75].map(|share| shifted(&plan, share, 10)).to_vec();
+    assert!(all.windows(2).all(|w| w[1].0 < w[0].0 && w[1].1 > w[0].1), "{all:?}");
+    // Longer means more return missed.
+    assert!(shifted(&plan, 0.5, 10).0 < shifted(&plan, 0.5, 5).0);
+}
+
+#[test]
+fn there_is_a_period_to_move_in_only_with_time_and_something_that_fluctuates() {
+    assert_eq!(shift_periods(&worker(2056.0)), [5, 10]);
+    assert_eq!(shift_periods(&worker(2034.0)), [5, 7]);
+    assert_eq!(shift_periods(&worker(2029.0)), [2]);
+    assert!(shift_periods(&worker(2027.0)).is_empty());
+    assert!(shift_periods(&retired(300_000.0, 0.05, 95.0)).is_empty());
+    let mut account = worker(2056.0);
+    account.assets[0].risk = Some(Risk::Account);
+    assert!(shift_periods(&account).is_empty());
 }
