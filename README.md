@@ -23,8 +23,8 @@ Die Daten liegen nicht hier, sondern verschlüsselt im privaten Repository
 | `apps/<app>/` | eine App: `core/` (reines Rust, getestet), `web/` (Oberfläche), `assets/`, `index.html`, `Trunk.toml`, eigene README |
 | `crates/recipes/` | Rezepttexte lesen, für Kochen, Backen und Einkaufen |
 | `crates/take-over/` | Zutaten auf die Einkaufsliste übernehmen, für Kochen, Backen und Einkaufen |
-| `crates/spaces/` | gemeinsame, verschlüsselte Bereiche (Speichern, Teilen, Zusammenführen, ohne Verbindung) für Kochen, Backen, Budget, Finanzen und Einkaufen |
-| `shared/` | was alle Apps gleich haben: Service Worker (`sw.js`, App ohne Verbindung), `update.js` (neue Versionen laden sich selbst) und `cache-bust.sh` (Versionsnummern der Dateien) |
+| `crates/spaces/` | gemeinsame, verschlüsselte Bereiche (Speichern, Teilen, Zusammenführen, ohne Verbindung) für Kochen, Backen, Budget, Finanzen und Einkaufen, dazu Helfer für alle Apps: Datum (`dates.rs`), Dateien auf dem Gerät (`file_access.rs`), Browser (`browser.rs`) |
+| `shared/` | was alle Apps gleich haben: Service Worker (`sw.js`, App ohne Verbindung), `update.js` (neue Versionen laden sich selbst; gefragt wird beim Öffnen, beim Zurückkommen und alle 30 Minuten), `cache-bust.sh` (Versionsnummern der Dateien) und die Styles `spaces.css` (gemeinsame Bereiche, Reiter, Fenster), `account.css` (Konto) und `take.css` (Zutaten übernehmen) |
 | `scripts/build.sh` | baut die ganze Website nach `dist/`: Home im Hauptordner, jede App in `dist/<ordner>/`; `build-app.sh` baut eine einzelne |
 
 Ein Cargo-Workspace mit einem `Cargo.lock` für alles. Die Apps hängen über den Pfad von
@@ -57,6 +57,22 @@ cargo test --workspace      # alle Tests
 cd apps/meals && trunk serve  # eine App: http://localhost:8080
 sh scripts/build.sh         # ganze Website nach dist/ (Release)
 ```
+
+Vor dem Veröffentlichen, wie in `deploy.yml` (dazu das Format, das dort nicht geprüft wird):
+
+```bash
+cargo fmt --all
+cargo clippy --workspace --target wasm32-unknown-unknown -- -D warnings
+```
+
+Worauf man achten muss:
+
+- **Neues Feld in einem gespeicherten Dokument:** `SpaceDocument::VERSION` der App erhöhen. Sonst speichert ein Gerät mit
+  der alten Version das Dokument ohne das Feld zurück.
+- **Leeres Zahlenfeld:** Es ist beim Tippen NaN und wird im JSON zu `null`. Neue Beträge in Budget und Finanzen brauchen
+  deshalb `#[serde(deserialize_with = "amount")]`, sonst geht ein angefangener Entwurf verloren.
+- **Neuigkeiten:** Was man in einer App merkt, kommt zuoberst in [`news.rs`](apps/hub/core/src/news.rs).
+- **Platz:** `target/` und `dist/` sind nur Zwischenstände und wachsen mit der Zeit stark; `cargo clean` leert `target/`.
 
 ## Veröffentlichen
 

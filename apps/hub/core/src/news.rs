@@ -17,6 +17,21 @@ pub const NEWS: &[News] = &[
     News {
         date: "2026-12-26",
         app: "Alle Apps",
+        title: "Viele Anfragen sind kein Problem mehr",
+        text: "Nimmt GitHub für kurze Zeit keine Anfragen mehr an, sagt die App das jetzt so. Vorher hiess es, dein \
+               Zugang sei ungültig. Und eine App, die lange offen bleibt, holt sich neue Versionen von selbst.",
+    },
+    News {
+        date: "2026-12-26",
+        app: "Budget und Finanzen",
+        title: "Kleine Fehler behoben",
+        text: "Der Vorschlag für Freizeit im neuen Budget geht auch mit Rappen genau auf. In Finanzen geht ein Entwurf auf \
+               deinem Gerät nicht mehr verloren, wenn ein Feld gerade leer ist, und die App warnt auch online, bevor du \
+               sie mit ungespeicherten Änderungen schliesst.",
+    },
+    News {
+        date: "2026-12-26",
+        app: "Alle Apps",
         title: "Speichern ist noch sicherer",
         text: "Wechselst du gleich nach einer Änderung zu etwas anderem, wird sie trotzdem gesendet. Ändern zwei Geräte \
                gleichzeitig etwas, passt das Ergebnis immer zusammen. Und vor dem Abmelden siehst du, ob noch etwas nicht \
