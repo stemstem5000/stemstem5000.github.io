@@ -89,5 +89,6 @@ gebaut, wenn sich der `core/` einer App ändert. Eine neue App gehört in die Li
 
 Hat eine Bibliothek eine bekannte Sicherheitslücke ([RustSec](https://rustsec.org)), wird nicht veröffentlicht. Weil Lücken
 auch ohne Änderung hier bekannt werden, prüft [`audit.yml`](.github/workflows/audit.yml) zusätzlich jeden Montag; schlägt
-das fehl, schickt GitHub eine E-Mail. Meist hilft `cargo update -p <bibliothek>`. Gibt es noch keine Korrektur und betrifft
+das fehl, schickt GitHub eine E-Mail. Dependabot schlägt die Korrektur meist selbst als Pull Request vor, sonst hilft
+`cargo update -p <bibliothek>`. Gibt es noch keine Korrektur und betrifft
 die Lücke die Apps nicht, kommt ihre Nummer mit Begründung in `.cargo/audit.toml`.
