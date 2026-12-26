@@ -39,6 +39,7 @@ pub fn create_empty_plan(current_year: i32) -> FinancialPlan {
             birth_year: None,
             monthly_withdrawal: None,
             withdrawal_stays_same: false,
+            ahv_starts_later: false,
             monthly_need: None,
             plan_until_age: None,
         },
@@ -95,9 +96,13 @@ pub fn retire(plan: &mut FinancialPlan) {
         or(&mut asset.monthly_contribution, 0.0);
         asset.contribution_day = asset.contribution_day.filter(|day| is_contribution_day(*day));
     }
+    // Before 65 the AHV is still to come.
+    a.ahv_starts_later = a.ahv_start_year().is_some_and(|start| start > a.current_year());
     if a.monthly_net_salary > 0.0 {
         let need = (average_monthly_salary(a) * a.target_replacement_rate).round();
-        let (ahv, pension_fund) = (estimated_ahv_monthly(a).round(), estimated_pension_fund_monthly(a).round());
+        // Who stops earlier than planned gets the lower PK pension of today's age.
+        let today = Assumptions { retirement_year: a.retirement_year.min(a.current_year), ..a.clone() };
+        let (ahv, pension_fund) = (estimated_ahv_monthly(a).round(), estimated_pension_fund_monthly(&today).round());
         a.ahv_monthly.get_or_insert(ahv);
         a.pension_fund_monthly.get_or_insert(pension_fund);
         if withdrawal_monthly(a).is_none() {

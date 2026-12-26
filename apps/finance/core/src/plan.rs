@@ -225,6 +225,14 @@ impl Phase {
     }
 }
 
+/// The age from which the AHV pays the full pension. It can be drawn from 63 on for a lifelong
+/// cut of 6.8 % a year; the app assumes that nobody does.
+pub const AHV_AGE: i32 = 65;
+/// The earliest age a Pensionskasse pays a pension.
+pub const PENSION_FUND_MIN_AGE: i32 = 58;
+/// The earliest age a vested benefits account pays out.
+pub const VESTED_BENEFITS_AGE: i32 = 60;
+
 /// The age a plan in retirement reaches to, unless the person chooses another.
 pub const DEFAULT_PLAN_UNTIL_AGE: i32 = 95;
 
@@ -280,6 +288,10 @@ pub struct Assumptions {
     /// the person can always afford the same. Only in files where it is on.
     #[serde(default, skip_serializing_if = "is_no")]
     pub withdrawal_stays_same: bool,
+    /// In retirement before 65: the AHV pension entered is not paid yet, see
+    /// [`Assumptions::ahv_start_year`]. Only in files where it is on.
+    #[serde(default, skip_serializing_if = "is_no")]
+    pub ahv_starts_later: bool,
     /// In retirement, only in plans from when the need was entered instead of the
     /// withdrawal: spending per month in today's money, averaged over the year.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -301,6 +313,26 @@ impl Assumptions {
 
     pub fn retirement_year(&self) -> i32 {
         self.retirement_year as i32
+    }
+
+    /// The age in the first year of retirement; None without a birth year.
+    pub fn retirement_age(&self) -> Option<i32> {
+        self.birth_year.filter(|y| y.is_finite()).map(|birth| self.retirement_year() - birth as i32)
+    }
+
+    /// The first year with an AHV pension: at 65. None without a birth year.
+    pub fn ahv_start_year(&self) -> Option<i32> {
+        self.birth_year.filter(|y| y.is_finite()).map(|birth| birth as i32 + AHV_AGE)
+    }
+
+    /// The first year with a PK pension: the year of retirement, but a Pensionskasse pays from
+    /// 58 at the earliest. Who stops before that has the money in a vested benefits account
+    /// (Freizügigkeit), which pays from 60.
+    pub fn pension_fund_start_year(&self) -> i32 {
+        match self.retirement_age() {
+            Some(age) if age < PENSION_FUND_MIN_AGE => self.retirement_year() + VESTED_BENEFITS_AGE - age,
+            _ => self.retirement_year(),
+        }
     }
 
     pub fn plan_until_age(&self) -> i32 {

@@ -264,6 +264,7 @@ fn the_wizard_makes_a_valid_plan_for_retired_people() {
         birth_year: 1956,
         monthly_withdrawal: 1_000.0,
         ahv_monthly: 2_000.0,
+        ahv_starts_later: false,
         pension_fund_monthly: 1_000.0,
         emergency_fund: savings(20_000.0),
         pillar3a: None,

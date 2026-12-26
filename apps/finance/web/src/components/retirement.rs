@@ -129,6 +129,12 @@ pub fn DrawdownStatus(drawdown: Drawdown, wealth: f64) -> impl IntoView {
                     })}
                 </li>
             </ul>
+            {d.ahv_to_come.map(|(year, monthly)| view! {
+                <p class="muted pension__detail">
+                    "Ab " {year} " kommt die AHV mit " <strong>{format_chf(monthly)}</strong> " pro Monat dazu"
+                    {if d.withdrawal_stays_same { "." } else { ". Dann nimmst du entsprechend weniger aus dem Vermögen." }}
+                </p>
+            })}
             {(reserve > 0.5).then(|| view! {
                 <p class="muted pension__detail">
                     "Deine Liquidität von " {format_chf(reserve)} " bleibt als Reserve stehen und ist nicht eingerechnet."

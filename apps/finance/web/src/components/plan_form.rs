@@ -3,6 +3,7 @@
 //! Lists are keyed by asset id and year, so typing never re-creates an input
 //! (and the cursor stays where it is).
 
+use finanzapp_core::drawdown::ahv_to_come;
 use finanzapp_core::pensions::{estimated_ahv_monthly, estimated_pension_fund_monthly};
 use finanzapp_core::{
     Asset, AssetCategory, AssumptionField, Assumptions, DEFAULT_INFLATION, DEFAULT_PLAN_UNTIL_AGE,
@@ -101,12 +102,16 @@ fn RetirementYearInput(editor: PlanDraft) -> impl IntoView {
     });
     view! {
         <NumberField label=AssumptionField::RetirementYear.label() optional=true placeholder path="assumptions.retirementYear"
-            info="Leer lassen: Pensionierung mit 65. Gehst du früher oder später, trag das Jahr ein. Früher heisst weniger Zeit zum Sparen und länger vom Vermögen leben."
+            info="Leer lassen: Pensionierung mit 65. Gehst du früher oder später, trag das Jahr ein. Vor 65 fehlt die AHV noch, und die geschätzte PK-Rente ist pro Jahr 6 % tiefer; die Lücke bis dahin zahlt dein Vermögen."
             value=Signal::derive(move || draft.with(|p| {
                 (!p.assumptions.retirement_year_assumed).then_some(p.assumptions.retirement_year)
             }))
             error=error_at(editor, "assumptions.retirementYear".to_owned())
             on_change=move |v| draft.update(|p| set_retirement_year(&mut p.assumptions, v)) />
+        // Without an age the years before the AHV are unknown.
+        <Show when=move || draft.with(|p| p.assumptions.birth_year.is_none() && !p.assumptions.retirement_year_assumed)>
+            <span class="field__hint">"Trag auch dein Geburtsjahr ein. Sonst merkt die App nicht, wenn du vor 65 aufhörst und die AHV noch fehlt."</span>
+        </Show>
     }
 }
 
@@ -163,10 +168,10 @@ fn PensionInputs(editor: PlanDraft) -> impl IntoView {
         <fieldset class="form-group">
             <legend>"Renten pro Monat"</legend>
             {field("AHV-Rente", "ahvMonthly",
-                "Leer lassen: Schätzung aus dem Lohn. Genau: Rentenvorausberechnung der Ausgleichskasse. Die 13. AHV-Rente rechnet die App dazu.",
+                "Leer lassen: Schätzung aus dem Lohn. Genau: Rentenvorausberechnung der Ausgleichskasse, für die Rente ab 65. Die 13. AHV-Rente rechnet die App dazu.",
                 |a| a.ahv_monthly, |a, v| a.ahv_monthly = v, estimated_ahv_monthly)}
             {field("Pensionskasse", "pensionFundMonthly",
-                "Leer lassen: Schätzung (25 % des heutigen Lohns, mit Lücken 15 % weniger). Genau: «voraussichtliche Altersrente» auf dem PK-Ausweis, pro Jahr ÷ 12. Beides gilt in Franken des Pensionierungsjahres; die App rechnet es mit der Inflation in heutige Kaufkraft um.",
+                "Leer lassen: Schätzung (25 % des heutigen Lohns, mit Lücken 15 % weniger). Genau: «voraussichtliche Altersrente» auf dem PK-Ausweis, pro Jahr ÷ 12. Gehst du vor 65, nimm die Rente für dieses Alter. Beides gilt in Franken des Pensionierungsjahres; die App rechnet es mit der Inflation in heutige Kaufkraft um.",
                 |a| a.pension_fund_monthly, |a, v| a.pension_fund_monthly = v, estimated_pension_fund_monthly)}
             // Without an estimate there is nothing it could lower.
             <Show when=move || draft.with(|p| p.assumptions.ahv_monthly.is_none() || p.assumptions.pension_fund_monthly.is_none())>
@@ -276,6 +281,9 @@ fn RetiredAssumptions(editor: PlanDraft) -> impl IntoView {
                 on_change={move |v: Option<f64>| draft.update(|p| set(&mut p.assumptions, v))} />
         }
     };
+    let before_ahv = Memo::new(move |_| {
+        draft.with(|p| p.assumptions.ahv_start_year().is_some_and(|start| start > p.assumptions.current_year()))
+    });
     view! {
         <div class="form-groups">
             <fieldset class="form-group">
@@ -288,6 +296,11 @@ fn RetiredAssumptions(editor: PlanDraft) -> impl IntoView {
                 {field("AHV-Rente", "CHF", "ahvMonthly",
                     "Der Betrag, den du jeden Monat bekommst. Die 13. AHV-Rente rechnet die App dazu. Bekommst du keine, trag 0 ein.",
                     None, |a| a.ahv_monthly, |a, v| a.ahv_monthly = v)}
+                <Show when=move || before_ahv.get()>
+                    {setting(editor, "Die AHV kommt erst mit 65",
+                        "Angehakt: Du bekommst noch keine AHV. Trag oben die Rente ein, die du mit 65 erwartest. Bis dahin nimmst du mehr aus dem Vermögen. Beziehst du die AHV schon vorher, nimm den Haken weg.",
+                        |a| a.ahv_starts_later, |a, v| a.ahv_starts_later = v)}
+                </Show>
                 {field("Pensionskasse", "CHF", "pensionFundMonthly",
                     "Der Betrag, den du jeden Monat bekommst. Hast du dir das Geld auszahlen lassen, trag 0 ein und erfasse es als Anlage.",
                     None, |a| a.pension_fund_monthly, |a, v| a.pension_fund_monthly = v)}
@@ -357,6 +370,9 @@ fn assumption_facts(a: &Assumptions) -> Vec<(&'static str, String)> {
         },
     ));
     if retired {
+        if let Some(start) = ahv_to_come(a) {
+            facts.push(("AHV ab", start.to_string()));
+        }
         facts.push(("Entnahme / Monat", amount(withdrawal_monthly(a))));
         facts.push(("Zusammen / Monat", amount(need_monthly(a))));
         facts.push(("Planen bis Alter", a.plan_until_age().to_string()));

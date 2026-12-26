@@ -1,6 +1,7 @@
 //! Finanzen (a Finanzplan): calculations, validation and file format, without any user interface.
 //! Everything here is plain Rust and tested with `cargo test`.
 
+pub mod bridge;
 pub mod chart;
 pub mod checks;
 pub mod drawdown;

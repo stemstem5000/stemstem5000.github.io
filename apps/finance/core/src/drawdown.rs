@@ -8,6 +8,8 @@
 //! - AHV rises with inflation too (it is adjusted to prices and wages). The PK
 //!   pension stays the same in francs, as most Pensionskassen do not adjust running
 //!   pensions, so it loses purchasing power.
+//! - Before 65 the AHV may be still to come (`ahv_starts_later`). The need stays the same,
+//!   so the assets pay more until then.
 //! - What the pensions do not cover is taken from the assets, in proportion to their
 //!   balances and at the start of the year (cautious: that money earns no return).
 //! - Pensions beyond the need count as spent; they do not add to the wealth.
@@ -84,6 +86,9 @@ pub struct Drawdown {
     pub need_monthly: f64,
     /// AHV + PK per month today, averaged over the year (13 AHV pensions).
     pub pensions_monthly: f64,
+    /// The year from which the AHV pays, if it does not yet, and the pension per month then,
+    /// in today's money and averaged over the year.
+    pub ahv_to_come: Option<(i32, f64)>,
     /// Taken from the assets per month today.
     pub withdrawal_monthly: f64,
     /// Whether that amount stays the same in francs instead of rising with inflation.
@@ -120,10 +125,20 @@ fn is_spendable(asset: &Asset) -> bool {
     asset.category != AssetCategory::Cash
 }
 
+/// The first year with an AHV pension, if someone in retirement does not get it yet.
+pub fn ahv_to_come(a: &Assumptions) -> Option<i32> {
+    a.ahv_start_year().filter(|start| a.ahv_starts_later && *start > a.current_year())
+}
+
 /// AHV and PK in the year `years` from now, per month averaged over the year.
 pub fn pensions_monthly(a: &Assumptions, years: f64) -> f64 {
-    let ahv = a.ahv_monthly.unwrap_or(0.0) * AHV_PAYMENTS_PER_YEAR / 12.0;
-    let pension_fund = a.pension_fund_monthly.unwrap_or(0.0) * PENSION_FUND_PAYMENTS_PER_YEAR / 12.0;
+    let year = a.current_year() + years as i32;
+    let ahv = if ahv_to_come(a).is_none_or(|start| year >= start) { a.ahv_monthly.unwrap_or(0.0) } else { 0.0 };
+    let ahv = ahv * AHV_PAYMENTS_PER_YEAR / 12.0;
+    // Who stopped before 58 waits for the money of the Pensionskasse, too.
+    let fund_waits = a.ahv_starts_later && year < a.pension_fund_start_year() && a.retirement_year() <= a.current_year();
+    let pension_fund = if fund_waits { 0.0 } else { a.pension_fund_monthly.unwrap_or(0.0) };
+    let pension_fund = pension_fund * PENSION_FUND_PAYMENTS_PER_YEAR / 12.0;
     ahv * growth_factor(a.inflation, years) + pension_fund
 }
 
@@ -363,6 +378,9 @@ pub(crate) fn draw_down_with(plan: &FinancialPlan, as_of: CalendarDate, loss: Lo
         available_at_end,
         need_monthly,
         pensions_monthly: pensions,
+        ahv_to_come: ahv_to_come(a)
+            .map(|start| (start, a.ahv_monthly.unwrap_or(0.0) * AHV_PAYMENTS_PER_YEAR / 12.0))
+            .filter(|(_, monthly)| *monthly > 0.0),
         withdrawal_monthly: need_monthly - pensions,
         withdrawal_stays_same: a.withdrawal_stays_same,
         max_monthly,

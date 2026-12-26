@@ -54,6 +54,8 @@ struct Draft {
     inflation: Option<f64>,
     /// None: estimated from the salary.
     ahv_monthly: Option<f64>,
+    /// Only in retirement before 65.
+    ahv_starts_later: bool,
     pension_fund_monthly: Option<f64>,
     without_pension_fund: bool,
     target_replacement_rate: Option<f64>,
@@ -79,6 +81,7 @@ impl Draft {
             withdrawal_rate: Some(DEFAULT_WITHDRAWAL_RATE),
             inflation: Some(DEFAULT_INFLATION),
             ahv_monthly: None,
+            ahv_starts_later: false,
             pension_fund_monthly: None,
             without_pension_fund: false,
             target_replacement_rate: Some(DEFAULT_TARGET_REPLACEMENT_RATE),
@@ -152,6 +155,7 @@ fn to_retired_answers(d: &Draft) -> Option<RetiredAnswers> {
         birth_year: d.birth_year? as i32,
         monthly_withdrawal: amount(d.monthly_withdrawal)?,
         ahv_monthly: amount(d.ahv_monthly)?,
+        ahv_starts_later: d.ahv_starts_later,
         pension_fund_monthly: amount(d.pension_fund_monthly)?,
         emergency_fund: savings(&d.emergency_fund, true)?,
         pillar3a: pillar3a(d)?,
@@ -377,11 +381,23 @@ fn draft_field(
 }
 
 fn step_living(draft: RwSignal<Draft>) -> impl IntoView {
+    let before_ahv =
+        Memo::new(move |_| draft.with(|d| d.birth_year.is_some_and(|y| y as i32 + DEFAULT_RETIREMENT_AGE > today().year)));
     view! {
         <div class="wizard-fields">
             {draft_field(draft, "AHV-Rente pro Monat", "CHF",
                 "Der Betrag, den du jeden Monat bekommst. Die 13. AHV-Rente rechne ich dazu. Bekommst du keine, trag 0 ein.",
                 |d| &mut d.ahv_monthly)}
+            <Show when=move || before_ahv.get()>
+                <div class="setting">
+                    <label class="checkbox">
+                        <input type="checkbox" prop:checked=move || draft.with(|d| d.ahv_starts_later)
+                            on:change=move |ev| draft.update(|d| d.ahv_starts_later = event_target_checked(&ev)) />
+                        "Die AHV kommt erst mit 65"
+                    </label>
+                    <span class="field__hint">"Dann trag oben die Rente ein, die du mit 65 erwartest."</span>
+                </div>
+            </Show>
             {draft_field(draft, "Rente der Pensionskasse pro Monat", "CHF",
                 "Hast du dir das Geld auszahlen lassen, trag 0 ein und erfasse es später als Anlage.",
                 |d| &mut d.pension_fund_monthly)}

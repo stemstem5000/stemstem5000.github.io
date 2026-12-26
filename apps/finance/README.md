@@ -72,9 +72,12 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
   Dazu, wie viel man höchstens entnehmen kann, damit es erhalten bleibt oder reicht. Pläne von früher mit
   einem Bedarf statt einer Entnahme gelten weiter: Die Entnahme ist dort, was die Renten nicht decken.
   Bedarf und AHV steigen mit der Inflation, die PK-Rente nicht. Ohne Haken bei «Entnahme steigt mit der
-  Inflation» bleibt die Entnahme in Franken gleich, und der Bedarf ist, was Renten und Entnahme ergeben. Entnommen wird anteilig aus allen Anlagen zu Beginn des Jahres; ein Überschuss
-  der Renten wird nicht gespart. Nicht gerechnet: Paare, Steuern, einmalige Ausgaben, eine
-  AHV-Rente, die erst später beginnt.
+  Inflation» bleibt die Entnahme in Franken gleich, und der Bedarf ist, was Renten und Entnahme ergeben. Vor 65 kann die AHV noch ausstehen (`ahvStartsLater`), bis dahin kommt mehr aus dem Vermögen. Entnommen wird anteilig aus allen Anlagen zu Beginn des Jahres; ein Überschuss
+  der Renten wird nicht gespart. Nicht gerechnet: Paare, Steuern, einmalige Ausgaben.
+- **Pensionierung vor 65** (`core/src/bridge.rs`, braucht das Geburtsjahr): Die AHV beginnt mit 65, ohne Vorbezug
+  und ohne Kürzung. Die geschätzte PK-Rente ist pro Jahr vor 65 um 6 % tiefer und kommt frühestens mit 58, wer
+  vorher aufhört, bekommt sie ab 60. Für die fehlenden Renten wird Vermögen reserviert, ohne Rendite; die Entnahmerate gilt für den Rest.
+  Reicht es dafür nicht, zählt, was bis 65 pro Monat möglich ist. Nicht gerechnet: AHV-Beiträge ohne Lohn.
 - **Notgroschen** (`core/src/emergency_fund.rs`): Fester Teil jedes Plans, ohne Umbenennen oder
   Entfernen. Pläne ohne einen bekommen beim Laden einen mit Stand 0; ein umbenannter heisst wieder so.
 - **Szenarien** (`core/src/scenarios.rs`): Die eingegebene Rendite ist der Base Case. Die Übersicht

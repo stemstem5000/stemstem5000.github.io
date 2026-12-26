@@ -47,6 +47,7 @@ pub fn test_plan() -> FinancialPlan {
             birth_year: None,
             monthly_withdrawal: None,
             withdrawal_stays_same: false,
+            ahv_starts_later: false,
             monthly_need: None,
             plan_until_age: None,
         },

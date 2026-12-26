@@ -60,17 +60,56 @@ pub fn PensionStatus(summary: PlanSummary, retirement_year: i32, target_replacem
     }
     let pensions = p.pensions.clone();
     let estimated = pensions.any_estimated();
+    let pension_fund_year = pensions.pension_fund_from;
+    let (fund_monthly, fund_estimated) = (pensions.pension_fund_monthly, pensions.pension_fund_estimated);
     let pension_detail = view! {
         <Info about="AHV + PK">
             "AHV " {format_chf(pensions.ahv_monthly)} {pensions.ahv_estimated.then_some(" (geschätzt)")}
             ", 13-mal im Jahr · Pensionskasse " {format_chf(pensions.pension_fund_monthly)}
             {pensions.pension_fund_estimated.then_some(" (geschätzt)")} ", 12-mal im Jahr"
             {(pensions.pension_fund_at_retirement.round() != pensions.pension_fund_monthly.round()).then(|| format!(
-                " ({} in Franken von {retirement_year})", format_chf(pensions.pension_fund_at_retirement)))}
+                " ({} in Franken von {pension_fund_year})", format_chf(pensions.pension_fund_at_retirement)))}
             ". Alle Beträge in der Kaufkraft von heute."
             {pensions.any_estimated().then_some(" Genauere Werte kannst du unter «Plan» eintragen.")}
         </Info>
     };
+    // If the wealth does not last until all pensions are paid, the figures are those of the years before.
+    let short_until = p.bridge.as_ref().filter(|b| !b.is_enough).map(|b| b.until_year);
+    let fund_waits = pension_fund_year > retirement_year;
+    let (state, own, state_label) = match short_until {
+        Some(_) if fund_waits => (0.0, p.total_monthly, "AHV + PK "),
+        Some(_) => {
+            let fund = fund_monthly.min(p.total_monthly);
+            (fund, p.total_monthly - fund, if fund_estimated { "PK (geschätzt) " } else { "PK " })
+        }
+        None => (p.state_monthly, p.own_monthly, if estimated { "AHV + PK (geschätzt) " } else { "AHV + PK " }),
+    };
+    // Until all pensions are paid the wealth has to make up for them.
+    let missing = if fund_waits { "fehlen dir AHV und zuerst auch die PK" } else { "fehlt dir die AHV" };
+    let bridge = p.bridge.clone().map(|b| {
+        let years = if b.years == 1 { "1 Jahr".to_owned() } else { format!("{} Jahre", b.years) };
+        view! {
+            <p class="muted pension__detail">
+                {if b.is_enough {
+                    view! {
+                        "Bis " {b.until_year} " " {missing} ". Für diese " {years} " sind " <strong>{format_chf(b.capital)}</strong>
+                        " deines Vermögens reserviert."
+                    }.into_any()
+                } else {
+                    view! {
+                        "Bis " {b.until_year} " " {missing} ". Um diese " {years} " zu überbrücken, bräuchtest du "
+                        <strong>{format_chf(b.capital)}</strong> ", so viel hast du dann nicht. Die Zahlen oben gelten für diese Zeit, danach ist es mehr."
+                    }.into_any()
+                }}
+                <Info about="Pensionierung vor 65">
+                    "Die AHV rechnet die App ab 65 ohne Kürzung. Du könntest sie ab 63 beziehen, dann ist sie lebenslang tiefer. "
+                    "Die Pensionskasse zahlt ab 58, hörst du noch früher auf, ab 60. Bis dahin ersetzt dein Vermögen die Renten; "
+                    "dieses Geld rechnet die App vorsichtig ohne Rendite. Nicht eingerechnet: Bis 65 zahlst du weiter AHV-Beiträge, "
+                    "auch ohne Lohn."
+                </Info>
+            </p>
+        }
+    });
     let closed = p.gap_closed;
     let difference = p.surplus_monthly.abs();
     let headline = if closed {
@@ -124,14 +163,15 @@ pub fn PensionStatus(summary: PlanSummary, retirement_year: i32, target_replacem
                     <span class="pension__coverage-label">"gedeckt"</span>
                 </p>
             </div>
-            {coverage_bar(p.state_monthly, p.own_monthly, p.required_monthly)}
+            {coverage_bar(state, own, p.required_monthly)}
             <ul class="legend pension__legend">
-                <li><span class="legend__swatch coverage__part--state"></span>{if estimated { "AHV + PK (geschätzt) " } else { "AHV + PK " }}<strong>{format_chf(p.state_monthly)}</strong>{need_share(p.state_monthly, p.required_monthly)}{pension_detail}</li>
-                <li><span class="legend__swatch coverage__part--own"></span>"aus eigenem Vermögen " <strong>{format_chf(p.own_monthly)}</strong>{need_share(p.own_monthly, p.required_monthly)}</li>
+                <li><span class="legend__swatch coverage__part--state"></span>{state_label}<strong>{format_chf(state)}</strong>{need_share(state, p.required_monthly)}{pension_detail}</li>
+                <li><span class="legend__swatch coverage__part--own"></span>"aus eigenem Vermögen " <strong>{format_chf(own)}</strong>{need_share(own, p.required_monthly)}</li>
                 {(!closed).then(|| view! {
                     <li><span class="legend__swatch coverage__part--gap"></span>"Lücke " <strong>{format_chf(difference)}</strong></li>
                 })}
             </ul>
+            {bridge}
             {next}
         </section>
     }

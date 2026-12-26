@@ -17,6 +17,13 @@ pub const NEWS: &[News] = &[
     News {
         date: "2026-12-26",
         app: "Finanzen",
+        title: "Früher in Pension, richtig gerechnet",
+        text: "Hörst du vor 65 auf, zählt die AHV jetzt erst ab 65, und die geschätzte PK-Rente ist tiefer. Die Übersicht zeigt, \
+               wie viel Vermögen du für die Jahre bis dahin brauchst. Dein Ergebnis kann deshalb tiefer sein als vorher.",
+    },
+    News {
+        date: "2026-12-26",
+        app: "Finanzen",
         title: "Deine Anlagen in jedem Szenario",
         text: "Die Anlagen stehen jetzt unter «Projektion» statt in der Übersicht. Dort siehst du auch für «Nur sparen», Bear \
                und Bull Case, wie viel jede Anlage bei der Pensionierung wert ist.",

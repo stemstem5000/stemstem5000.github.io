@@ -14,12 +14,17 @@
 //!   estimate, a share of today's salary, stands for such a PK-Ausweis figure and is
 //!   converted the same way.
 //!
+//! Who retires before 65 gets the AHV pension from 65 on, not cut; the wealth pays for the
+//! years until then (see [`crate::bridge`]). The estimate of the PK pension is lower by a
+//! flat share for every year before 65: contributions and interest are missing, and the
+//! conversion rate is lower. An entered PK pension is taken as it is.
+//!
 //! Both estimates start from a full career at today's salary. Unless the plan states a full
 //! career (`full_career`), they are lowered by a flat share, to be on the safe side: most
 //! careers have some gaps or a lower salary early on.
 
 use crate::math::growth_factor;
-use crate::plan::Assumptions;
+use crate::plan::{AHV_AGE, Assumptions};
 use crate::yearly_limits::limits_of;
 
 /// AHV pensions per year, with the 13th AHV pension (from December 2026).
@@ -33,6 +38,10 @@ pub const ESTIMATED_PENSION_FUND_SHARE: f64 = 0.25;
 /// salary until recently. A rule of thumb: 4 of 44 AHV years missing and 70 % of today's salary up
 /// to age 40 cost about 14 %.
 pub const ESTIMATE_SHARE: f64 = 0.85;
+
+/// What each year of retirement before 65 leaves of the estimated PK pension. Banks and
+/// Pensionskassen name a cut of 5 to 7 % per year as a rule of thumb.
+pub const PENSION_FUND_PER_EARLY_YEAR: f64 = 0.94;
 
 /// Factor for the estimated pensions: in full only with a full career.
 pub fn estimate_share(full_career: bool) -> f64 {
@@ -78,7 +87,10 @@ pub fn estimated_pension_fund_monthly(a: &Assumptions) -> f64 {
     if a.without_pension_fund {
         return 0.0;
     }
-    pension_fund_for_net_salary(a.monthly_net_salary, a.salary_payments_per_year) * estimate_share(a.full_career)
+    let early_years = a.retirement_age().map_or(0, |age| (AHV_AGE - age).clamp(0, AHV_AGE));
+    pension_fund_for_net_salary(a.monthly_net_salary, a.salary_payments_per_year)
+        * estimate_share(a.full_career)
+        * PENSION_FUND_PER_EARLY_YEAR.powi(early_years)
 }
 
 /// PK pension estimated from a net salary per month, paid `payments` times a year.
@@ -87,9 +99,9 @@ pub fn pension_fund_for_net_salary(monthly_net_salary: f64, payments: f64) -> f6
     if estimate.is_finite() { estimate.max(0.0) } else { 0.0 }
 }
 
-/// Factor by which prices rise until the year of retirement.
-fn inflation_until_retirement(a: &Assumptions) -> f64 {
-    let years = f64::from((a.retirement_year() - a.current_year()).max(0));
+/// Factor by which prices rise until the PK pays, mostly the year of retirement.
+fn inflation_until_pension_fund(a: &Assumptions) -> f64 {
+    let years = f64::from((a.pension_fund_start_year() - a.current_year()).max(0));
     let factor = growth_factor(a.inflation, years);
     if factor.is_finite() && factor > 0.0 { factor } else { 1.0 }
 }
@@ -105,18 +117,21 @@ pub struct Pensions {
     /// The same PK pension in francs of the year of retirement, as on the PK-Ausweis.
     pub pension_fund_at_retirement: f64,
     pub pension_fund_estimated: bool,
+    /// The first year it is paid.
+    pub pension_fund_from: i32,
 }
 
 impl Pensions {
     pub fn of(a: &Assumptions) -> Self {
-        let inflation_until_retirement = inflation_until_retirement(a);
+        let inflation = inflation_until_pension_fund(a);
         let pension_fund_at_retirement = a.pension_fund_monthly.unwrap_or_else(|| estimated_pension_fund_monthly(a));
         Pensions {
             ahv_monthly: a.ahv_monthly.unwrap_or_else(|| estimated_ahv_monthly(a)),
             ahv_estimated: a.ahv_monthly.is_none(),
-            pension_fund_monthly: pension_fund_at_retirement / inflation_until_retirement,
+            pension_fund_monthly: pension_fund_at_retirement / inflation,
             pension_fund_at_retirement,
             pension_fund_estimated: a.pension_fund_monthly.is_none(),
+            pension_fund_from: a.pension_fund_start_year(),
         }
     }
 

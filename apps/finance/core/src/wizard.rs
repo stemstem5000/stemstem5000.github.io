@@ -47,6 +47,8 @@ pub struct RetiredAnswers {
     pub birth_year: i32,
     pub monthly_withdrawal: f64,
     pub ahv_monthly: f64,
+    /// Before 65: the AHV pension is not paid yet.
+    pub ahv_starts_later: bool,
     pub pension_fund_monthly: f64,
     pub emergency_fund: SavingsAnswer,
     /// None if there is no pillar 3a (any more).
@@ -103,6 +105,7 @@ pub fn retired_plan_from_wizard(answers: &RetiredAnswers, current_year: i32) -> 
             retirement_year: f64::from(retirement_year_of(answers.birth_year, DEFAULT_RETIREMENT_AGE)),
             inflation: answers.inflation,
             ahv_monthly: Some(answers.ahv_monthly),
+            ahv_starts_later: answers.ahv_starts_later,
             pension_fund_monthly: Some(answers.pension_fund_monthly),
             phase: Phase::Retired,
             birth_year: Some(f64::from(answers.birth_year)),
@@ -136,6 +139,7 @@ pub fn plan_from_wizard(answers: &WizardAnswers, current_year: i32) -> Financial
             birth_year: Some(f64::from(answers.birth_year)),
             monthly_withdrawal: None,
             withdrawal_stays_same: false,
+            ahv_starts_later: false,
             monthly_need: None,
             plan_until_age: None,
         },
