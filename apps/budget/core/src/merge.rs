@@ -5,9 +5,10 @@
 //! reserved incomes and positions are merged field by field (one person renames, the other changes
 //! the amount: both stay), a category field by field and its positions one by one.
 //!
-//! New entries get the next free id (`category-4`), so two devices adding one
-//! at the same time pick the same id. Before merging, my new entries whose id
-//! the other side used for something else get a fresh id: both are kept.
+//! New entries have random ids. Until December 2026 they were counted
+//! (`category-4`), so two devices adding one at the same time picked the same
+//! id. For those my new entries whose id the other side used for something else
+//! get the next free number before merging: both are kept.
 
 use std::collections::HashMap;
 

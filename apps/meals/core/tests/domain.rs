@@ -59,7 +59,8 @@ fn adds_meals_with_fresh_ids() {
     let mut plan = test_plan();
     let id = add_meal(&mut plan, "Suppe");
     let added = plan.meals.last().unwrap();
-    assert_eq!((id.as_str(), added.name.as_str(), added.active), ("meal-9", "Suppe", true));
+    assert_eq!((&added.id, added.name.as_str(), added.active), (&id, "Suppe", true));
+    assert!(validate_meal_plan(&plan).is_ok());
 }
 
 #[test]
@@ -86,6 +87,7 @@ fn removing_a_slot_cleans_up_the_week_meals_and_entries() {
 fn switches_slots_on_and_off_per_weekday_in_the_order_of_the_day() {
     let mut plan = test_plan();
     add_slot(&mut plan);
+    plan.settings.slots[2].id = "slot-3".into();
     set_slot_rule(&mut plan, 0, "slot-1", Some(Effort::Quick));
     set_slot_rule(&mut plan, 0, "slot-3", Some(Effort::Normal));
     let ids = |p: &MealPlan| p.settings.week[0].iter().map(|r| r.slot_id.clone()).collect::<Vec<_>>();
@@ -419,14 +421,19 @@ fn merge_keeps_changes_to_different_settings() {
 fn merge_keeps_meals_and_slots_added_on_both_sides_at_once() {
     let base = test_plan();
     let (mut mine, mut theirs) = (base.clone(), base.clone());
-    let my_meal = add_meal(&mut mine, "Suppe");
-    let their_meal = add_meal(&mut theirs, "Salat");
-    assert_eq!(my_meal, their_meal, "both pick the next free id");
+    // Both get the same ids, as in versions before December 2026.
+    let (my_meal, their_meal) = ("meal-9".to_owned(), "meal-9".to_owned());
+    add_meal(&mut mine, "Suppe");
+    add_meal(&mut theirs, "Salat");
+    mine.meals.last_mut().unwrap().id = my_meal.clone();
+    theirs.meals.last_mut().unwrap().id = their_meal.clone();
     meal_entry(&mut mine, MONDAY, "slot-2", &my_meal, true);
     meal_entry(&mut theirs, "2026-12-16", "slot-2", &their_meal, true);
     add_slot(&mut mine);
     add_slot(&mut theirs);
-    let my_slot = mine.settings.slots.last().unwrap().id.clone();
+    let my_slot = "slot-3".to_owned();
+    mine.settings.slots.last_mut().unwrap().id = my_slot.clone();
+    theirs.settings.slots.last_mut().unwrap().id = my_slot.clone();
     rename_slot(&mut mine, &my_slot, "Znüni");
     rename_slot(&mut theirs, &my_slot, "Zvieri");
     set_slot_rule(&mut mine, 2, &my_slot, Some(Effort::Quick));
@@ -495,6 +502,7 @@ fn durations_read_naturally() {
 fn plans_serialize_with_the_field_order_of_the_typescript_app() {
     let mut plan = create_empty_plan();
     add_meal(&mut plan, "Suppe");
+    plan.meals[0].id = "meal-1".into();
     let text = serde_json::to_string(&plan.meals[0]).unwrap();
     assert_eq!(text, json!({
         "id": "meal-1", "name": "Suppe", "frequency": "regular", "effort": "normal", "tags": [], "slotIds": [], "active": true,
@@ -612,4 +620,20 @@ fn ordinary_text_stays_as_it_is_written() {
     let long = format!("{}:", "Jetzt kommt ein ganzer Satz, der am Ende einen Doppelpunkt hat".repeat(2));
     assert_eq!(preparation_blocks(&long), [Text(long.clone())]);
     assert!(preparation_blocks(" \n ").is_empty());
+}
+
+#[test]
+fn a_new_meal_never_mixes_with_one_deleted_just_before() {
+    let mut base = create_empty_plan();
+    let deleted = add_meal(&mut base, "Suppe");
+    let mut mine = base.clone();
+    remove_meal(&mut mine, &deleted);
+    let added = add_meal(&mut mine, "Pizza");
+    // Meanwhile someone still works on the deleted one.
+    let mut theirs = base.clone();
+    theirs.meals[0].ingredients = "1 l Bouillon".into();
+
+    let merged = merge_plans(&base, &mine, &theirs);
+    let meal = merged.meal(&added).unwrap();
+    assert_eq!((meal.name.as_str(), meal.ingredients.as_str()), ("Pizza", ""));
 }

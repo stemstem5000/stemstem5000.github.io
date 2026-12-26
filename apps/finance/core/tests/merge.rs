@@ -8,6 +8,7 @@ fn base() -> FinancialPlan {
     plan.assets.clear();
     add_asset(&mut plan);
     plan.assets[0].name = "Säule 3a".into();
+    plan.assets[0].id = "asset-1".into();
     plan.history.push(finanzapp_core::YearEndSnapshot {
         year: 2025,
         balances: [("asset-1".to_owned(), 1000.0)].into_iter().collect(),
@@ -47,10 +48,13 @@ fn keeps_assets_both_added_and_their_history() {
     let mut mine = base.clone();
     add_asset(&mut mine);
     mine.assets[1].name = "Bitcoin".into();
+    // Both got the same id, as in versions before December 2026.
+    mine.assets[1].id = "asset-2".into();
     mine.history[0].balances.insert("asset-2".into(), 300.0);
     let mut theirs = base.clone();
     add_asset(&mut theirs);
     theirs.assets[1].name = "Konto".into();
+    theirs.assets[1].id = "asset-2".into();
     theirs.history[0].balances.insert("asset-2".into(), 50.0);
 
     let merged = merge_plans(&base, &mine, &theirs);
@@ -121,4 +125,24 @@ fn a_number_still_being_typed_does_not_drop_what_others_changed() {
     theirs.assumptions.monthly_net_salary = 7777.0;
     let merged = merge_plans(&base, &mine, &theirs).assumptions;
     assert_eq!((merged.monthly_net_salary, merged.withdrawal_rate), (7777.0, 0.03));
+}
+
+#[test]
+fn a_new_asset_never_mixes_with_one_deleted_just_before() {
+    use finanzapp_core::{merge::merge_plans, remove_asset};
+    let mut base = create_empty_plan(2026);
+    add_asset(&mut base);
+    let deleted = base.assets.last().unwrap().id.clone();
+    let mut mine = base.clone();
+    remove_asset(&mut mine, &deleted);
+    add_asset(&mut mine);
+    let added = mine.assets.last().unwrap().id.clone();
+    mine.assets.last_mut().unwrap().name = "Bitcoin".into();
+    // Meanwhile someone still works on the deleted one.
+    let mut theirs = base.clone();
+    theirs.assets.last_mut().unwrap().balance = 9000.0;
+
+    let merged = merge_plans(&base, &mine, &theirs);
+    let asset = merged.assets.iter().find(|a| a.id == added).unwrap();
+    assert_eq!((asset.name.as_str(), asset.balance), ("Bitcoin", 0.0));
 }

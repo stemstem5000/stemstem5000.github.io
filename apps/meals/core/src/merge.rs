@@ -6,9 +6,10 @@
 //! and slot. References that no longer exist afterwards (e.g. an entry for a
 //! meal the other person removed) are dropped.
 //!
-//! New meals and slots get the next free id (`meal-7`), so two devices adding
-//! one at the same time pick the same id. Before merging, my new ones whose id
-//! the other side used for something else get a fresh id: both are kept.
+//! New meals and slots have random ids. Until December 2026 they were counted
+//! (`meal-7`), so two devices adding one at the same time picked the same id.
+//! For those my new ones whose id the other side used for something else get
+//! the next free number before merging: both are kept.
 
 use std::collections::{HashMap, HashSet};
 

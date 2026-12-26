@@ -236,7 +236,7 @@ pub fn RecipeList() -> impl IntoView {
         if name.is_empty() {
             return;
         }
-        let recipe = ctx.book.with_untracked(|b| create_recipe(b, &name, new_category.get_untracked()));
+        let recipe = create_recipe(&name, new_category.get_untracked());
         let id = recipe.id.clone();
         ctx.edit(|b| {
             if !b.recipes.iter().any(|r| r.id == recipe.id) {

@@ -20,7 +20,7 @@ use crate::public_api::{ChangeStatus, PublicEntry, PublicRecipes, PublicState};
 
 /// A published recipe shown like an own one, for the photo and its symbol.
 fn as_recipe(shared: &SharedRecipe) -> Recipe {
-    let mut recipe = backen_core::create_recipe(&Default::default(), &shared.name, shared.category);
+    let mut recipe = backen_core::create_recipe(&shared.name, shared.category);
     recipe.photo_id = shared.photo_id.clone();
     recipe.tags = shared.tags.clone();
     recipe

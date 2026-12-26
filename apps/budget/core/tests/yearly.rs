@@ -71,9 +71,9 @@ fn adds_and_removes_reserved_income() {
     let mut b = test_budget();
     add_reserved(&mut b);
     add_reserved(&mut b);
-    assert_eq!((b.reserved[0].id.as_str(), b.reserved[1].id.as_str()), ("reserved-1", "reserved-2"));
-    reserved_mut(&mut b, "reserved-2").unwrap().amount = 100.0;
-    remove_reserved(&mut b, "reserved-1");
+    let (first, second) = (b.reserved[0].id.clone(), b.reserved[1].id.clone());
+    reserved_mut(&mut b, &second).unwrap().amount = 100.0;
+    remove_reserved(&mut b, &first);
     assert_eq!(b.reserved.len(), 1);
     assert_eq!(b.reserved[0].amount, 100.0);
 }

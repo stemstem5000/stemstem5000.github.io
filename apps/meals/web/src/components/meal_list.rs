@@ -212,7 +212,7 @@ pub fn MealList(
         if name.is_empty() {
             return;
         }
-        let meal = ctx.plan.with_untracked(|p| create_meal(p, &name));
+        let meal = create_meal(&name);
         let id = meal.id.clone();
         ctx.edit(|p| {
             if !p.meals.iter().any(|m| m.id == meal.id) {

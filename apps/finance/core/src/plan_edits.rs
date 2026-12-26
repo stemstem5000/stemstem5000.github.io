@@ -1,6 +1,8 @@
 //! Edit operations on a plan. They keep cross-references consistent
 //! (e.g. removing an asset also removes it from all snapshots).
 
+use spaces_core::ids::new_id;
+
 use crate::drawdown::{pensions_monthly, planned_withdrawals, withdrawal_monthly};
 use crate::emergency_fund::{emergency_fund_id, with_emergency_fund};
 use crate::pensions::{average_monthly_salary, estimated_ahv_monthly, estimated_pension_fund_monthly};
@@ -133,16 +135,8 @@ pub fn asset_mut<'a>(plan: &'a mut FinancialPlan, id: &str) -> Option<&'a mut As
     plan.assets.iter_mut().find(|asset| asset.id == id)
 }
 
-fn next_asset_id(plan: &FinancialPlan) -> String {
-    let mut n = plan.assets.len() + 1;
-    while plan.assets.iter().any(|asset| asset.id == format!("asset-{n}")) {
-        n += 1;
-    }
-    format!("asset-{n}")
-}
-
 pub fn add_asset(plan: &mut FinancialPlan) {
-    let id = next_asset_id(plan);
+    let id = new_id("asset");
     plan.assets.push(Asset {
         id,
         name: "Neue Anlage".to_owned(),

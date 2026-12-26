@@ -4,9 +4,10 @@
 //! the same value, `mine` wins. Assumptions merge field by field, assets one by
 //! one, past years per asset.
 //!
-//! New assets get the next free id (`asset-3`), so two devices adding one at the
-//! same time pick the same id. Before merging, my new assets whose id the other
-//! side used for something else get a fresh id: both are kept.
+//! New assets have random ids. Until December 2026 they were counted
+//! (`asset-3`), so two devices adding one at the same time picked the same id.
+//! For those my new ones whose id the other side used for something else get
+//! the next free number before merging: both are kept.
 
 use std::collections::HashSet;
 

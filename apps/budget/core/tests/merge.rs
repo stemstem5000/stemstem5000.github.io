@@ -58,9 +58,12 @@ fn keeps_positions_both_sides_added_to_the_same_category() {
     let base = test_budget();
     let mut mine = base.clone();
     add_item(&mut mine, "category-2");
+    // Both got the same id, as in versions before December 2026.
+    mine.categories[1].items.last_mut().unwrap().id = "item-4".into();
     set_item_name(&mut mine, "category-2", "item-4", "Zeitung");
     let mut theirs = base.clone();
     add_item(&mut theirs, "category-2");
+    theirs.categories[1].items.last_mut().unwrap().id = "item-4".into();
     set_item_name(&mut theirs, "category-2", "item-4", "Fitness");
 
     let merged = merge_budgets(&base, &mine, &theirs);
@@ -74,9 +77,12 @@ fn keeps_categories_both_sides_added_at_the_same_time() {
     let base = test_budget();
     let mut mine = base.clone();
     add_category(&mut mine);
+    // Both got the same id, as in versions before December 2026.
+    mine.categories.last_mut().unwrap().id = "category-4".into();
     set_category_name(&mut mine, "category-4", "Ferien");
     let mut theirs = base.clone();
     add_category(&mut theirs);
+    theirs.categories.last_mut().unwrap().id = "category-4".into();
     set_category_name(&mut theirs, "category-4", "Auto");
     add_income(&mut theirs);
 
@@ -173,12 +179,33 @@ fn positions_added_to_different_categories_at_the_same_time_get_different_ids() 
     let mut base = budget_core::Budget::default();
     budget_core::add_category(&mut base);
     budget_core::add_category(&mut base);
-    let with_item = |category: &str| {
+    // The same id in both, as in versions before December 2026.
+    let with_item = |index: usize| {
         let mut budget = base.clone();
-        budget_core::add_item(&mut budget, category);
+        budget_core::add_item(&mut budget, &base.categories[index].id);
+        budget.categories[index].items[0].id = "item-1".into();
         budget
     };
-    let merged = budget_core::merge_budgets(&base, &with_item("category-1"), &with_item("category-2"));
+    let merged = budget_core::merge_budgets(&base, &with_item(0), &with_item(1));
     assert!(merged.categories.iter().all(|c| c.items.len() == 1));
     assert!(SpaceDocument::check(&merged).is_ok());
+}
+
+#[test]
+fn a_new_category_never_mixes_with_one_deleted_just_before() {
+    let mut base = create_empty_budget();
+    add_category(&mut base);
+    let deleted = base.categories[0].id.clone();
+    let mut mine = base.clone();
+    remove_category(&mut mine, &deleted);
+    add_category(&mut mine);
+    let added = mine.categories[0].id.clone();
+    set_category_name(&mut mine, &added, "Ferien");
+    // Meanwhile someone still works on the deleted one.
+    let mut theirs = base.clone();
+    set_category_amount(&mut theirs, &deleted, 700.0);
+
+    let merged = merge_budgets(&base, &mine, &theirs);
+    let category = merged.categories.iter().find(|c| c.id == added).unwrap();
+    assert_eq!((category.name.as_str(), category.amount), ("Ferien", 0.0));
 }

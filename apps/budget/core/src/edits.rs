@@ -2,6 +2,8 @@
 
 use std::collections::HashSet;
 
+use spaces_core::ids::new_id;
+
 use crate::budget::{Budget, Category, ExpenseItem, Income, ReservedIncome};
 
 pub fn create_empty_budget() -> Budget {
@@ -18,8 +20,9 @@ fn all_ids(budget: &Budget) -> HashSet<&str> {
     incomes.chain(categories).chain(reserved).collect()
 }
 
-/// A fresh id with the given prefix that is not used anywhere in the budget.
-pub fn next_id(budget: &Budget, prefix: &str) -> String {
+/// The next counted id with the given prefix that is not used anywhere in the budget, for
+/// merging; new entries get random ones.
+pub(crate) fn next_id(budget: &Budget, prefix: &str) -> String {
     let ids = all_ids(budget);
     (1..).map(|n| format!("{prefix}-{n}")).find(|id| !ids.contains(id.as_str())).expect("unbounded")
 }
@@ -43,7 +46,7 @@ fn move_within<T>(list: &mut [T], index: Option<usize>, delta: isize) {
 
 pub fn add_income(budget: &mut Budget) {
     let name = if budget.incomes.is_empty() { "Lohn" } else { "Weiteres Einkommen" };
-    let id = next_id(budget, "income");
+    let id = new_id("income");
     budget.incomes.push(Income { id, name: name.to_owned(), amount: 0.0 });
 }
 
@@ -59,7 +62,7 @@ pub fn remove_income(budget: &mut Budget, id: &str) {
 
 pub fn add_reserved(budget: &mut Budget) {
     let name = if budget.reserved.is_empty() { "13. Monatslohn" } else { "Weiterer Lohn" };
-    let id = next_id(budget, "reserved");
+    let id = new_id("reserved");
     budget.reserved.push(ReservedIncome { id, name: name.to_owned(), amount: 0.0, purpose: String::new() });
 }
 
@@ -74,7 +77,7 @@ pub fn remove_reserved(budget: &mut Budget, id: &str) {
 // Categories
 
 pub fn add_category(budget: &mut Budget) {
-    let id = next_id(budget, "category");
+    let id = new_id("category");
     budget.categories.push(Category { id, name: "Neue Kategorie".to_owned(), amount: 0.0, items: Vec::new() });
 }
 
@@ -96,7 +99,7 @@ pub fn move_category(budget: &mut Budget, id: &str, delta: isize) {
 /// Adds an item. The first item of a category takes over the category's own
 /// amount, so splitting a category into items does not change its total.
 pub fn add_item(budget: &mut Budget, category_id: &str) {
-    let id = next_id(budget, "item");
+    let id = new_id("item");
     let Some(category) = category_mut(budget, category_id) else { return };
     let is_first = category.items.is_empty();
     let item = ExpenseItem {

@@ -18,6 +18,7 @@ pub mod dates;
 pub mod device;
 pub mod encoding;
 mod error;
+pub mod ids;
 pub mod invites;
 pub mod keypair;
 pub mod links;

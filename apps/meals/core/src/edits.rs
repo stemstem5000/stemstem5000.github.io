@@ -1,6 +1,8 @@
 //! Edit operations on a meal plan. Each takes the plan and returns the changed one.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
+
+use spaces_core::ids::new_id;
 
 use crate::dates::IsoDate;
 use crate::model::{
@@ -33,13 +35,6 @@ pub fn create_empty_plan() -> MealPlan {
     MealPlan { meals: vec![], settings: create_default_settings(), entries: vec![] }
 }
 
-/// A fresh id with the given prefix that is not used anywhere in the plan.
-pub fn next_id(plan: &MealPlan, prefix: &str) -> String {
-    let ids: HashSet<&str> =
-        plan.meals.iter().map(|m| m.id.as_str()).chain(plan.settings.slots.iter().map(|s| s.id.as_str())).collect();
-    (1..).map(|n| format!("{prefix}-{n}")).find(|id| !ids.contains(id.as_str())).expect("endless ids")
-}
-
 fn move_item<T>(list: &mut [T], index: Option<usize>, delta: i64) {
     let Some(index) = index else { return };
     let target = index as i64 + delta;
@@ -62,9 +57,9 @@ fn sorted(plan: &mut MealPlan) {
 
 // Meals
 
-pub fn create_meal(plan: &MealPlan, name: &str) -> Meal {
+pub fn create_meal(name: &str) -> Meal {
     Meal {
-        id: next_id(plan, "meal"),
+        id: new_id("meal"),
         name: name.to_owned(),
         frequency: Frequency::Regular,
         effort: Effort::Normal,
@@ -87,7 +82,7 @@ pub fn create_meal(plan: &MealPlan, name: &str) -> Meal {
 }
 
 pub fn add_meal(plan: &mut MealPlan, name: &str) -> String {
-    let meal = create_meal(plan, name);
+    let meal = create_meal(name);
     let id = meal.id.clone();
     plan.meals.push(meal);
     id
@@ -133,7 +128,7 @@ pub fn set_min_repeat_days(plan: &mut MealPlan, days: i64) {
 
 /// Adds a slot; it is not planned on any weekday until switched on.
 pub fn add_slot(plan: &mut MealPlan) {
-    let slot = Slot { id: next_id(plan, "slot"), name: "Neue Mahlzeit".into() };
+    let slot = Slot { id: new_id("slot"), name: "Neue Mahlzeit".into() };
     plan.settings.slots.push(slot);
 }
 
@@ -267,7 +262,7 @@ pub fn import_recipe(plan: &mut MealPlan, recipe: &SharedRecipe, copy: bool) -> 
         update_meal(plan, &id, |m| m.set_favorite(true));
         return id;
     }
-    let mut meal = create_meal(plan, &recipe.name);
+    let mut meal = create_meal(&recipe.name);
     apply_recipe_fields(&mut meal, recipe);
     meal.source = (!copy).then(|| MealSource {
         household_id: recipe.household_id.clone(),

@@ -24,8 +24,9 @@ const SPACE_ID: &str = "0123456789abcdef";
 
 fn book_with(names: &[&str]) -> RecipeBook {
     let mut book = RecipeBook::default();
-    for name in names {
+    for (i, name) in names.iter().enumerate() {
         add_recipe(&mut book, name, Category::Cake);
+        book.recipes[i].id = format!("recipe-{}", i + 1);
     }
     book
 }
@@ -44,11 +45,12 @@ fn the_examples_are_valid() {
 }
 
 #[test]
-fn new_recipes_get_the_next_free_id() {
+fn new_recipes_never_get_the_id_of_a_deleted_one() {
     let mut book = book_with(&["Zopf", "Brownies"]);
-    assert_eq!(book.recipes[1].id, "recipe-2");
-    book.recipes.remove(0);
-    assert_eq!(add_recipe(&mut book, "Wähe", Category::Savory), "recipe-1");
+    let deleted = book.recipes.remove(0).id;
+    let added = add_recipe(&mut book, "Wähe", Category::Savory);
+    assert!(added != deleted && added != book.recipes[0].id);
+    assert!(validate_book(&book).is_ok());
 }
 
 #[test]
@@ -110,8 +112,16 @@ fn recipes_added_on_two_devices_at_once_are_both_kept() {
     add_recipe(&mut mine, "Brownies", Category::Cake);
     let mut theirs = base.clone();
     add_recipe(&mut theirs, "Mailänderli", Category::Cookies);
+    assert_both_are_kept(&base, &mine, &theirs);
 
-    let merged = merge_books(&base, &mine, &theirs);
+    // Versions before December 2026 counted: both picked the same id.
+    mine.recipes[1].id = "recipe-2".into();
+    theirs.recipes[1].id = "recipe-2".into();
+    assert_both_are_kept(&base, &mine, &theirs);
+}
+
+fn assert_both_are_kept(base: &RecipeBook, mine: &RecipeBook, theirs: &RecipeBook) {
+    let merged = merge_books(base, mine, theirs);
     let names: Vec<&str> = merged.recipes.iter().map(|r| r.name.as_str()).collect();
     assert_eq!(names, ["Zopf", "Mailänderli", "Brownies"]);
     assert!(validate_book(&merged).is_ok());
@@ -180,4 +190,19 @@ fn symbols_and_durations() {
     assert_eq!(format_ago(1), "gestern");
     assert_eq!(format_ago(400), "vor 13 Monaten");
     assert_eq!(format_ago(800), "vor 2 Jahren");
+}
+
+#[test]
+fn a_new_recipe_never_mixes_with_one_deleted_just_before() {
+    let base = book_with(&["Zopf", "Brownies"]);
+    let mut mine = base.clone();
+    let deleted = mine.recipes.pop().unwrap().id;
+    let added = add_recipe(&mut mine, "Linzertorte", Category::Torte);
+    // Meanwhile someone still works on the deleted one.
+    let mut theirs = base.clone();
+    update_recipe(&mut theirs, &deleted, |r| r.ingredients = "200 g Schokolade".into());
+
+    let merged = merge_books(&base, &mine, &theirs);
+    let recipe = merged.recipe(&added).unwrap();
+    assert_eq!((recipe.name.as_str(), recipe.ingredients.as_str()), ("Linzertorte", ""));
 }

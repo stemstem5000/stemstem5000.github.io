@@ -3,9 +3,10 @@
 //! (one person edits the ingredients, the other adds a photo: both stay); if
 //! both changed the same field, `mine` wins.
 //!
-//! New recipes get the next free id (`recipe-7`), so two devices adding one at
-//! the same time pick the same id. Before merging, my new ones whose id the
-//! other side used for something else get a fresh id: both are kept.
+//! New recipes have random ids. Until December 2026 they were counted
+//! (`recipe-7`), so two devices adding one at the same time picked the same id.
+//! For those my new ones whose id the other side used for something else get
+//! the next free number before merging: both are kept.
 
 use std::collections::HashSet;
 

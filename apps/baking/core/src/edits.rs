@@ -1,6 +1,6 @@
 //! Edit operations on a recipe book.
 
-use std::collections::HashSet;
+use spaces_core::ids::new_id;
 
 use crate::model::{Category, Recipe, RecipeBook, RecipeSource, SharedRecipe};
 
@@ -8,16 +8,9 @@ pub fn create_empty_book() -> RecipeBook {
     RecipeBook::default()
 }
 
-/// A fresh id `recipe-N` that is not used in the book. Two devices adding one
-/// at the same time pick the same id; merging gives one of them a new one.
-pub fn next_id(book: &RecipeBook) -> String {
-    let ids: HashSet<&str> = book.recipes.iter().map(|r| r.id.as_str()).collect();
-    (1..).map(|n| format!("recipe-{n}")).find(|id| !ids.contains(id.as_str())).expect("endless ids")
-}
-
-pub fn create_recipe(book: &RecipeBook, name: &str, category: Category) -> Recipe {
+pub fn create_recipe(name: &str, category: Category) -> Recipe {
     Recipe {
-        id: next_id(book),
+        id: new_id("recipe"),
         name: name.to_owned(),
         category,
         tags: vec![],
@@ -38,7 +31,7 @@ pub fn create_recipe(book: &RecipeBook, name: &str, category: Category) -> Recip
 }
 
 pub fn add_recipe(book: &mut RecipeBook, name: &str, category: Category) -> String {
-    let recipe = create_recipe(book, name, category);
+    let recipe = create_recipe(name, category);
     let id = recipe.id.clone();
     book.recipes.push(recipe);
     id
@@ -94,7 +87,7 @@ pub fn import_recipe(book: &mut RecipeBook, shared: &SharedRecipe, copy: bool) -
         update_recipe(book, &id, |r| r.set_favorite(true));
         return id;
     }
-    let mut recipe = create_recipe(book, &shared.name, shared.category);
+    let mut recipe = create_recipe(&shared.name, shared.category);
     apply_shared_fields(&mut recipe, shared);
     recipe.source = (!copy).then(|| RecipeSource {
         space_id: shared.space_id.clone(),
