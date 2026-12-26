@@ -234,7 +234,7 @@ fn StackedBars(#[prop(into)] label: String, bars: Vec<Bar>) -> impl IntoView {
 
 /// Which case a chart shows; it is chosen above all charts.
 #[component]
-fn CaseName(active: RwSignal<usize>) -> impl IntoView {
+pub(super) fn CaseName(active: RwSignal<usize>) -> impl IntoView {
     view! { <p class="muted" aria-live="polite">{move || name(Scenario::CASES[active.get()])}</p> }
 }
 
@@ -554,7 +554,7 @@ pub fn NeedCard(drawdown: Drawdown) -> impl IntoView {
 
 /// One slide per case to swipe through, following the case chosen in all charts.
 #[component]
-fn CaseSlides(active: RwSignal<usize>, slide: impl Fn(usize) -> AnyView + 'static) -> impl IntoView {
+pub(super) fn CaseSlides(active: RwSignal<usize>, slide: impl Fn(usize) -> AnyView + 'static) -> impl IntoView {
     let slides = NodeRef::<Div>::new();
     let width = observe_width(slides);
     let on_scroll = follow_slides(active, Scenario::CASES.len(), slides, width.into());

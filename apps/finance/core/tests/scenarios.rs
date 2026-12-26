@@ -366,3 +366,16 @@ fn there_is_a_period_to_move_in_only_with_time_and_something_that_fluctuates() {
     account.assets[0].risk = Some(Risk::Account);
     assert!(shift_periods(&account).is_empty());
 }
+
+#[test]
+fn the_figures_of_a_case_follow_its_returns() {
+    let plan = test_plan();
+    assert_eq!(case_summary(&plan, Scenario::Base, JANUARY), evaluate_plan(&plan, JANUARY).summary);
+    // 2027 and 2028 grow by 3 % instead of 5 %, and so does the price; today stays the same.
+    let mut plan = worker(2029.0);
+    plan.assets[0].unit_price = Some(100.0);
+    let bear = case_summary(&plan, Scenario::Bear, JANUARY).assets.remove(0);
+    assert_close(bear.current_balance, 300_000.0, 6);
+    assert_close(bear.value_at_retirement, 300_000.0 * 1.03 * 1.03, 6);
+    assert_close(bear.unit_price_at_retirement.unwrap(), 100.0 * 1.03f64.powi(3), 6);
+}

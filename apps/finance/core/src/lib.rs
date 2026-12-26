@@ -32,7 +32,7 @@ pub use projection::{
 };
 pub use returns::{AssetPerformance, Performance, PerformanceSummary, YearResult, average_rate, compute_performance};
 pub use scenarios::{
-    Course, Outcome, Scenario, Shift, ShiftOutcome, Shock, run_event, run_scenario, run_shift, run_shock,
+    Course, Outcome, Scenario, Shift, ShiftOutcome, Shock, case_summary, run_event, run_scenario, run_shift, run_shock,
     scenario_course, shift_periods, shock_years,
 };
 pub use summary::{PlanSummary, summarize_plan};

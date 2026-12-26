@@ -17,6 +17,13 @@ pub const NEWS: &[News] = &[
     News {
         date: "2026-12-26",
         app: "Finanzen",
+        title: "Deine Anlagen in jedem Szenario",
+        text: "Die Anlagen stehen jetzt unter «Projektion» statt in der Übersicht. Dort siehst du auch für «Nur sparen», Bear \
+               und Bull Case, wie viel jede Anlage bei der Pensionierung wert ist.",
+    },
+    News {
+        date: "2026-12-26",
+        app: "Finanzen",
         title: "Szenarien im Vergleich und Umschichten vor der Pensionierung",
         text: "In der Übersicht zeigen Balken, wie weit jedes Szenario deinen Bedarf deckt. Einzelereignisse wie einen \
                Börsencrash rechnest du jetzt auch im Bear und im Bull Case. Neu siehst du, was es kostet und bringt, vor der \

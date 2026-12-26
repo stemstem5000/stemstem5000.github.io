@@ -2,7 +2,7 @@
 
 use finanzapp_core::storage::{Revision, latest_revision};
 use finanzapp_core::{
-    Course, Scenario, describe_path, emergency_fund_id, scenario_course, year_to_close, yearly_growth,
+    Course, Scenario, case_summary, describe_path, emergency_fund_id, scenario_course, year_to_close, yearly_growth,
 };
 use leptos::prelude::*;
 use spaces_web::components::start::AccountLink;
@@ -11,7 +11,7 @@ use spaces_web::history::{History, history_buttons, keep_mine};
 
 use super::close_year::CloseYearDialog;
 use super::overview::{
-    AllFigures, AssetSummaryTable, ChecksPanel, KpiTiles, PensionBadge, PensionStatus, ProjectionTable, ReturnsView, ShownIssue,
+    AllFigures, AssetSummaryTable, AssetsCard, ChecksPanel, KpiTiles, PensionBadge, PensionStatus, ProjectionTable, ReturnsView, ShownIssue,
 };
 use super::plan_form::{HistoryCard, PlanForm};
 use super::retirement::{
@@ -55,7 +55,6 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
     let projection = Signal::derive(move || plan.evaluated.with(|(_, e)| e.projection.clone()));
     // Some in retirement: the views then show how the wealth is used up.
     let drawdown = Signal::derive(move || plan.evaluated.with(|(_, e)| e.drawdown.clone()));
-    let assets = Signal::derive(move || plan.evaluated.with(|(p, _)| p.assets.clone()));
     let retirement_year = move || plan.evaluated.with(|(p, _)| p.assumptions.retirement_year());
     let target_rate = move || plan.evaluated.with(|(p, _)| p.assumptions.target_replacement_rate);
     let issues = Signal::derive(move || {
@@ -93,11 +92,6 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
                 }.into_any(),
             }}
             <ScenariosCard evaluated=plan.evaluated />
-            {move || if drawdown.with(Option::is_some) {
-                view! { <RetiredAssetsTable summary=summary.get() assets=assets.get() /> }.into_any()
-            } else {
-                view! { <AssetSummaryTable summary=summary.get() retirement_year=retirement_year() assets=assets.get() /> }.into_any()
-            }}
         }
         .into_any(),
         PlanView::Inputs => view! {
@@ -123,6 +117,18 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
             <ChecksPanel checks issues on_show_issue year_over on_close_year />
             <CaseTabs active=case />
             <WealthChart evaluated=plan.evaluated active=case />
+            {move || {
+                let table = move |i: usize| plan.evaluated.with(|(p, e)| {
+                    let (case, assets) = (Scenario::CASES[i], p.assets.clone());
+                    if e.drawdown.is_some() {
+                        view! { <RetiredAssetsTable summary=e.summary.clone() assets case /> }.into_any()
+                    } else {
+                        let summary = case_summary(p, case, today());
+                        view! { <AssetSummaryTable summary retirement_year=p.assumptions.retirement_year() assets /> }.into_any()
+                    }
+                });
+                view! { <AssetsCard active=case table /> }
+            }}
             {move || match drawdown.get() {
                 Some(drawdown) => view! {
                     <NeedCard drawdown=drawdown.clone() />

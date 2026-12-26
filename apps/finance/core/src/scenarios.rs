@@ -4,7 +4,7 @@
 use crate::drawdown::{Drawdown, Trend, draw_down_with};
 use crate::plan::{Asset, CalendarDate, FinancialPlan, Risk};
 use crate::projection::{Projection, project_wealth_with};
-use crate::summary::summarize_plan;
+use crate::summary::{PlanSummary, summarize_plan};
 
 /// Years a broad stock market takes after a crash to be back where it was. Rounded
 /// assumption: with dividends it took about six years after 2007, longer after 2000.
@@ -222,6 +222,12 @@ fn course_of(plan: &FinancialPlan, scenario: Scenario, as_of: CalendarDate) -> C
 /// The years of a (validated) plan under a scenario.
 pub fn scenario_course(plan: &FinancialPlan, scenario: Scenario, as_of: CalendarDate) -> Course {
     course_of(&plan_under(plan, scenario), scenario, as_of)
+}
+
+/// The key figures of a (validated) plan of working life in one of [`Scenario::CASES`].
+pub fn case_summary(plan: &FinancialPlan, case: Scenario, as_of: CalendarDate) -> PlanSummary {
+    let plan = plan_under(plan, case);
+    summarize_plan(&plan, &project_wealth_with(&plan, as_of, &|_, _| None))
 }
 
 /// How a (validated) plan ends under a scenario.

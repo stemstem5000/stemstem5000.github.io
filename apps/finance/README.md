@@ -57,7 +57,7 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
   Bedarfs gedeckt sind (AHV + PK und eigenes Vermögen als Balken) und, falls nicht, wie viel
   zusätzliches Sparen pro Monat oder Vermögen sie schliessen würde. Dieselbe Angabe steht als
   Zeile über den Eingaben und ändert sich beim Tippen. Dazu Kennzahlen und die
-  Anlagen. Unter «Projektion» der Weg dorthin: Vermögensentwicklung, Zuwachs pro Jahr (Sparen und
+  Szenarien. Unter «Projektion» der Weg dorthin: Vermögensentwicklung, die Anlagen heute und bei der Pensionierung in jedem Szenario, Zuwachs pro Jahr (Sparen und
   Rendite), Weg zum Ziel als Kurve und, in einem Fenster, alle Zahlen als Tabelle; im Ruhestand, wer den Bedarf deckt.
   Unter «Rendite» die erzielte Rendite aus der Historie (Modified Dietz), dazu das laufende Jahr bis heute: mit
   den heutigen Ständen und den geplanten Sparraten der vergangenen Monate. Mit dem optionalen «Einzahlungstag» pro

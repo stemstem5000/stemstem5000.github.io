@@ -1,7 +1,7 @@
 //! The views of a plan in retirement: whether the wealth grows, stays or shrinks with
 //! what is taken from it, and the years ahead. Also the notice when working life ends.
 
-use finanzapp_core::{Asset, Drawdown, OLDEST_AGE, PlanSummary, RowKind, Trend, retire, retirement_reached};
+use finanzapp_core::{Asset, Drawdown, OLDEST_AGE, PlanSummary, Scenario, RowKind, Trend, retire, retirement_reached};
 use leptos::prelude::*;
 
 use super::info::Info;
@@ -207,9 +207,9 @@ pub fn DrawdownKpis(drawdown: Drawdown, wealth: f64) -> impl IntoView {
     }
 }
 
-/// The assets today; what is saved or reached by retirement no longer matters.
+/// The assets today, with the returns of a case; what is saved or reached by retirement no longer matters.
 #[component]
-pub fn RetiredAssetsTable(summary: PlanSummary, assets: Vec<Asset>) -> impl IntoView {
+pub fn RetiredAssetsTable(summary: PlanSummary, assets: Vec<Asset>, case: Scenario) -> impl IntoView {
     let parts = summary.assets.iter().map(|a| (asset_color(&assets, &a.asset_id), a.share_of_current_wealth)).collect();
     let bar =
         (summary.wealth.current > 0.0).then(|| view! { <div class="mixes">{mix_bar("Heute".to_owned(), parts)}</div> });
@@ -235,14 +235,12 @@ pub fn RetiredAssetsTable(summary: PlanSummary, assets: Vec<Asset>) -> impl Into
                         {format_amount(asset.balance)}
                         <span class="cell-detail">{format_whole_percent(row.share_of_current_wealth)}</span>
                     </td>
-                    <td class="num">{format_percent(asset.expected_return)}</td>
+                    <td class="num">{format_percent(case.expected_return(asset))}</td>
                 </tr>
             }
         })
         .collect_view();
     view! {
-        <section class="card">
-            <h2>"Anlagen" <Info about="Anlagen">"Beträge in CHF. Darunter der Anteil am Total, wie im Balken."</Info></h2>
             {bar}
             <div class="table-scroll">
                 <table class="table asset-table">
@@ -263,7 +261,6 @@ pub fn RetiredAssetsTable(summary: PlanSummary, assets: Vec<Asset>) -> impl Into
                     </tfoot>
                 </table>
             </div>
-        </section>
     }
 }
 

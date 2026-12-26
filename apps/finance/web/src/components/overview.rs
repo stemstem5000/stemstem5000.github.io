@@ -11,6 +11,7 @@ use leptos::prelude::*;
 use super::info::Info;
 use super::modal::Modal;
 use super::wealth_chart::asset_color;
+use super::yearly_charts::{CaseName, CaseSlides};
 use crate::browser::{format_amount, format_chf, format_percent, format_signed_amount, format_whole_percent, today};
 
 /// How the parts of the pension compare with the need: a bar with AHV + PK and the
@@ -242,6 +243,20 @@ pub fn mix_bar(label: String, parts: Vec<(String, f64)>) -> impl IntoView {
     }
 }
 
+/// «Anlagen» of the projection: one table per case, to swipe through like the charts.
+#[component]
+pub fn AssetsCard(active: RwSignal<usize>, table: impl Fn(usize) -> AnyView + 'static) -> impl IntoView {
+    view! {
+        <section class="card">
+            <div class="chart-head">
+                <h2>"Anlagen" <Info about="Anlagen">"Beträge in CHF. Darunter der Anteil am Total, wie im Balken."</Info></h2>
+                <CaseName active />
+            </div>
+            <CaseSlides active slide=table />
+        </section>
+    }
+}
+
 /// The assets in one line each. On a phone what is saved and the price move below the name.
 #[component]
 pub fn AssetSummaryTable(summary: PlanSummary, retirement_year: i32, assets: Vec<Asset>) -> impl IntoView {
@@ -262,8 +277,6 @@ pub fn AssetSummaryTable(summary: PlanSummary, retirement_year: i32, assets: Vec
         }
     });
     view! {
-        <section class="card">
-            <h2>"Anlagen" <Info about="Anlagen">"Beträge in CHF. Darunter der Anteil am Total, wie im Balken."</Info></h2>
             {bars}
             <div class="table-scroll">
                 <table class="table asset-table">
@@ -336,7 +349,6 @@ pub fn AssetSummaryTable(summary: PlanSummary, retirement_year: i32, assets: Vec
                     </tfoot>
                 </table>
             </div>
-        </section>
     }
 }
 
