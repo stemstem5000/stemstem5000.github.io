@@ -10,6 +10,7 @@ pub mod components;
 pub mod config;
 pub mod device;
 pub mod editor;
+pub mod file_access;
 pub mod history;
 pub mod idb;
 pub mod invites;

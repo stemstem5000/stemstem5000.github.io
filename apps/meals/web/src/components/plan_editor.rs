@@ -15,7 +15,7 @@ use super::meal_list::MealList;
 use super::plan_view::PlanView;
 use super::settings_form::SettingsForm;
 use crate::browser::{local_today, now_iso, scroll_to_top};
-use crate::file_access::download;
+use spaces_web::file_access::download;
 use crate::photos::{PhotoContext, PhotoSource, collect_photos};
 use crate::plan_ctx::PlanCtx;
 use spaces_web::components::app_menu::AppMenu;

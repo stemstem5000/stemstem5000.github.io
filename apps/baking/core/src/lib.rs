@@ -4,7 +4,6 @@
 //! Built like Kochen (`apps/meals`), without plan and suggestions: baking is not
 //! every day, the app only collects recipes.
 
-pub mod dates;
 pub mod edits;
 pub mod emoji;
 pub mod examples;
@@ -16,7 +15,7 @@ pub mod model;
 pub mod storage;
 pub mod validation;
 
-pub use dates::IsoDate;
+pub use spaces_core::dates::{self, IsoDate};
 pub use edits::*;
 pub use examples::create_example_book;
 pub use merge::merge_books;

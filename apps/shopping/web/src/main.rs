@@ -8,7 +8,6 @@
 mod browser;
 mod components;
 mod doc_editor;
-mod file_access;
 mod list_ctx;
 mod working_copy;
 

@@ -9,7 +9,6 @@ mod browser;
 mod components;
 mod draft;
 mod editor;
-mod file_access;
 mod working_copy;
 
 use finanzapp_core::storage::{create_document, file_name_for};

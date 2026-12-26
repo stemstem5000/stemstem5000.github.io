@@ -1,4 +1,8 @@
-//! Timestamps as the browser writes them (`Date.toISOString()`), without time zones.
+//! Calendar dates as ISO strings (`YYYY-MM-DD`) without time or time zone.
+//! Arithmetic works on whole days, so daylight saving time never shifts a day.
+
+/// A date such as `2026-12-14`.
+pub type IsoDate = String;
 
 /// Days since 1970-01-01 (Howard Hinnant's `days_from_civil`).
 fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
@@ -40,7 +44,7 @@ fn to_days(date: &str) -> i64 {
     days_from_civil(y, m, d)
 }
 
-fn from_days(days: i64) -> String {
+fn from_days(days: i64) -> IsoDate {
     let (y, m, d) = civil_from_days(days);
     format!("{y:04}-{m:02}-{d:02}")
 }
@@ -50,38 +54,37 @@ pub fn is_iso_date(value: &str) -> bool {
     parts(value).is_some_and(|(y, m, d)| from_days(days_from_civil(y, m, d)) == value)
 }
 
-/// A day as written in Switzerland (`1.3.2027`, `01.03.27`) as `YYYY-MM-DD`; None if it does not exist.
-/// Two-digit years are taken as 20xx.
-pub fn parse_swiss_date(text: &str) -> Option<String> {
-    let mut fields = text.trim().split('.');
-    let mut number = |max_len: usize| {
-        let field = fields.next()?.trim();
-        (!field.is_empty() && field.len() <= max_len && field.bytes().all(|b| b.is_ascii_digit()))
-            .then(|| field.parse::<i64>().ok())
-            .flatten()
-            .map(|n| (n, field.len()))
-    };
-    let (d, _) = number(2)?;
-    let (m, _) = number(2)?;
-    let (y, len) = number(4)?;
-    if fields.next().is_some_and(|rest| !rest.trim().is_empty()) {
-        return None;
-    }
-    let y = match len {
-        2 => 2000 + y,
-        4 => y,
-        _ => return None,
-    };
-    let iso = format!("{y:04}-{m:02}-{d:02}");
-    is_iso_date(&iso).then_some(iso)
+pub fn add_days(date: &str, days: i64) -> IsoDate {
+    from_days(to_days(date) + days)
 }
 
-/// `YYYY-MM-DD` as written in Switzerland (`01.03.2027`); anything else unchanged.
-pub fn format_swiss_date(iso: &str) -> String {
-    match parts(iso) {
-        Some((y, m, d)) if is_iso_date(iso) => format!("{d:02}.{m:02}.{y:04}"),
-        _ => iso.to_owned(),
-    }
+/// Whole days from `from` to `to` (negative if `to` is earlier).
+pub fn days_between(from: &str, to: &str) -> i64 {
+    to_days(to) - to_days(from)
+}
+
+/// 0 = Monday … 6 = Sunday.
+pub fn weekday_index(date: &str) -> usize {
+    // 1970-01-01 was a Thursday (index 3).
+    (to_days(date) + 3).rem_euclid(7) as usize
+}
+
+/// The consecutive dates starting at `start`.
+pub fn date_range(start: &str, count: i64) -> Vec<IsoDate> {
+    (0..count.max(0)).map(|i| add_days(start, i)).collect()
+}
+
+/// ISO 8601 week number.
+pub fn iso_week(date: &str) -> i64 {
+    let thursday = add_days(date, 3 - weekday_index(date) as i64);
+    let jan4 = format!("{}-01-04", &thursday[..4]);
+    let first_thursday = add_days(&jan4, 3 - weekday_index(&jan4) as i64);
+    1 + days_between(&first_thursday, &thursday) / 7
+}
+
+/// A date from its parts, e.g. the local date of the device.
+pub fn iso_date(year: i64, month: i64, day: i64) -> IsoDate {
+    format!("{year:04}-{month:02}-{day:02}")
 }
 
 /// Milliseconds since 1970 for `YYYY-MM-DDTHH:MM[:SS[.fff]]Z` (as written by `Date.toISOString()`); None otherwise.
@@ -128,4 +131,67 @@ pub fn is_iso_datetime(text: &str) -> bool {
     let two_digits =
         whole.len() == 2 && whole.bytes().all(|b| b.is_ascii_digit()) && whole.parse::<u32>().unwrap_or(99) <= 59;
     two_digits && fraction.is_none_or(|f| !f.is_empty() && f.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// `Date.toISOString()` for milliseconds since 1970.
+pub fn millis_to_iso(millis: i64) -> String {
+    let days = millis.div_euclid(86_400_000);
+    let rest = millis.rem_euclid(86_400_000);
+    let (h, m, s, ms) = (rest / 3_600_000, rest / 60_000 % 60, rest / 1000 % 60, rest % 1000);
+    format!("{}T{h:02}:{m:02}:{s:02}.{ms:03}Z", from_days(days))
+}
+
+/// A day as written in Switzerland (`1.3.2027`, `01.03.27`) as `YYYY-MM-DD`; None if it does not exist.
+/// Two-digit years are taken as 20xx.
+pub fn parse_swiss_date(text: &str) -> Option<String> {
+    let mut fields = text.trim().split('.');
+    let mut number = |max_len: usize| {
+        let field = fields.next()?.trim();
+        (!field.is_empty() && field.len() <= max_len && field.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| field.parse::<i64>().ok())
+            .flatten()
+            .map(|n| (n, field.len()))
+    };
+    let (d, _) = number(2)?;
+    let (m, _) = number(2)?;
+    let (y, len) = number(4)?;
+    if fields.next().is_some_and(|rest| !rest.trim().is_empty()) {
+        return None;
+    }
+    let y = match len {
+        2 => 2000 + y,
+        4 => y,
+        _ => return None,
+    };
+    let iso = format!("{y:04}-{m:02}-{d:02}");
+    is_iso_date(&iso).then_some(iso)
+}
+
+/// `YYYY-MM-DD` as written in Switzerland (`01.03.2027`); anything else unchanged.
+pub fn format_swiss_date(iso: &str) -> String {
+    match parts(iso) {
+        Some((y, m, d)) if is_iso_date(iso) => format!("{d:02}.{m:02}.{y:04}"),
+        _ => iso.to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_iso_datetime;
+
+    #[test]
+    fn accepts_iso_timestamps_in_utc() {
+        for valid in ["2026-11-28T10:00:00.000Z", "2026-11-28T10:00:00Z", "2026-11-28T10:00Z"] {
+            assert!(is_iso_datetime(valid), "{valid}");
+        }
+        for invalid in [
+            "2026-11-28T10:00:00+01:00",
+            "2026-13-28T10:00:00Z",
+            "2026-02-30T10:00:00Z",
+            "2026-11-28T10:00:00.Z",
+            "gestern",
+        ] {
+            assert!(!is_iso_datetime(invalid), "{invalid}");
+        }
+    }
 }

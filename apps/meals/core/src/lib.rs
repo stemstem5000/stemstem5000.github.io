@@ -2,7 +2,6 @@
 //! Everything here is plain Rust and tested with `cargo test`.
 
 pub mod category;
-pub mod dates;
 pub mod dish_emoji;
 pub mod edits;
 pub mod examples;
@@ -17,7 +16,7 @@ pub mod suggest;
 pub mod validation;
 
 pub use category::{CATEGORIES, Category, guess_category};
-pub use dates::IsoDate;
+pub use spaces_core::dates::{self, IsoDate};
 pub use edits::*;
 pub use examples::create_example_plan;
 pub use merge::{merge_plans, remove_dangling_references};

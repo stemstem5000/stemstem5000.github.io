@@ -12,7 +12,7 @@ use leptos::task::spawn_local;
 use wasm_bindgen::JsValue;
 
 use crate::browser::{describe_js_error, now_iso, set_unsaved_work};
-use crate::file_access::{FileTarget, choose_save_target, deliver_file, is_abort_error};
+use spaces_web::file_access::{FileTarget, choose_save_target, deliver_file, is_abort_error};
 use crate::working_copy::store_working_copy;
 
 /// An opened or newly created document together with where it is saved.

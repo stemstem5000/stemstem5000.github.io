@@ -18,7 +18,7 @@ use spaces_web::editor::SpaceEditor;
 use super::workspace::{inputs_tab, overview_tab};
 use crate::browser::{confirm, describe_js_error, now_iso};
 use crate::draft::BudgetDraft;
-use crate::file_access::{deliver_file, read_chosen_file};
+use spaces_web::file_access::{deliver_file, read_chosen_file};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tab {

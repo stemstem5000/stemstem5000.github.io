@@ -12,7 +12,7 @@ use spaces_web::tabs::{slide_marker, tab_face};
 use super::departments::Departments;
 use super::list_view::ListView;
 use crate::browser::{now_iso, scroll_to_top};
-use crate::file_access::download;
+use spaces_web::file_access::download;
 use crate::list_ctx::ListCtx;
 
 #[derive(Clone, Copy, PartialEq, Eq)]

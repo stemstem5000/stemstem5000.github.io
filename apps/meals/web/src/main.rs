@@ -9,7 +9,6 @@ mod browser;
 mod components;
 mod device;
 mod doc_editor;
-mod file_access;
 mod photos;
 mod plan_ctx;
 mod public_api;

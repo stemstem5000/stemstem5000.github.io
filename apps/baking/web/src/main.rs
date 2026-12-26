@@ -10,7 +10,6 @@ mod browser;
 mod components;
 mod device;
 mod doc_editor;
-mod file_access;
 mod photos;
 mod public_api;
 mod working_copy;

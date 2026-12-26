@@ -9,6 +9,8 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use spaces_core::dates::is_iso_datetime;
+
 use super::migrations::{migrate_document, migrate_plan};
 use crate::plan::FinancialPlan;
 use crate::validation::{Issues, ValidationIssue, check_plan, deserialize, validate_plan, validate_plan_value};
@@ -116,36 +118,6 @@ fn validate_document(mut document: PlanDocument) -> Result<PlanDocument, Invalid
     if issues.0.is_empty() { Ok(document) } else { Err(issues.0.into()) }
 }
 
-/// `YYYY-MM-DDTHH:MM[:SS[.fff…]]Z`, as written by `Date.toISOString()`.
-fn is_iso_datetime(text: &str) -> bool {
-    let bytes = text.as_bytes();
-    let digits = |range: std::ops::Range<usize>| bytes.get(range).is_some_and(|d| d.iter().all(u8::is_ascii_digit));
-    let at = |i: usize, c: u8| bytes.get(i) == Some(&c);
-    let number = |range: std::ops::Range<usize>| text[range].parse::<u32>().unwrap_or(99);
-    if !(digits(0..4) && at(4, b'-') && digits(5..7) && at(7, b'-') && digits(8..10) && at(10, b'T'))
-        || !(digits(11..13) && at(13, b':') && digits(14..16))
-    {
-        return false;
-    }
-    if !(1..=12).contains(&number(5..7))
-        || !(1..=31).contains(&number(8..10))
-        || number(11..13) > 23
-        || number(14..16) > 59
-    {
-        return false;
-    }
-    let rest = &text[16..];
-    let Some(rest) = rest.strip_suffix('Z') else { return false };
-    if rest.is_empty() {
-        return true;
-    }
-    let Some(seconds) = rest.strip_prefix(':') else { return false };
-    let (whole, fraction) = seconds.split_once('.').map_or((seconds, None), |(w, f)| (w, Some(f)));
-    let two_digits =
-        whole.len() == 2 && whole.bytes().all(|b| b.is_ascii_digit()) && whole.parse::<u32>().unwrap_or(99) <= 59;
-    two_digits && fraction.is_none_or(|f| !f.is_empty() && f.bytes().all(|b| b.is_ascii_digit()))
-}
-
 /// JSON as written by `JSON.stringify(doc, null, 2)`: two-space indent, whole numbers without `.0`.
 pub fn serialize_document(document: &PlanDocument) -> String {
     let mut value = serde_json::to_value(document).expect("documents serialize");
@@ -230,20 +202,4 @@ pub fn is_changed_elsewhere(last_known: &PlanDocument, on_disk: &PlanDocument) -
     let known = latest_revision(last_known);
     let disk = latest_revision(on_disk);
     known.version != disk.version || known.saved_at != disk.saved_at
-}
-
-#[cfg(test)]
-mod tests {
-    use super::is_iso_datetime;
-
-    #[test]
-    fn accepts_iso_timestamps_in_utc() {
-        assert!(is_iso_datetime("2026-11-28T10:00:00.000Z"));
-        assert!(is_iso_datetime("2026-11-28T10:00:00Z"));
-        assert!(is_iso_datetime("2026-11-28T10:00Z"));
-        assert!(!is_iso_datetime("2026-11-28T10:00:00+01:00"));
-        assert!(!is_iso_datetime("2026-13-28T10:00:00Z"));
-        assert!(!is_iso_datetime("gestern"));
-        assert!(!is_iso_datetime("2026-11-28T10:00:00.Z"));
-    }
 }

@@ -16,7 +16,7 @@ use wasm_bindgen::JsCast;
 
 use crate::browser::{confirm, describe_js_error, format_date_time, now_iso};
 use crate::doc_editor::Session;
-use crate::file_access::{OpenedFile, can_overwrite_files, pick_file_to_open, read_chosen_file};
+use spaces_web::file_access::{OpenedFile, can_overwrite_files, pick_file_to_open, read_chosen_file};
 use crate::photos::cache_photos;
 use crate::working_copy::{WorkingCopy, clear_working_copy};
 

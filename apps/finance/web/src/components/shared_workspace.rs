@@ -17,7 +17,7 @@ use super::workspace::{PLAN_TABS, PlanView, follow_field_requests, plan_view};
 use spaces_web::tabs::{slide_marker, tab_face};
 use crate::browser::{confirm, describe_js_error, now_iso};
 use crate::draft::PlanDraft;
-use crate::file_access::{deliver_file, read_chosen_file};
+use spaces_web::file_access::{deliver_file, read_chosen_file};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tab {

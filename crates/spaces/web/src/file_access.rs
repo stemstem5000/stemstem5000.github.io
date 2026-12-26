@@ -1,4 +1,4 @@
-//! Reading and writing budget files in the browser. Nothing is ever uploaded:
+//! Reading and writing the files of the apps in the browser. Nothing is ever uploaded:
 //! files are read locally and written back to the user's device.
 //!
 //! - Chromium (Chrome, Edge): the opened file is overwritten in place
@@ -8,35 +8,18 @@
 
 use std::time::Duration;
 
-use js_sys::{Array, Function, Promise, Reflect};
+use js_sys::{Array, Reflect};
 use serde_json::json;
 use wasm_bindgen::{JsCast, JsValue};
-use wasm_bindgen_futures::JsFuture;
 use web_sys::{Blob, BlobPropertyBag, File, FilePropertyBag, HtmlAnchorElement, Url};
 
-use crate::browser::window;
+use crate::browser::{call, get, window};
 
 const JSON_TYPE: &str = "application/json";
 
-fn get(target: &JsValue, key: &str) -> JsValue {
-    Reflect::get(target, &key.into()).unwrap_or(JsValue::UNDEFINED)
-}
-
-/// Calls `target.method(...args)` and awaits the result if it is a promise.
-async fn call(target: &JsValue, method: &str, args: &[JsValue]) -> Result<JsValue, JsValue> {
-    let function: Function = get(target, method)
-        .dyn_into()
-        .map_err(|_| JsValue::from_str(&format!("{method} wird von diesem Browser nicht unterstützt")))?;
-    let result = function.apply(target, &args.iter().collect::<Array>())?;
-    match result.dyn_into::<Promise>() {
-        Ok(promise) => JsFuture::from(promise).await,
-        Err(value) => Ok(value),
-    }
-}
-
 fn picker_options(suggested_name: Option<&str>) -> JsValue {
     let mut options = json!({
-        "types": [{ "description": "Budget", "accept": { JSON_TYPE: [".json"] } }],
+        "types": [{ "description": crate::config::app().title, "accept": { JSON_TYPE: [".json"] } }],
         "excludeAcceptAllOption": false,
     });
     if let Some(name) = suggested_name {
@@ -114,7 +97,7 @@ fn is_touch_device() -> bool {
     window().match_media("(pointer: coarse)").ok().flatten().is_some_and(|query| query.matches())
 }
 
-fn download(file_name: &str, content: &str) -> Result<(), JsValue> {
+pub fn download(file_name: &str, content: &str) -> Result<(), JsValue> {
     let options = BlobPropertyBag::new();
     options.set_type(JSON_TYPE);
     let blob = Blob::new_with_str_sequence_and_options(&Array::of1(&content.into()), &options)?;
