@@ -202,7 +202,7 @@ h2 + .option-row { margin-top: 8px; }
 .app-menu__button:focus-visible, .app-menu__item:focus-visible, .app-menu__app:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .app-menu__icon { flex: none; border-radius: 22.5%; }
 .app-menu__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.app-menu__arrow { flex: none; color: var(--text-secondary); font-size: 0.8em; }
+.app-menu__arrow { flex: none; color: var(--text-secondary); }
 .app-menu__settings { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 40px; border-radius: 10px; color: var(--text-secondary); -webkit-tap-highlight-color: transparent; }
 .app-menu__settings svg { width: 20px; height: 20px; }
 .app-menu__settings:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }

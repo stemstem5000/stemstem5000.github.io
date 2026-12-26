@@ -149,7 +149,12 @@ pub fn AppMenu(
                     aria-expanded=move || open.get().to_string() on:click=move |_| open.update(|o| *o = !*o)>
                     <img class="app-menu__icon" src=format!("/{}/icon-192.png", app().data_dir) alt=app().title width="32" height="32" decoding="sync" />
                     <span class="app-menu__name">{name}</span>
-                    <Show when=has_items><span class="app-menu__arrow" aria-hidden="true">"▾"</span></Show>
+                    <Show when=has_items>
+                        <svg class="app-menu__arrow" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" fill="none"
+                            stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M2.5 4.5 6 8l3.5-3.5" />
+                        </svg>
+                    </Show>
                 </button>
             </h1>
             <Show when=has_settings>
