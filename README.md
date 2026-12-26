@@ -82,7 +82,12 @@ Worauf man achten muss:
 
 Bei jedem Push auf `main` testet [`deploy.yml`](.github/workflows/deploy.yml) alles, baut die
 Website und veröffentlicht sie auf GitHub Pages (Settings → Pages → Source: GitHub Actions).
-Tests, Prüfungen (Format und Clippy) und Apps laufen gleichzeitig; erst wenn alles gut ist, wird veröffentlicht. Neu gebaut wird eine App nur, wenn sich ihr Ordner oder
+Tests, Prüfungen (Format, Bibliotheken und Clippy) und Apps laufen gleichzeitig; erst wenn alles gut ist, wird veröffentlicht. Neu gebaut wird eine App nur, wenn sich ihr Ordner oder
 etwas Gemeinsames geändert hat (`crates/`, `shared/`, `scripts/`, `Cargo.toml`, `Cargo.lock`,
 `deploy.yml`); sonst kommt ihr letzter Build aus dem Zwischenspeicher. Home wird auch neu
 gebaut, wenn sich der `core/` einer App ändert. Eine neue App gehört in die Liste `matrix.app`.
+
+Hat eine Bibliothek eine bekannte Sicherheitslücke ([RustSec](https://rustsec.org)), wird nicht veröffentlicht. Weil Lücken
+auch ohne Änderung hier bekannt werden, prüft [`audit.yml`](.github/workflows/audit.yml) zusätzlich jeden Montag; schlägt
+das fehl, schickt GitHub eine E-Mail. Meist hilft `cargo update -p <bibliothek>`. Gibt es noch keine Korrektur und betrifft
+die Lücke die Apps nicht, kommt ihre Nummer mit Begründung in `.cargo/audit.toml`.
