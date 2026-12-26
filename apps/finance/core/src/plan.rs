@@ -275,6 +275,10 @@ pub struct Assumptions {
     /// otherwise they stay the same amount until retirement.
     #[serde(default)]
     pub contributions_grow_with_inflation: bool,
+    /// Whether the emergency fund is topped up each year until retirement to keep its purchasing
+    /// power, on top of the contributions. Only in files where it is on.
+    #[serde(default, skip_serializing_if = "is_no")]
+    pub emergency_fund_grows_with_inflation: bool,
     /// Not in files of people who work, so those stay as they were before the field existed.
     #[serde(default, skip_serializing_if = "Phase::is_working")]
     pub phase: Phase,

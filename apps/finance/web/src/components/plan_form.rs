@@ -541,6 +541,10 @@ fn CalculationSettings(editor: PlanDraft) -> impl IntoView {
             {setting(editor, "Sparraten steigen mit der Inflation",
                 "Angehakt: Du sparst jedes Jahr um die Inflation mehr, z. B. weil dein Lohn mitwächst. Sonst bleibt der Betrag gleich.",
                 |a| a.contributions_grow_with_inflation, |a, v| a.contributions_grow_with_inflation = v)}
+            {setting(editor, "Notgroschen wächst mit der Inflation",
+                "Angehakt: Du füllst den Notgroschen jedes Jahr auf, damit er gleich viel wert bleibt. Was der Zins nicht bringt, \
+                 zählt als Sparen, zusätzlich zu deinen Sparraten. Auf die Rente hat das keinen Einfluss.",
+                |a| a.emergency_fund_grows_with_inflation, |a, v| a.emergency_fund_grows_with_inflation = v)}
         </fieldset>
     }
 }

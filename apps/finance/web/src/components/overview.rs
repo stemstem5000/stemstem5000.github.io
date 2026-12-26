@@ -600,7 +600,7 @@ pub fn ProjectionTable(
                 </div>
                 {(!assets.is_empty()).then(|| view! {
                 <h3>"Pro Anlage"</h3>
-                <p class="muted">"Ohne den Notgroschen, der kaum wächst. Im Vermögen oben ist er enthalten."</p>
+                <p class="muted">"Ohne den Notgroschen. Im Vermögen oben ist er enthalten."</p>
                     <div class="table-scroll">
                         <table class="table projection-table">
                             <thead>

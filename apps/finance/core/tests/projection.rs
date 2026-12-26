@@ -18,6 +18,7 @@ fn simple_plan() -> FinancialPlan {
             without_pension_fund: false,
             full_career: false,
             contributions_grow_with_inflation: false,
+            emergency_fund_grows_with_inflation: false,
             target_replacement_rate: 0.8,
             phase: finanzapp_core::Phase::Working,
             birth_year: None,
@@ -287,6 +288,43 @@ fn contributions_can_rise_with_inflation() {
     let second = 1200.0 * 0.02 * 1.1 + 1200.0 * (1.02f64.powi(2) - 1.0);
     assert_close(indexed.projection.rows[2].total - flat.rows[2].total, second, 9);
     assert!(indexed.checks.iter().all(|c| c.kind != CheckKind::Integrity || c.passed));
+}
+
+#[test]
+fn the_emergency_fund_can_keep_up_with_inflation() {
+    let mut plan = simple_plan();
+    plan.assumptions.inflation = 0.02;
+    plan.assets[1].expected_return = 0.005;
+    let before = evaluate_plan(&plan, AS_OF);
+    plan.assumptions.emergency_fund_grows_with_inflation = true;
+    let after = evaluate_plan(&plan, AS_OF);
+    let cash: Vec<f64> = after.projection.rows.iter().map(|r| r.cash).collect();
+    assert_close(cash[0], 1000.0, 9);
+    assert_close(cash[1], 1020.0, 9);
+    assert_close(cash[2], 1040.4, 9);
+    // Interest is a return, the rest is paid in: 5 and 15 of the 20 in 2027.
+    let growth = yearly_growth(&plan, &after.projection);
+    assert_close(growth[0].savings, 1200.0 + 15.0, 9);
+    assert_close(growth[0].returns, 110.0 + 5.0, 9);
+    // It pays no pension, and everything else stays the same.
+    assert_close(after.summary.pension.total_monthly, before.summary.pension.total_monthly, 9);
+    assert_close(after.projection.rows[2].invested, before.projection.rows[2].invested, 9);
+    assert!(after.checks.iter().all(|c| c.kind != CheckKind::Integrity || c.passed));
+
+    // Interest above inflation stays in the fund.
+    plan.assets[1].expected_return = 0.03;
+    assert_close(evaluate_plan(&plan, AS_OF).projection.rows[1].cash, 1030.0, 9);
+}
+
+#[test]
+fn the_choice_for_the_emergency_fund_is_only_in_the_file_when_it_is_on() {
+    let mut plan = simple_plan();
+    let key = "emergencyFundGrowsWithInflation";
+    assert!(serde_json::to_value(&plan).unwrap()["assumptions"].get(key).is_none());
+    plan.assumptions.emergency_fund_grows_with_inflation = true;
+    let json = serde_json::to_value(&plan).unwrap();
+    assert_eq!(json["assumptions"][key], true);
+    assert_eq!(serde_json::from_value::<FinancialPlan>(json).unwrap(), plan);
 }
 
 #[test]

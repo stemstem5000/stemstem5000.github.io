@@ -6,6 +6,7 @@
 
 use std::collections::HashMap;
 
+use crate::emergency_fund::emergency_fund_id;
 use crate::math::{growth_factor, safe_divide, sum};
 use crate::plan::{Amounts, Asset, AssetCategory, CalendarDate, FinancialPlan};
 
@@ -47,6 +48,8 @@ pub struct ProjectionRow {
     /// Cash assets such as the emergency fund.
     pub cash: f64,
     pub total: f64,
+    /// Paid into the emergency fund on top of the contributions, so that it keeps up with inflation.
+    pub top_up: f64,
     /// Years until the last projected year (retirement year − 1).
     pub years_to_retirement: i32,
     /// This year's balance per asset grown to retirement without further contributions.
@@ -54,7 +57,7 @@ pub struct ProjectionRow {
     pub value_at_retirement_nominal: f64,
     /// Change of `total` vs. previous year (first row: the total itself).
     pub total_change: f64,
-    /// Planned annual contributions relative to `total_change` (first row: 1).
+    /// Planned annual contributions and `top_up` relative to `total_change` (first row: 1).
     pub contribution_share_of_change: f64,
     /// Change of `value_at_retirement_nominal` vs. previous year (first row: the value itself).
     pub retirement_value_change: f64,
@@ -79,6 +82,7 @@ struct BalanceRow {
     year: i32,
     kind: RowKind,
     balances: Amounts,
+    top_up: f64,
 }
 
 /// Months with contributions still outstanding in the current year, including the running month.
@@ -152,6 +156,7 @@ fn build_balance_rows(plan: &FinancialPlan, as_of: CalendarDate, unexpected: Gro
             year: snapshot.year,
             kind: RowKind::Actual,
             balances: balances_from(assets, |a| snapshot.balances.get(&a.id).copied().unwrap_or(0.0)),
+            top_up: 0.0,
         })
         .collect();
 
@@ -161,14 +166,26 @@ fn build_balance_rows(plan: &FinancialPlan, as_of: CalendarDate, unexpected: Gro
         year: current_year,
         kind: RowKind::Estimate,
         balances: balances_from(assets, |a| a.balance * growth(a, current_year) + outstanding(a)),
+        top_up: 0.0,
+    });
+
+    let fund = plan.assets.iter().find(|a| {
+        plan.assumptions.emergency_fund_grows_with_inflation && Some(a.id.as_str()) == emergency_fund_id(plan)
     });
 
     for year in current_year + 1..retirement_year {
         let previous = &rows.last().expect("at least the estimate row").balances;
         let indexation = contribution_indexation(plan, year);
-        let balances =
+        let mut balances =
             balances_from(assets, |a| previous[&a.id] * growth(a, year) + annual_contribution(a) * indexation);
-        rows.push(BalanceRow { year, kind: RowKind::Forecast, balances });
+        // What the interest does not bring is paid in; nothing is taken out if it brings more.
+        let top_up = fund.map_or(0.0, |a| {
+            (previous[&a.id] * (1.0 + plan.assumptions.inflation - growth(a, year))).max(0.0)
+        });
+        if let Some(a) = fund {
+            balances[&a.id] += top_up;
+        }
+        rows.push(BalanceRow { year, kind: RowKind::Forecast, balances, top_up });
     }
     rows
 }
@@ -194,7 +211,7 @@ pub(crate) fn project_wealth_with(plan: &FinancialPlan, as_of: CalendarDate, une
     let target_wealth = sum(balance_rows.last().expect("at least one row").balances.values().copied());
 
     let mut rows: Vec<ProjectionRow> = Vec::with_capacity(balance_rows.len());
-    for BalanceRow { year, kind, balances } in balance_rows {
+    for BalanceRow { year, kind, balances, top_up } in balance_rows {
         let years_to_retirement = last_year - year;
         let total = sum(balances.values().copied());
         let cash = sum(cash_ids.iter().map(|id| balances[*id]));
@@ -213,7 +230,7 @@ pub(crate) fn project_wealth_with(plan: &FinancialPlan, as_of: CalendarDate, une
                 (
                     change,
                     value_at_retirement_nominal - previous.value_at_retirement_nominal,
-                    safe_divide(planned_contribution * contribution_indexation(plan, year), change),
+                    safe_divide(planned_contribution * contribution_indexation(plan, year) + top_up, change),
                 )
             }
         };
@@ -225,6 +242,7 @@ pub(crate) fn project_wealth_with(plan: &FinancialPlan, as_of: CalendarDate, une
             invested_free: sum(free_ids.iter().map(|id| balances[*id])),
             cash,
             total,
+            top_up,
             years_to_retirement,
             value_at_retirement,
             value_at_retirement_nominal,
@@ -274,7 +292,9 @@ pub fn yearly_growth(plan: &FinancialPlan, projection: &Projection) -> Vec<YearG
             let row = &pair[1];
             let savings = match row.kind {
                 RowKind::Actual => recorded(row.year),
-                RowKind::Estimate | RowKind::Forecast => planned * contribution_indexation(plan, row.year),
+                RowKind::Estimate | RowKind::Forecast => {
+                    planned * contribution_indexation(plan, row.year) + row.top_up
+                }
             };
             YearGrowth { year: row.year, kind: row.kind, savings, returns: row.total_change - savings }
         })

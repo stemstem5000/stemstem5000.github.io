@@ -134,6 +134,7 @@ pub fn plan_from_wizard(answers: &WizardAnswers, current_year: i32) -> Financial
             without_pension_fund: answers.without_pension_fund,
             full_career: false,
             contributions_grow_with_inflation: false,
+            emergency_fund_grows_with_inflation: false,
             target_replacement_rate: answers.target_replacement_rate,
             phase: Phase::Working,
             birth_year: Some(f64::from(answers.birth_year)),

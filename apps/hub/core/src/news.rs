@@ -17,6 +17,13 @@ pub const NEWS: &[News] = &[
     News {
         date: "2026-12-26",
         app: "Finanzen",
+        title: "Notgroschen wächst mit der Inflation",
+        text: "Unter «Plan» bei «Rechnung» kannst du anhaken, dass du den Notgroschen jedes Jahr auffüllst, damit er gleich \
+               viel wert bleibt. Was der Zins nicht bringt, zählt als zusätzliches Sparen.",
+    },
+    News {
+        date: "2026-12-26",
+        app: "Finanzen",
         title: "«Nur sparen» zeigt ein Konto",
         text: "Bei «Nur sparen» liegt jetzt alles, was du frei angelegt hast, auf einem Konto mit dem Zins deines \
                Notgroschens. Die Säule 3a bleibt, bringt aber nur denselben Zins. Vorher rechnete die App für Anlagen \

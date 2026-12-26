@@ -45,7 +45,8 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
   AHV-Renten stehen pro Jahr in `core/src/yearly_limits.rs`; neue Beträge kommen dort dazu, bis
   dahin gelten die letzten bekannten.
   Erklärungen öffnen sich über ein Info-Symbol, seltener Gebrauchtes steht hinter «Bearbeiten».
-  Einstellbar, ob die Sparraten mit der Inflation steigen. Liquidität (Notgroschen) bleibt auch im
+  Einstellbar, ob die Sparraten mit der Inflation steigen und ob der Notgroschen mitwächst (bis zur Pensionierung; was
+  sein Zins nicht bringt, zählt als zusätzliches Sparen). Liquidität (Notgroschen) bleibt auch im
   Alter Reserve und zählt nicht zum Vermögen, das die Rente zahlt.
   Annahmen zu Pensionierung, Lohn, Entnahmerate,
   Inflation und Renten. Die Historie vergangener Jahre mit «Jahr abschliessen» steht unter «Rendite»,

@@ -34,6 +34,7 @@ pub fn create_empty_plan(current_year: i32) -> FinancialPlan {
             without_pension_fund: false,
             full_career: false,
             contributions_grow_with_inflation: false,
+            emergency_fund_grows_with_inflation: false,
             target_replacement_rate: DEFAULT_TARGET_REPLACEMENT_RATE,
             phase: Phase::Working,
             birth_year: None,

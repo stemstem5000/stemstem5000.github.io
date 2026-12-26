@@ -41,6 +41,7 @@ fn derives_the_years_and_takes_over_income_and_assumptions() {
             full_career: false,
             target_replacement_rate: 0.8,
             contributions_grow_with_inflation: false,
+            emergency_fund_grows_with_inflation: false,
             phase: finanzapp_core::Phase::Working,
             birth_year: Some(1995.0),
             monthly_withdrawal: None,
