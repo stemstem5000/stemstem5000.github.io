@@ -152,7 +152,11 @@ fn withdrawals_are_taken_in_proportion_and_cash_stays_as_a_reserve() {
     plan.assets.push(asset("3a", "3a", AssetCategory::Pillar3a, 30_000.0, 0.0, 0.0));
     plan.assets.push(asset("cash", "Notgroschen", AssetCategory::Cash, 20_000.0, 0.0, 0.0));
     let first = &result(&plan).rows[0];
-    assert_close(first.balances["etf"], 90_000.0 * (1.0 - 12_000.0 / (120_000.0 - result(&plan).payout_tax.unwrap().tax)), 4);
+    assert_close(
+        first.balances["etf"],
+        90_000.0 * (1.0 - 12_000.0 / (120_000.0 - result(&plan).payout_tax.unwrap().tax)),
+        4,
+    );
     // Of the pillar 3a only what is left after the tax can be lived on.
     let tax = result(&plan).payout_tax.unwrap();
     assert!(tax.tax > 300.0 && tax.tax < 2_400.0);

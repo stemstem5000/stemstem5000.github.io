@@ -199,7 +199,13 @@ pub fn DragHandle(
         let _ = button.set_pointer_capture(ev.pointer_id());
         let Some(mut drag) = Drag::begin(&button, &ev) else { return };
         drag.scrolling = set_interval_with_handle(
-            || DRAG.with_borrow_mut(|drag| if let Some(drag) = drag { drag.scroll_at_edge() }),
+            || {
+                DRAG.with_borrow_mut(|drag| {
+                    if let Some(drag) = drag {
+                        drag.scroll_at_edge()
+                    }
+                })
+            },
             Duration::from_millis(16),
         )
         .ok();
@@ -223,7 +229,9 @@ pub fn DragHandle(
         // Tall entries are back at their size: the moved one stays in sight.
         set_timeout(
             move || {
-                if let Some(entry) = handle.try_get_untracked().flatten().and_then(|b| b.closest("[data-sortable]").ok()?) {
+                if let Some(entry) =
+                    handle.try_get_untracked().flatten().and_then(|b| b.closest("[data-sortable]").ok()?)
+                {
                     let rect = entry.get_bounding_client_rect();
                     let height = window().inner_height().ok().and_then(|h| h.as_f64()).unwrap_or(0.0);
                     if rect.top() < EDGE || rect.top() > height - 2.0 * EDGE {

@@ -76,7 +76,8 @@ fn steps_to_hub() -> Option<i32> {
 /// came from, else the hub takes the app's place. Either way the browser's
 /// back button does not lead into the app again.
 pub fn go_to_hub() {
-    let went_back = steps_to_hub().is_some_and(|steps| window().history().is_ok_and(|h| h.go_with_delta(-steps).is_ok()));
+    let went_back =
+        steps_to_hub().is_some_and(|steps| window().history().is_ok_and(|h| h.go_with_delta(-steps).is_ok()));
     if !went_back {
         switch_to("/");
     }

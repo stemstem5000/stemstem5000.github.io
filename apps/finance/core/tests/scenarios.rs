@@ -226,10 +226,7 @@ fn worthless_crypto_leaves_the_rest_as_expected() {
     let mut plan = worker(2029.0);
     assert_eq!(Scenario::stress_tests(&plan), [Scenario::HigherInflation, Scenario::Crash]);
     plan.assets.push(asset("btc", "Bitcoin", AssetCategory::Free, 50_000.0, 0.0, 0.1));
-    assert_eq!(
-        Scenario::stress_tests(&plan),
-        [Scenario::HigherInflation, Scenario::Crash, Scenario::CryptoWorthless]
-    );
+    assert_eq!(Scenario::stress_tests(&plan), [Scenario::HigherInflation, Scenario::Crash, Scenario::CryptoWorthless]);
     let own = 300_000.0 * 1.05 * 1.05 * 0.04 / 12.0;
     assert_close(surplus(&plan, Scenario::CryptoWorthless), own - 1_000.0, 6);
 
@@ -309,7 +306,10 @@ fn an_event_can_happen_in_the_bear_and_the_bull_case_too() {
         );
     }
     // In the base case it is the stress test; in retirement each case ends better than the one before.
-    assert_eq!(run_event(&plan, Scenario::Base, Scenario::Crash, JANUARY), run_scenario(&plan, Scenario::Crash, JANUARY));
+    assert_eq!(
+        run_event(&plan, Scenario::Base, Scenario::Crash, JANUARY),
+        run_scenario(&plan, Scenario::Crash, JANUARY)
+    );
     let pensioner = retired(300_000.0, 0.05, 95.0);
     let max = Scenario::EVENT_CASES.map(|case| match run_event(&pensioner, case, Scenario::Crash, JANUARY) {
         Outcome::Retired { max_monthly, .. } => max_monthly,
@@ -399,7 +399,10 @@ fn without_investing_the_free_assets_are_one_account() {
     assert_eq!(case_assets(&plan, Scenario::Base).len(), 4);
 
     let summary = case_summary(&plan, Scenario::SavingOnly, JANUARY);
-    assert_eq!(summary.assets.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["Konto", "Säule 3a", "Notgroschen"]);
+    assert_eq!(
+        summary.assets.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(),
+        ["Konto", "Säule 3a", "Notgroschen"]
+    );
     assert_close(summary.assets[0].current_balance, 310_000.0, 6);
     assert_close(summary.assets[0].annual_contribution, 1_800.0, 6);
     assert_eq!(summary.assets[0].unit_price_at_retirement, None);
@@ -407,7 +410,9 @@ fn without_investing_the_free_assets_are_one_account() {
     assert_close(summary.assets.iter().map(|a| a.value_at_retirement).sum(), summary.wealth.at_retirement_nominal, 6);
 
     // The years show the same assets, the past ones too, and nothing is lost on the way.
-    let Course::Working(projection) = scenario_course(&plan, Scenario::SavingOnly, JANUARY) else { panic!("not retired") };
+    let Course::Working(projection) = scenario_course(&plan, Scenario::SavingOnly, JANUARY) else {
+        panic!("not retired")
+    };
     assert_close(projection.rows[0].balances["etf"], 205_000.0, 6);
     for row in &projection.rows {
         assert!(!row.balances.contains_key("btc"));

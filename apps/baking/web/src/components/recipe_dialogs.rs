@@ -4,11 +4,11 @@ use backen_core::recipe_text::MAX_INGREDIENTS_LENGTH;
 use backen_core::validation::{MAX_NOTE_LENGTH, MAX_RECIPE_LENGTH, MAX_SHORT_LENGTH};
 use backen_core::{CATEGORIES, Category, Recipe, parse_tags, remove_recipe, update_recipe};
 use leptos::prelude::*;
-use recipes::shopping_link::ToShopping;
-use take_over::send::ToListButton;
-use spaces_web::components::handover::use_handover;
 use leptos::task::spawn_local;
+use recipes::shopping_link::ToShopping;
 use spaces_web::components::date_field::SwissDateInput;
+use spaces_web::components::handover::use_handover;
+use take_over::send::ToListButton;
 use wasm_bindgen::JsCast;
 
 use super::page_photos::{PagePhotosField, PhotoChange};

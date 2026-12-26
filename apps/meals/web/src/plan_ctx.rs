@@ -13,11 +13,7 @@ pub struct PlanCtx {
 }
 
 impl PlanCtx {
-    pub fn new(
-        plan: RwSignal<MealPlan>,
-        validation: Memo<ValidationResult>,
-        today: RwSignal<IsoDate>,
-    ) -> Self {
+    pub fn new(plan: RwSignal<MealPlan>, validation: Memo<ValidationResult>, today: RwSignal<IsoDate>) -> Self {
         PlanCtx { plan, validation, today }
     }
 

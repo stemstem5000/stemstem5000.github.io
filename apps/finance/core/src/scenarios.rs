@@ -240,8 +240,10 @@ impl Shock {
 /// before retirement, and that year. Fewer if they coincide.
 pub fn shock_years(plan: &FinancialPlan) -> Vec<i32> {
     let (first, last) = (plan.assumptions.current_year() + 1, plan.assumptions.retirement_year() - 1);
-    let mut years: Vec<i32> =
-        [first, i32::midpoint(first, last), last - 5, last].into_iter().filter(|y| (first..=last).contains(y)).collect();
+    let mut years: Vec<i32> = [first, i32::midpoint(first, last), last - 5, last]
+        .into_iter()
+        .filter(|y| (first..=last).contains(y))
+        .collect();
     years.sort_unstable();
     years.dedup();
     years

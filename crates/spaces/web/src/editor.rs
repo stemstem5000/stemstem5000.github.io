@@ -10,8 +10,8 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use spaces_core::offline::{Pending, make_copy, open_copy, reapply};
 use spaces_core::space::{
-    Invited, Member, EditStamp, change_people, leave_space, load_space, merge_edits, open_space_file, read_space_file, save_space_with,
-    with_member,
+    EditStamp, Invited, Member, change_people, leave_space, load_space, merge_edits, open_space_file, read_space_file,
+    save_space_with, with_member,
 };
 use spaces_core::{Crypto, Error, Space, SpaceDocument, Synced, ValidationIssue};
 use web_sys::CryptoKey;
@@ -495,7 +495,8 @@ impl<D: Doc> SpaceEditor<D> {
         let space = self.space.get_value();
         let edit = self.edit.get_value();
         let saved =
-            save_space_with(&*store, &WebCrypto, &space, &base, &name, valid, joining.as_ref(), &edit, &now_iso()).await;
+            save_space_with(&*store, &WebCrypto, &space, &base, &name, valid, joining.as_ref(), &edit, &now_iso())
+                .await;
         if self.is_closed() {
             return;
         }

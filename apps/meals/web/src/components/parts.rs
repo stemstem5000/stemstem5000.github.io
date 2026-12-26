@@ -4,7 +4,9 @@ use leptos::html;
 use leptos::prelude::*;
 use mahlzeiten_core::dish_emoji::{dish_emoji, placeholder_hue};
 use mahlzeiten_core::format::{format_ago, format_day};
-use mahlzeiten_core::recipe_text::{IngredientKind, PreparationBlock, TextPart, ingredient_lines, linked_text, preparation_blocks};
+use mahlzeiten_core::recipe_text::{
+    IngredientKind, PreparationBlock, TextPart, ingredient_lines, linked_text, preparation_blocks,
+};
 use mahlzeiten_core::{CATEGORIES, Category, Meal, MealPlan, MealStatus};
 use wasm_bindgen::JsCast;
 

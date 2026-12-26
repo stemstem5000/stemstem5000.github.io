@@ -8,9 +8,9 @@ use backen_core::{
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use recipes::shopping_link::ToShopping;
-use take_over::send::ToListButton;
 use spaces_web::components::card_size::{CardSizeButton, LargeCards};
 use spaces_web::components::handover::use_handover;
+use take_over::send::ToListButton;
 
 use super::parts::{CloseButton, FavoriteButton, Modal, RecipePhoto, RecipeView, excerpt_or_photos};
 use super::recipe_list::{Filter, FilterChips, nothing_found};

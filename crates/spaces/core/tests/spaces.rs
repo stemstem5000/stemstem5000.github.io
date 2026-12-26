@@ -7,13 +7,14 @@ use spaces_core::crypto::{encrypt_text, new_kdf_params, new_random_key, random_k
 use spaces_core::device::{KnownSpace, SpaceList};
 use spaces_core::encoding::{from_base64_url, to_base64_url};
 use spaces_core::links::{
-    AccessGrant, Commit, DeviceAccess, SESSION_GAP_MS, SpaceRequest, access_link, days_until, group_commits, is_old_invite,
-    message_author, parse_access, parse_request, request_link, sign_message,
+    AccessGrant, Commit, DeviceAccess, SESSION_GAP_MS, SpaceRequest, access_link, days_until, group_commits,
+    is_old_invite, message_author, parse_access, parse_request, request_link, sign_message,
 };
 use spaces_core::space::{
-    Cipher, EditStamp, MAX_NAME, Member, SpaceContent, SpaceFile, copy_name, create_space, create_space_with, delete_space, deleted_on_purpose,
-    encrypt_space, find_by_passphrase, find_restorable, is_alone, leave_space, load_space, load_version, rekey_space,
-    restore_space, save_space, save_space_with, serialize_space_file, space_path, with_member,
+    Cipher, EditStamp, MAX_NAME, Member, SpaceContent, SpaceFile, copy_name, create_space, create_space_with,
+    delete_space, deleted_on_purpose, encrypt_space, find_by_passphrase, find_restorable, is_alone, leave_space,
+    load_space, load_version, rekey_space, restore_space, save_space, save_space_with, serialize_space_file,
+    space_path, with_member,
 };
 use spaces_core::testing::{TestCrypto, block_on};
 use spaces_core::{
@@ -748,7 +749,8 @@ fn the_offline_copy_opens_with_the_key_and_keeps_the_draft() {
     let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
     let (kdf, space) = setup(&crypto, ID, "geheim");
     let synced = block_on(create_space(&store, &crypto, &space, &kdf, "Notizen", Notes::of(&["a"]), NOW)).unwrap();
-    let draft = Pending { document: synced.document.clone().with("n0", "offline"), name: "Neu".into(), edit: stamp(LATER) };
+    let draft =
+        Pending { document: synced.document.clone().with("n0", "offline"), name: "Neu".into(), edit: stamp(LATER) };
 
     let copy = block_on(make_copy(&crypto, &space, &synced, Some(&draft))).unwrap();
     assert!(!copy.synced.contains("Notizen") && !copy.draft.as_ref().unwrap().contains("offline"));
@@ -771,10 +773,10 @@ fn offline_edits_are_merged_with_what_others_saved_meanwhile() {
     let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
     let (kdf, space) = setup(&crypto, ID, "geheim");
     let base = block_on(create_space(&store, &crypto, &space, &kdf, "Notizen", Notes::of(&["a", "b"]), NOW)).unwrap();
-    let offline = Pending { document: base.document.clone().with("n0", "A"), name: "Notizen".into(), edit: stamp(LATER) };
-    let reapply = |pending, current: &Synced<Notes>| {
-        block_on(reapply(&store, &crypto, &space, &base, pending, current)).unwrap()
-    };
+    let offline =
+        Pending { document: base.document.clone().with("n0", "A"), name: "Notizen".into(), edit: stamp(LATER) };
+    let reapply =
+        |pending, current: &Synced<Notes>| block_on(reapply(&store, &crypto, &space, &base, pending, current)).unwrap();
 
     // Nobody else saved: the edits stay as they are.
     assert_eq!(reapply(offline.clone(), &base), offline);
@@ -820,11 +822,13 @@ fn edits_that_were_sent_after_all_do_not_overwrite_newer_ones() {
 
     // Another device puts the old value back: only the history tells that this is newer.
     let other = saved.document.clone().with("n0", "alt");
-    let current = block_on(save_space(&store, &crypto, &space, &saved, "Notizen", other.clone(), None, EVENING)).unwrap();
+    let current =
+        block_on(save_space(&store, &crypto, &space, &saved, "Notizen", other.clone(), None, EVENING)).unwrap();
     assert_eq!(reapply(&current.synced), other);
     let other = other.with("n1", "B");
     let current =
-        block_on(save_space(&store, &crypto, &space, &current.synced, "Notizen", other.clone(), None, EVENING)).unwrap();
+        block_on(save_space(&store, &crypto, &space, &current.synced, "Notizen", other.clone(), None, EVENING))
+            .unwrap();
     assert_eq!(reapply(&current.synced), other);
 }
 
@@ -1197,7 +1201,9 @@ fn edits_after_a_merged_save_without_an_answer_keep_what_others_changed() {
     block_on(save_space(&store, &crypto, &space, &base, "N", other, None, NOW)).unwrap();
     let save = |text: &str, edited: &str, now: &str| {
         let document = base.document.clone().with("n0", text);
-        block_on(save_space_with(&store, &crypto, &space, &base, "N", document, None, &stamp(edited), now)).unwrap().synced
+        block_on(save_space_with(&store, &crypto, &space, &base, "N", document, None, &stamp(edited), now))
+            .unwrap()
+            .synced
     };
     let merged = save("A", LATER, EVENING);
     assert_eq!(merged.document, Notes::of(&["A", "B"]));

@@ -12,9 +12,9 @@ use mahlzeiten_core::{MealPlan, ValidationResult, validate_meal_plan};
 use wasm_bindgen::JsValue;
 
 use crate::browser::{describe_js_error, now_iso, set_unsaved_work};
-use spaces_web::file_access::{FileTarget, choose_save_target, deliver_file, is_abort_error};
 use crate::photos::{cache_photos, cached_photos};
 use crate::working_copy::store_working_copy;
+use spaces_web::file_access::{FileTarget, choose_save_target, deliver_file, is_abort_error};
 
 /// An opened or newly created document together with where it is saved.
 #[derive(Clone, Debug)]

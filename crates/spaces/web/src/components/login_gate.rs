@@ -8,9 +8,9 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use spaces_core::account::{WEAK_PASSWORD, new_password_problem};
 
+use super::passkey_prompt::PasskeyPrompt;
 use super::settings::password_input;
 use super::start::password_hint;
-use super::passkey_prompt::PasskeyPrompt;
 use crate::account::{Confirmed, has_login, recover_with, set_new_password, signed_in_user, turn_on_login};
 use crate::browser::window;
 use crate::config::app;

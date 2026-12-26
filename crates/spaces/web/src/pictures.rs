@@ -71,7 +71,15 @@ fn draw(bitmap: &ImageBitmap) -> Result<Option<String>, JsValue> {
     context.set_fill_style_str("#fff"); // under transparent images
     context.fill_rect(0.0, 0.0, side, side);
     context.draw_image_with_image_bitmap_and_sw_and_sh_and_dx_and_dy_and_dw_and_dh(
-        bitmap, (width - cut) / 2.0, (height - cut) / 2.0, cut, cut, 0.0, 0.0, side, side,
+        bitmap,
+        (width - cut) / 2.0,
+        (height - cut) / 2.0,
+        cut,
+        cut,
+        0.0,
+        0.0,
+        side,
+        side,
     )?;
     for quality in [0.85, 0.7, 0.5] {
         let url = canvas.to_data_url_with_type_and_encoder_options("image/jpeg", &quality.into())?;
@@ -183,7 +191,9 @@ pub fn own_avatar(name: &str) -> impl IntoView + use<> {
     let user = name.clone();
     Effect::new(move |_| match (mine.get(), url.get()) {
         (Some(None), _) => remove_setting(OWN_PICTURE_KEY),
-        (Some(Some(picture)), Some(url)) if own_copy(&user).is_none_or(|kept| kept != (picture.id.clone(), url.clone())) => {
+        (Some(Some(picture)), Some(url))
+            if own_copy(&user).is_none_or(|kept| kept != (picture.id.clone(), url.clone())) =>
+        {
             store_setting(OWN_PICTURE_KEY, &format!("{user}\n{}\n{url}", picture.id));
         }
         _ => {}

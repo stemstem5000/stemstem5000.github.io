@@ -13,11 +13,7 @@ pub struct BudgetDraft {
 }
 
 impl BudgetDraft {
-    pub fn new(
-        draft: RwSignal<Budget>,
-        validation: Memo<ValidationResult>,
-        fallback: Budget,
-    ) -> Self {
+    pub fn new(draft: RwSignal<Budget>, validation: Memo<ValidationResult>, fallback: Budget) -> Self {
         let issues = Memo::new(move |_| validation.with(|r| r.as_ref().err().cloned().unwrap_or_default()));
         let evaluation = Memo::new(move |previous: Option<&BudgetEvaluation>| match validation.get() {
             Ok(budget) => evaluate_budget(&budget),

@@ -241,7 +241,8 @@ fn the_former_setting_for_cash_is_ignored() {
 #[test]
 fn the_contribution_day_is_only_written_if_there_is_one() {
     let mut plan = common::test_plan();
-    let write = |plan: &FinancialPlan| serialize_document(&create_document("Anna", plan.clone(), "", "2026-12-25T10:00:00Z"));
+    let write =
+        |plan: &FinancialPlan| serialize_document(&create_document("Anna", plan.clone(), "", "2026-12-25T10:00:00Z"));
     assert!(!write(&plan).contains("contributionDay"));
     plan.assets[1].contribution_day = Some(25.0);
     let text = write(&plan);

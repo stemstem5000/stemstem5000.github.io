@@ -9,10 +9,10 @@ use mahlzeiten_core::{
     set_entry, suggest_plan, swap_entries, toggle_pinned,
 };
 use recipes::shopping_link::ToShopping;
-use take_over::send::ToListButton;
 use spaces_web::components::handover::use_handover;
 use spaces_web::components::info::Info;
 use spaces_web::tabs::slide_marker;
+use take_over::send::ToListButton;
 
 use super::parts::{MealPhoto, PhotoOf};
 use crate::browser::{clear_after_a_moment, compare_names, random_seed};
@@ -411,9 +411,8 @@ pub fn PlanView(#[prop(into)] on_go_to_meals: Callback<()>) -> impl IntoView {
     // What is not on the list yet, read from the online plan.
     // A memo, so the open dialog stays when the plan changes.
     let is_planned = Memo::new(move |_| {
-        ctx.today.with(|today| {
-            ctx.plan.with(|p| p.entries.iter().any(|e| e.date >= *today && e.kind == EntryKind::Meal))
-        })
+        ctx.today
+            .with(|today| ctx.plan.with(|p| p.entries.iter().any(|e| e.date >= *today && e.kind == EntryKind::Meal)))
     });
     let to_list = move || {
         let handover = use_handover()?;

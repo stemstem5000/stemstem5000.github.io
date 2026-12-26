@@ -100,9 +100,9 @@ pub fn remaining_contribution_months(as_of: CalendarDate, current_year: i32) -> 
 pub fn remaining_contributions(asset: &Asset, as_of: CalendarDate, current_year: i32) -> u32 {
     let months = remaining_contribution_months(as_of, current_year);
     let is_paid = as_of.year == current_year
-        && asset.contribution_day.is_some_and(|day| {
-            f64::from(as_of.day) >= day.min(f64::from(days_in_month(as_of.year, as_of.month)))
-        });
+        && asset
+            .contribution_day
+            .is_some_and(|day| f64::from(as_of.day) >= day.min(f64::from(days_in_month(as_of.year, as_of.month))));
     months - u32::from(is_paid)
 }
 
@@ -160,8 +160,7 @@ fn build_balance_rows(plan: &FinancialPlan, as_of: CalendarDate, unexpected: Gro
         })
         .collect();
 
-    let outstanding =
-        |a: &Asset| f64::from(remaining_contributions(a, as_of, current_year)) * a.monthly_contribution;
+    let outstanding = |a: &Asset| f64::from(remaining_contributions(a, as_of, current_year)) * a.monthly_contribution;
     rows.push(BalanceRow {
         year: current_year,
         kind: RowKind::Estimate,
@@ -179,9 +178,8 @@ fn build_balance_rows(plan: &FinancialPlan, as_of: CalendarDate, unexpected: Gro
         let mut balances =
             balances_from(assets, |a| previous[&a.id] * growth(a, year) + annual_contribution(a) * indexation);
         // What the interest does not bring is paid in; nothing is taken out if it brings more.
-        let top_up = fund.map_or(0.0, |a| {
-            (previous[&a.id] * (1.0 + plan.assumptions.inflation - growth(a, year))).max(0.0)
-        });
+        let top_up =
+            fund.map_or(0.0, |a| (previous[&a.id] * (1.0 + plan.assumptions.inflation - growth(a, year))).max(0.0));
         if let Some(a) = fund {
             balances[&a.id] += top_up;
         }
@@ -292,9 +290,7 @@ pub fn yearly_growth(plan: &FinancialPlan, projection: &Projection) -> Vec<YearG
             let row = &pair[1];
             let savings = match row.kind {
                 RowKind::Actual => recorded(row.year),
-                RowKind::Estimate | RowKind::Forecast => {
-                    planned * contribution_indexation(plan, row.year) + row.top_up
-                }
+                RowKind::Estimate | RowKind::Forecast => planned * contribution_indexation(plan, row.year) + row.top_up,
             };
             YearGrowth { year: row.year, kind: row.kind, savings, returns: row.total_change - savings }
         })

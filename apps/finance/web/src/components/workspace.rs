@@ -2,29 +2,31 @@
 
 use finanzapp_core::storage::{Revision, latest_revision};
 use finanzapp_core::{
-    Course, Scenario, case_assets, case_summary, describe_path, emergency_fund_id, scenario_course, year_to_close, yearly_growth,
+    Course, Scenario, case_assets, case_summary, describe_path, emergency_fund_id, scenario_course, year_to_close,
+    yearly_growth,
 };
 use leptos::prelude::*;
-use spaces_web::components::start::AccountLink;
 use spaces_web::components::app_menu::AppMenu;
+use spaces_web::components::start::AccountLink;
 use spaces_web::history::{History, history_buttons, keep_mine};
 
 use super::close_year::CloseYearDialog;
 use super::overview::{
-    AllFigures, AssetSummaryTable, AssetsCard, ChecksPanel, KpiTiles, PensionBadge, PensionStatus, ProjectionTable, ReturnsView, ShownIssue,
+    AllFigures, AssetSummaryTable, AssetsCard, ChecksPanel, KpiTiles, PensionBadge, PensionStatus, ProjectionTable,
+    ReturnsView, ShownIssue,
 };
 use super::plan_form::{HistoryCard, PlanForm};
 use super::retirement::{
     DrawdownBadge, DrawdownKpis, DrawdownStatus, DrawdownTable, RetiredAssetsTable, RetirementNotice,
 };
 use super::scenarios::ScenariosCard;
-use spaces_web::tabs::{slide_marker, tab_face};
 use super::wealth_chart::{BASE, CaseTabs, WealthChart};
 use super::yearly_charts::{GoalCard, GrowthCard, NeedCard};
 use crate::browser::{confirm, focus_field, format_date_time, today};
 use crate::draft::PlanDraft;
 use crate::editor::{Editor, SaveProblem, Session};
 use crate::working_copy::clear_working_copy;
+use spaces_web::tabs::{slide_marker, tab_face};
 
 /// The views of a plan, the same for a file and an online plan.
 #[derive(Clone, Copy, PartialEq, Eq)]

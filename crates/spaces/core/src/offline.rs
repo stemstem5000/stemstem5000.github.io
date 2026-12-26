@@ -11,11 +11,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::Error;
 use crate::crypto::Crypto;
-use crate::store::DataStore;
 use crate::space::{
-    EditStamp, Space, SpaceContent, SpaceDocument, Synced, decrypt_space, encrypt_space, parse_space_file, rebase_edits,
-    serialize_space_file,
+    EditStamp, Space, SpaceContent, SpaceDocument, Synced, decrypt_space, encrypt_space, parse_space_file,
+    rebase_edits, serialize_space_file,
 };
+use crate::store::DataStore;
 
 /// What is stored on the device, one per space.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -62,9 +62,7 @@ pub async fn make_copy<C: Crypto, D: SpaceDocument>(
         Ok::<_, Error>(serialize_space_file(&file))
     };
     let draft = match draft {
-        Some(pending) => {
-            Some(encrypt(&pending.document, &pending.name, &pending.edit.at, &pending.edit.editor).await?)
-        },
+        Some(pending) => Some(encrypt(&pending.document, &pending.name, &pending.edit.at, &pending.edit.editor).await?),
         None => None,
     };
     let text = encrypt(&synced.document, &synced.name, &synced.saved_at, &synced.saved_by).await?;

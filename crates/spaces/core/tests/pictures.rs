@@ -62,7 +62,8 @@ fn the_account_keeps_the_picture_and_older_apps_out() {
 #[test]
 fn the_newer_picture_wins_also_when_removed() {
     let crypto = TestCrypto::new();
-    let with = Keyring { picture: Some(Picture::new(&crypto)), picture_at: "2026-12-25T10".into(), ..Keyring::default() };
+    let with =
+        Keyring { picture: Some(Picture::new(&crypto)), picture_at: "2026-12-25T10".into(), ..Keyring::default() };
     let without = Keyring { picture_at: "2026-12-25T11".into(), ..Keyring::default() };
     assert_eq!(merge_keyrings(&with, &without).picture, None);
     assert_eq!(merge_keyrings(&without, &with).picture, None);

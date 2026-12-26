@@ -2,8 +2,8 @@
 
 use backen_core::storage::document::{Revision, latest_revision};
 use leptos::prelude::*;
-use spaces_web::components::start::AccountLink;
 use spaces_web::components::info::Info;
+use spaces_web::components::start::AccountLink;
 use spaces_web::history::{History, history_buttons, keep_mine};
 
 use super::editor::{BookEditor, download_book_copy, today_signal};

@@ -30,8 +30,12 @@ fn tab_icon(label: &str) -> &'static str {
         "Plan" => {
             r#"<rect x="5" y="4.5" width="14" height="16.5" rx="2.5"/><path d="M9 4.5a1.5 1.5 0 0 1 1.5-1.5h3a1.5 1.5 0 0 1 1.5 1.5V6H9z"/><path d="M9 11h6M9 15.5h4"/>"#
         }
-        "Rendite" => r#"<path d="M18 6L6 18"/><circle cx="7.5" cy="7.5" r="2.7"/><circle cx="16.5" cy="16.5" r="2.7"/>"#,
-        "Versionen" => r#"<path d="M4 5v4.5h4.5"/><path d="M4.4 9.5A8.2 8.2 0 1 1 3.8 13"/><path d="M12 8v4.5l3 1.8"/>"#,
+        "Rendite" => {
+            r#"<path d="M18 6L6 18"/><circle cx="7.5" cy="7.5" r="2.7"/><circle cx="16.5" cy="16.5" r="2.7"/>"#
+        }
+        "Versionen" => {
+            r#"<path d="M4 5v4.5h4.5"/><path d="M4.4 9.5A8.2 8.2 0 1 1 3.8 13"/><path d="M12 8v4.5l3 1.8"/>"#
+        }
         "Gerichte" => r#"<path d="M5 3v5a3 3 0 0 0 6 0V3M8 3v18"/><path d="M18 21V3c-2.6 1.6-3.7 5.2-3.7 10H18"/>"#,
         "Rezepte" => {
             r#"<path d="M12 6.2C10 4.7 7 4.2 3.5 4.2v14c3.5 0 6.5 .5 8.5 2 2-1.5 5-2 8.5-2v-14c-3.5 0-6.5 .5-8.5 2z"/><path d="M12 6.2v14"/>"#
@@ -73,11 +77,7 @@ fn marker_of(row: &HtmlElement) -> Option<HtmlElement> {
 
 /// Whether the person asked for less motion.
 fn reduced_motion() -> bool {
-    window()
-        .match_media("(prefers-reduced-motion: reduce)")
-        .ok()
-        .flatten()
-        .is_some_and(|query| query.matches())
+    window().match_media("(prefers-reduced-motion: reduce)").ok().flatten().is_some_and(|query| query.matches())
 }
 
 /// One keyframe of the marker.

@@ -9,9 +9,9 @@ use spaces_web::tabs::{slide_marker, tab_face};
 
 use super::wizard::BudgetWizard;
 use leptos::task::spawn_local;
-use spaces_web::components::gate::Opened;
 use spaces_web::components::account_pages::close_settings;
 use spaces_web::components::app_menu::AppMenu;
+use spaces_web::components::gate::Opened;
 use spaces_web::components::workspace::{offer_space_settings, option_row, sync_notices, sync_status};
 use spaces_web::editor::SpaceEditor;
 
@@ -98,8 +98,7 @@ pub fn SharedWorkspace(
     let editor = opened.editor();
     let fallback = opened.synced.document.clone();
     let starts_empty = fallback.incomes.is_empty();
-    let inputs =
-        BudgetDraft::new(editor.draft, editor.validation, fallback);
+    let inputs = BudgetDraft::new(editor.draft, editor.validation, fallback);
     let tab = RwSignal::new(if starts_empty { Tab::Inputs } else { Tab::Overview });
     let has_issues = move || inputs.issues.with(|i| !i.is_empty());
     let wizard = RwSignal::new(false);
@@ -131,12 +130,14 @@ pub fn SharedWorkspace(
             close_settings();
         }
     };
-    offer_space_settings(editor, on_leave, move || view! {
+    offer_space_settings(editor, on_leave, move || {
+        view! {
         {option_row("Assistent", "Fragt alles neu ab und ersetzt danach den aktuellen Stand.", view! {
             <button type="button" class="button button--ghost" on:click=move |_| restart_wizard()>"Assistent neu durchlaufen"</button>
         })}
         <FileCopy editor />
-    }.into_any());
+    }.into_any()
+    });
     let empty_card = move || {
         is_empty().then(|| view! {
             <section class="card stack">
@@ -160,11 +161,9 @@ pub fn SharedWorkspace(
     // The marker slides to the chosen tab; a new tab fades in.
     let tab_row = NodeRef::<leptos::html::Nav>::new();
     slide_marker(move || tab_row.get().map(Into::into), move || tab.track());
-    let content = move || {
-        match tab.get() {
+    let content = move || match tab.get() {
         Tab::Overview => overview_tab(inputs).into_any(),
         Tab::Inputs => inputs_tab(inputs).into_any(),
-    }
     };
 
     let workspace = move || {

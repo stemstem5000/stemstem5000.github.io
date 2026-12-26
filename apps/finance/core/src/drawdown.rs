@@ -145,7 +145,8 @@ pub fn pensions_monthly(a: &Assumptions, years: f64) -> f64 {
     let ahv = if ahv_to_come(a).is_none_or(|start| year >= start) { a.ahv_monthly.unwrap_or(0.0) } else { 0.0 };
     let ahv = ahv * AHV_PAYMENTS_PER_YEAR / 12.0;
     // Who stopped before 58 waits for the money of the Pensionskasse, too.
-    let fund_waits = a.ahv_starts_later && year < a.pension_fund_start_year() && a.retirement_year() <= a.current_year();
+    let fund_waits =
+        a.ahv_starts_later && year < a.pension_fund_start_year() && a.retirement_year() <= a.current_year();
     let pension_fund = if fund_waits { 0.0 } else { a.pension_fund_monthly.unwrap_or(0.0) };
     let pension_fund = pension_fund * PENSION_FUND_PAYMENTS_PER_YEAR / 12.0;
     ahv * growth_factor(a.inflation, years) + pension_fund
@@ -355,7 +356,8 @@ pub(crate) fn draw_down_with(plan: &FinancialPlan, as_of: CalendarDate, loss: Lo
         let mut left = 0.0;
         simulation.run(need, pots.clone(), false, |i, pots, _| {
             if i == simulation.years {
-                left = sum(pots.iter().filter(|p| p.spendable).map(|p| p.balance)) / growth_factor(a.inflation, f64::from(i));
+                left = sum(pots.iter().filter(|p| p.spendable).map(|p| p.balance))
+                    / growth_factor(a.inflation, f64::from(i));
             }
         });
         left

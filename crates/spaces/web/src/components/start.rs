@@ -4,14 +4,12 @@
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use spaces_core::Error;
 use spaces_core::account::{MAX_USERNAME, new_password_problem};
 use spaces_core::crypto::{new_random_key, random_key_params};
 use spaces_core::device::KnownSpace;
-use spaces_core::links::{
-    DeviceAccess, MAX_REQUEST_MESSAGE, MAX_REQUEST_NAME, SpaceRequest, request_link,
-};
+use spaces_core::links::{DeviceAccess, MAX_REQUEST_MESSAGE, MAX_REQUEST_NAME, SpaceRequest, request_link};
 use spaces_core::space::{MAX_NAME, copy_name, create_space_with, new_space_id};
-use spaces_core::Error;
 use wasm_bindgen::JsCast;
 
 use super::gate::{Starter, read_document};
@@ -19,8 +17,8 @@ use super::invitations::own_waiting_cards;
 use super::settings::recovery_key_view;
 use super::switcher::space_name;
 use crate::account::{
-    Recovery, add_space, check_recovery, create_with_passkey, recover_by_passkey, recover_with, sign_in_by_name, sign_in_by_passkey, sign_in_with,
-    signed_in_user, token_owner, usernames, ways_of,
+    Recovery, add_space, check_recovery, create_with_passkey, recover_by_passkey, recover_with, sign_in_by_name,
+    sign_in_by_passkey, sign_in_with, signed_in_user, token_owner, usernames, ways_of,
 };
 use crate::browser::{can_share, copy_to_clipboard, hub_url, now_iso, share};
 use crate::config::app;
@@ -83,10 +81,9 @@ async fn make_space<D: Doc>(token: &str, label: &str, document: D) -> Result<Str
     // A new id is free, unless chance strikes: then another one.
     for _ in 0..3 {
         let space = spaces_core::Space { id: new_space_id(&WebCrypto), key: key.clone() };
-        let created = create_space_with(
-            &*store, &WebCrypto, &space, &kdf, label, document.clone(), members.clone(), &now_iso(),
-        )
-        .await;
+        let created =
+            create_space_with(&*store, &WebCrypto, &space, &kdf, label, document.clone(), members.clone(), &now_iso())
+                .await;
         match created {
             Ok(_) => {
                 store_key(&space.id, &kdf.salt, &key).await;
@@ -442,7 +439,8 @@ fn account_form(on_signed_in: Callback<String>) -> impl IntoView {
         proven.set(None);
         mode.update(|m| *m = if *m == Mode::Recover { Mode::SignIn } else { Mode::Recover });
     };
-    let intro = move || match mode.get() {
+    let intro = move || {
+        match mode.get() {
         Mode::Checking => "Lade …".to_owned(),
         Mode::Create if !passkey::supported() => "Ein Konto braucht einen Passkey, und dieser Browser kann keine. Öffne den \
             Zugangslink in einem aktuellen Browser, z. B. Safari oder Chrome."
@@ -466,104 +464,108 @@ fn account_form(on_signed_in: Callback<String>) -> impl IntoView {
                 z. B. ein neuer Link, weil der alte abgelaufen ist."
                 .to_owned(),
         },
+    }
     };
     let checking = move || mode.get() == Mode::Checking;
-    let form = move || view! {
-        <form class="card start-card setup" on:submit=submit>
-            <h2>{move || match mode.get() {
-                Mode::Create => "Konto anlegen",
-                Mode::Recover => "Konto wiederherstellen",
-                _ => "Anmelden",
-            }}</h2>
-            <p class="muted">{intro}</p>
-            <label class="field" hidden=move || checking() || (mode.get() == Mode::SignIn && !typed.get()) || (owner.with(Option::is_some) && !recovering())>
-                <span class="field__label">"Benutzername"</span>
-                <input autocomplete="username" autocapitalize="none" spellcheck="false"
-                    maxlength=MAX_USERNAME.to_string() placeholder="z. B. anna"
-                    prop:value=move || username.get() on:input=move |ev| { username.set(event_target_value(&ev)); proven.set(None); } />
-                <Show when=is_taken><span class="field__error">"Diesen Benutzernamen gibt es schon."</span></Show>
-                <Show when=creating>
-                    <span class="field__hint">
-                        "Kleinbuchstaben, Ziffern, Punkt oder Bindestrich. Steht im Verlauf bei deinen Änderungen."
-                    </span>
-                </Show>
-            </label>
-            <Show when=recovering>
-                <label class="field">
-                    <span class="field__label">"Wiederherstellungsschlüssel"</span>
-                    <input autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-…"
-                        prop:value=move || recovery_key.get() on:input=move |ev| { recovery_key.set(event_target_value(&ev)); proven.set(None); } />
+    let form = move || {
+        view! {
+            <form class="card start-card setup" on:submit=submit>
+                <h2>{move || match mode.get() {
+                    Mode::Create => "Konto anlegen",
+                    Mode::Recover => "Konto wiederherstellen",
+                    _ => "Anmelden",
+                }}</h2>
+                <p class="muted">{intro}</p>
+                <label class="field" hidden=move || checking() || (mode.get() == Mode::SignIn && !typed.get()) || (owner.with(Option::is_some) && !recovering())>
+                    <span class="field__label">"Benutzername"</span>
+                    <input autocomplete="username" autocapitalize="none" spellcheck="false"
+                        maxlength=MAX_USERNAME.to_string() placeholder="z. B. anna"
+                        prop:value=move || username.get() on:input=move |ev| { username.set(event_target_value(&ev)); proven.set(None); } />
+                    <Show when=is_taken><span class="field__error">"Diesen Benutzernamen gibt es schon."</span></Show>
+                    <Show when=creating>
+                        <span class="field__hint">
+                            "Kleinbuchstaben, Ziffern, Punkt oder Bindestrich. Steht im Verlauf bei deinen Änderungen."
+                        </span>
+                    </Show>
                 </label>
-            </Show>
-            <label class="field" hidden=move || checking() || creating() || (mode.get() == Mode::SignIn && !typed.get()) || (recovering() && !by_password.get())
-                class:field--invalid=move || new_password() && !password.with(String::is_empty) && too_short()>
-                <span class="field__label">{move || if recovering() { "Neues Passwort" } else { "Passwort" }}</span>
-                <input type="password" autocomplete=move || if new_password() { "new-password" } else { "current-password" }
-                    prop:value=move || password.get() on:input=move |ev| password.set(event_target_value(&ev)) />
+                <Show when=recovering>
+                    <label class="field">
+                        <span class="field__label">"Wiederherstellungsschlüssel"</span>
+                        <input autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-…"
+                            prop:value=move || recovery_key.get() on:input=move |ev| { recovery_key.set(event_target_value(&ev)); proven.set(None); } />
+                    </label>
+                </Show>
+                <label class="field" hidden=move || checking() || creating() || (mode.get() == Mode::SignIn && !typed.get()) || (recovering() && !by_password.get())
+                    class:field--invalid=move || new_password() && !password.with(String::is_empty) && too_short()>
+                    <span class="field__label">{move || if recovering() { "Neues Passwort" } else { "Passwort" }}</span>
+                    <input type="password" autocomplete=move || if new_password() { "new-password" } else { "current-password" }
+                        prop:value=move || password.get() on:input=move |ev| password.set(event_target_value(&ev)) />
+                    <Show when=new_password>
+                        {move || match problem() {
+                            Some(p) if !password.with(String::is_empty) => view! { <span class="field__error">{p}</span> }.into_any(),
+                            _ => view! { <span class="field__hint">{password_hint()}</span> }.into_any(),
+                        }}
+                    </Show>
+                </label>
                 <Show when=new_password>
-                    {move || match problem() {
-                        Some(p) if !password.with(String::is_empty) => view! { <span class="field__error">{p}</span> }.into_any(),
-                        _ => view! { <span class="field__hint">{password_hint()}</span> }.into_any(),
-                    }}
+                    <label class="field" class:field--invalid=mismatch>
+                        <span class="field__label">"Passwort wiederholen"</span>
+                        <input type="password" autocomplete="new-password"
+                            prop:value=move || repeat.get() on:input=move |ev| repeat.set(event_target_value(&ev)) />
+                        <Show when=mismatch><span class="field__error">"Stimmt nicht überein"</span></Show>
+                    </label>
                 </Show>
-            </label>
-            <Show when=new_password>
-                <label class="field" class:field--invalid=mismatch>
-                    <span class="field__label">"Passwort wiederholen"</span>
-                    <input type="password" autocomplete="new-password"
-                        prop:value=move || repeat.get() on:input=move |ev| repeat.set(event_target_value(&ev)) />
-                    <Show when=mismatch><span class="field__error">"Stimmt nicht überein"</span></Show>
-                </label>
-            </Show>
-            <Show when=creating>
-                <p class="muted">
-                    "Für den Fall, dass du nicht mehr hineinkommst, bekommt dein Konto einen Wiederherstellungsschlüssel: "
-                    "Du siehst ihn gleich nach dem Anlegen. Ohne Passkey und "
-                    "ihn kommt niemand mehr an deine Bereiche."
-                </p>
-            </Show>
-            <button type="submit" class="button button--primary" hidden=checking disabled=move || busy.get() || !ready()>
-                {move || if busy.get() {
-                    "Einen Moment …"
-                } else {
-                    match mode.get() {
-                        Mode::Create => "Konto mit Passkey anlegen",
-                        Mode::Recover if by_password.get() => "Passwort setzen und anmelden",
-                        Mode::Recover if proven.with(Option::is_some) => "Neuen Passkey anlegen",
-                        Mode::Recover => "Weiter",
-                        _ => "Anmelden",
-                    }
-                }}
-            </button>
-            <Show when=move || mode.get() == Mode::SignIn && !typed.get() && has.get().0>
-                <button type="button" class="link-button" on:click=move |_| { error.set(None); typed.set(true); }>
-                    "Mit Passwort anmelden"
+                <Show when=creating>
+                    <p class="muted">
+                        "Für den Fall, dass du nicht mehr hineinkommst, bekommt dein Konto einen Wiederherstellungsschlüssel: "
+                        "Du siehst ihn gleich nach dem Anlegen. Ohne Passkey und "
+                        "ihn kommt niemand mehr an deine Bereiche."
+                    </p>
+                </Show>
+                <button type="submit" class="button button--primary" hidden=checking disabled=move || busy.get() || !ready()>
+                    {move || if busy.get() {
+                        "Einen Moment …"
+                    } else {
+                        match mode.get() {
+                            Mode::Create => "Konto mit Passkey anlegen",
+                            Mode::Recover if by_password.get() => "Passwort setzen und anmelden",
+                            Mode::Recover if proven.with(Option::is_some) => "Neuen Passkey anlegen",
+                            Mode::Recover => "Weiter",
+                            _ => "Anmelden",
+                        }
+                    }}
                 </button>
-            </Show>
-            <Show when=move || mode.get() == Mode::SignIn && typed.get() && has.get().1 && passkey::supported()>
-                <button type="button" class="button" on:click=move |_| sign_in_passkey() disabled=move || busy.get()>
-                    "Mit Passkey anmelden"
-                </button>
-            </Show>
-            <Show when=move || recovering() && passkey::supported()>
-                <button type="button" class="link-button" on:click=move |_| { error.set(None); by_password.update(|p| *p = !*p); }>
-                    {move || if by_password.get() { "Lieber einen Passkey anlegen" } else { "Lieber ein neues Passwort setzen" }}
-                </button>
-            </Show>
-            <Show when=move || matches!(mode.get(), Mode::SignIn | Mode::Recover)>
-                <button type="button" class="link-button" on:click=forgot>
-                    {move || if recovering() { "Zurück zur Anmeldung" } else { "Kommst du nicht hinein? Wiederherstellen" }}
-                </button>
-            </Show>
-            <Show when=move || !checking() && !recovering() && owner.with(Option::is_none)>
-                <button type="button" class="link-button" on:click=switch>
-                    {move || if creating() { "Ich habe schon ein Konto" } else { "Ich habe noch kein Konto" }}
-                </button>
-            </Show>
-            {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
-        </form>
+                <Show when=move || mode.get() == Mode::SignIn && !typed.get() && has.get().0>
+                    <button type="button" class="link-button" on:click=move |_| { error.set(None); typed.set(true); }>
+                        "Mit Passwort anmelden"
+                    </button>
+                </Show>
+                <Show when=move || mode.get() == Mode::SignIn && typed.get() && has.get().1 && passkey::supported()>
+                    <button type="button" class="button" on:click=move |_| sign_in_passkey() disabled=move || busy.get()>
+                        "Mit Passkey anmelden"
+                    </button>
+                </Show>
+                <Show when=move || recovering() && passkey::supported()>
+                    <button type="button" class="link-button" on:click=move |_| { error.set(None); by_password.update(|p| *p = !*p); }>
+                        {move || if by_password.get() { "Lieber einen Passkey anlegen" } else { "Lieber ein neues Passwort setzen" }}
+                    </button>
+                </Show>
+                <Show when=move || matches!(mode.get(), Mode::SignIn | Mode::Recover)>
+                    <button type="button" class="link-button" on:click=forgot>
+                        {move || if recovering() { "Zurück zur Anmeldung" } else { "Kommst du nicht hinein? Wiederherstellen" }}
+                    </button>
+                </Show>
+                <Show when=move || !checking() && !recovering() && owner.with(Option::is_none)>
+                    <button type="button" class="link-button" on:click=switch>
+                        {move || if creating() { "Ich habe schon ein Konto" } else { "Ich habe noch kein Konto" }}
+                    </button>
+                </Show>
+                {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
+            </form>
+        }
     };
-    move || match made.get() {
+    move || {
+        match made.get() {
         None => form().into_any(),
         Some((user, key)) => view! {
             <section class="card start-card stack">
@@ -582,6 +584,7 @@ fn account_form(on_signed_in: Callback<String>) -> impl IntoView {
             </section>
         }
         .into_any(),
+    }
     }
 }
 
@@ -691,7 +694,8 @@ pub fn NameSignIn(#[prop(into)] on_signed_in: Callback<String>) -> impl IntoView
 #[component]
 pub fn AccountLink() -> impl IntoView {
     let user = use_context::<Spaces>().map(|s| s.user).unwrap_or_else(|| RwSignal::new(signed_in_user()));
-    move || match user.get() {
+    move || {
+        match user.get() {
         Some(user) => {
             let hint = format!("Angemeldet als {user}, Konto öffnen");
             view! {
@@ -706,6 +710,7 @@ pub fn AccountLink() -> impl IntoView {
             <a class="account-link" href=SETTINGS_HASH aria-label="Einstellungen" title="Einstellungen">{gear_icon()}</a>
         }
         .into_any(),
+    }
     }
 }
 

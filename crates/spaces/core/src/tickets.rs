@@ -283,7 +283,12 @@ fn content_text(ticket: &Ticket) -> String {
 }
 
 /// The key of a private ticket, if it is for this person.
-async fn ticket_key<C: Crypto>(crypto: &C, viewer: &Viewer<C::Key>, id: &str, sealed: &Sealed) -> Result<C::Key, Error> {
+async fn ticket_key<C: Crypto>(
+    crypto: &C,
+    viewer: &Viewer<C::Key>,
+    id: &str,
+    sealed: &Sealed,
+) -> Result<C::Key, Error> {
     if let Some(admin) = &viewer.admin {
         for copy in sealed.admins.iter().filter(|c| c.admin == admin.username && c.ephemeral.is_valid()) {
             let context = admin_context(id, &copy.ephemeral, &admin.pair.public);
@@ -408,7 +413,9 @@ pub async fn create_ticket<C: Crypto>(
     let id = crypto.random_hex(8);
     let sealed = match private_for {
         // Never fall back to a readable ticket.
-        Some([]) => return Err(Error::Other("Privat melden geht erst, wenn ein Admin den Hub einmal geöffnet hat.".into())),
+        Some([]) => {
+            return Err(Error::Other("Privat melden geht erst, wenn ein Admin den Hub einmal geöffnet hat.".into()));
+        }
         Some(recipients) => Some(seal(crypto, &viewer.key, recipients, &id, &ticket).await?),
         None => None,
     };

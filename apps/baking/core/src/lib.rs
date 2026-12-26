@@ -15,11 +15,11 @@ pub mod model;
 pub mod storage;
 pub mod validation;
 
-pub use spaces_core::dates::{self, IsoDate};
 pub use edits::*;
 pub use examples::create_example_book;
 pub use merge::merge_books;
 pub use model::*;
+pub use spaces_core::dates::{self, IsoDate};
 pub use validation::{ValidationIssue, ValidationResult, validate_book, validate_book_value};
 
 use spaces_core::{SpaceApp, Words};

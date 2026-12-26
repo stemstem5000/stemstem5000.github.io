@@ -3,11 +3,11 @@
 use std::collections::{HashMap, HashSet};
 
 use leptos::prelude::*;
-use spaces_web::components::card_size::{CardSizeButton, LargeCards};
-use spaces_web::tabs::slide_marker;
 use mahlzeiten_core::recipe_text::card_excerpt;
 use mahlzeiten_core::{CATEGORIES, Category, Meal, MealStatus, create_meal, meal_statuses};
+use spaces_web::components::card_size::{CardSizeButton, LargeCards};
 use spaces_web::components::info::Info;
+use spaces_web::tabs::slide_marker;
 
 use super::meal_dialogs::{MealDetail, MealEditor};
 use super::parts::{CategoryChips, MealPhoto, PhotoOf, excerpt_or_photos, is_due, nothing_found, status_text};

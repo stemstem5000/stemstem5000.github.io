@@ -1,10 +1,10 @@
 //! A plan kept in a JSON file on this device, saved by hand – like the budget app.
 
 use leptos::prelude::*;
-use spaces_web::components::start::AccountLink;
-use spaces_web::components::info::Info;
-use spaces_web::history::{History, history_buttons, keep_mine};
 use mahlzeiten_core::storage::plan_document::{Revision, latest_revision};
+use spaces_web::components::info::Info;
+use spaces_web::components::start::AccountLink;
+use spaces_web::history::{History, history_buttons, keep_mine};
 
 use super::plan_editor::{PlanEditor, download_plan_copy, today_signal};
 use crate::browser::{confirm, format_date_time};

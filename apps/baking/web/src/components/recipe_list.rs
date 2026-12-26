@@ -7,8 +7,8 @@ use backen_core::recipe_text::card_excerpt;
 use backen_core::{CATEGORIES, Category, Recipe, create_recipe};
 use leptos::prelude::*;
 use spaces_web::components::card_size::{CardSizeButton, LargeCards};
-use spaces_web::tabs::slide_marker;
 use spaces_web::components::info::Info;
+use spaces_web::tabs::slide_marker;
 
 use super::parts::{RecipePhoto, baked_text, excerpt_or_photos};
 use super::public_recipes::PublicRecipeList;

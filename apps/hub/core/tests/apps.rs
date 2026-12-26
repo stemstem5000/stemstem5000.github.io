@@ -68,7 +68,10 @@ fn news_are_complete_and_newest_first() {
 /// The menu in the apps lists the same ones in the same order.
 #[test]
 fn the_menu_in_the_apps_knows_every_app() {
-    let menu: Vec<_> = spaces_core::app::ALL_APPS.iter().map(|a| (a.title, format!("https://stemstem5000.github.io{}", a.href()))).collect();
+    let menu: Vec<_> = spaces_core::app::ALL_APPS
+        .iter()
+        .map(|a| (a.title, format!("https://stemstem5000.github.io{}", a.href())))
+        .collect();
     let hub: Vec<_> = APPS.iter().map(|a| (a.name, a.href.to_owned())).collect();
     assert_eq!(menu, hub);
 }

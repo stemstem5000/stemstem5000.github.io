@@ -119,7 +119,12 @@ fn invested_share(day: Option<f64>, year: i32, until: Option<CalendarDate>) -> f
     if shares.is_empty() { 0.5 } else { sum(shares.iter().copied()) / shares.len() as f64 }
 }
 
-fn flows_of(asset: &Asset, previous: &YearEndSnapshot, current: &YearEndSnapshot, until: Option<CalendarDate>) -> Flows {
+fn flows_of(
+    asset: &Asset,
+    previous: &YearEndSnapshot,
+    current: &YearEndSnapshot,
+    until: Option<CalendarDate>,
+) -> Flows {
     let value = |amounts: &Amounts| amounts.get(&asset.id).copied().unwrap_or(0.0);
     let contributions = value(&current.contributions);
     Flows {
@@ -176,7 +181,10 @@ pub fn compute_performance(plan: &FinancialPlan, as_of: CalendarDate) -> Perform
             name: asset.name.clone(),
             expected_return: asset.expected_return,
             summary: summarize(
-                pairs.iter().map(|(prev, cur)| year_result(cur.year, flows_of(asset, prev, cur, until(cur.year)))).collect(),
+                pairs
+                    .iter()
+                    .map(|(prev, cur)| year_result(cur.year, flows_of(asset, prev, cur, until(cur.year))))
+                    .collect(),
                 running_year,
             ),
         })

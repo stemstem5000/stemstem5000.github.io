@@ -14,12 +14,12 @@ mod working_copy;
 use finanzapp_core::storage::{create_document, file_name_for};
 use finanzapp_core::{FinancialPlan, create_empty_plan};
 use leptos::prelude::*;
-use spaces_web::components::start::AccountCorner;
 use spaces_web::components::account_pages::AppShell;
 use spaces_web::components::app_menu::AppMenu;
 use spaces_web::components::gate::Starter;
-use spaces_web::components::switcher::{SpaceNav, provide_space_nav};
 use spaces_web::components::login_gate::LoginGate;
+use spaces_web::components::start::AccountCorner;
+use spaces_web::components::switcher::{SpaceNav, provide_space_nav};
 use spaces_web::mode::is_online;
 use spaces_web::state::{Spaces, active_space, take_link_from_url};
 
@@ -30,8 +30,12 @@ use components::wizard::NewClientWizard;
 use components::workspace::DocumentWorkspace;
 use editor::Session;
 
-const STARTER: Starter<FinancialPlan> =
-    Starter { option: None, document: |_| create_empty_plan(today().year), suggest: Some(|user, _| finanzapp_core::person_name(user)), copy: true };
+const STARTER: Starter<FinancialPlan> = Starter {
+    option: None,
+    document: |_| create_empty_plan(today().year),
+    suggest: Some(|user, _| finanzapp_core::person_name(user)),
+    copy: true,
+};
 
 const LAST_MODE_KEY: &str = "finanzapp:last-mode";
 
@@ -87,10 +91,7 @@ fn App() -> impl IntoView {
         _ => {}
     });
 
-    provide_space_nav(SpaceNav {
-        list: spaces.list.into(),
-        select: Callback::new(open_shared),
-    });
+    provide_space_nav(SpaceNav { list: spaces.list.into(), select: Callback::new(open_shared) });
 
     let start = move || {
         let create_empty = move |(name, plan): (String, FinancialPlan)| open(new_session(&name, plan, "Neuer Plan"));

@@ -55,9 +55,12 @@ pub fn SharedWorkspace(
         }
     });
 
-    offer_space_settings(editor, on_leave, move || view! {
-        <BackupCopy name=editor.name list=editor.draft />
-    }.into_any());
+    offer_space_settings(editor, on_leave, move || {
+        view! {
+            <BackupCopy name=editor.name list=editor.draft />
+        }
+        .into_any()
+    });
     let title = Signal::derive(move || editor.name.get());
     view! {
         <ListEditor title mode_label="Online" switcher=true ctx

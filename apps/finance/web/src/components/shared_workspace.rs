@@ -2,22 +2,22 @@
 //! invitation, name, wizard, file copy and import, logout and versions.
 //! Saving, versions and invitations come from `spaces-web`.
 
-use finanzapp_core::{FinancialPlan, is_blank};
 use finanzapp_core::storage::{create_document, file_name_for, latest_revision, parse_document, serialize_document};
+use finanzapp_core::{FinancialPlan, is_blank};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use spaces_web::components::gate::Opened;
 use spaces_web::components::account_pages::close_settings;
 use spaces_web::components::app_menu::AppMenu;
+use spaces_web::components::gate::Opened;
 use spaces_web::components::workspace::{offer_space_settings, option_row, sync_notices, sync_status};
 use spaces_web::editor::SpaceEditor;
 
 use super::wizard::NewClientWizard;
 use super::workspace::{PLAN_TABS, PlanView, follow_field_requests, plan_view};
-use spaces_web::tabs::{slide_marker, tab_face};
 use crate::browser::{confirm, describe_js_error, now_iso};
 use crate::draft::PlanDraft;
 use spaces_web::file_access::{deliver_file, read_chosen_file};
+use spaces_web::tabs::{slide_marker, tab_face};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tab {
@@ -134,12 +134,14 @@ pub fn SharedWorkspace(
             close_settings();
         }
     };
-    offer_space_settings(editor, on_leave, move || view! {
+    offer_space_settings(editor, on_leave, move || {
+        view! {
         {option_row("Assistent", "Fragt alles neu ab und ersetzt danach den aktuellen Stand.", view! {
             <button type="button" class="button button--ghost" on:click=move |_| restart_wizard()>"Assistent neu durchlaufen"</button>
         })}
         <FileCopy editor />
-    }.into_any());
+    }.into_any()
+    });
     let empty_card = move || {
         is_empty().then(|| {
             view! {
@@ -165,7 +167,7 @@ pub fn SharedWorkspace(
     // A new tab fades in.
     let content = move || {
         let view = match tab.get() {
-        Tab::Plan(view) => plan_view(plan, view),
+            Tab::Plan(view) => plan_view(plan, view),
         };
         view! { <div class="tab-panel">{view}</div> }
     };

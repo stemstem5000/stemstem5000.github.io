@@ -2,7 +2,9 @@
 
 use backen_core::emoji::{placeholder_hue, recipe_emoji};
 use backen_core::format::format_ago;
-use backen_core::recipe_text::{IngredientKind, PreparationBlock, TextPart, ingredient_lines, linked_text, preparation_blocks};
+use backen_core::recipe_text::{
+    IngredientKind, PreparationBlock, TextPart, ingredient_lines, linked_text, preparation_blocks,
+};
 use backen_core::{Recipe, dates::days_between};
 use leptos::html;
 use leptos::prelude::*;

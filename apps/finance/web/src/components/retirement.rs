@@ -1,8 +1,8 @@
 //! The views of a plan in retirement: whether the wealth grows, stays or shrinks with
 //! what is taken from it, and the years ahead. Also the notice when working life ends.
 
-use finanzapp_core::{Asset, Drawdown, OLDEST_AGE, RowKind, Trend, retire, retirement_reached};
 use finanzapp_core::math::safe_divide;
+use finanzapp_core::{Asset, Drawdown, OLDEST_AGE, RowKind, Trend, retire, retirement_reached};
 use leptos::prelude::*;
 
 use super::info::Info;
@@ -39,7 +39,11 @@ fn advice(d: &Drawdown) -> impl IntoView + use<> {
     let planned = d.withdrawal_monthly;
     let compared = move |amount: f64| {
         let difference = format_chf((amount - planned).abs());
-        if amount < planned { format!("{difference} weniger als jetzt") } else { format!("{difference} mehr als jetzt") }
+        if amount < planned {
+            format!("{difference} weniger als jetzt")
+        } else {
+            format!("{difference} mehr als jetzt")
+        }
     };
     let line = move |goal: String, amount: f64| {
         view! { <li>{goal} ": höchstens " <strong>{format_chf(amount)} " pro Monat"</strong> " entnehmen, " {compared(amount)}</li> }
@@ -52,10 +56,8 @@ fn advice(d: &Drawdown) -> impl IntoView + use<> {
                 .into_any(),
         ),
     };
-    let lasting = d
-        .runs_out
-        .is_some()
-        .then(|| line(format!("Damit es bis Alter {} reicht", d.until_age), d.max_withdrawal()));
+    let lasting =
+        d.runs_out.is_some().then(|| line(format!("Damit es bis Alter {} reicht", d.until_age), d.max_withdrawal()));
     (d.available > 0.0 && (keeping.is_some() || lasting.is_some())).then(|| {
         view! { <div class="pension__next"><ul>{lasting} {keeping}</ul></div> }
     })
@@ -221,8 +223,7 @@ pub fn DrawdownKpis(drawdown: Drawdown, wealth: f64) -> impl IntoView {
 pub fn RetiredAssetsTable(total: f64, rows: Vec<Asset>, assets: Vec<Asset>) -> impl IntoView {
     let share = move |asset: &Asset| safe_divide(asset.balance, total);
     let parts = rows.iter().map(|a| (asset_color(&assets, &a.id), share(a))).collect();
-    let bar =
-        (total > 0.0).then(|| view! { <div class="mixes">{mix_bar("Heute".to_owned(), parts)}</div> });
+    let bar = (total > 0.0).then(|| view! { <div class="mixes">{mix_bar("Heute".to_owned(), parts)}</div> });
     let rows = rows
         .iter()
         .map(|asset| {

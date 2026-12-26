@@ -20,17 +20,17 @@ use leptos::prelude::*;
 use spaces_core::links::{SpaceRequest, parse_access, parse_request};
 use spaces_web::SpaceApp;
 use spaces_web::account::{note_app, signed_in_user};
+use spaces_web::browser::{app_url, location_hash, replace_url, scroll_to_top, window};
+use spaces_web::components::access::AccessCard;
+use spaces_web::components::account_pages::{RequestPage, SettingsPage, SignInPage};
+use spaces_web::components::admin::{AccessLinkForm, AccountOverview, AdminGate, Shown, ShownBar, SpaceOverview};
+use spaces_web::components::invitations::{load_waiting, waiting_cards};
+use spaces_web::components::login_gate::LoginGate;
+use spaces_web::components::start::AccountLink;
+use spaces_web::device::{drop_old_tokens, store_grant};
 use spaces_web::launch::mark_hub_shown;
 use spaces_web::mode::{REQUEST_HASH, SIGN_IN_HASH};
 use spaces_web::state::fill_space_lists;
-use spaces_web::browser::{app_url, location_hash, replace_url, scroll_to_top, window};
-use spaces_web::components::admin::{AccessLinkForm, AccountOverview, AdminGate, Shown, ShownBar, SpaceOverview};
-use spaces_web::components::invitations::{load_waiting, waiting_cards};
-use spaces_web::components::access::AccessCard;
-use spaces_web::components::login_gate::LoginGate;
-use spaces_web::components::account_pages::{RequestPage, SettingsPage, SignInPage};
-use spaces_web::components::start::AccountLink;
-use spaces_web::device::{drop_old_tokens, store_grant};
 
 /// The apps with shared spaces. The first one (Budget) also reads the accounts, so it stays first.
 static SPACE_APPS: [&SpaceApp; 5] = [
@@ -209,7 +209,8 @@ fn AdminContent(request: RwSignal<Option<SpaceRequest>>) -> impl IntoView {
     let accounts = Shown::new();
     let spaces = Shown::new();
     // Reading every space takes a while: only once someone looks, and then it stays.
-    let spaces_seen = Memo::new(move |seen: Option<&bool>| seen.copied().unwrap_or(false) || tab.get() == AdminTab::Spaces);
+    let spaces_seen =
+        Memo::new(move |seen: Option<&bool>| seen.copied().unwrap_or(false) || tab.get() == AdminTab::Spaces);
     view! {
         <nav class="button-row" aria-label="Adminbereich">
             {choice(AdminTab::Accounts, "Konten")}

@@ -587,50 +587,50 @@ pub fn BudgetWizard(
     };
 
     view! {
-        <main class="app wizard">
-            <header class="header">
-                <div class="header__title">
-                    <button type="button" class="button button--ghost" on:click=move |_| on_cancel.run(())>"← Abbrechen"</button>
-                    <h1>"Neues Budget"</h1>
-                </div>
-            </header>
-            <section class="card wizard-card">
-                <p class="wizard-progress">"Schritt " {move || step.get() + 1} " von " {STEP_COUNT + 1}</p>
-                <div class="wizard-progress-bar" aria-hidden="true">
-                    <span style:width=move || format!("{}%", (step.get() + 1) as f64 / (STEP_COUNT + 1) as f64 * 100.0)></span>
-                </div>
-                <h2>{move || title(step.get())}</h2>
-                <p class="wizard-intro">{move || intro(step.get(), draft)}</p>
-{move || {
-                    // The new step comes in from the side it lies on.
-                    let now = step.get();
-                    let back = now < shown_last.get_value();
-                    shown_last.set_value(now);
-                    view! { <div class="wizard-step" class:wizard-step--back=back>{body()}</div> }
-                }}
-                <div class="wizard-nav">
-                    <button type="button" class="button button--ghost" disabled=move || step.get() == 0
-                        on:click=move |_| go_to(step.get_untracked() - 1)>
-                        "Zurück"
-                    </button>
-                    {move || current_blocker().map(|text| view! { <span class="muted wizard-hint">{text}</span> })}
-                    {move || if is_summary() {
-                        view! {
-                            <button type="button" class="button button--primary"
-                                disabled=move || !matches!(result.get(), Some((_, Ok(_)))) on:click=finish>
-                                "Budget erstellen"
-                            </button>
-                        }.into_any()
-                    } else {
-                        view! {
-                            <button type="button" class="button button--primary" disabled=move || current_blocker().is_some()
-                                on:click=move |_| go_to(step.get_untracked() + 1)>
-                                "Weiter"
-                            </button>
-                        }.into_any()
+            <main class="app wizard">
+                <header class="header">
+                    <div class="header__title">
+                        <button type="button" class="button button--ghost" on:click=move |_| on_cancel.run(())>"← Abbrechen"</button>
+                        <h1>"Neues Budget"</h1>
+                    </div>
+                </header>
+                <section class="card wizard-card">
+                    <p class="wizard-progress">"Schritt " {move || step.get() + 1} " von " {STEP_COUNT + 1}</p>
+                    <div class="wizard-progress-bar" aria-hidden="true">
+                        <span style:width=move || format!("{}%", (step.get() + 1) as f64 / (STEP_COUNT + 1) as f64 * 100.0)></span>
+                    </div>
+                    <h2>{move || title(step.get())}</h2>
+                    <p class="wizard-intro">{move || intro(step.get(), draft)}</p>
+    {move || {
+                        // The new step comes in from the side it lies on.
+                        let now = step.get();
+                        let back = now < shown_last.get_value();
+                        shown_last.set_value(now);
+                        view! { <div class="wizard-step" class:wizard-step--back=back>{body()}</div> }
                     }}
-                </div>
-            </section>
-        </main>
-    }
+                    <div class="wizard-nav">
+                        <button type="button" class="button button--ghost" disabled=move || step.get() == 0
+                            on:click=move |_| go_to(step.get_untracked() - 1)>
+                            "Zurück"
+                        </button>
+                        {move || current_blocker().map(|text| view! { <span class="muted wizard-hint">{text}</span> })}
+                        {move || if is_summary() {
+                            view! {
+                                <button type="button" class="button button--primary"
+                                    disabled=move || !matches!(result.get(), Some((_, Ok(_)))) on:click=finish>
+                                    "Budget erstellen"
+                                </button>
+                            }.into_any()
+                        } else {
+                            view! {
+                                <button type="button" class="button button--primary" disabled=move || current_blocker().is_some()
+                                    on:click=move |_| go_to(step.get_untracked() + 1)>
+                                    "Weiter"
+                                </button>
+                            }.into_any()
+                        }}
+                    </div>
+                </section>
+            </main>
+        }
 }

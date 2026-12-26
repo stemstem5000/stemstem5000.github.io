@@ -461,19 +461,21 @@ pub fn ChecksPanel(
             .filter(|check| !check.passed && check.kind == CheckKind::Integrity)
             .filter(|check| !(year_over.is_some() && check.id == "current-year-matches-date"))
             .collect();
-        let closing = year_over.map(|year| view! {
-            <section class="card stack" role="status">
-                <h2>"Das Jahr " {year} {if year == today().year { " endet heute" } else { " ist vorbei" }}</h2>
-                <p class="muted">
-                    "Schliesse es ab: Du trägst die Stände am 31.12." {year} " ein, danach rechnet der Plan ab "
-                    {year + 1} " weiter. Hast du die Zahlen noch nicht, hat es Zeit."
-                </p>
-                <div>
-                    <button type="button" class="button button--primary" on:click=move |_| on_close_year.run(())>
-                        "Jahr " {year} " abschliessen …"
-                    </button>
-                </div>
-            </section>
+        let closing = year_over.map(|year| {
+            view! {
+                <section class="card stack" role="status">
+                    <h2>"Das Jahr " {year} {if year == today().year { " endet heute" } else { " ist vorbei" }}</h2>
+                    <p class="muted">
+                        "Schliesse es ab: Du trägst die Stände am 31.12." {year} " ein, danach rechnet der Plan ab "
+                        {year + 1} " weiter. Hast du die Zahlen noch nicht, hat es Zeit."
+                    </p>
+                    <div>
+                        <button type="button" class="button button--primary" on:click=move |_| on_close_year.run(())>
+                            "Jahr " {year} " abschliessen …"
+                        </button>
+                    </div>
+                </section>
+            }
         });
         let problems = (!issues.is_empty() || !failed.is_empty()).then(|| view! {
             <section class="card checks-notice" role="status">

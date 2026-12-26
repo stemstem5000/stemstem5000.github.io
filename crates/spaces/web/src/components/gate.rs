@@ -11,8 +11,8 @@ use spaces_core::crypto::{new_random_key, random_key_params};
 use spaces_core::device::KnownSpace;
 use spaces_core::offline::{open_copy, reapply};
 use spaces_core::space::{
-    SpaceFile, create_space_with, deleted_on_purpose, rekeyed_by, find_restorable, open_space_file, parse_space_file, restore_space,
-    space_path,
+    SpaceFile, create_space_with, deleted_on_purpose, find_restorable, open_space_file, parse_space_file, rekeyed_by,
+    restore_space, space_path,
 };
 use spaces_core::{Crypto, DataStore, Error, KdfParams, Space, Synced};
 use web_sys::CryptoKey;
@@ -238,7 +238,9 @@ async fn resolve<D: Doc>(store: &Rc<Store>, known: &KnownSpace, unlock: bool) ->
     let space = Space { id: entry.id.clone(), key: stored.key };
     let seen = last_seen.filter(|(salt, _)| *salt == file.kdf.salt).map_or(0, |(_, revision)| revision);
     match open_space_file(&WebCrypto, &space, &file, &remote.sha, seen).await {
-        Ok(synced) => Ok(Phase::Ready(Opened { store: store.clone(), entry, space, synced, offline: false, from_copy: false })),
+        Ok(synced) => {
+            Ok(Phase::Ready(Opened { store: store.clone(), entry, space, synced, offline: false, from_copy: false }))
+        }
         Err(Error::Decryption) => Ok(Phase::Damaged { entry, damage: Damage::Foreign, sha: Some(remote.sha) }),
         Err(Error::Rollback { .. }) => Ok(Phase::Damaged { entry, damage: Damage::Rollback, sha: Some(remote.sha) }),
         Err(Error::Deleted) => Ok(Phase::Gone { entry, sha: Some(remote.sha) }),
@@ -266,7 +268,11 @@ pub async fn read_document<D: Doc>(known: &KnownSpace) -> Result<D, Error> {
     let opened = match resolve::<D>(&store, known, false).await? {
         Phase::Ready(opened) => opened,
         Phase::Error { message, .. } => return Err(Error::Other(message)),
-        _ => return Err(Error::Other(format!("«{name}» lässt sich nicht kopieren. Öffne es zuerst: Dort steht, was fehlt."))),
+        _ => {
+            return Err(Error::Other(format!(
+                "«{name}» lässt sich nicht kopieren. Öffne es zuerst: Dort steht, was fehlt."
+            )));
+        }
     };
     let mut document = opened.synced.document.clone();
     if let Some(copy) = load_copy(&known.id).await
@@ -497,10 +503,9 @@ fn setup_form<D: Doc>(
                 let space = Space { id: entry.id.clone(), key: key.clone() };
                 let document = (starter.document)(starter.option.is_some() && with_option);
                 let members = own_member().await.into_iter().collect();
-                let synced = create_space_with(
-                    &*store, &WebCrypto, &space, &kdf, &entry.label, document, members, &now_iso(),
-                )
-                .await?;
+                let synced =
+                    create_space_with(&*store, &WebCrypto, &space, &kdf, &entry.label, document, members, &now_iso())
+                        .await?;
                 remember(&entry.id, &kdf, &key, &raw, &name_of(&entry, Some(&synced))).await;
                 gate.ready(entry.clone(), space, synced);
                 Ok::<_, Error>(())
@@ -792,7 +797,10 @@ pub fn space_gate<D: Doc, V: IntoView + 'static>(
             if !unlock {
                 let entry = SpaceEntry { id: known.id.clone(), label: known.label.clone() };
                 if let Ok(Phase::Ready(opened)) = from_copy::<D>(&store, entry).await {
-                    shown = gate.phase.try_set(Phase::Ready(Opened { offline: false, from_copy: true, ..opened })).is_none();
+                    shown = gate
+                        .phase
+                        .try_set(Phase::Ready(Opened { offline: false, from_copy: true, ..opened }))
+                        .is_none();
                 }
             }
             let phase = resolve::<D>(&store, &known, unlock).await.unwrap_or_else(|error| Phase::Error {

@@ -169,9 +169,8 @@ pub async fn open_published_passkey(
         return Err(removed());
     }
     let key = crypto.import_key(&keys.raw).await?;
-    let secret = open(crypto, &key, &Wrapped { iv: published.iv, data: published.data })
-        .await
-        .map_err(|_| removed())?;
+    let secret =
+        open(crypto, &key, &Wrapped { iv: published.iv, data: published.data }).await.map_err(|_| removed())?;
     if secret.login.token.is_empty() || normalize_username(&secret.username).as_ref() != Ok(&secret.username) {
         return Err(removed());
     }

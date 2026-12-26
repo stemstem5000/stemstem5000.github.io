@@ -581,7 +581,9 @@ fn the_preparation_has_headings_steps_and_text() {
     use PreparationBlock::*;
     let steps = |list: &[(u32, &str)]| Steps(list.iter().map(|(n, t)| (*n, t.to_string())).collect());
     assert_eq!(
-        preparation_blocks("Am Vortag beginnen.\n\nTeig:\n1. Kneten.\nGut durch.\n\n2) Ruhen lassen.\nFüllung:\n1. Rühren.\n- Zimt\n- Zucker\n\nGuten Appetit."),
+        preparation_blocks(
+            "Am Vortag beginnen.\n\nTeig:\n1. Kneten.\nGut durch.\n\n2) Ruhen lassen.\nFüllung:\n1. Rühren.\n- Zimt\n- Zucker\n\nGuten Appetit."
+        ),
         [
             Text("Am Vortag beginnen.".into()),
             Heading("Teig".into()),

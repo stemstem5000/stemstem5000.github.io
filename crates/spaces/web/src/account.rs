@@ -12,27 +12,29 @@ use std::rc::Rc;
 
 use spaces_core::Error;
 use spaces_core::account::{
-    Account, Keyring, LoginSecret, Proof, change_password, change_username, check_recovery_key, create_account_with_passkey,
-    enable_login, entry_key, find_account, keyring_entry, list_accounts, load_account, login_name, normalize_username,
-    open_published_login, recover_account, recover_with_passkey, remove_password, renew_recovery_key, save_account, show_recovery_key, sign_in, token_fingerprint, ways_in,
+    Account, Keyring, LoginSecret, Proof, change_password, change_username, check_recovery_key,
+    create_account_with_passkey, enable_login, entry_key, find_account, keyring_entry, list_accounts, load_account,
+    login_name, normalize_username, open_published_login, recover_account, recover_with_passkey, remove_password,
+    renew_recovery_key, save_account, show_recovery_key, sign_in, token_fingerprint, ways_in,
 };
+use spaces_core::crypto::{Crypto, DEFAULT_ITERATIONS, KdfParams, PublicJwk};
+use spaces_core::device::SpaceList;
+use spaces_core::invites::move_person;
 use spaces_core::links::AccessGrant;
 use spaces_core::passkey::{
     KnownPasskey, NewPasskey, PasskeyKeys, PasskeySecret, add_passkey, find_passkey_account, open_published_passkey,
     passkey_keys, protect_passkeys, remove_passkey, sign_in_with_passkey,
 };
-use spaces_core::crypto::{Crypto, DEFAULT_ITERATIONS, KdfParams, PublicJwk};
-use spaces_core::invites::move_person;
 use spaces_core::pictures::Picture;
 use spaces_core::space::{Member, Space, SpaceDocument, load_space, save_space};
-use spaces_core::device::SpaceList;
 use wasm_bindgen::JsCast;
 use web_sys::CryptoKey;
 
 use crate::browser::{load_setting, now_iso, remove_setting, setting_keys, store_setting};
 use crate::config::{SpaceApp, app};
 use crate::device::{
-    StoredKey, access_expiry, clear_own_access, load_own_access, load_seen_revision_of, load_spaces, store_grant, store_key, token_expiry,
+    StoredKey, access_expiry, clear_own_access, load_own_access, load_seen_revision_of, load_spaces, store_grant,
+    store_key, token_expiry,
 };
 use crate::idb::KeyValueDb;
 use crate::passkey;
@@ -280,7 +282,12 @@ pub struct Recovery {
 /// Before [`recover_by_passkey`], which has to follow a tap of its own.
 pub async fn check_recovery(username: &str, recovery_key: &str) -> Result<Recovery, Error> {
     let (account_id, existing) = check_recovery_key(&*store()?, &WebCrypto, username, recovery_key).await?;
-    Ok(Recovery { username: normalize_username(username)?, recovery_key: recovery_key.to_owned(), account_id, existing })
+    Ok(Recovery {
+        username: normalize_username(username)?,
+        recovery_key: recovery_key.to_owned(),
+        account_id,
+        existing,
+    })
 }
 
 /// Signs this device in with the recovery key and a new passkey. The username.
@@ -452,7 +459,8 @@ impl Confirmed {
 /// Lets new browsers sign in to this account with username and password.
 pub async fn turn_on_login(app: &'static SpaceApp, password: &str) -> Result<(), Error> {
     let username = signed_in_or_fail()?;
-    let account = enable_login(&*store_of(app)?, &WebCrypto, &username, password, own_login()?, DEFAULT_ITERATIONS).await?;
+    let account =
+        enable_login(&*store_of(app)?, &WebCrypto, &username, password, own_login()?, DEFAULT_ITERATIONS).await?;
     remember(account).await;
     Ok(())
 }
@@ -467,7 +475,8 @@ fn signed_in_or_fail() -> Result<String, Error> {
 /// The recovery key.
 pub async fn reveal_recovery_key(app: &'static SpaceApp, confirmed: &Confirmed) -> Result<String, Error> {
     let username = signed_in_or_fail()?;
-    let account = show_recovery_key(&*store_of(app)?, &WebCrypto, &username, confirmed.proof(), DEFAULT_ITERATIONS).await?;
+    let account =
+        show_recovery_key(&*store_of(app)?, &WebCrypto, &username, confirmed.proof(), DEFAULT_ITERATIONS).await?;
     let key = account.keyring.recovery_key.clone();
     remember(account).await;
     Ok(key)
@@ -488,7 +497,8 @@ pub async fn set_new_password(app: &'static SpaceApp, confirmed: &Confirmed, new
     let username = signed_in_or_fail()?;
     let login = own_login()?;
     let proof = confirmed.proof();
-    let account = change_password(&*store_of(app)?, &WebCrypto, &username, proof, new, login, DEFAULT_ITERATIONS).await?;
+    let account =
+        change_password(&*store_of(app)?, &WebCrypto, &username, proof, new, login, DEFAULT_ITERATIONS).await?;
     remember(account).await;
     Ok(())
 }
@@ -553,7 +563,8 @@ pub async fn delete_passkey(app: &'static SpaceApp, known: &KnownPasskey) -> Res
 pub async fn set_new_username(app: &'static SpaceApp, confirmed: &Confirmed, new_name: &str) -> Result<String, Error> {
     let username = signed_in_or_fail()?;
     let account =
-        change_username(&*store_of(app)?, &WebCrypto, &username, confirmed.proof(), new_name, DEFAULT_ITERATIONS).await?;
+        change_username(&*store_of(app)?, &WebCrypto, &username, confirmed.proof(), new_name, DEFAULT_ITERATIONS)
+            .await?;
     if account.username != username {
         let _ = account_keys().delete(&username).await;
         // Without it the person gets a new key pair, and others are warned once.
@@ -862,7 +873,8 @@ pub async fn sign_out() {
             let _ = copies.delete(&format!("{prefix}:{}", space.id)).await;
         }
         for key in setting_keys(&format!("{prefix}:")) {
-            let per_space = key.starts_with(&format!("{prefix}:revision:")) || key.starts_with(&format!("{prefix}:invite-key:"));
+            let per_space =
+                key.starts_with(&format!("{prefix}:revision:")) || key.starts_with(&format!("{prefix}:invite-key:"));
             // What an app keeps from the repository for showing it at once (e.g. published recipes).
             let kept = key == format!("{prefix}:public-recipes");
             if key == list_key || per_space || kept || key == format!("{prefix}:access") {
@@ -870,7 +882,14 @@ pub async fn sign_out() {
             }
         }
     }
-    for key in [USER_KEY, "spaces:access", "spaces:token", "spaces:token-expiry", "spaces:person", crate::pictures::OWN_PICTURE_KEY] {
+    for key in [
+        USER_KEY,
+        "spaces:access",
+        "spaces:token",
+        "spaces:token-expiry",
+        "spaces:person",
+        crate::pictures::OWN_PICTURE_KEY,
+    ] {
         remove_setting(key);
     }
     // This app's list is reloaded from storage with the page.

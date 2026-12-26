@@ -16,11 +16,11 @@ pub mod suggest;
 pub mod validation;
 
 pub use category::{CATEGORIES, Category, guess_category};
-pub use spaces_core::dates::{self, IsoDate};
 pub use edits::*;
 pub use examples::create_example_plan;
 pub use merge::{merge_plans, remove_dangling_references};
 pub use model::*;
+pub use spaces_core::dates::{self, IsoDate};
 pub use suggest::{
     MealStatus, meal_status, meal_statuses, plan_dates, rank_meals, reroll_slot, rules_for_date, suggest_plan,
 };

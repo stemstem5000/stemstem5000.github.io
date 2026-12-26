@@ -15,11 +15,11 @@ use einkaufen_core::storage::document::{create_document, file_name_for};
 use einkaufen_core::{ShoppingList, create_empty_list};
 use leptos::prelude::*;
 use recipes::shopping_link::ToShopping;
-use spaces_web::components::start::AccountCorner;
 use spaces_web::components::account_pages::AppShell;
 use spaces_web::components::app_menu::AppMenu;
 use spaces_web::components::gate::Starter;
 use spaces_web::components::login_gate::LoginGate;
+use spaces_web::components::start::AccountCorner;
 use spaces_web::components::switcher::{SpaceNav, provide_space_nav};
 use spaces_web::mode::is_online;
 use spaces_web::state::{Spaces, active_space, path_only, take_link_from_url};
@@ -31,7 +31,8 @@ use components::start_screen::StartScreen;
 use components::take_dialog::{Take, Waiting};
 use doc_editor::Session;
 
-const STARTER: Starter<ShoppingList> = Starter { option: None, document: |_| create_empty_list(), suggest: None, copy: false };
+const STARTER: Starter<ShoppingList> =
+    Starter { option: None, document: |_| create_empty_list(), suggest: None, copy: false };
 
 #[derive(Clone)]
 enum View {

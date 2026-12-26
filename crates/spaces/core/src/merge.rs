@@ -43,19 +43,11 @@ pub fn merge_keyed<T: Clone, K: Clone + Eq + Hash>(
         }
         order
     };
-    order
-        .into_iter()
-        .filter_map(|k| combine(b.get(&k), m.get(&k), t.get(&k)))
-        .collect()
+    order.into_iter().filter_map(|k| combine(b.get(&k), m.get(&k), t.get(&k))).collect()
 }
 
 /// The keys of a list that both other sides have, too.
-fn order_of<T, K: Eq + Hash>(
-    list: &[T],
-    key: impl Fn(&T) -> K,
-    one: &HashMap<K, T>,
-    other: &HashMap<K, T>,
-) -> Vec<K> {
+fn order_of<T, K: Eq + Hash>(list: &[T], key: impl Fn(&T) -> K, one: &HashMap<K, T>, other: &HashMap<K, T>) -> Vec<K> {
     list.iter().map(key).filter(|k| one.contains_key(k) && other.contains_key(k)).collect()
 }
 

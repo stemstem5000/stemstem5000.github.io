@@ -14,12 +14,12 @@ mod working_copy;
 use budget_core::storage::{create_document, file_name_for};
 use budget_core::{Budget, create_empty_budget};
 use leptos::prelude::*;
-use spaces_web::components::start::AccountCorner;
 use spaces_web::components::account_pages::AppShell;
 use spaces_web::components::app_menu::AppMenu;
 use spaces_web::components::gate::Starter;
-use spaces_web::components::switcher::{SpaceNav, provide_space_nav};
 use spaces_web::components::login_gate::LoginGate;
+use spaces_web::components::start::AccountCorner;
+use spaces_web::components::switcher::{SpaceNav, provide_space_nav};
 use spaces_web::mode::is_online;
 use spaces_web::state::{Spaces, active_space, take_link_from_url};
 
@@ -30,8 +30,12 @@ use components::wizard::BudgetWizard;
 use components::workspace::DocumentWorkspace;
 use editor::Session;
 
-const STARTER: Starter<Budget> =
-    Starter { option: None, document: |_| create_empty_budget(), suggest: Some(|_, today| budget_core::suggested_name(today)), copy: true };
+const STARTER: Starter<Budget> = Starter {
+    option: None,
+    document: |_| create_empty_budget(),
+    suggest: Some(|_, today| budget_core::suggested_name(today)),
+    copy: true,
+};
 
 const LAST_MODE_KEY: &str = "budget-app:last-mode";
 
@@ -94,10 +98,7 @@ fn App() -> impl IntoView {
         _ => {}
     });
 
-    provide_space_nav(SpaceNav {
-        list: spaces.list.into(),
-        select: Callback::new(open_shared),
-    });
+    provide_space_nav(SpaceNav { list: spaces.list.into(), select: Callback::new(open_shared) });
 
     let start = move || {
         let create_empty = move |(name, budget): (String, Budget)| open(new_session(&name, budget, "Neues Budget"));

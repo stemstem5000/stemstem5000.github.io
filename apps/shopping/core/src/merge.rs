@@ -11,7 +11,13 @@ pub fn merge_lists(base: &ShoppingList, mine: &ShoppingList, theirs: &ShoppingLi
     ShoppingList {
         items: merge_keyed(&base.items, &mine.items, &theirs.items, |i| i.id.clone(), pick_fields),
         articles: merge_keyed(&base.articles, &mine.articles, &theirs.articles, |a| article_key(&a.name), pick_fields),
-        departments: merge_keyed(&base.departments, &mine.departments, &theirs.departments, |d| d.id.clone(), pick_fields),
+        departments: merge_keyed(
+            &base.departments,
+            &mine.departments,
+            &theirs.departments,
+            |d| d.id.clone(),
+            pick_fields,
+        ),
         shops: merge_keyed(&base.shops, &mine.shops, &theirs.shops, |s| s.id.clone(), pick_fields),
         taken: merge_keyed(&base.taken, &mine.taken, &theirs.taken, Taken::clone, pick_fields),
     }

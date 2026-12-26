@@ -9,9 +9,9 @@ use finanzapp_core::pensions::{estimated_ahv_monthly, estimated_pension_fund_mon
 use finanzapp_core::{
     Asset, AssetCategory, AssumptionField, Assumptions, DEFAULT_INFLATION, DEFAULT_PLAN_UNTIL_AGE,
     DEFAULT_RETIREMENT_AGE, DEFAULT_TARGET_REPLACEMENT_RATE, DEFAULT_WITHDRAWAL_RATE, EMERGENCY_FUND_NAME,
-    FinancialPlan, Risk, add_asset, add_past_year, asset_mut, emergency_fund_id, evaluate_plan, need_monthly, next_past_year,
-    remove_asset, remove_snapshot, resume_work, set_birth_year, set_retirement_year, set_snapshot_balance,
-    set_snapshot_contribution, withdrawal_monthly,
+    FinancialPlan, Risk, add_asset, add_past_year, asset_mut, emergency_fund_id, evaluate_plan, need_monthly,
+    next_past_year, remove_asset, remove_snapshot, resume_work, set_birth_year, set_retirement_year,
+    set_snapshot_balance, set_snapshot_contribution, withdrawal_monthly,
 };
 use leptos::prelude::*;
 
@@ -147,7 +147,8 @@ pub(super) const WITHOUT_PENSION_FUND_INFO: &str = "Dann darfst du mehr in die S
 #[component]
 fn PayoutTaxInputs(editor: PlanDraft) -> impl IntoView {
     let draft = editor.draft;
-    let has_pillar3a = Memo::new(move |_| draft.with(|p| p.assets.iter().any(|x| x.category == AssetCategory::Pillar3a)));
+    let has_pillar3a =
+        Memo::new(move |_| draft.with(|p| p.assets.iter().any(|x| x.category == AssetCategory::Pillar3a)));
     let years = move || draft.with(|p| p.assumptions.pillar3a_payout_years());
     let canton = move || draft.with(|p| p.assumptions.canton().map(|c| c.key));
     // What the chosen years save against drawing all at once, or what three years would.
@@ -447,7 +448,10 @@ fn assumption_facts(a: &Assumptions, has_pillar3a: bool) -> Vec<(&'static str, S
         let canton = a.canton().map_or("Durchschnitt aller Kantone", |c| c.name);
         facts.push(("Kanton (Steuer auf die 3a)", canton.to_owned()));
         let years = a.pillar3a_payout_years();
-        facts.push(("Bezug der Säule 3a", if years == 1 { "auf einmal".to_owned() } else { format!("über {years} Jahre") }));
+        facts.push((
+            "Bezug der Säule 3a",
+            if years == 1 { "auf einmal".to_owned() } else { format!("über {years} Jahre") },
+        ));
     }
     facts
 }

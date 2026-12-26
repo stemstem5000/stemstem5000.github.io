@@ -159,8 +159,15 @@ pub async fn forget(credential: &str) {
 /// What to call a passkey made here, until the person says otherwise.
 pub fn device_name() -> &'static str {
     let agent = window().navigator().user_agent().unwrap_or_default();
-    [("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"), ("Macintosh", "Mac"), ("Windows", "Windows"), ("Linux", "Linux")]
-        .iter()
-        .find(|(mark, _)| agent.contains(mark))
-        .map_or("Passkey", |(_, name)| name)
+    [
+        ("iPhone", "iPhone"),
+        ("iPad", "iPad"),
+        ("Android", "Android"),
+        ("Macintosh", "Mac"),
+        ("Windows", "Windows"),
+        ("Linux", "Linux"),
+    ]
+    .iter()
+    .find(|(mark, _)| agent.contains(mark))
+    .map_or("Passkey", |(_, name)| name)
 }

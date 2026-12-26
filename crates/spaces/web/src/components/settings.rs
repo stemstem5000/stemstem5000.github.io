@@ -11,17 +11,22 @@ use spaces_core::dates::format_swiss_date;
 use spaces_core::passkey::{KnownPasskey, MAX_LABEL};
 
 use crate::account::{
-    Confirmed, Ways, check, create_passkey, delete_passkey, drop_password, key_is_saved, key_to_save, new_recovery_key, reveal_recovery_key,
-    has_unsent_changes, set_new_password, set_new_username, sign_out, signed_in_user, ways,
+    Confirmed, Ways, check, create_passkey, delete_passkey, drop_password, has_unsent_changes, key_is_saved,
+    key_to_save, new_recovery_key, reveal_recovery_key, set_new_password, set_new_username, sign_out, signed_in_user,
+    ways,
 };
-use crate::components::start::password_hint;
 use crate::browser::{confirm, copy_to_clipboard, window};
+use crate::components::start::password_hint;
 use crate::config::SpaceApp;
 use crate::passkey;
 use crate::pictures::OwnPicture;
 use crate::state::path_only;
 
-pub(super) fn password_input(value: RwSignal<String>, label: &'static str, autocomplete: &'static str) -> impl IntoView {
+pub(super) fn password_input(
+    value: RwSignal<String>,
+    label: &'static str,
+    autocomplete: &'static str,
+) -> impl IntoView {
     view! {
         <label class="field">
             <span class="field__label">{label}</span>
@@ -133,7 +138,9 @@ fn recovery_card(app: &'static SpaceApp, known: Known) -> impl IntoView {
                     shown.try_set(Some(key));
                     password.try_set(String::new());
                     if renew {
-                        success.try_set(Some("Neuer Wiederherstellungsschlüssel gespeichert. Der alte gilt nicht mehr.".into()));
+                        success.try_set(Some(
+                            "Neuer Wiederherstellungsschlüssel gespeichert. Der alte gilt nicht mehr.".into(),
+                        ));
                     }
                 }
                 Err(e) => {
@@ -309,8 +316,9 @@ pub(super) fn add_passkey_form(app: &'static SpaceApp, known: Known, done: Callb
                 Ok(()) => {
                     confirmed.try_set(None);
                     password.try_set(String::new());
-                    success
-                        .try_set(Some("Passkey gespeichert. In ein paar Minuten kannst du dich damit anmelden.".into()));
+                    success.try_set(Some(
+                        "Passkey gespeichert. In ein paar Minuten kannst du dich damit anmelden.".into(),
+                    ));
                     done.run(());
                 }
                 Err(e) => {

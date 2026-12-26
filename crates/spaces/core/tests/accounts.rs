@@ -1,15 +1,16 @@
 //! Accounts: username, password and the keyring of a person's spaces.
 
 use spaces_core::account::{
-    Keyring, LoginSecret, WEAK_PASSWORD, change_password, enable_login, login_name, new_password_problem, open_published_login,
-    parse_account_file, published_login, change_username, normalize_recovery_key, recover_account, renew_recovery_key,
-    show_recovery_key, sign_in_with, account_path, create_account, entry_key, find_account, keyring_entry, list_accounts, load_account,
-    create_account_with_passkey, check_recovery_key, recover_with_passkey, remove_password, ways_in, merge_keyrings, normalize_username, save_account, sign_in, token_fingerprint,
+    Keyring, LoginSecret, WEAK_PASSWORD, account_path, change_password, change_username, check_recovery_key,
+    create_account, create_account_with_passkey, enable_login, entry_key, find_account, keyring_entry, list_accounts,
+    load_account, login_name, merge_keyrings, new_password_problem, normalize_recovery_key, normalize_username,
+    open_published_login, parse_account_file, published_login, recover_account, recover_with_passkey, remove_password,
+    renew_recovery_key, save_account, show_recovery_key, sign_in, sign_in_with, token_fingerprint, ways_in,
 };
 use spaces_core::crypto::{Crypto, decrypt_text, encrypt_text, new_kdf_params};
 use spaces_core::passkey::{
-    NewPasskey, PasskeySecret, add_passkey, find_passkey_account, open_published_passkey, passkey_keys, protect_passkeys, published_passkey, remove_passkey,
-    sign_in_with_passkey,
+    NewPasskey, PasskeySecret, add_passkey, find_passkey_account, open_published_passkey, passkey_keys,
+    protect_passkeys, published_passkey, remove_passkey, sign_in_with_passkey,
 };
 use spaces_core::testing::{TestCrypto, block_on};
 use spaces_core::{DataStore, Error, MemoryStore};
@@ -223,7 +224,8 @@ fn the_recovery_key_sets_a_new_password() {
     block_on(save_account(&store, &crypto, &mut account, |k| k.put(added.clone()))).unwrap();
     let code = account.keyring.recovery_key.to_lowercase().replace('-', " ");
 
-    let wrong = block_on(recover_account(&store, &crypto, "anna", "AAAA-BBBB", "ein ganz neues kennzeichen", "t", 1000));
+    let wrong =
+        block_on(recover_account(&store, &crypto, "anna", "AAAA-BBBB", "ein ganz neues kennzeichen", "t", 1000));
     assert!(wrong.is_err());
     let recovered =
         block_on(recover_account(&store, &crypto, "anna", &code, "ein ganz neues kennzeichen", "github_pat_neu", 1000))
@@ -239,8 +241,13 @@ fn the_recovery_key_sets_a_new_password() {
 fn a_new_password_keeps_other_devices_signed_in() {
     let (store, crypto) = (MemoryStore::new(), TestCrypto::new());
     let phone = anna(&store, &crypto);
-    let mut laptop = block_on(change_password(&store, &crypto, "anna", PASSWORD, "noch eine andere zeile", "github_pat_anna", 1000)).unwrap();
-    assert!(block_on(change_password(&store, &crypto, "anna", PASSWORD, "noch eine andere zeile", "github_pat_anna", 1000)).is_err());
+    let mut laptop =
+        block_on(change_password(&store, &crypto, "anna", PASSWORD, "noch eine andere zeile", "github_pat_anna", 1000))
+            .unwrap();
+    assert!(
+        block_on(change_password(&store, &crypto, "anna", PASSWORD, "noch eine andere zeile", "github_pat_anna", 1000))
+            .is_err()
+    );
     // The phone still has the account's key.
     let mut reloaded = block_on(load_account(&store, &crypto, "anna", phone.key)).unwrap().unwrap();
     let added = entry(&crypto, ID, "A", NOW);
@@ -291,7 +298,8 @@ fn a_first_version_account_gets_its_own_key_when_signing_in() {
     first_version_account(&store, &crypto, &keyring);
     // A device still signed in with the password's key reads it as before.
     let file = block_on(store.read(&account_path("anna"))).unwrap().unwrap().text;
-    let kdf: spaces_core::KdfParams = serde_json::from_value(serde_json::from_str::<serde_json::Value>(&file).unwrap()["kdf"].clone()).unwrap();
+    let kdf: spaces_core::KdfParams =
+        serde_json::from_value(serde_json::from_str::<serde_json::Value>(&file).unwrap()["kdf"].clone()).unwrap();
     let old_key = block_on(crypto.derive_key(PASSWORD, &kdf)).unwrap();
     assert!(block_on(load_account(&store, &crypto, "anna", old_key)).unwrap().is_some());
 
@@ -319,7 +327,15 @@ fn published(store: &MemoryStore, _crypto: &TestCrypto, username: &str) -> Optio
 
 #[test]
 fn guessable_passwords_are_refused() {
-    for weak in ["kurz", "Sommer2024!!", "SommerFerien2024!", "passwort passwort", "abcdefghijklmnopqrs", "aaaaaaaaaaaaaaaaaaaa", "anna anna anna anna"] {
+    for weak in [
+        "kurz",
+        "Sommer2024!!",
+        "SommerFerien2024!",
+        "passwort passwort",
+        "abcdefghijklmnopqrs",
+        "aaaaaaaaaaaaaaaaaaaa",
+        "anna anna anna anna",
+    ] {
         assert!(new_password_problem(weak, "anna").is_some(), "{weak} passes");
     }
     for strong in [PASSWORD, "kidnog-Tezgy7-paqpob", "x7#Kp9!mQ2vL", "tisch lampe regen vogel"] {
@@ -365,14 +381,21 @@ fn the_login_follows_new_tokens_passwords_and_names() {
     assert_eq!(token("anna", PASSWORD), "github_pat_neu");
     // A new password keeps the token, under a new name.
     let (before, _) = published_as(&store, "anna").unwrap();
-    block_on(change_password(&store, &crypto, "anna", PASSWORD, "tisch lampe regen vogel", "github_pat_anna", 1000)).unwrap();
+    block_on(change_password(&store, &crypto, "anna", PASSWORD, "tisch lampe regen vogel", "github_pat_anna", 1000))
+        .unwrap();
     assert_eq!(token("anna", "tisch lampe regen vogel"), "github_pat_neu");
-    assert_eq!(published_as(&store, "anna").unwrap().0, block_on(login_name(&crypto, "anna", "tisch lampe regen vogel", 1000)).unwrap());
+    assert_eq!(
+        published_as(&store, "anna").unwrap().0,
+        block_on(login_name(&crypto, "anna", "tisch lampe regen vogel", 1000)).unwrap()
+    );
     assert_ne!(published_as(&store, "anna").unwrap().0, before);
     block_on(change_username(&store, &crypto, "anna", "tisch lampe regen vogel", "anna.b", 1000)).unwrap();
     assert_eq!(token("anna.b", "tisch lampe regen vogel"), "github_pat_neu");
     // The recovery key cannot read the old login: this device's token replaces it.
-    let code = block_on(show_recovery_key(&store, &crypto, "anna.b", "tisch lampe regen vogel", 1000)).unwrap().keyring.recovery_key;
+    let code = block_on(show_recovery_key(&store, &crypto, "anna.b", "tisch lampe regen vogel", 1000))
+        .unwrap()
+        .keyring
+        .recovery_key;
     block_on(recover_account(&store, &crypto, "anna.b", &code, PASSWORD, "github_pat_handy", 1000)).unwrap();
     assert_eq!(token("anna.b", PASSWORD), "github_pat_handy");
 }
@@ -618,9 +641,8 @@ fn a_new_token_arrives_with_a_passkey() {
 fn a_new_account_can_start_with_a_passkey_alone() {
     let (store, crypto) = (MemoryStore::new(), TestCrypto::new());
     let phone = passkey(&crypto, 1);
-    let make = |name: &str, token: &str| {
-        block_on(create_account_with_passkey(&store, &crypto, name, ID, &phone, token, 1000))
-    };
+    let make =
+        |name: &str, token: &str| block_on(create_account_with_passkey(&store, &crypto, name, ID, &phone, token, 1000));
     let account = make(" Anna ", "github_pat_anna").unwrap();
     assert_eq!((account.username.as_str(), account.keyring.account_id.as_str()), ("anna", ID));
     assert!(!account.has_password() && !account.keyring.recovery_key.is_empty());

@@ -1,9 +1,6 @@
 //! Reading a meal, and changing it. Every change applies at once (and is saved like any other change).
 
 use leptos::prelude::*;
-use recipes::shopping_link::ToShopping;
-use take_over::send::ToListButton;
-use spaces_web::components::handover::use_handover;
 use leptos::task::spawn_local;
 use mahlzeiten_core::labels::{EFFORTS, FREQUENCIES};
 use mahlzeiten_core::recipe_text::MAX_INGREDIENTS_LENGTH;
@@ -11,8 +8,11 @@ use mahlzeiten_core::validation::{MAX_NOTE_LENGTH, MAX_RECIPE_LENGTH};
 use mahlzeiten_core::{
     CATEGORIES, Category, Effort, Frequency, Meal, MealStatus, guess_category, parse_tags, remove_meal, update_meal,
 };
+use recipes::shopping_link::ToShopping;
 use spaces_web::components::date_field::SwissDateInput;
+use spaces_web::components::handover::use_handover;
 use spaces_web::components::info::Info;
+use take_over::send::ToListButton;
 use wasm_bindgen::JsCast;
 
 use super::page_photos::{PagePhotosField, PhotoChange};
@@ -89,7 +89,8 @@ pub fn MealDetail(
     let meal_id = id.clone();
     let toggle_favorite = move |()| ctx.edit(|p| update_meal(p, &id, |m| m.set_favorite(!m.is_favorite())));
     // A memo, so the open dialog stays when something else changes.
-    let has_ingredients = Memo::new(move |_| meal.with(|m| m.as_ref().is_some_and(|m| !m.ingredients.trim().is_empty())));
+    let has_ingredients =
+        Memo::new(move |_| meal.with(|m| m.as_ref().is_some_and(|m| !m.ingredients.trim().is_empty())));
     let to_list = move || {
         let handover = use_handover()?;
         has_ingredients.get().then(|| {

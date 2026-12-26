@@ -303,7 +303,11 @@ fn growth_chart(growth: &[YearGrowth]) -> AnyView {
 /// How much of the wealth at retirement would be reached without paying in any more, year by year;
 /// one per case, each measured against its own wealth at retirement.
 #[component]
-pub fn GoalCard(cases: [Projection; Scenario::CASES.len()], retirement_year: i32, active: RwSignal<usize>) -> impl IntoView {
+pub fn GoalCard(
+    cases: [Projection; Scenario::CASES.len()],
+    retirement_year: i32,
+    active: RwSignal<usize>,
+) -> impl IntoView {
     let shown = cases.iter().any(|p| p.target_wealth > 0.0 && p.rows.len() >= 2);
     let cases = StoredValue::new(cases);
     shown.then(|| {

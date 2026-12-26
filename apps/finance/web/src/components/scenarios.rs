@@ -3,8 +3,8 @@
 
 use finanzapp_core::scenarios::{HIGHER_INFLATION, RECOVERY_YEARS, SAFE_RETURN, WORLD_ETF_RETURN};
 use finanzapp_core::{
-    Asset, FinancialPlan, OLDEST_AGE, Outcome, PlanEvaluation, Risk, Scenario, Shift, Shock, Trend, run_event,
-    run_scenario, run_shift, run_shock, shift_periods, shock_years, emergency_fund_return,
+    Asset, FinancialPlan, OLDEST_AGE, Outcome, PlanEvaluation, Risk, Scenario, Shift, Shock, Trend,
+    emergency_fund_return, run_event, run_scenario, run_shift, run_shock, shift_periods, shock_years,
 };
 use leptos::html::Div;
 use leptos::prelude::*;
@@ -207,11 +207,7 @@ fn events_retired(plan: &FinancialPlan, case: RwSignal<usize>) -> impl IntoView 
 
 /// The events of working life, with the losses in a year of choice. `chosen` is None
 /// until someone chooses: then it is the last year before retirement, the worst moment.
-fn events_by_year(
-    plan: &FinancialPlan,
-    chosen: RwSignal<Option<i32>>,
-    case: RwSignal<usize>,
-) -> impl IntoView + use<> {
+fn events_by_year(plan: &FinancialPlan, chosen: RwSignal<Option<i32>>, case: RwSignal<usize>) -> impl IntoView + use<> {
     let years = shock_years(plan);
     let now = plan.assumptions.current_year();
     // Without a full year before retirement the losses come in the current one.
@@ -336,22 +332,26 @@ fn shift_card(plan: &FinancialPlan, active: RwSignal<usize>) -> Option<AnyView> 
         let cost = working_figures(unchanged.usual).1 - working_figures(half.usual).1;
         let gain = working_figures(half.crash).1 - working_figures(unchanged.crash).1;
         // Not for assets that bring less than what is safe, or that lose nothing worth mentioning.
-        let conclusion = (cost >= 0.5 && gain >= 0.5).then(|| view! {
-            <p class="shift__conclusion">
-                "Die Hälfte umschichten kostet dich " <strong>{format_chf(cost)} " pro Monat"</strong>
-                ", wenn alles normal läuft. Kommt am Schluss ein Crash, hast du dafür "
-                <strong>{format_chf(gain)} " pro Monat"</strong> " mehr."
-            </p>
+        let conclusion = (cost >= 0.5 && gain >= 0.5).then(|| {
+            view! {
+                <p class="shift__conclusion">
+                    "Die Hälfte umschichten kostet dich " <strong>{format_chf(cost)} " pro Monat"</strong>
+                    ", wenn alles normal läuft. Kommt am Schluss ein Crash, hast du dafür "
+                    <strong>{format_chf(gain)} " pro Monat"</strong> " mehr."
+                </p>
+            }
         });
         let rows = outcomes
             .into_iter()
             .enumerate()
-            .map(|(i, (label, outcome))| view! {
-                <tr>
-                    <td>{label}</td>
-                    {shift_cell(outcome.usual, unchanged.usual, i == 0)}
-                    {shift_cell(outcome.crash, unchanged.crash, i == 0)}
-                </tr>
+            .map(|(i, (label, outcome))| {
+                view! {
+                    <tr>
+                        <td>{label}</td>
+                        {shift_cell(outcome.usual, unchanged.usual, i == 0)}
+                        {shift_cell(outcome.crash, unchanged.crash, i == 0)}
+                    </tr>
+                }
             })
             .collect_view();
         let first = plan.assumptions.retirement_year() - years;

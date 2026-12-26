@@ -35,7 +35,9 @@ use crate::Error;
 use crate::crypto::{Crypto, KdfParams, decrypt_text, encrypt_text, new_kdf_params};
 use crate::encoding::{base64_to_bytes, bytes_to_base64, hex, is_base64};
 use crate::invites::{KnownPerson, merge_people};
-use crate::passkey::{KnownPasskey, NewPasskey, PasskeyKeys, PasskeyWrap, open_with_passkey, put_passkey, rewrite_logins};
+use crate::passkey::{
+    KnownPasskey, NewPasskey, PasskeyKeys, PasskeyWrap, open_with_passkey, put_passkey, rewrite_logins,
+};
 use crate::pictures::Picture;
 use crate::space::{Cipher, Member};
 use crate::store::DataStore;
@@ -318,8 +320,12 @@ pub struct PublishedLogin {
 impl<K> Account<K> {
     /// How the account appears in a space's list of members; None before it has an id.
     pub fn member(&self) -> Option<Member> {
-        (!self.keyring.account_id.is_empty())
-            .then(|| Member { id: self.keyring.account_id.clone(), name: self.username.clone(), key: None, picture: self.keyring.picture.clone() })
+        (!self.keyring.account_id.is_empty()).then(|| Member {
+            id: self.keyring.account_id.clone(),
+            name: self.username.clone(),
+            key: None,
+            picture: self.keyring.picture.clone(),
+        })
     }
 
     /// Whether it opens with a password. An account without one has passkeys.
@@ -363,7 +369,12 @@ fn login_context(username: &str) -> String {
 /// password, with a salt from the username, as many rounds as the password's
 /// key ([`crate::crypto::DEFAULT_ITERATIONS`] in the apps), so it is no faster
 /// to guess the password through the name. 64 hex digits.
-pub async fn login_name(crypto: &impl Crypto, username: &str, password: &str, iterations: u32) -> Result<String, Error> {
+pub async fn login_name(
+    crypto: &impl Crypto,
+    username: &str,
+    password: &str,
+    iterations: u32,
+) -> Result<String, Error> {
     let salt = crypto.sha256(format!("{LOGIN_FORMAT}-name:{username}").as_bytes()).await?;
     let kdf = KdfParams {
         name: "PBKDF2".into(),
@@ -390,7 +401,12 @@ async fn make_login<C: Crypto>(
     Ok(Login { name, iv: encrypted.iv, data: encrypted.data })
 }
 
-pub(crate) async fn unwrap_login<C: Crypto>(crypto: &C, key: &C::Key, username: &str, login: &Login) -> Result<LoginSecret, Error> {
+pub(crate) async fn unwrap_login<C: Crypto>(
+    crypto: &C,
+    key: &C::Key,
+    username: &str,
+    login: &Login,
+) -> Result<LoginSecret, Error> {
     let text = decrypt_text(crypto, key, &login.iv, &login.data, &login_context(username)).await?;
     let secret: LoginSecret = serde_json::from_str(&text).map_err(|_| invalid_file())?;
     if secret.token.is_empty() { Err(invalid_file()) } else { Ok(secret) }
@@ -439,7 +455,10 @@ pub(crate) fn invalid_file() -> Error {
 }
 
 fn kdf_ok(kdf: &KdfParams) -> bool {
-    kdf.name == "PBKDF2" && kdf.hash == "SHA-256" && (1000..=10_000_000).contains(&kdf.iterations) && is_base64(&kdf.salt)
+    kdf.name == "PBKDF2"
+        && kdf.hash == "SHA-256"
+        && (1000..=10_000_000).contains(&kdf.iterations)
+        && is_base64(&kdf.salt)
 }
 
 pub fn parse_account_file(text: &str, username: &str) -> Result<AccountFile, Error> {
@@ -451,20 +470,29 @@ pub fn parse_account_file(text: &str, username: &str) -> Result<AccountFile, Err
     }
     let file: AccountFile = serde_json::from_value(raw).map_err(|_| invalid_file())?;
     let versioned = match file.format_version {
-        1 => file.kdf.is_some() && file.wrapped_key.is_none() && file.recovery.is_none() && file.login.is_none() && file.passkeys.is_empty(),
+        1 => {
+            file.kdf.is_some()
+                && file.wrapped_key.is_none()
+                && file.recovery.is_none()
+                && file.login.is_none()
+                && file.passkeys.is_empty()
+        }
         // The password's parts are all there or none; without a password there are passkeys and a recovery key.
-        2..=4 => file.wrapped_key.as_ref().is_none_or(|w| is_base64(&w.iv) && is_base64(&w.data))
-            && file.kdf.is_some() == file.wrapped_key.is_some()
-            && (file.wrapped_key.is_some()
-                || (file.format_version >= 3
-                    && file.login.is_none()
-                    && file.recovery.is_some()
-                    && !file.passkeys.is_empty()))
-            && file.recovery.as_ref().is_none_or(|r| kdf_ok(&r.kdf) && is_base64(&r.iv) && is_base64(&r.data))
-            && file.login.as_ref().is_none_or(|l| {
-                is_base64(&l.iv) && is_base64(&l.data) && (l.name.is_empty() || l.is_published())
-            })
-            && file.passkeys.iter().all(PasskeyWrap::is_valid),
+        2..=4 => {
+            file.wrapped_key.as_ref().is_none_or(|w| is_base64(&w.iv) && is_base64(&w.data))
+                && file.kdf.is_some() == file.wrapped_key.is_some()
+                && (file.wrapped_key.is_some()
+                    || (file.format_version >= 3
+                        && file.login.is_none()
+                        && file.recovery.is_some()
+                        && !file.passkeys.is_empty()))
+                && file.recovery.as_ref().is_none_or(|r| kdf_ok(&r.kdf) && is_base64(&r.iv) && is_base64(&r.data))
+                && file
+                    .login
+                    .as_ref()
+                    .is_none_or(|l| is_base64(&l.iv) && is_base64(&l.data) && (l.name.is_empty() || l.is_published()))
+                && file.passkeys.iter().all(PasskeyWrap::is_valid)
+        }
         _ => false,
     };
     let valid = file.format == ACCOUNT_FORMAT
@@ -495,7 +523,12 @@ pub(crate) async fn decrypt_keyring<C: Crypto>(crypto: &C, key: &C::Key, file: &
     checked_keyring(serde_json::from_str(&text).map_err(|_| invalid_file())?)
 }
 
-pub(crate) async fn unwrap_key<C: Crypto>(crypto: &C, key: &C::Key, wrapped: &Wrapped, context: &str) -> Result<Vec<u8>, Error> {
+pub(crate) async fn unwrap_key<C: Crypto>(
+    crypto: &C,
+    key: &C::Key,
+    wrapped: &Wrapped,
+    context: &str,
+) -> Result<Vec<u8>, Error> {
     let iv = base64_to_bytes(&wrapped.iv).ok_or(Error::Decryption)?;
     let data = base64_to_bytes(&wrapped.data).ok_or(Error::Decryption)?;
     let raw = crypto.decrypt(key, &iv, context.as_bytes(), &data).await?;
@@ -561,11 +594,50 @@ pub async fn list_accounts(store: &impl DataStore) -> Result<Vec<String>, Error>
 
 /// Words and names that make up many guessed passwords; inside a password they count for nothing.
 const COMMON: [&str; 44] = [
-    "passwort", "password", "kennwort", "geheim", "secret", "qwertz", "qwerty", "asdf", "yxcv", "zxcv", "hallo",
-    "hello", "admin", "login", "welcome", "willkommen", "test", "iloveyou", "ichliebedich", "liebe", "schatz",
-    "sommer", "winter", "herbst", "frühling", "fruehling", "sonne", "summer", "monkey", "dragon", "master",
-    "letmein", "football", "fussball", "schweiz", "berlin", "zürich", "zuerich", "bern", "basel", "luzern", "abc",
-    "123", "000",
+    "passwort",
+    "password",
+    "kennwort",
+    "geheim",
+    "secret",
+    "qwertz",
+    "qwerty",
+    "asdf",
+    "yxcv",
+    "zxcv",
+    "hallo",
+    "hello",
+    "admin",
+    "login",
+    "welcome",
+    "willkommen",
+    "test",
+    "iloveyou",
+    "ichliebedich",
+    "liebe",
+    "schatz",
+    "sommer",
+    "winter",
+    "herbst",
+    "frühling",
+    "fruehling",
+    "sonne",
+    "summer",
+    "monkey",
+    "dragon",
+    "master",
+    "letmein",
+    "football",
+    "fussball",
+    "schweiz",
+    "berlin",
+    "zürich",
+    "zuerich",
+    "bern",
+    "basel",
+    "luzern",
+    "abc",
+    "123",
+    "000",
 ];
 
 /// Shortest password: [`MIN_STRONG`] with three kinds of characters (lower
@@ -617,8 +689,8 @@ pub fn new_password_problem(password: &str, username: &str) -> Option<String> {
         let c = chars[i];
         let previous = i.checked_sub(1).map(|p| chars[p]);
         let repeated = previous == Some(c);
-        let run = c.is_alphanumeric()
-            && previous.is_some_and(|p| p.is_alphanumeric() && (p as i64 - c as i64).abs() == 1);
+        let run =
+            c.is_alphanumeric() && previous.is_some_and(|p| p.is_alphanumeric() && (p as i64 - c as i64).abs() == 1);
         if !repeated && !run {
             kept.push(c);
         }
@@ -673,7 +745,12 @@ pub fn normalize_recovery_key(input: &str) -> String {
         .collect()
 }
 
-async fn recovery_wrap<C: Crypto>(crypto: &C, recovery_key: &str, raw: &[u8], iterations: u32) -> Result<RecoveryWrap, Error> {
+async fn recovery_wrap<C: Crypto>(
+    crypto: &C,
+    recovery_key: &str,
+    raw: &[u8],
+    iterations: u32,
+) -> Result<RecoveryWrap, Error> {
     let kdf = new_kdf_params(crypto, iterations.min(RECOVERY_ITERATIONS));
     let key = crypto.derive_key(&normalize_recovery_key(recovery_key), &kdf).await?;
     let wrapped = wrap_key(crypto, &key, raw, RECOVERY_WRAP).await?;
@@ -700,7 +777,12 @@ async fn set_password<C: Crypto>(
     Ok(())
 }
 
-async fn set_recovery<C: Crypto>(crypto: &C, account: &mut Account<C::Key>, raw: &[u8], iterations: u32) -> Result<(), Error> {
+async fn set_recovery<C: Crypto>(
+    crypto: &C,
+    account: &mut Account<C::Key>,
+    raw: &[u8],
+    iterations: u32,
+) -> Result<(), Error> {
     let recovery_key = new_recovery_key(crypto);
     account.recovery = Some(recovery_wrap(crypto, &recovery_key, raw, iterations).await?);
     account.keyring.recovery_key = recovery_key;
@@ -939,7 +1021,8 @@ pub async fn sign_in_with<C: Crypto>(
     iterations: u32,
 ) -> Result<Account<C::Key>, Error> {
     let login = login.into();
-    let (mut account, upgraded, password_key) = open_with_password(store, crypto, username, password, iterations).await?;
+    let (mut account, upgraded, password_key) =
+        open_with_password(store, crypto, username, password, iterations).await?;
     let fingerprint = token_fingerprint(crypto, &login.token).await?;
     let new_token = !account.tokens.contains(&fingerprint);
     if new_token {
@@ -1123,7 +1206,8 @@ pub async fn change_password<C: Crypto>(
     let token = token.into();
     let proof = proof.into();
     for _ in 0..ATTEMPTS {
-        let Opened { mut account, raw, token: kept, .. } = open_with(store, crypto, username, proof, iterations).await?;
+        let Opened { mut account, raw, token: kept, .. } =
+            open_with(store, crypto, username, proof, iterations).await?;
         if !account.has_password() {
             return Err(no_password_anymore());
         }

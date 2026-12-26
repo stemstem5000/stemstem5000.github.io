@@ -5,20 +5,20 @@
 use std::time::Duration;
 
 use leptos::prelude::*;
-use spaces_web::components::start::AccountLink;
-use spaces_web::tabs::{slide_marker, tab_face};
 use leptos::task::spawn_local;
 use mahlzeiten_core::storage::plan_document::export_plan;
 use mahlzeiten_core::{MealPlan, ValidationIssue};
+use spaces_web::components::start::AccountLink;
+use spaces_web::tabs::{slide_marker, tab_face};
 
 use super::meal_list::MealList;
 use super::plan_view::PlanView;
 use super::settings_form::SettingsForm;
 use crate::browser::{local_today, now_iso, scroll_to_top};
-use spaces_web::file_access::download;
 use crate::photos::{PhotoContext, PhotoSource, collect_photos};
 use crate::plan_ctx::PlanCtx;
 use spaces_web::components::app_menu::AppMenu;
+use spaces_web::file_access::download;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tab {
@@ -28,8 +28,7 @@ enum Tab {
     Versions,
 }
 
-const TABS: [(Tab, &str); 3] =
-    [(Tab::Meals, "Gerichte"), (Tab::Plan, "Plan"), (Tab::Settings, "Vorgaben")];
+const TABS: [(Tab, &str); 3] = [(Tab::Meals, "Gerichte"), (Tab::Plan, "Plan"), (Tab::Settings, "Vorgaben")];
 
 /// Turns «meals.3.name» into «Gerichte › Lasagne › Name» so issues can be found.
 fn describe_issue(plan: &MealPlan, issue: &ValidationIssue) -> String {

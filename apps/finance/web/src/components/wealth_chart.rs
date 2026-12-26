@@ -4,8 +4,8 @@
 use finanzapp_core::chart::{monotone_path, nice_ticks};
 use finanzapp_core::math::growth_factor;
 use finanzapp_core::{
-    Amounts, Asset, AssetCategory, Course, FinancialPlan, PlanEvaluation, RowKind, Scenario, case_assets, scenario_course,
-    wealth_milestones,
+    Amounts, Asset, AssetCategory, Course, FinancialPlan, PlanEvaluation, RowKind, Scenario, case_assets,
+    scenario_course, wealth_milestones,
 };
 use leptos::html::Div;
 use leptos::prelude::*;
@@ -14,9 +14,9 @@ use wasm_bindgen::closure::Closure;
 use web_sys::{ResizeObserver, ResizeObserverEntry};
 
 use super::scenarios::{description, name};
+use crate::browser::{format_chf, format_compact, today};
 use spaces_web::slides::follow_slides;
 use spaces_web::tabs::slide_marker;
-use crate::browser::{format_chf, format_compact, today};
 
 /// Categorical slots in fixed order: colour follows the asset's position, never its rank.
 const SERIES_VARS: [&str; 8] =

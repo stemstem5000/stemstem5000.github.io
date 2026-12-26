@@ -51,9 +51,12 @@ pub fn SharedWorkspace(
     });
 
     let more_photos = StoredValue::new_local(photos.clone());
-    offer_space_settings(editor, on_leave, move || view! {
-        <BackupCopy label=editor.name.get_untracked() book=editor.draft photos=more_photos.get_value() />
-    }.into_any());
+    offer_space_settings(editor, on_leave, move || {
+        view! {
+            <BackupCopy label=editor.name.get_untracked() book=editor.draft photos=more_photos.get_value() />
+        }
+        .into_any()
+    });
     let title = Signal::derive(move || editor.name.get());
     view! {
         <BookEditor title mode_label="Online" switcher=true ctx photos

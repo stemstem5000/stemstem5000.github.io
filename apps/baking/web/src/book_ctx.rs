@@ -13,11 +13,7 @@ pub struct BookCtx {
 }
 
 impl BookCtx {
-    pub fn new(
-        book: RwSignal<RecipeBook>,
-        validation: Memo<ValidationResult>,
-        today: RwSignal<IsoDate>,
-    ) -> Self {
+    pub fn new(book: RwSignal<RecipeBook>, validation: Memo<ValidationResult>, today: RwSignal<IsoDate>) -> Self {
         BookCtx { book, validation, today }
     }
 

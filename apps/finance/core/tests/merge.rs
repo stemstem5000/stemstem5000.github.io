@@ -95,7 +95,9 @@ fn past_years_added_on_both_sides_are_kept_in_order() {
 
 #[test]
 fn removing_an_asset_and_adding_a_year_at_the_same_time_leaves_a_valid_plan() {
-    use finanzapp_core::{add_asset, add_past_year, create_empty_plan, merge::merge_plans, remove_asset, validate_plan};
+    use finanzapp_core::{
+        add_asset, add_past_year, create_empty_plan, merge::merge_plans, remove_asset, validate_plan,
+    };
     let mut base = create_empty_plan(2026);
     add_asset(&mut base);
     let id = base.assets.last().unwrap().id.clone();

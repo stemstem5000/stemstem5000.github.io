@@ -3,11 +3,11 @@
 use budget_core::describe_path;
 use budget_core::storage::{Revision, latest_revision};
 use leptos::prelude::*;
-use spaces_web::components::start::AccountLink;
-use spaces_web::tabs::{slide_marker, tab_face};
 use spaces_web::components::app_menu::AppMenu;
 use spaces_web::components::info::Info;
+use spaces_web::components::start::AccountLink;
 use spaces_web::history::{History, history_buttons, keep_mine};
+use spaces_web::tabs::{slide_marker, tab_face};
 
 use super::budget_form::BudgetForm;
 use super::charts::BudgetChart;

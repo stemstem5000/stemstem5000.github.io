@@ -8,8 +8,8 @@ use serde_json::{Value, json};
 use spaces_core::encoding::{base64_to_bytes, bytes_to_base64};
 use spaces_core::links::{Commit, message_author, message_title, sign_message};
 use spaces_core::store::{
-    EntryType, HISTORY_PAGE_SIZE, RemovedFile, StoredVersion, history_page, list_of, live, may_remove, read_all, read_version,
-    removed_of, tree_of,
+    EntryType, HISTORY_PAGE_SIZE, RemovedFile, StoredVersion, history_page, list_of, live, may_remove, read_all,
+    read_version, removed_of, tree_of,
 };
 use spaces_core::{DataStore, DirEntry, Error, RemoteFile, TreeFile, is_rate_limit};
 use wasm_bindgen::JsCast;
@@ -205,8 +205,7 @@ async fn commits_of(
     per_page: usize,
     page: usize,
 ) -> Result<Vec<Value>, Error> {
-    let query =
-        format!("path={}&sha={}&per_page={per_page}&page={page}", encode(repo_path), encode(REPO_BRANCH));
+    let query = format!("path={}&sha={}&per_page={per_page}&page={page}", encode(repo_path), encode(REPO_BRANCH));
     let response = call(token, &format!("{}/commits?{query}", base_url(app)), "GET", None).await?;
     if response.status() == 404 {
         ensure_repo_access(app, token).await?;

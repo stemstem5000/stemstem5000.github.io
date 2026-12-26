@@ -17,12 +17,12 @@ mod working_copy;
 use leptos::prelude::*;
 use mahlzeiten_core::storage::plan_document::{create_document, file_name_for};
 use mahlzeiten_core::{MealPlan, create_empty_plan};
-use spaces_web::components::start::AccountCorner;
 use spaces_web::components::account_pages::AppShell;
 use spaces_web::components::app_menu::AppMenu;
 use spaces_web::components::gate::Starter;
-use spaces_web::components::switcher::{SpaceNav, provide_space_nav};
 use spaces_web::components::login_gate::LoginGate;
+use spaces_web::components::start::AccountCorner;
+use spaces_web::components::switcher::{SpaceNav, provide_space_nav};
 use spaces_web::mode::is_online;
 use spaces_web::state::{Spaces, active_space, take_link_from_url};
 
@@ -92,10 +92,7 @@ fn App() -> impl IntoView {
         spaces.activate(&id);
         view.set(View::Shared);
     };
-    provide_space_nav(SpaceNav {
-        list: spaces.list.into(),
-        select: Callback::new(open_shared),
-    });
+    provide_space_nav(SpaceNav { list: spaces.list.into(), select: Callback::new(open_shared) });
 
     let start_screen = move || {
         view! {

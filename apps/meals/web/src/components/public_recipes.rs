@@ -6,9 +6,9 @@ use leptos::task::spawn_local;
 use mahlzeiten_core::recipe_text::card_excerpt;
 use mahlzeiten_core::{CATEGORIES, Category, Meal, MealPlan, detach_meal, import_recipe, imported_meal, update_meal};
 use recipes::shopping_link::ToShopping;
-use take_over::send::ToListButton;
 use spaces_web::components::card_size::{CardSizeButton, LargeCards};
 use spaces_web::components::handover::use_handover;
+use take_over::send::ToListButton;
 
 use super::parts::{
     CategoryChips, CloseButton, FavoriteButton, MealPhoto, Modal, PhotoOf, RecipeView, excerpt_or_photos, nothing_found,
