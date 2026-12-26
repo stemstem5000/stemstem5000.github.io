@@ -66,7 +66,7 @@ impl<'a> Income<'a> {
     }
 
     /// What `capital` allows to live on per month.
-    pub(crate) fn from_capital(&self, capital: f64) -> f64 {
+    pub(crate) fn monthly_for(&self, capital: f64) -> f64 {
         let needed = self.capital_for(self.full);
         if capital >= needed {
             return self.full + (capital - needed) * self.a.withdrawal_rate / 12.0;

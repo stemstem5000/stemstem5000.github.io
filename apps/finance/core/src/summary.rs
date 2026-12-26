@@ -110,7 +110,7 @@ pub fn summarize_plan(plan: &FinancialPlan, projection: &Projection) -> PlanSumm
     // The need is a share of the salary averaged over the year, so a 13th month's salary counts.
     let required_monthly = average_monthly_salary(a) * a.target_replacement_rate;
     let income = Income::new(a, &pensions);
-    let total_monthly = income.from_capital(retirement_capital_real);
+    let total_monthly = income.monthly_for(retirement_capital_real);
     let own_monthly = (total_monthly - state_monthly).max(0.0);
     let missing_capital_real = if total_monthly < required_monthly {
         (income.capital_for(required_monthly) - retirement_capital_real).max(0.0)
