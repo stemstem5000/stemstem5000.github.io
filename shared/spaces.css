@@ -110,12 +110,6 @@
   }
 }
 
-/* Who is signed in, above the cards of the start page. */
-.account-line {
-  grid-column: 1 / -1;
-  margin: 0;
-}
-
 /* A column of start cards in .start-grid: the cards keep their own height. */
 .start-stack {
   display: flex; flex-direction: column; gap: 16px;
@@ -164,7 +158,6 @@ h2 + .option-row { margin-top: 8px; }
 .sheet__content h2, .sheet__content > p { margin: 0; }
 /* Stays in reach, however long the text is. */
 .sheet__actions { position: sticky; bottom: 0; margin: 0 -22px -22px; padding: 12px 22px; background: var(--surface-1); border-top: 1px solid var(--border); }
-.invite-note { margin: 10px 0 12px; }
 
 /* The info symbol next to a title or label; its text is a popover. */
 .info { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 17px; height: 17px;

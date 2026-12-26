@@ -157,3 +157,18 @@ fn the_contribution_day_is_a_day_of_the_month_or_missing() {
         assert_eq!(issues(Some(day)), vec!["assets.0.contributionDay"], "{day}");
     }
 }
+
+#[test]
+fn a_draft_with_empty_fields_reads_back_as_unfinished() {
+    let mut plan = test_plan();
+    plan.assumptions.monthly_net_salary = f64::NAN;
+    plan.assets[0].balance = f64::NAN;
+    plan.assets[0].name = "Umbenannt".into();
+    let stored = serde_json::to_value(&plan).unwrap();
+    let read: finanzapp_core::FinancialPlan = serde_json::from_value(stored.clone()).expect("the draft is kept");
+    assert!(read.assumptions.monthly_net_salary.is_nan() && read.assets[0].balance.is_nan());
+    assert_eq!(read.assets[0].name, "Umbenannt");
+    // It is still no valid plan, and the message is at the field.
+    let issues = validate_plan_value(stored).unwrap_err();
+    assert!(issues.iter().any(|i| i.path == "assets.0.balance"), "{issues:?}");
+}

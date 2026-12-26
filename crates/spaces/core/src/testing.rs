@@ -17,9 +17,15 @@ pub struct TestCrypto {
     state: Cell<u64>,
 }
 
+impl Default for TestCrypto {
+    fn default() -> Self {
+        Self { state: Cell::new(0x2545_f491_4f6c_dd1d) }
+    }
+}
+
 impl TestCrypto {
     pub fn new() -> Self {
-        Self { state: Cell::new(0x2545_f491_4f6c_dd1d) }
+        Self::default()
     }
 }
 

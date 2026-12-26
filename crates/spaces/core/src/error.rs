@@ -65,3 +65,26 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+/// Whether GitHub refuses a request only for now, because there were too many: it answers
+/// that with 403, like for a token without access, and only the details tell them apart.
+/// `remaining` and `retry_after` are the headers `x-ratelimit-remaining` and `retry-after`.
+pub fn is_rate_limit(status: u16, remaining: Option<&str>, retry_after: Option<&str>, message: &str) -> bool {
+    let limited = || remaining == Some("0") || retry_after.is_some() || message.to_lowercase().contains("rate limit");
+    status == 429 || (status == 403 && limited())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_rate_limit;
+
+    #[test]
+    fn too_many_requests_are_not_a_lost_access() {
+        assert!(is_rate_limit(403, Some("0"), None, ""));
+        assert!(is_rate_limit(403, None, Some("60"), ""));
+        assert!(is_rate_limit(403, Some("4000"), None, "You have exceeded a secondary rate limit."));
+        assert!(is_rate_limit(429, None, None, ""));
+        assert!(!is_rate_limit(403, Some("4999"), None, "Resource not accessible by personal access token"));
+        assert!(!is_rate_limit(401, Some("0"), None, "Bad credentials"));
+    }
+}

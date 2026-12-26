@@ -8,7 +8,6 @@ publish.workspace = true
 
 [dependencies]
 spaces-core.workspace = true
-serde.workspace = true
 serde_json.workspace = true
 leptos = { version = "0.8", features = ["csr"] }
 wasm-bindgen = "0.2"

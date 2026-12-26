@@ -36,7 +36,7 @@ fn storage() -> Option<web_sys::Storage> {
 pub fn store_working_copy(document: &PlanDocument, draft: &FinancialPlan, file_name: &str, saved_to_file: bool) {
     let stored = StoredWorkingCopy {
         document: serialize_document(document),
-        // An invalid draft may hold NaN, which becomes null and is dropped on load.
+        // An unfinished amount (NaN) becomes null and reads back as unfinished.
         draft: serde_json::to_value(draft).unwrap_or_default(),
         file_name: file_name.to_owned(),
         saved_to_file,
@@ -52,8 +52,12 @@ pub fn load_working_copy() -> Option<WorkingCopy> {
     let raw = storage()?.get_item(STORAGE_KEY).ok()??;
     let stored: StoredWorkingCopy = serde_json::from_str(&raw).ok()?;
     let document = parse_document(&stored.document, &stored.file_name, &now_iso()).ok()?;
-    let draft = finanzapp_core::validate_plan_value(migrate_plan(stored.draft))
-        .unwrap_or_else(|_| latest_revision(&document).plan.clone());
+    let draft = migrate_plan(stored.draft);
+    let draft = match finanzapp_core::validate_plan_value(draft.clone()) {
+        Ok(plan) => plan,
+        // An invalid draft (e.g. an empty field while typing) is still worth keeping.
+        Err(_) => serde_json::from_value(draft).unwrap_or_else(|_| latest_revision(&document).plan.clone()),
+    };
     Some(WorkingCopy { document, draft, file_name: stored.file_name, saved_to_file: stored.saved_to_file })
 }
 

@@ -7,10 +7,22 @@
 use crate::capital_tax::Canton;
 use crate::yearly_limits::limits_of;
 use indexmap::IndexMap;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 /// Amounts in CHF per asset id, in a stable order.
 pub type Amounts = IndexMap<String, f64>;
+
+/// Reads an amount; `null` becomes NaN. An empty field of a draft kept in the browser is stored
+/// as `null`: validation then reports it at its field, and the rest of the draft is not lost.
+fn amount<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f64, D::Error> {
+    Ok(Option::<f64>::deserialize(deserializer)?.unwrap_or(f64::NAN))
+}
+
+/// The same for the amounts of a year.
+fn amounts<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Amounts, D::Error> {
+    let read = IndexMap::<String, Option<f64>>::deserialize(deserializer)?;
+    Ok(read.into_iter().map(|(id, value)| (id, value.unwrap_or(f64::NAN))).collect())
+}
 
 /// `Pillar3a` = gebundene Vorsorge (Säule 3a), `Free` = frei verfügbar investiert (Säule 3b),
 /// `Cash` = Liquidität wie der Notgroschen (zählt nicht zum investierten Vermögen).
@@ -120,14 +132,17 @@ pub struct Asset {
     pub name: String,
     pub category: AssetCategory,
     /// Current balance in CHF.
+    #[serde(deserialize_with = "amount")]
     pub balance: f64,
     /// Planned contribution in CHF per month.
+    #[serde(deserialize_with = "amount")]
     pub monthly_contribution: f64,
     /// Day of the month the contribution is paid in, 1 to 31 (in shorter months the last day);
     /// None: unknown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contribution_day: Option<f64>,
     /// Expected annual return as a fraction, e.g. 0.07 for 7 %.
+    #[serde(deserialize_with = "amount")]
     pub expected_return: f64,
     /// Optional current unit price (e.g. BTC price) to project its development.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -203,10 +218,11 @@ pub fn is_crypto_name(name: &str) -> bool {
 pub struct YearEndSnapshot {
     pub year: i32,
     /// Balance at the end of the year.
+    #[serde(deserialize_with = "amounts")]
     pub balances: Amounts,
     /// Net amount paid in during the year (negative = withdrawn).
     /// Missing in files written before contributions existed.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "amounts")]
     pub contributions: Amounts,
 }
 
@@ -240,19 +256,25 @@ pub const DEFAULT_PLAN_UNTIL_AGE: i32 = 95;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Assumptions {
+    #[serde(deserialize_with = "amount")]
     pub current_year: f64,
     /// First year in retirement; the projection runs until the year before.
+    #[serde(deserialize_with = "amount")]
     pub retirement_year: f64,
     /// Whether `retirement_year` is assumed and follows the birth year; false once someone
     /// chose a year, and in plans from before the field existed.
     #[serde(default, skip_serializing_if = "is_no")]
     pub retirement_year_assumed: bool,
+    #[serde(deserialize_with = "amount")]
     pub monthly_net_salary: f64,
     /// Number of salary payments per year (13 with a 13th month salary).
+    #[serde(deserialize_with = "amount")]
     pub salary_payments_per_year: f64,
     /// Safe withdrawal rate in retirement, e.g. 0.04.
+    #[serde(deserialize_with = "amount")]
     pub withdrawal_rate: f64,
     /// Expected annual inflation, e.g. 0.02.
+    #[serde(deserialize_with = "amount")]
     pub inflation: f64,
     /// AHV pension per month in today's money; None: estimated from the salary.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -270,6 +292,7 @@ pub struct Assumptions {
     #[serde(default, skip_serializing_if = "is_no")]
     pub without_pension_fund: bool,
     /// Required retirement income as share of the net salary (averaged over the year), e.g. 0.8.
+    #[serde(deserialize_with = "amount")]
     pub target_replacement_rate: f64,
     /// Whether the monthly contributions rise with inflation each year;
     /// otherwise they stay the same amount until retirement.

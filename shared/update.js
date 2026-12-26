@@ -9,6 +9,8 @@ const RELOADED = `updated:${new URL('./', import.meta.url).pathname}`;
 const openedByLink = location.hash.length > 1;
 let touched = false;
 let lastCheck = 0;
+// A page that stays in front, e.g. on a second screen, asks this often.
+const CHECK_EVERY = 30 * 60_000;
 
 /** For boot.js, once the service worker is registered. */
 export function watchForUpdates() {
@@ -34,6 +36,11 @@ export function watchForUpdates() {
       check();
     }
   });
+  setInterval(() => {
+    if (document.visibilityState === 'visible') {
+      check();
+    }
+  }, CHECK_EVERY);
 }
 
 async function check() {

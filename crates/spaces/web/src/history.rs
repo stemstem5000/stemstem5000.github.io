@@ -91,13 +91,15 @@ impl<T: Clone + PartialEq + Send + Sync + 'static> History<T> {
                 }
             }
             // Typed and then deleted again: nothing left to undo.
-            if s.undo.last().is_some_and(|top| top.before == top.after) {
+            let undone = s.undo.last().is_some_and(|top| top.before == top.after);
+            if undone {
                 s.undo.pop();
             }
             s.redo.clear();
             s.last = current;
             s.last_change = now;
-            s.sealed = false;
+            // The step before is finished: what comes next is no part of it.
+            s.sealed = undone;
             true
         });
         if changed == Some(true) {

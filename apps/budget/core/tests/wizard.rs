@@ -96,6 +96,15 @@ fn splits_the_remaining_amount_completely() {
 }
 
 #[test]
+fn suggestions_with_centimes_never_exceed_what_is_left() {
+    for available in [1234.65, 387.45, 99.99, 0.55, 2150.5] {
+        let suggested = total(&suggest_lifestyle(available));
+        assert!((suggested - available).abs() < 1e-6, "{available}: {suggested}");
+        assert_eq!(budget_core::math::round_cents(available - suggested), 0.0);
+    }
+}
+
+#[test]
 fn builds_a_valid_budget_with_the_entered_amounts() {
     let a = answers();
     let budget = budget_from_wizard(&a);

@@ -555,7 +555,6 @@ dependencies = [
 name = "einkaufen-web"
 version = "0.1.0"
 dependencies = [
- "backen-core",
  "console_error_panic_hook",
  "einkaufen-core",
  "js-sys",
@@ -568,7 +567,6 @@ dependencies = [
  "spaces-web",
  "take-over",
  "wasm-bindgen",
- "wasm-bindgen-futures",
  "web-sys",
 ]
 
@@ -1987,7 +1985,6 @@ dependencies = [
  "futures-util",
  "js-sys",
  "leptos",
- "serde",
  "serde_json",
  "spaces-core",
  "wasm-bindgen",

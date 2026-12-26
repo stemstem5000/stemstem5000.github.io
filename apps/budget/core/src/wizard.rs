@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use crate::budget::{Budget, Category, ExpenseItem, Income, ReservedIncome};
-use crate::math::{round, sum};
+use crate::math::{round, round_cents, sum};
 
 // Split models
 
@@ -303,7 +303,8 @@ pub fn suggest_savings(model: &SplitModel, income: f64, has_emergency_fund: bool
 pub fn suggest_lifestyle(available: f64) -> Amounts {
     let amount = available.max(0.0);
     let mut result: Amounts = LIFESTYLE_WEIGHTS.iter().map(|(key, weight)| (*key, floor10(amount * weight))).collect();
-    let rest = round(amount - total(&result));
+    // To the centime: rounded up to francs, the suggestion would be more than there is.
+    let rest = round_cents(amount - total(&result));
     *result.get_mut("unexpected").expect("weighted key") += rest;
     result
 }

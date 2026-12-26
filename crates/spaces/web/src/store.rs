@@ -11,7 +11,7 @@ use spaces_core::store::{
     EntryType, HISTORY_PAGE_SIZE, RemovedFile, StoredVersion, history_page, list_of, live, may_remove, read_all, read_version,
     removed_of, tree_of,
 };
-use spaces_core::{DataStore, DirEntry, Error, RemoteFile, TreeFile};
+use spaces_core::{DataStore, DirEntry, Error, RemoteFile, TreeFile, is_rate_limit};
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{Headers, RequestCache, RequestInit, Response};
@@ -246,7 +246,18 @@ async fn call(token: &str, url: &str, method: &str, body: Option<Value>) -> Resu
     init.set_headers(&headers);
     let response = JsFuture::from(window().fetch_with_str_and_init(url, &init)).await.map_err(|_| Error::Offline)?;
     let response: Response = response.unchecked_into();
-    if response.status() == 401 || response.status() == 403 {
+    let status = response.status();
+    if matches!(status, 401 | 403 | 429) {
+        let header = |name: &str| response.headers().get(name).ok().flatten();
+        let (remaining, retry_after) = (header("x-ratelimit-remaining"), header("retry-after"));
+        let message = json_of(&response).await.and_then(|b| b["message"].as_str().map(str::to_owned));
+        if is_rate_limit(status, remaining.as_deref(), retry_after.as_deref(), &message.unwrap_or_default()) {
+            return Err(Error::Remote(
+                "GitHub nimmt gerade keine Anfragen mehr an, weil es zu viele waren. In spätestens einer Stunde geht \
+                 es wieder; dein Zugang ist in Ordnung."
+                    .into(),
+            ));
+        }
         return Err(Error::Access);
     }
     Ok(response)

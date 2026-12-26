@@ -131,8 +131,8 @@ code { font-size: 0.85em; color: var(--text-secondary); }
 .savebar__note { min-width: 220px; }
 /* Narrower: status and buttons share one line, the note gets the next while there is something to save. */
 @media (max-width: 960px) {
-  .savebar:not(.savebar--sync) .savebar__status { flex: 1 1 0; min-width: 0; margin-right: 0; }
-  .savebar:not(.savebar--sync) .savebar__note { order: 1; flex: 1 1 100%; min-width: 0; }
+  .savebar .savebar__status { flex: 1 1 0; min-width: 0; margin-right: 0; }
+  .savebar .savebar__note { order: 1; flex: 1 1 100%; min-width: 0; }
 }
 
 input, select { font: inherit; color: var(--text-primary); background: var(--page); border: 1px solid var(--axis); border-radius: 8px; padding: 6px 8px; min-width: 0; }
@@ -427,7 +427,6 @@ p.pension__next { padding: 10px 14px; }
 .chart__tooltip-total { font-weight: 600; margin-top: 4px !important; padding-top: 4px; border-top: 1px solid var(--grid); }
 
 /* Dialogs (year-end closing) */
-.stack--tight { gap: 8px; }
 .modal { border: 0; padding: 0; border-radius: 16px; width: min(640px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
   background: var(--surface-1); color: var(--text-primary); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3); }
 .modal:has(.figures) { width: min(980px, calc(100vw - 24px)); }

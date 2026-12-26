@@ -1,7 +1,5 @@
 //! Small helpers around browser APIs: clock, number formatting, dialogs.
 
-use std::cell::Cell;
-
 use finanzapp_core::CalendarDate;
 use js_sys::{Array, Date, Function, Intl, Object, Reflect};
 use wasm_bindgen::{JsCast, JsValue};
@@ -125,31 +123,6 @@ pub fn format_date_time(iso: &str) -> String {
     apply(&DATE_TIME, Date::new(&iso.into()).into())
 }
 
-// ---------------------------------------------------------------------------
-// Warning before leaving the page with unsaved work.
-
-thread_local! {
-    static UNSAVED_WORK: Cell<bool> = const { Cell::new(false) };
-}
-
-/// Sets whether closing the tab should ask first.
-pub fn set_unsaved_work(unsaved: bool) {
-    UNSAVED_WORK.with(|flag| flag.set(unsaved));
-}
-
-/// Installs the one `beforeunload` handler of the page.
-pub fn install_unload_warning() {
-    let handler = wasm_bindgen::closure::Closure::<dyn Fn(web_sys::BeforeUnloadEvent)>::new(
-        |event: web_sys::BeforeUnloadEvent| {
-            if UNSAVED_WORK.with(Cell::get) {
-                event.prevent_default();
-            }
-        },
-    );
-    window().add_event_listener_with_callback("beforeunload", handler.as_ref().unchecked_ref()).expect("listener");
-    handler.forget(); // lives as long as the page
-}
-
 fn local_storage() -> Option<web_sys::Storage> {
     window().local_storage().ok().flatten()
 }
@@ -163,3 +136,7 @@ pub fn store_setting(key: &str, value: &str) {
         let _ = storage.set_item(key, value); // not remembered; fine
     }
 }
+
+// ---------------------------------------------------------------------------
+// Warning before leaving the page with unsaved work: one flag for the local and the shared editor.
+pub use spaces_web::browser::{install_unload_warning, set_unsaved_work};

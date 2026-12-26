@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 
+use budget_core::math::round_cents;
 use budget_core::wizard::{
     Amounts, ExtraSalaries, ExtraSalary, FIXED_FIELDS, LIFESTYLE_FIELDS, ModelId, POTS, RESERVE_FIELDS, SAVINGS_FIELDS,
     SPLIT_MODELS, Shares, WizardAnswers, WizardField, budget_from_wizard, compare_pots, extra_salaries, model_by_id,
@@ -99,7 +100,7 @@ impl Draft {
     }
 
     fn remaining(&self) -> f64 {
-        self.income() - self.fixed_total() - self.savings_total()
+        round_cents(self.income() - self.fixed_total() - self.savings_total())
     }
 
     fn model(&self) -> ModelId {
@@ -211,7 +212,7 @@ fn AmountFields(draft: RwSignal<Draft>, fields: &'static [WizardField], group: G
 
 /// A live line comparing an amount with a target.
 fn gauge(label: &'static str, amount: f64, target: f64) -> impl IntoView {
-    let diff = target - amount;
+    let diff = round_cents(target - amount);
     let rest = if diff == 0.0 {
         " – genau aufgeteilt.".to_owned()
     } else if diff > 0.0 {
@@ -477,7 +478,7 @@ fn summary(answers: &WizardAnswers, budget: &Budget) -> impl IntoView + use<> {
         answers.other_income,
     );
     let pots = compare_pots(answers);
-    let rest = income - pots.iter().map(|p| p.actual).sum::<f64>();
+    let rest = round_cents(income - pots.iter().map(|p| p.actual).sum::<f64>());
     let savings = pots[2];
     let model = model_by_id(answers.model_id);
     let good = rest >= 0.0;
