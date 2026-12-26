@@ -9,6 +9,8 @@
 //! at the same time pick the same id. Before merging, my new entries whose id
 //! the other side used for something else get a fresh id: both are kept.
 
+use std::collections::HashMap;
+
 use spaces_core::merge::{merge_keyed, pick, pick_fields};
 
 use crate::budget::{Budget, Category};
@@ -27,7 +29,7 @@ fn merge_category(base: Option<&Category>, mine: Option<&Category>, theirs: Opti
 }
 
 /// `mine` with fresh ids for its new entries whose id `theirs` uses for another new entry.
-fn separate_new_ids(base: &Budget, mine: &Budget, theirs: &Budget) -> Budget {
+pub(crate) fn separate_new_ids(base: &Budget, mine: &Budget, theirs: &Budget) -> Budget {
     let mut used = Budget {
         incomes: [&base.incomes[..], &mine.incomes, &theirs.incomes].concat(),
         categories: [&base.categories[..], &mine.categories, &theirs.categories].concat(),
@@ -41,30 +43,42 @@ fn separate_new_ids(base: &Budget, mine: &Budget, theirs: &Budget) -> Budget {
         id
     };
 
+    // Ids are unique in the whole budget, so the same one elsewhere clashes, too.
+    let mut elsewhere: HashMap<&str, String> = HashMap::new();
+    elsewhere.extend(theirs.incomes.iter().map(|i| (i.id.as_str(), "income".to_owned())));
+    elsewhere.extend(theirs.reserved.iter().map(|r| (r.id.as_str(), "reserved".to_owned())));
+    for category in &theirs.categories {
+        elsewhere.insert(&category.id, "category".to_owned());
+        elsewhere.extend(category.items.iter().map(|i| (i.id.as_str(), format!("item of {}", category.id))));
+    }
+    let is_elsewhere = |id: &str, place: &str| elsewhere.get(id).is_some_and(|p| p != place);
+
     let mut result = mine.clone();
     for income in &mut result.incomes {
-        let clash = theirs.incomes.iter().find(|t| t.id == income.id);
-        if !base.incomes.iter().any(|b| b.id == income.id) && clash.is_some_and(|t| t != income) {
+        let differs = theirs.incomes.iter().any(|t| t.id == income.id && t != income);
+        let is_new = !base.incomes.iter().any(|b| b.id == income.id);
+        if is_new && (differs || is_elsewhere(&income.id, "income")) {
             income.id = fresh(&income.id);
         }
     }
     for reserved in &mut result.reserved {
-        let clash = theirs.reserved.iter().find(|t| t.id == reserved.id);
-        if !base.reserved.iter().any(|b| b.id == reserved.id) && clash.is_some_and(|t| t != reserved) {
+        let differs = theirs.reserved.iter().any(|t| t.id == reserved.id && t != reserved);
+        let is_new = !base.reserved.iter().any(|b| b.id == reserved.id);
+        if is_new && (differs || is_elsewhere(&reserved.id, "reserved")) {
             reserved.id = fresh(&reserved.id);
         }
     }
     for category in &mut result.categories {
         let in_base = base.categories.iter().find(|b| b.id == category.id);
         let in_theirs = theirs.categories.iter().find(|t| t.id == category.id);
-        if in_base.is_none() && in_theirs.is_some_and(|t| t != category) {
+        if in_base.is_none() && (in_theirs.is_some_and(|t| t != category) || is_elsewhere(&category.id, "category")) {
             category.id = fresh(&category.id);
-            continue; // a category of its own: its positions cannot clash
         }
-        let (Some(b), Some(t)) = (in_base, in_theirs) else { continue };
+        let place = format!("item of {}", category.id);
         for item in &mut category.items {
-            let clash = t.items.iter().find(|i| i.id == item.id);
-            if !b.items.iter().any(|i| i.id == item.id) && clash.is_some_and(|i| i != item) {
+            let differs = in_theirs.is_some_and(|t| t.items.iter().any(|i| i.id == item.id && i != item));
+            let is_new = !in_base.is_some_and(|b| b.items.iter().any(|i| i.id == item.id));
+            if is_new && (differs || is_elsewhere(&item.id, &place)) {
                 item.id = fresh(&item.id);
             }
         }

@@ -26,6 +26,10 @@ impl SpaceDocument for RecipeBook {
         crate::merge::merge_books(base, mine, theirs)
     }
 
+    fn separate_new_ids(base: &Self, mine: &Self, theirs: &Self) -> Self {
+        crate::merge::separate_new_ids(base, mine, theirs)
+    }
+
     fn check(&self) -> Result<Self, Vec<ValidationIssue>> {
         validate_book(self)
     }

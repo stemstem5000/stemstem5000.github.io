@@ -20,6 +20,12 @@ pub async fn load_copy(space_id: &str) -> Option<OfflineCopy> {
     serde_json::from_str(&text).ok()
 }
 
+/// Whether the copy under this key, of any app, has changes that were not sent yet.
+pub(crate) async fn has_unsent(key: &str) -> bool {
+    let text = copies().get(key).await.ok().and_then(|v| v.as_string());
+    text.and_then(|t| serde_json::from_str::<OfflineCopy>(&t).ok()).is_some_and(|c| c.draft.is_some())
+}
+
 /// Without IndexedDB the app still works, only not without a connection.
 pub async fn store_copy(space_id: &str, copy: &OfflineCopy) {
     let text = serde_json::to_string(copy).expect("copies serialize");

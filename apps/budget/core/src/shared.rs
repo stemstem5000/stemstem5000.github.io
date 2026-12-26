@@ -19,6 +19,10 @@ impl SpaceDocument for Budget {
         merge_budgets(base, mine, theirs)
     }
 
+    fn separate_new_ids(base: &Self, mine: &Self, theirs: &Self) -> Self {
+        crate::merge::separate_new_ids(base, mine, theirs)
+    }
+
     fn check(&self) -> Result<Self, Vec<ValidationIssue>> {
         validate_budget(self)
     }

@@ -40,7 +40,7 @@ fn merge_year(
 }
 
 /// `mine` with fresh ids for its new assets whose id `theirs` uses for another new asset.
-fn separate_new_ids(base: &FinancialPlan, mine: &FinancialPlan, theirs: &FinancialPlan) -> FinancialPlan {
+pub(crate) fn separate_new_ids(base: &FinancialPlan, mine: &FinancialPlan, theirs: &FinancialPlan) -> FinancialPlan {
     let mut used: HashSet<String> =
         base.assets.iter().chain(&mine.assets).chain(&theirs.assets).map(|a| a.id.clone()).collect();
     let mut result = mine.clone();
@@ -69,7 +69,7 @@ fn separate_new_ids(base: &FinancialPlan, mine: &FinancialPlan, theirs: &Financi
 
 pub fn merge_plans(base: &FinancialPlan, mine: &FinancialPlan, theirs: &FinancialPlan) -> FinancialPlan {
     let mine = &separate_new_ids(base, mine, theirs);
-    FinancialPlan {
+    let mut merged = FinancialPlan {
         assumptions: merge_fields::<Assumptions>(&base.assumptions, &mine.assumptions, &theirs.assumptions),
         assets: merge_keyed(&base.assets, &mine.assets, &theirs.assets, |a| a.id.clone(), pick_fields),
         history: {
@@ -77,5 +77,12 @@ pub fn merge_plans(base: &FinancialPlan, mine: &FinancialPlan, theirs: &Financia
             years.sort_by_key(|s| s.year);
             years
         },
+    };
+    // One side removed an asset, the other added a year with it: such a plan would not open.
+    let ids: HashSet<&str> = merged.assets.iter().map(|a| a.id.as_str()).collect();
+    for snapshot in &mut merged.history {
+        snapshot.balances.retain(|id, _| ids.contains(id.as_str()));
+        snapshot.contributions.retain(|id, _| ids.contains(id.as_str()));
     }
+    merged
 }

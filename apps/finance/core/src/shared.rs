@@ -24,6 +24,10 @@ impl SpaceDocument for FinancialPlan {
         merge_plans(base, mine, theirs)
     }
 
+    fn separate_new_ids(base: &Self, mine: &Self, theirs: &Self) -> Self {
+        crate::merge::separate_new_ids(base, mine, theirs)
+    }
+
     fn check(&self) -> Result<Self, Vec<ValidationIssue>> {
         validate_plan(self).map_err(issues)
     }

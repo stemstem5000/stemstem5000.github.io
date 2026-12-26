@@ -16,6 +16,21 @@ pub struct News {
 pub const NEWS: &[News] = &[
     News {
         date: "2026-12-26",
+        app: "Alle Apps",
+        title: "Speichern ist noch sicherer",
+        text: "Wechselst du gleich nach einer Änderung zu etwas anderem, wird sie trotzdem gesendet. Ändern zwei Geräte \
+               gleichzeitig etwas, passt das Ergebnis immer zusammen. Und vor dem Abmelden siehst du, ob noch etwas nicht \
+               gesendet ist.",
+    },
+    News {
+        date: "2026-12-26",
+        app: "Finanzen",
+        title: "Sparquote mit 13. Monatslohn",
+        text: "Wie viel Prozent des Nettolohns du sparst, rechnet jetzt mit dem Lohn des ganzen Jahres. Mit 13 oder 14 \
+               Monatslöhnen ist der Wert deshalb etwas tiefer als vorher.",
+    },
+    News {
+        date: "2026-12-26",
         app: "Kochen und Backen",
         title: "Knöpfe über dem Rezept",
         text: "«Bearbeiten» und «Auf die Einkaufsliste» stehen jetzt über Zutaten und Zubereitung. So findest du sie auch \

@@ -68,7 +68,8 @@ fn as_map<T: Serialize>(value: &T) -> Map<String, Value> {
 
 /// Field by field, for a struct that serializes to a JSON object: each field
 /// as [`pick`] would choose it. Lists and nested objects count as one value.
-/// Falls back to `mine` should the result not read back.
+/// A field of mine that does not read back, like a number still being typed, is
+/// taken from `theirs`; should that not help, falls back to `mine`.
 pub fn merge_fields<T: Serialize + DeserializeOwned + Clone>(base: &T, mine: &T, theirs: &T) -> T {
     let (b, m, t) = (as_map(base), as_map(mine), as_map(theirs));
     let mut merged = m.clone();
@@ -79,7 +80,17 @@ pub fn merge_fields<T: Serialize + DeserializeOwned + Clone>(base: &T, mine: &T,
     }
     // A field only I removed stays removed; one only they removed goes.
     merged.retain(|field, value| t.contains_key(field) || b.get(field) != Some(value));
-    serde_json::from_value(Value::Object(merged)).unwrap_or_else(|_| mine.clone())
+    serde_json::from_value(Value::Object(merged.clone())).unwrap_or_else(|_| {
+        for (field, value) in &mut merged {
+            // JSON has no NaN: it became null.
+            if value.is_null()
+                && let Some(theirs) = t.get(field)
+            {
+                value.clone_from(theirs);
+            }
+        }
+        serde_json::from_value(Value::Object(merged)).unwrap_or_else(|_| mine.clone())
+    })
 }
 
 /// For [`merge_keyed`]: an item kept on all three sides is merged field by

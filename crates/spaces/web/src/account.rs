@@ -826,6 +826,23 @@ pub async fn change_space_of<D: SpaceDocument>(
     Ok(())
 }
 
+/// Whether this device holds changes, in any app, that were not sent yet: signing out loses them.
+pub async fn has_unsent_changes() -> bool {
+    if crate::browser::has_unsaved_work() {
+        return true;
+    }
+    let apps: Vec<String> = load_setting(APPS_KEY).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    for prefix in apps {
+        let list = SpaceList::load(load_setting(&format!("{prefix}:spaces")).as_deref(), None);
+        for space in list.spaces {
+            if crate::offline::has_unsent(&format!("{prefix}:{}", space.id)).await {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 /// Signs this device out of the account and every app: forgets the token,
 /// the account's key, and each app's spaces, keys and offline copies.
 pub async fn sign_out() {

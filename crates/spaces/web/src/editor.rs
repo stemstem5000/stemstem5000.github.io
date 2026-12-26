@@ -241,6 +241,7 @@ impl<D: Doc> SpaceEditor<D> {
         });
 
         editor.keep_offline_copy(dirty);
+        on_cleanup(move || editor.send_on_close());
         editor.clear_notices(dirty);
 
         Effect::new(move |_| set_unsaved_work(dirty.get()));
@@ -304,6 +305,10 @@ impl<D: Doc> SpaceEditor<D> {
                 edit: self.edit.get_value(),
             });
             if !restored.get() {
+                return;
+            }
+            // A half-typed field cannot be read back: the copy keeps the last state that can.
+            if draft.is_some() && self.validation.with_untracked(Result::is_err) {
                 return;
             }
             let (id, generation) = (id.clone(), generation.clone());
@@ -386,6 +391,35 @@ impl<D: Doc> SpaceEditor<D> {
         self.save().await;
     }
 
+    /// Another space or the start page is opened: what is not saved yet is sent without
+    /// the editor, which is gone by then. The copy on the device has it, should that fail;
+    /// the space recognises it as sent the next time (see `rebase_edits`).
+    fn send_on_close(self) {
+        if self.draft.try_with_untracked(|_| ()).is_none() {
+            return;
+        }
+        self.note_edit();
+        let (base, draft) = (self.synced.get_untracked(), self.draft.get_untracked());
+        let name = self.name.get_untracked().trim().to_owned();
+        let Ok(document) = draft.check() else { return };
+        if draft == base.document && name == base.name {
+            return;
+        }
+        let (store, space, edit) = (self.store.get_value(), self.space.get_value(), self.edit.get_value());
+        spawn_local(async move {
+            let pending = Pending { document: draft, name: name.clone(), edit: edit.clone() };
+            if let Ok(copy) = make_copy(&WebCrypto, &space, &base, Some(&pending)).await {
+                store_copy(&space.id, &copy).await;
+            }
+            let _ = save_space_with(&*store, &WebCrypto, &space, &base, &name, document, None, &edit, &now_iso()).await;
+        });
+    }
+
+    /// Whether the space was closed while something was under way.
+    fn is_closed(self) -> bool {
+        self.synced.try_with_untracked(|_| ()).is_none()
+    }
+
     pub fn save_now(&self) {
         let editor = *self;
         spawn_local(async move { editor.save().await });
@@ -462,6 +496,9 @@ impl<D: Doc> SpaceEditor<D> {
         let edit = self.edit.get_value();
         let saved =
             save_space_with(&*store, &WebCrypto, &space, &base, &name, valid, joining.as_ref(), &edit, &now_iso()).await;
+        if self.is_closed() {
+            return;
+        }
         match saved {
             Ok(result) => {
                 self.synced.set(result.synced.clone());
@@ -638,6 +675,9 @@ impl<D: Doc> SpaceEditor<D> {
         let current = self.synced.get_untracked();
         // Rejects a file older than the one this device has: someone wrote an old version back.
         let result = load_space::<_, D>(&*store, &WebCrypto, &space, current.revision).await;
+        if self.is_closed() {
+            return;
+        }
         match result.and_then(|latest| latest.ok_or(Error::MissingSpace)) {
             Ok(latest) => {
                 if latest.sha != current.sha && unchanged() {

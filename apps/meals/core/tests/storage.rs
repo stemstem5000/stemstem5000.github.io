@@ -658,3 +658,24 @@ fn only_new_and_changed_recipes_are_read_again() {
     let none = std::collections::HashMap::new();
     assert!(block_on(list_recipes(&store, &crypto, &files, &none, &known)).unwrap().recipes.is_empty());
 }
+
+#[test]
+fn a_meal_saved_already_keeps_its_id_when_an_older_one_joins_it() {
+    use spaces_core::space::merge_edits;
+    let base = test_plan();
+    let with = |name: &str| {
+        let mut plan = base.clone();
+        let mut meal = plan.meals[0].clone();
+        (meal.id, meal.name) = ("meal-999".into(), name.into());
+        plan.meals.push(meal);
+        plan
+    };
+    let (store, crypto) = (MemoryStore::new(), TestCrypto::new());
+    let (kdf, space) = setup(&crypto, ID, "x");
+    let saved = block_on(create_space(&store, &crypto, &space, &kdf, "N", with("Gespeichert"), NOW)).unwrap();
+    for edited_at in ["2020-01-01", "2030-01-01"] {
+        let merged = merge_edits(&base, &with("Neu"), edited_at, &saved);
+        assert_eq!(merged.meal("meal-999").unwrap().name, "Gespeichert");
+        assert_eq!(merged.meals.iter().filter(|m| m.name == "Neu").count(), 1);
+    }
+}

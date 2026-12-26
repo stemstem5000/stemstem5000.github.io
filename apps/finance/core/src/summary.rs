@@ -73,7 +73,7 @@ pub struct PensionSummary {
 pub struct SavingsSummary {
     pub annual: f64,
     pub monthly: f64,
-    /// Monthly savings relative to the monthly net salary.
+    /// Savings relative to the net salary, both of the whole year.
     pub rate: f64,
     /// As entered, for one of the `salary_payments` of the year.
     pub monthly_net_salary: f64,
@@ -166,7 +166,7 @@ pub fn summarize_plan(plan: &FinancialPlan, projection: &Projection) -> PlanSumm
         savings: SavingsSummary {
             annual: savings_annual,
             monthly: savings_annual / 12.0,
-            rate: safe_divide(savings_annual / 12.0, a.monthly_net_salary),
+            rate: safe_divide(savings_annual, a.monthly_net_salary * a.salary_payments_per_year),
             monthly_net_salary: a.monthly_net_salary,
             salary_payments: a.salary_payments_per_year,
             annual_net_salary: a.monthly_net_salary * a.salary_payments_per_year,

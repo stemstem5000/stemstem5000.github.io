@@ -12,7 +12,7 @@ use spaces_core::passkey::{KnownPasskey, MAX_LABEL};
 
 use crate::account::{
     Confirmed, Ways, check, create_passkey, delete_passkey, drop_password, key_is_saved, key_to_save, new_recovery_key, reveal_recovery_key,
-    set_new_password, set_new_username, sign_out, signed_in_user, ways,
+    has_unsent_changes, set_new_password, set_new_username, sign_out, signed_in_user, ways,
 };
 use crate::components::start::password_hint;
 use crate::browser::{confirm, copy_to_clipboard, window};
@@ -586,6 +586,15 @@ pub fn SignOutCard() -> impl IntoView {
             return;
         }
         spawn_local(async move {
+            let unsent = has_unsent_changes().await;
+            if unsent
+                && !confirm(
+                    "Auf diesem Gerät gibt es Änderungen, die noch nicht gesendet sind. Beim Abmelden gehen sie \
+                     verloren. Trotzdem abmelden?",
+                )
+            {
+                return;
+            }
             sign_out().await;
             let _ = window().location().replace(&path_only());
         });

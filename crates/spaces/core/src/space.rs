@@ -54,12 +54,21 @@ pub trait SpaceDocument: Clone + PartialEq + Serialize + DeserializeOwned + 'sta
     const FILE_FORMAT: &'static str;
     /// The field of the encrypted content that holds the document, e.g. `plan`.
     const CONTENT_KEY: &'static str;
+    /// Goes up by one with every new field of the document. An app that is still open in an
+    /// older version would lose the field with its next save, so it refuses newer documents.
+    const VERSION: u64 = 1;
 
     /// Checks and normalizes the document read from a file.
     fn validate(value: Value) -> Result<Self, Vec<ValidationIssue>>;
 
     /// Combines two people's changes made from the same `base` (three-way merge).
     fn merge(base: &Self, mine: &Self, theirs: &Self) -> Self;
+
+    /// `mine` with fresh ids for its new entries whose id `theirs` uses for something
+    /// else, for documents whose ids are counted up.
+    fn separate_new_ids(_base: &Self, mine: &Self, _theirs: &Self) -> Self {
+        mine.clone()
+    }
 
     /// Checks a document being edited; only valid documents are saved.
     fn check(&self) -> Result<Self, Vec<ValidationIssue>> {
@@ -257,6 +266,9 @@ pub async fn encrypt_space<C: Crypto, D: SpaceDocument>(
     if !content.name.is_empty() {
         fields.insert("name".into(), content.name.clone().into());
     }
+    if D::VERSION > 1 {
+        fields.insert("documentVersion".into(), D::VERSION.into());
+    }
     fields.insert("savedAt".into(), content.saved_at.clone().into());
     fields.insert("revision".into(), content.revision.into());
     if content.deleted {
@@ -292,6 +304,9 @@ pub async fn decrypt_space<C: Crypto, D: SpaceDocument>(
 ) -> Result<SpaceContent<D>, Error> {
     let text = decrypt_text(crypto, key, &file.cipher.iv, &file.data, &context::<D>(&file.space_id)).await?;
     let mut raw: Value = serde_json::from_str(&text).map_err(|_| invalid("", "Kein gültiges JSON"))?;
+    if raw.get("documentVersion").and_then(Value::as_u64).is_some_and(|v| v > D::VERSION) {
+        return Err(Error::Other("Das wurde mit einer neueren Version der App gespeichert. Lade die App neu.".into()));
+    }
     let document = D::validate(raw.get_mut(D::CONTENT_KEY).map(Value::take).unwrap_or(Value::Null))
         .map_err(Error::InvalidSpaceFile)?;
     let revision = raw
@@ -486,7 +501,8 @@ pub struct EditStamp {
 pub fn merge_edits<D: SpaceDocument>(base: &D, mine: &D, edited_at: &str, latest: &Synced<D>) -> D {
     // Timestamps as `Date.toISOString()` writes them sort like the times.
     if latest.saved_at.as_str() > edited_at {
-        D::merge(base, &latest.document, mine)
+        // The ids of what is saved stay, also where it counts more: others refer to them.
+        D::merge(base, &latest.document, &D::separate_new_ids(base, mine, &latest.document))
     } else {
         D::merge(base, mine, &latest.document)
     }
@@ -505,6 +521,11 @@ async fn own_save<C: Crypto, D: SpaceDocument>(
 ) -> Result<Option<(D, String, String)>, Error> {
     if edit.editor.is_empty() || latest.revision <= base.revision {
         return Ok(None);
+    }
+    // Also if it was merged onto someone else's version and so came later. Only without newer
+    // edits: those were made without the other changes in it and would undo them.
+    if latest.saved_by == edit.editor && edit.at < latest.saved_at {
+        return Ok(Some((latest.document.clone(), latest.name.clone(), latest.saved_at.clone())));
     }
     // Every save counts the revision up by one, so its place in the history is known.
     let revision = base.revision + 1;
@@ -626,6 +647,14 @@ pub async fn save_space_with<C: Crypto, D: SpaceDocument>(
                 let latest =
                     load_space::<C, D>(store, crypto, space, current.revision).await?.ok_or(Error::MissingSpace)?;
                 (next, name) = rebase_edits(store, crypto, space, &current, &next, &name, edit, &latest).await?;
+                // Each side is valid, but both together may not be, and nobody could open that file any more.
+                next = next.check().map_err(|_| {
+                    Error::Other(
+                        "Auf einem anderen Gerät wurde etwas geändert, das nicht zu deiner letzten Änderung passt. \
+                         Mach sie rückgängig, dann wird wieder gespeichert."
+                            .into(),
+                    )
+                })?;
                 // Not the ones known here: someone may have left meanwhile.
                 members = with_joining(&latest.members);
                 invited = without(&latest.invited, joining);

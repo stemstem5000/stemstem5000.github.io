@@ -92,3 +92,31 @@ fn past_years_added_on_both_sides_are_kept_in_order() {
     let years: Vec<_> = merge_plans(&base, &mine, &theirs).history.iter().map(|s| s.year).collect();
     assert_eq!(years, [2023, 2024, 2025]);
 }
+
+#[test]
+fn removing_an_asset_and_adding_a_year_at_the_same_time_leaves_a_valid_plan() {
+    use finanzapp_core::{add_asset, add_past_year, create_empty_plan, merge::merge_plans, remove_asset, validate_plan};
+    let mut base = create_empty_plan(2026);
+    add_asset(&mut base);
+    let id = base.assets.last().unwrap().id.clone();
+    let (mut removed, mut added) = (base.clone(), base.clone());
+    remove_asset(&mut removed, &id);
+    add_past_year(&mut added);
+    for (mine, theirs) in [(&removed, &added), (&added, &removed)] {
+        let merged = merge_plans(&base, mine, theirs);
+        assert_eq!(merged.history.len(), 1);
+        assert!(validate_plan(&merged).is_ok());
+    }
+}
+
+#[test]
+fn a_number_still_being_typed_does_not_drop_what_others_changed() {
+    use finanzapp_core::{create_empty_plan, merge::merge_plans};
+    let base = create_empty_plan(2026);
+    let (mut mine, mut theirs) = (base.clone(), base.clone());
+    mine.assumptions.inflation = f64::NAN;
+    mine.assumptions.withdrawal_rate = 0.03;
+    theirs.assumptions.monthly_net_salary = 7777.0;
+    let merged = merge_plans(&base, &mine, &theirs).assumptions;
+    assert_eq!((merged.monthly_net_salary, merged.withdrawal_rate), (7777.0, 0.03));
+}

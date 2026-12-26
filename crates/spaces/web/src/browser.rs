@@ -236,6 +236,11 @@ pub fn set_unsaved_work(unsaved: bool) {
     UNSAVED_WORK.with(|flag| flag.set(unsaved));
 }
 
+/// Whether the open space or file has changes that are not saved.
+pub fn has_unsaved_work() -> bool {
+    UNSAVED_WORK.with(Cell::get)
+}
+
 /// Installs the one `beforeunload` handler of the page.
 pub fn install_unload_warning() {
     let handler = Closure::<dyn Fn(web_sys::BeforeUnloadEvent)>::new(|event: web_sys::BeforeUnloadEvent| {

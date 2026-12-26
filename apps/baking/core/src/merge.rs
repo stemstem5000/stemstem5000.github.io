@@ -13,7 +13,7 @@ use spaces_core::merge::{merge_keyed, pick_fields};
 
 use crate::model::RecipeBook;
 
-fn separate_new_ids(base: &RecipeBook, mine: &RecipeBook, theirs: &RecipeBook) -> RecipeBook {
+pub(crate) fn separate_new_ids(base: &RecipeBook, mine: &RecipeBook, theirs: &RecipeBook) -> RecipeBook {
     let mut used: HashSet<String> =
         [base, mine, theirs].iter().flat_map(|b| b.recipes.iter().map(|r| r.id.clone())).collect();
     let mut result = mine.clone();

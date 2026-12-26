@@ -1110,3 +1110,99 @@ fn lists_are_read_several_at_a_time_in_order() {
     assert_eq!(most.get(), 6);
     assert_eq!(block_on(spaces_core::store::read_all(0..30, read)), Err(Error::Offline));
 }
+
+/// A number that has to stay below 10 and, for the copy, may be half-typed.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct Counted {
+    a: f64,
+    b: f64,
+}
+
+impl SpaceDocument for Counted {
+    const FILE_FORMAT: &'static str = "counted";
+    const CONTENT_KEY: &'static str = "counted";
+    fn validate(value: Value) -> Result<Self, Vec<ValidationIssue>> {
+        let read: Self = serde_json::from_value(value).map_err(|e| vec![ValidationIssue::new("", e.to_string())])?;
+        if read.a + read.b < 10.0 { Ok(read) } else { Err(vec![ValidationIssue::new("", "zu viel")]) }
+    }
+    fn merge(base: &Self, mine: &Self, theirs: &Self) -> Self {
+        spaces_core::merge::merge_fields(base, mine, theirs)
+    }
+}
+
+/// The same document in a newer version of the app.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+struct NewerCounted(Counted);
+
+impl SpaceDocument for NewerCounted {
+    const FILE_FORMAT: &'static str = "counted";
+    const CONTENT_KEY: &'static str = "counted";
+    const VERSION: u64 = 2;
+    fn validate(value: Value) -> Result<Self, Vec<ValidationIssue>> {
+        Counted::validate(value).map(NewerCounted)
+    }
+    fn merge(base: &Self, mine: &Self, theirs: &Self) -> Self {
+        NewerCounted(Counted::merge(&base.0, &mine.0, &theirs.0))
+    }
+}
+
+const COUNTED: Counted = Counted { a: 1.0, b: 1.0 };
+const COUNTED_ID: &str = "0123456789abcdef";
+
+#[test]
+fn what_does_not_fit_together_is_never_saved() {
+    let (store, crypto) = (MemoryStore::new(), TestCrypto::new());
+    let (kdf, space) = setup(&crypto, COUNTED_ID, "x");
+    let base = block_on(create_space(&store, &crypto, &space, &kdf, "N", COUNTED, "2026-01-01")).unwrap();
+    let save = |doc: Counted| block_on(save_space(&store, &crypto, &space, &base, "N", doc, None, "2026-01-02"));
+    assert!(save(Counted { a: 8.0, b: 1.0 }).is_ok());
+    assert!(matches!(save(Counted { a: 1.0, b: 8.0 }), Err(Error::Other(_))));
+    let now = block_on(load_space::<_, Counted>(&store, &crypto, &space, 0)).unwrap().unwrap();
+    assert_eq!(now.document, Counted { a: 8.0, b: 1.0 });
+}
+
+#[test]
+fn an_older_app_neither_opens_nor_overwrites_what_a_newer_one_saved() {
+    let (store, crypto) = (MemoryStore::new(), TestCrypto::new());
+    let (kdf, space) = setup(&crypto, COUNTED_ID, "x");
+    let old = block_on(create_space(&store, &crypto, &space, &kdf, "N", COUNTED, "2026-01-01")).unwrap();
+    let new = block_on(load_space::<_, NewerCounted>(&store, &crypto, &space, 0)).unwrap().unwrap();
+    let edited = NewerCounted(Counted { a: 2.0, b: 1.0 });
+    block_on(save_space(&store, &crypto, &space, &new, "N", edited, None, "2026-01-02")).unwrap();
+    assert!(block_on(load_space::<_, Counted>(&store, &crypto, &space, 0)).is_err());
+    let edited = Counted { a: 1.0, b: 2.0 };
+    assert!(block_on(save_space(&store, &crypto, &space, &old, "N", edited, None, "2026-01-03")).is_err());
+}
+
+#[test]
+fn a_copy_with_a_half_typed_field_still_opens() {
+    use spaces_core::offline::{Pending, make_copy, open_copy};
+    let (store, crypto) = (MemoryStore::new(), TestCrypto::new());
+    let (kdf, space) = setup(&crypto, COUNTED_ID, "x");
+    let synced = block_on(create_space(&store, &crypto, &space, &kdf, "N", COUNTED, "2026-01-01")).unwrap();
+    let document = Counted { a: f64::NAN, b: 2.0 };
+    let pending = Pending { document, name: "N".into(), edit: Default::default() };
+    let copy = block_on(make_copy(&crypto, &space, &synced, Some(&pending))).unwrap();
+    let (opened, draft) = block_on(open_copy::<_, Counted>(&crypto, &space, &copy, 0)).unwrap();
+    assert_eq!((opened.document, draft), (COUNTED, None));
+}
+
+#[test]
+fn edits_after_a_merged_save_without_an_answer_keep_what_others_changed() {
+    let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
+    let (kdf, space) = setup(&crypto, ID, "geheim");
+    let base = block_on(create_space(&store, &crypto, &space, &kdf, "N", Notes::of(&["a", "b"]), NOW)).unwrap();
+    let other = base.document.clone().with("n1", "B");
+    block_on(save_space(&store, &crypto, &space, &base, "N", other, None, NOW)).unwrap();
+    let save = |text: &str, edited: &str, now: &str| {
+        let document = base.document.clone().with("n0", text);
+        block_on(save_space_with(&store, &crypto, &space, &base, "N", document, None, &stamp(edited), now)).unwrap().synced
+    };
+    let merged = save("A", LATER, EVENING);
+    assert_eq!(merged.document, Notes::of(&["A", "B"]));
+    // The answer got lost: the same again changes nothing, a newer edit only its own note.
+    assert_eq!(save("A", LATER, EVENING), merged);
+    let next = "2026-12-14T08:00:00.000Z";
+    assert_eq!(save("A2", next, next).document, Notes::of(&["A2", "B"]));
+}

@@ -432,3 +432,12 @@ fn a_contribution_already_paid_in_this_month_is_not_added_again() {
     assert_eq!(remaining_contributions(&plan.assets[0], CalendarDate::new(2025, 6, 31), 2026), 12);
     assert_eq!(remaining_contributions(&plan.assets[0], CalendarDate::new(2027, 6, 31), 2026), 0);
 }
+
+#[test]
+fn the_savings_rate_counts_the_salary_of_the_whole_year() {
+    let mut plan = common::test_plan();
+    plan.assumptions.monthly_net_salary = 6000.0;
+    plan.assumptions.salary_payments_per_year = 13.0;
+    let savings = evaluate_plan(&plan, CalendarDate::new(2026, 12, 1)).summary.savings;
+    assert_close(savings.rate, savings.annual / 78_000.0, 9);
+}

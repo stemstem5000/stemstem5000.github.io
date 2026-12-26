@@ -100,10 +100,16 @@ pub async fn open_copy<C: Crypto, D: SpaceDocument>(
     let pending = match &copy.draft {
         Some(text) => {
             let file = parse_space_file::<D>(text, &space.id)?;
-            let content = decrypt_space::<C, D>(crypto, &space.key, &file).await?;
-            // Copies of older app versions say when the state below was saved: any newer save counts more.
-            let edit = EditStamp { editor: content.saved_by, at: content.saved_at };
-            Some(Pending { document: content.document, name: content.name, edit })
+            match decrypt_space::<C, D>(crypto, &space.key, &file).await {
+                Ok(content) => {
+                    // Copies of older app versions say when the state below was saved: any newer save counts more.
+                    let edit = EditStamp { editor: content.saved_by, at: content.saved_at };
+                    Some(Pending { document: content.document, name: content.name, edit })
+                }
+                // Older app versions also kept half-typed fields: the saved state still opens.
+                Err(Error::InvalidSpaceFile(_)) => None,
+                Err(error) => return Err(error),
+            }
         }
         None => None,
     };

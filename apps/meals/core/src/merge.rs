@@ -41,7 +41,7 @@ pub fn remove_dangling_references(plan: &mut MealPlan) {
 
 /// `mine` with fresh ids for its new meals and slots whose id `theirs` uses
 /// for something else, and every reference to them changed along.
-fn separate_new_ids(base: &MealPlan, mine: &MealPlan, theirs: &MealPlan) -> MealPlan {
+pub(crate) fn separate_new_ids(base: &MealPlan, mine: &MealPlan, theirs: &MealPlan) -> MealPlan {
     let ids = |plan: &MealPlan| -> Vec<String> {
         plan.meals.iter().map(|m| m.id.clone()).chain(plan.settings.slots.iter().map(|s| s.id.clone())).collect()
     };

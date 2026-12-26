@@ -166,3 +166,19 @@ fn keeps_a_new_name_and_a_new_amount_of_the_same_entry() {
     assert_eq!((item.name.as_str(), item.amount), ("Handy-Abo", 35.0));
     assert_eq!((merged.incomes[0].name.as_str(), merged.incomes[0].amount), ("Lohn Anna", 5200.0));
 }
+
+#[test]
+fn positions_added_to_different_categories_at_the_same_time_get_different_ids() {
+    use spaces_core::SpaceDocument;
+    let mut base = budget_core::Budget::default();
+    budget_core::add_category(&mut base);
+    budget_core::add_category(&mut base);
+    let with_item = |category: &str| {
+        let mut budget = base.clone();
+        budget_core::add_item(&mut budget, category);
+        budget
+    };
+    let merged = budget_core::merge_budgets(&base, &with_item("category-1"), &with_item("category-2"));
+    assert!(merged.categories.iter().all(|c| c.items.len() == 1));
+    assert!(SpaceDocument::check(&merged).is_ok());
+}
