@@ -109,7 +109,6 @@ pub fn RecipeDetail(
                     <button type="button" class="button" disabled=baked_today on:click=baked>
                         {move || if baked_today() { "Heute gebacken ✓" } else { "Heute gebacken" }}
                     </button>
-                    <button type="button" class="button button--ghost" on:click=move |_| on_close.run(())>"Schliessen"</button>
                 </div>
             </div>
         </Modal>

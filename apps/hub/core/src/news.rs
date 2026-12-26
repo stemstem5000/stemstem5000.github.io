@@ -19,7 +19,7 @@ pub const NEWS: &[News] = &[
         app: "Kochen und Backen",
         title: "Knöpfe über dem Rezept",
         text: "«Bearbeiten» und «Auf die Einkaufsliste» stehen jetzt über Zutaten und Zubereitung. So findest du sie auch \
-               bei langen Rezepten sofort.",
+               bei langen Rezepten sofort. Das ✕ zum Schliessen bleibt beim Scrollen sichtbar.",
     },
     News {
         date: "2026-12-26",

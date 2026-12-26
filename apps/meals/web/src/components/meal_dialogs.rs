@@ -120,9 +120,6 @@ pub fn MealDetail(
                 {recipe}
                 <SourceNote meal=meal />
                 <PublishPanel meal=meal />
-                <div class="modal__actions">
-                    <button type="button" class="button button--ghost" on:click=move |_| on_close.run(())>"Schliessen"</button>
-                </div>
             </div>
         </Modal>
     }

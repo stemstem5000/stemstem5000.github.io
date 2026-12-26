@@ -317,7 +317,6 @@ fn PublicRecipeDetail(
                     {(!own).then(|| view! {
                         <button type="button" class="button" on:click=move |_| copy(entry.clone())>"Als Kopie übernehmen"</button>
                     })}
-                    <button type="button" class="button button--ghost" on:click=move |_| on_close.run(())>"Schliessen"</button>
                 </div>
             </div>
         </Modal>
