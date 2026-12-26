@@ -4,9 +4,10 @@
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 use super::Error;
+pub use super::photos::Photos;
 use super::photos::is_photo_data_url;
 use crate::dates::is_iso_datetime;
 use crate::model::RecipeBook;
@@ -27,9 +28,6 @@ pub struct Revision {
     pub note: String,
     pub book: RecipeBook,
 }
-
-/// Photos of the recipes by id, as data URLs, in the order they were added.
-pub type Photos = Map<String, Value>;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

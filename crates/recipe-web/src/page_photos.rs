@@ -4,10 +4,9 @@
 use leptos::html;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use mahlzeiten_core::validation::MAX_PAGE_PHOTOS;
+use recipes::photos::MAX_PAGE_PHOTOS;
 use wasm_bindgen::JsCast;
 
-use super::parts::CloseButton;
 use crate::photos::{PhotoContext, PhotoState, photo_state, remember_photo, shrink_page};
 
 /// One photo; a click opens it large.
@@ -162,5 +161,18 @@ pub fn PagePhotosField(
             </Show>
         </div>
         {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
+    }
+}
+
+/// The ✕ in the upper right corner of a dialog; `plain` where no photo is behind it.
+#[component]
+pub fn CloseButton(
+    label: &'static str,
+    #[prop(optional)] plain: bool,
+    #[prop(into)] on_close: Callback<()>,
+) -> impl IntoView {
+    view! {
+        <button type="button" class="modal__close" class:modal__close--plain=plain aria-label=label
+            on:click=move |_| on_close.run(())>"✕"</button>
     }
 }

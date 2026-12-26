@@ -8,9 +8,9 @@ use spaces_web::components::handover::provide_handover;
 use spaces_web::components::workspace::{offer_space_settings, option_row, sync_notices, sync_status};
 
 use super::plan_editor::{PlanEditor, download_plan_copy, today_signal};
-use crate::photos::PhotoSource;
 use crate::plan_ctx::PlanCtx;
 use crate::public_api::{PublicRecipes, PublicState};
+use recipe_web::photos::PhotoSource;
 
 #[component]
 fn BackupCopy(label: String, plan: RwSignal<MealPlan>, photos: PhotoSource) -> impl IntoView {
@@ -34,7 +34,7 @@ pub fn SharedWorkspace(
     let Opened { store, space: household, .. } = opened;
     let today = today_signal();
     let ctx = PlanCtx::new(editor.draft, editor.validation, today);
-    let photos = PhotoSource::Shared { store: store.clone(), household: household.clone() };
+    let photos = PhotoSource::Shared { store: store.clone(), space: household.clone() };
     let api = PublicRecipes::new(store, household, photos.clone(), ctx, editor.name);
     provide_context(api);
 

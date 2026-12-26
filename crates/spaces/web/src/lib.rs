@@ -15,6 +15,7 @@ pub mod history;
 pub mod idb;
 pub mod invites;
 pub mod launch;
+pub mod local_file;
 pub mod mode;
 pub mod offline;
 pub mod passkey;

@@ -15,15 +15,15 @@ use spaces_web::components::info::Info;
 use take_over::send::ToListButton;
 use wasm_bindgen::JsCast;
 
-use super::page_photos::{PagePhotosField, PhotoChange};
 use super::parts::{
     CloseButton, FavoriteButton, LinkedText, MealPhoto, Modal, PhotoOf, RecipeView, is_due, slot_names, status_text,
 };
 use super::public_recipes::{PublishPanel, SourceNote};
 use crate::browser::{alert, confirm};
-use crate::photos::{remember_photo, shrink_image, use_photo_source};
 use crate::plan_ctx::use_plan;
 use crate::public_api::PublicRecipes;
+use recipe_web::page_photos::{PagePhotosField, PhotoChange};
+use recipe_web::photos::{remember_photo, shrink_image, use_photo_source};
 
 /// The meal with this id, as it is now; None once it was removed.
 fn meal_signal(id: &str) -> Memo<Option<Meal>> {

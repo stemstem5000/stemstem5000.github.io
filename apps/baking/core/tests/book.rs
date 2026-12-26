@@ -7,7 +7,7 @@ use backen_core::storage::document::{
     MAX_REVISIONS, OpenedBook, append_revision, create_document, export_book, latest_revision, parse_document,
     read_book_file, referenced_photo_ids, restore_revision, serialize_document,
 };
-use backen_core::storage::photos::{photo_path, read_shared_photo, write_shared_photo};
+use backen_core::storage::photos::{PHOTOS, photo_path};
 use backen_core::storage::{Crypto, DataStore};
 use backen_core::{
     Category, RecipeBook, SPACE_APP, add_recipe, create_example_book, merge_books, parse_tags, update_recipe,
@@ -161,13 +161,13 @@ fn photos_go_into_the_file_and_a_copy_becomes_a_new_book() {
 fn online_photos_are_stored_encrypted() {
     let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
     let key = block_on(crypto.derive_key("eine lange passphrase", &new_kdf_params(&crypto, 1000))).unwrap();
-    let id = block_on(write_shared_photo(&store, &crypto, &key, SPACE_ID, PHOTO)).unwrap();
+    let id = block_on(PHOTOS.write(&store, &crypto, &key, SPACE_ID, PHOTO)).unwrap();
     let file = block_on(store.read(&photo_path(SPACE_ID, &id))).unwrap().unwrap();
     assert!(!file.text.contains("/9j/"));
     let start =
         format!(r#"{{"format":"baking-photo","formatVersion":1,"spaceId":"{SPACE_ID}","photoId":"{id}","cipher""#);
     assert!(file.text.starts_with(&start) && file.text.ends_with("}\n"), "{}", file.text);
-    assert_eq!(block_on(read_shared_photo(&store, &crypto, &key, SPACE_ID, &id)).unwrap().as_deref(), Some(PHOTO));
+    assert_eq!(block_on(PHOTOS.read(&store, &crypto, &key, SPACE_ID, &id)).unwrap().as_deref(), Some(PHOTO));
 }
 
 #[test]

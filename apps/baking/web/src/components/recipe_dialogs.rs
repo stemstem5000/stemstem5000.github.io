@@ -11,13 +11,13 @@ use spaces_web::components::handover::use_handover;
 use take_over::send::ToListButton;
 use wasm_bindgen::JsCast;
 
-use super::page_photos::{PagePhotosField, PhotoChange};
 use super::parts::{CloseButton, FavoriteButton, LinkedText, Modal, RecipePhoto, RecipeView, baked_text};
 use super::public_recipes::{PublishPanel, SourceNote};
 use crate::book_ctx::use_book;
 use crate::browser::{alert, confirm};
-use crate::photos::{remember_photo, shrink_image, use_photo_source};
 use crate::public_api::PublicRecipes;
+use recipe_web::page_photos::{PagePhotosField, PhotoChange};
+use recipe_web::photos::{remember_photo, shrink_image, use_photo_source};
 
 /// The recipe with this id, as it is now; None once it was removed.
 fn recipe_signal(id: &str) -> Memo<Option<Recipe>> {

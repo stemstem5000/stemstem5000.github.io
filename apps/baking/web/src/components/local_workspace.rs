@@ -10,8 +10,8 @@ use super::editor::{BookEditor, download_book_copy, today_signal};
 use crate::book_ctx::BookCtx;
 use crate::browser::{confirm, format_date_time};
 use crate::doc_editor::{DocEditor, SaveProblem, Session};
-use crate::photos::PhotoSource;
 use crate::working_copy::clear_working_copy;
+use recipe_web::photos::PhotoSource;
 
 fn file_status(editor: DocEditor) -> String {
     let name = editor.file_name.get();

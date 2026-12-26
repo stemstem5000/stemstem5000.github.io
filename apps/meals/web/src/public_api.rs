@@ -19,8 +19,8 @@ use web_sys::CryptoKey;
 
 use crate::browser::{compare_names, now_iso};
 use crate::device::{load_key_pins, load_public_list, store_key_pin, store_public_list};
-use crate::photos::{PhotoSource, mark_public, prefetch_photos, warm_cached_photos};
 use crate::plan_ctx::PlanCtx;
+use recipe_web::photos::{PhotoSource, mark_public, prefetch_photos, warm_cached_photos};
 use spaces_web::store::Store;
 use spaces_web::web_crypto::WebCrypto;
 

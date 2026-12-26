@@ -1,7 +1,6 @@
 pub mod local_workspace;
 pub mod meal_dialogs;
 pub mod meal_list;
-pub mod page_photos;
 pub mod parts;
 pub mod plan_editor;
 pub mod plan_view;

@@ -21,9 +21,10 @@ Die Daten liegen nicht hier, sondern verschlüsselt im privaten Repository
 | Ordner | Inhalt |
 |---|---|
 | `apps/<app>/` | eine App: `core/` (reines Rust, getestet), `web/` (Oberfläche), `assets/`, `index.html`, `Trunk.toml`, eigene README |
-| `crates/recipes/` | Rezepttexte lesen, für Kochen, Backen und Einkaufen |
+| `crates/recipes/` | Rezepttexte lesen, für Kochen, Backen und Einkaufen; Fotos der Rezepte speichern, für Kochen und Backen |
+| `crates/recipe-web/` | Fotos der Rezepte im Browser, für Kochen und Backen |
 | `crates/take-over/` | Zutaten auf die Einkaufsliste übernehmen, für Kochen, Backen und Einkaufen |
-| `crates/spaces/` | gemeinsame, verschlüsselte Bereiche (Speichern, Teilen, Zusammenführen, ohne Verbindung) für Kochen, Backen, Budget, Finanzen und Einkaufen, dazu Helfer für alle Apps: Datum (`dates.rs`), Dateien auf dem Gerät (`file_access.rs`), Browser (`browser.rs`) |
+| `crates/spaces/` | gemeinsame, verschlüsselte Bereiche (Speichern, Teilen, Zusammenführen, ohne Verbindung) für Kochen, Backen, Budget, Finanzen und Einkaufen, dazu Helfer für alle Apps: Datum (`dates.rs`), Dateien auf dem Gerät (`file_access.rs`, Editor dazu in `local_file.rs`), Browser (`browser.rs`) |
 | `shared/` | was alle Apps gleich haben: Service Worker (`sw.js`, App ohne Verbindung), `update.js` (neue Versionen laden sich selbst; gefragt wird beim Öffnen, beim Zurückkommen und alle 30 Minuten), `cache-bust.sh` (Versionsnummern der Dateien) und die Styles `spaces.css` (gemeinsame Bereiche, Reiter, Fenster), `account.css` (Konto) und `take.css` (Zutaten übernehmen) |
 | `scripts/build.sh` | baut die ganze Website nach `dist/`: Home im Hauptordner, jede App in `dist/<ordner>/`; `build-app.sh` baut eine einzelne |
 
@@ -58,7 +59,7 @@ cd apps/meals && trunk serve  # eine App: http://localhost:8080
 sh scripts/build.sh         # ganze Website nach dist/ (Release)
 ```
 
-Vor dem Veröffentlichen, wie in `deploy.yml` (dazu das Format, das dort nicht geprüft wird):
+Vor dem Veröffentlichen, sonst bricht `deploy.yml` ab:
 
 ```bash
 cargo fmt --all
@@ -78,7 +79,7 @@ Worauf man achten muss:
 
 Bei jedem Push auf `main` testet [`deploy.yml`](.github/workflows/deploy.yml) alles, baut die
 Website und veröffentlicht sie auf GitHub Pages (Settings → Pages → Source: GitHub Actions).
-Tests und Apps laufen gleichzeitig. Neu gebaut wird eine App nur, wenn sich ihr Ordner oder
+Tests, Prüfungen (Format und Clippy) und Apps laufen gleichzeitig; erst wenn alles gut ist, wird veröffentlicht. Neu gebaut wird eine App nur, wenn sich ihr Ordner oder
 etwas Gemeinsames geändert hat (`crates/`, `shared/`, `scripts/`, `Cargo.toml`, `Cargo.lock`,
 `deploy.yml`); sonst kommt ihr letzter Build aus dem Zwischenspeicher. Home wird auch neu
 gebaut, wenn sich der `core/` einer App ändert. Eine neue App gehört in die Liste `matrix.app`.

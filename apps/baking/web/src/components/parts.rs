@@ -10,8 +10,9 @@ use leptos::html;
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 
-use super::page_photos::PagePhotos;
-use crate::photos::{PhotoContext, PhotoState, photo_state};
+pub use recipe_web::page_photos::CloseButton;
+use recipe_web::page_photos::PagePhotos;
+use recipe_web::photos::{PhotoContext, PhotoState, photo_state};
 
 /// «zuletzt gebacken vor 3 Wochen», or nothing if never.
 pub fn baked_text(recipe: &Recipe, today: &str) -> Option<String> {
@@ -79,19 +80,6 @@ pub fn RecipePhoto(
             {content}
             {children.map(|c| c())}
         </span>
-    }
-}
-
-/// The ✕ in the upper right corner of a dialog; `plain` where no photo is behind it.
-#[component]
-pub fn CloseButton(
-    label: &'static str,
-    #[prop(optional)] plain: bool,
-    #[prop(into)] on_close: Callback<()>,
-) -> impl IntoView {
-    view! {
-        <button type="button" class="modal__close" class:modal__close--plain=plain aria-label=label
-            on:click=move |_| on_close.run(())>"✕"</button>
     }
 }
 

@@ -135,7 +135,6 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_path_to_error",
- "sha2 0.11.3",
  "spaces-core",
 ]
 
@@ -144,11 +143,11 @@ name = "backen-web"
 version = "0.1.0"
 dependencies = [
  "backen-core",
- "base64 0.23.1",
  "console_error_panic_hook",
  "futures-util",
  "js-sys",
  "leptos",
+ "recipe-web",
  "recipes",
  "serde",
  "serde_json",
@@ -156,7 +155,6 @@ dependencies = [
  "spaces-web",
  "take-over",
  "wasm-bindgen",
- "wasm-bindgen-futures",
  "web-sys",
 ]
 
@@ -557,7 +555,6 @@ version = "0.1.0"
 dependencies = [
  "console_error_panic_hook",
  "einkaufen-core",
- "js-sys",
  "leptos",
  "mahlzeiten-core",
  "recipes",
@@ -1269,13 +1266,11 @@ checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 name = "mahlzeiten-core"
 version = "0.1.0"
 dependencies = [
- "base64 0.23.1",
  "futures-util",
  "recipes",
  "serde",
  "serde_json",
  "serde_path_to_error",
- "sha2 0.11.3",
  "spaces-core",
 ]
 
@@ -1283,12 +1278,12 @@ dependencies = [
 name = "mahlzeiten-web"
 version = "0.1.0"
 dependencies = [
- "base64 0.23.1",
  "console_error_panic_hook",
  "futures-util",
  "js-sys",
  "leptos",
  "mahlzeiten-core",
+ "recipe-web",
  "recipes",
  "serde",
  "serde_json",
@@ -1296,7 +1291,6 @@ dependencies = [
  "spaces-web",
  "take-over",
  "wasm-bindgen",
- "wasm-bindgen-futures",
  "web-sys",
 ]
 
@@ -1650,8 +1644,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "recipe-web"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "futures-util",
+ "js-sys",
+ "leptos",
+ "recipes",
+ "serde_json",
+ "spaces-core",
+ "spaces-web",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
 name = "recipes"
 version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "sha2 0.11.3",
+ "spaces-core",
+]
 
 [[package]]
 name = "regex"

@@ -15,13 +15,12 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use spaces_core::Space;
 
 use super::Error;
 use super::crypto::{Crypto, PublicJwk, decrypt_text, encrypt_text};
-use super::encoding::{base64_to_bytes, bytes_to_base64, hex};
-use super::photos::is_photo_data_url;
+use super::encoding::{base64_to_bytes, bytes_to_base64};
+use super::photos::PHOTOS;
 use super::store::DataStore;
 use crate::dates::{is_iso_datetime, iso_datetime_millis};
 use crate::model::{Category, Recipe, SharedRecipe};
@@ -47,7 +46,6 @@ pub fn key_taken() -> Error {
 const KEY_FORMAT: &str = "baking-signing-key";
 const SECRET_FORMAT: &str = "baking-signing-secret";
 const RECIPE_FORMAT: &str = "baking-public-recipe";
-const PHOTO_FORMAT: &str = "baking-public-photo";
 /// 2 adds photos of ingredients and preparation. Recipes without them stay at 1,
 /// which older app versions read.
 fn format_version_of(recipe: &SharedRecipe) -> u64 {
@@ -72,10 +70,6 @@ pub fn signing_secret_path(space_id: &str) -> String {
 
 pub fn recipe_path(space_id: &str, recipe_id: &str) -> String {
     format!("{RECIPES_DIR}/{space_id}/{recipe_id}.json")
-}
-
-pub fn public_photo_path(photo_id: &str) -> String {
-    format!("public/photos/{photo_id}.json")
 }
 
 // Keys
@@ -445,7 +439,7 @@ pub struct RecipePhotos {
 async fn write_public_photos(store: &impl DataStore, photos: &[String]) -> Result<Vec<String>, Error> {
     let mut ids = Vec::new();
     for photo in photos {
-        ids.push(write_public_photo(store, photo).await?);
+        ids.push(PHOTOS.write_public(store, photo).await?);
     }
     Ok(ids)
 }
@@ -465,7 +459,7 @@ pub async fn publish_recipe<C: Crypto>(
     now: &str,
 ) -> Result<ListedRecipe, Error> {
     let photo_id = match &photos.main {
-        Some(photo) => Some(write_public_photo(store, photo).await?),
+        Some(photo) => Some(PHOTOS.write_public(store, photo).await?),
         None => None,
     };
     let ingredient_photos = write_public_photos(store, &photos.ingredients).await?;
@@ -527,55 +521,4 @@ pub async fn withdraw_recipe(store: &impl DataStore, listed: &ListedRecipe) -> R
     let r = &listed.public.recipe;
     let message = format!("Rezept «{}» zurückgezogen", r.name);
     store.remove(&recipe_path(&r.space_id, &r.recipe_id), &listed.sha, &message).await
-}
-
-// Photos of published recipes: the id is derived from the content, so a changed file is noticed.
-
-pub fn content_photo_id(data_url: &str) -> String {
-    hex(&Sha256::digest(data_url.as_bytes())[..8])
-}
-
-fn parse_public_photo(text: &str, photo_id: &str) -> Option<String> {
-    let raw: Value = serde_json::from_str(text).ok()?;
-    let data_url = raw.get("dataUrl")?.as_str()?;
-    let fits = raw.get("format").and_then(Value::as_str) == Some(PHOTO_FORMAT)
-        && raw.get("formatVersion").and_then(Value::as_f64) == Some(1.0)
-        && raw.get("photoId").and_then(Value::as_str) == Some(photo_id)
-        && is_hex_id(photo_id)
-        && is_photo_data_url(data_url)
-        && content_photo_id(data_url) == photo_id;
-    fits.then(|| data_url.to_owned())
-}
-
-pub async fn write_public_photo(store: &impl DataStore, data_url: &str) -> Result<String, Error> {
-    if !is_photo_data_url(data_url) {
-        return Err(Error::InvalidContent("Das Foto ist beschädigt oder kein Bild.".into()));
-    }
-    let photo_id = content_photo_id(data_url);
-    let path = public_photo_path(&photo_id);
-    let current = store.read(&path).await?;
-    if current.as_ref().is_some_and(|c| parse_public_photo(&c.text, &photo_id).is_some()) {
-        return Ok(photo_id);
-    }
-    let text = format!(
-        "{}\n",
-        json!({ "format": PHOTO_FORMAT, "formatVersion": 1, "photoId": photo_id, "dataUrl": data_url })
-    );
-    let message = format!("Foto {photo_id} veröffentlicht");
-    match store.write(&path, &text, current.as_ref().map(|c| c.sha.as_str()), &message).await {
-        // Someone published the same photo at the same time.
-        Ok(_) | Err(Error::Conflict) => Ok(photo_id),
-        Err(error) => Err(error),
-    }
-}
-
-/// The public photo; None if there is none. `Error::InvalidContent` if the file does not match its id.
-pub async fn read_public_photo(store: &impl DataStore, photo_id: &str) -> Result<Option<String>, Error> {
-    if !is_hex_id(photo_id) {
-        return Ok(None);
-    }
-    let Some(remote) = store.read(&public_photo_path(photo_id)).await? else { return Ok(None) };
-    parse_public_photo(&remote.text, photo_id)
-        .map(Some)
-        .ok_or_else(|| Error::InvalidContent("Das Foto ist beschädigt oder kein Bild.".into()))
 }

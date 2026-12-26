@@ -1,24 +1,22 @@
 //! Photos in the browser: shrinking a chosen picture, a cache on this device
-//! and where each storage mode keeps them. Components only see a [`PhotoSource`].
+//! and where each storage mode keeps them. The same for Kochen and Backen, which
+//! say once at start how their photo files are named ([`configure`]). Components only see a [`PhotoSource`].
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-use backen_core::storage::Crypto;
-use backen_core::storage::document::Photos;
-use backen_core::storage::photos::{is_photo_data_url, read_shared_photo, write_shared_photo};
-use backen_core::storage::public::read_public_photo;
 use futures_util::StreamExt;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use recipes::photos::{PhotoFormat, Photos, is_photo_data_url};
 use serde_json::Value;
-use spaces_core::Space;
+use spaces_core::{Crypto, Space};
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{CanvasRenderingContext2d, CryptoKey, HtmlCanvasElement, ImageBitmap};
 
-use crate::browser::{describe_js_error, document, window};
+use spaces_web::browser::{describe_js_error, document, window};
 use spaces_web::idb::KeyValueDb;
 use spaces_web::store::Store;
 use spaces_web::web_crypto::WebCrypto;
@@ -77,14 +75,37 @@ fn draw(bitmap: &ImageBitmap, max_side: f64, max_length: usize) -> Result<String
 
 // Cache on this device (IndexedDB): photos open quickly and the local mode keeps its photos here while a file is open.
 
-const CACHE: KeyValueDb = KeyValueDb { name: "backen-photos", store: "photos", key_path: None };
+/// How an app keeps its photos.
+#[derive(Clone, Copy)]
+pub struct PhotoApp {
+    pub format: &'static PhotoFormat,
+    /// The database on this device. It exists on many devices: never rename it.
+    pub cache: &'static str,
+}
+
+thread_local! {
+    static APP: Cell<Option<PhotoApp>> = const { Cell::new(None) };
+}
+
+/// Call once at start, before any photo is shown.
+pub fn configure(app: PhotoApp) {
+    APP.with(|a| a.set(Some(app)));
+}
+
+fn app() -> PhotoApp {
+    APP.with(Cell::get).expect("recipe_web::photos::configure was called")
+}
+
+fn cache() -> KeyValueDb {
+    KeyValueDb { name: app().cache, store: "photos", key_path: None }
+}
 
 pub async fn cached_photo(photo_id: &str) -> Option<String> {
-    CACHE.get(photo_id).await.ok()?.as_string().filter(|v| is_photo_data_url(v))
+    cache().get(photo_id).await.ok()?.as_string().filter(|v| is_photo_data_url(v))
 }
 
 pub async fn cache_photo(photo_id: &str, data_url: &str) {
-    let _ = CACHE.put(photo_id, &data_url.into()).await;
+    let _ = cache().put(photo_id, &data_url.into()).await;
 }
 
 /// The photos with these ids that are on this device.
@@ -110,9 +131,9 @@ pub async fn cache_photos(photos: Option<&Photos>) {
 
 #[derive(Clone)]
 pub enum PhotoSource {
-    /// File mode: photos stay on this device until the file is saved, which writes them into it.
+    /// Local mode: photos stay on this device until the file is saved, which writes them into it.
     Local,
-    /// Online: encrypted files in the data repository, cached on the device.
+    /// Shared mode: encrypted files in the data repository, cached on the device.
     Shared { store: Rc<Store>, space: Space<CryptoKey> },
 }
 
@@ -123,15 +144,15 @@ impl PhotoSource {
             return Ok(Some(cached));
         }
         let PhotoSource::Shared { store, space } = self else { return Ok(None) };
-        // A photo of the book, or else of a published recipe it took over.
+        // A photo of the space, or else of a published recipe it took over.
         // Looking in the wrong place first costs two more requests.
         let public = PUBLIC.with(|p| p.borrow().contains(photo_id));
         let mut data_url = None;
         for look_public in [public, !public] {
             data_url = if look_public {
-                read_public_photo(&**store, photo_id).await
+                app().format.read_public(&**store, photo_id).await
             } else {
-                read_shared_photo(&**store, &WebCrypto, &space.key, &space.id, photo_id).await
+                app().format.read(&**store, &WebCrypto, &space.key, &space.id, photo_id).await
             }
             .map_err(|e| e.to_string())?;
             if data_url.is_some() {
@@ -150,11 +171,13 @@ impl PhotoSource {
             PhotoSource::Local => {
                 let id = WebCrypto.random_hex(8);
                 // Must not fail silently: the photo exists nowhere else yet.
-                CACHE.put(&id, &data_url.into()).await.map_err(|e| describe_js_error(&e))?;
+                cache().put(&id, &data_url.into()).await.map_err(|e| describe_js_error(&e))?;
                 Ok(id)
             }
             PhotoSource::Shared { store, space } => {
-                let id = write_shared_photo(&**store, &WebCrypto, &space.key, &space.id, data_url)
+                let id = app()
+                    .format
+                    .write(&**store, &WebCrypto, &space.key, &space.id, data_url)
                     .await
                     .map_err(|e| e.to_string())?;
                 cache_photo(&id, data_url).await;
@@ -174,7 +197,7 @@ pub async fn collect_photos(source: &PhotoSource, photo_ids: &[String]) -> Photo
         .collect()
 }
 
-/// The photo source of the open book, for components.
+/// The photo source of the open space or file, for components.
 pub type PhotoContext = StoredValue<PhotoSource, LocalStorage>;
 
 pub fn use_photo_source() -> PhotoSource {

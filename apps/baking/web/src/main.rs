@@ -10,7 +10,6 @@ mod browser;
 mod components;
 mod device;
 mod doc_editor;
-mod photos;
 mod public_api;
 mod working_copy;
 
@@ -31,6 +30,7 @@ use components::local_workspace::LocalWorkspace;
 use components::shared_workspace::SharedWorkspace;
 use components::start_screen::StartScreen;
 use doc_editor::Session;
+use recipe_web::photos::PhotoApp;
 
 /// Online books start empty; the example recipes are only offered for a book in a file.
 const STARTER: Starter<RecipeBook> =
@@ -133,6 +133,7 @@ fn App() -> impl IntoView {
 fn main() {
     console_error_panic_hook::set_once();
     spaces_web::configure(&backen_core::SPACE_APP);
+    recipe_web::photos::configure(PhotoApp { format: &backen_core::storage::photos::PHOTOS, cache: "backen-photos" });
     browser::install_unload_warning();
     leptos::mount::mount_to_body(|| view! { <AppShell><App /></AppShell><LoginGate only_online=true /> });
 }

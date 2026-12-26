@@ -9,8 +9,8 @@ use spaces_web::components::workspace::{offer_space_settings, option_row, sync_n
 
 use super::editor::{BookEditor, download_book_copy, today_signal};
 use crate::book_ctx::BookCtx;
-use crate::photos::PhotoSource;
 use crate::public_api::{PublicRecipes, PublicState};
+use recipe_web::photos::PhotoSource;
 
 #[component]
 fn BackupCopy(label: String, book: RwSignal<RecipeBook>, photos: PhotoSource) -> impl IntoView {

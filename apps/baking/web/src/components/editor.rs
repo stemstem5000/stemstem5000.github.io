@@ -15,7 +15,7 @@ use spaces_web::tabs::{slide_marker, tab_face};
 use super::recipe_list::RecipeList;
 use crate::book_ctx::BookCtx;
 use crate::browser::{local_today, now_iso, scroll_to_top};
-use crate::photos::{PhotoContext, PhotoSource, collect_photos};
+use recipe_web::photos::{PhotoContext, PhotoSource, collect_photos};
 use spaces_web::file_access::download;
 
 #[derive(Clone, Copy, PartialEq, Eq)]

@@ -12,11 +12,10 @@ use crate::recipe_text::{MAX_INGREDIENTS_LENGTH, split_recipe};
 
 pub const MAX_HORIZON_DAYS: i64 = 60;
 pub const MAX_REPEAT_DAYS: i64 = 60;
-/// Photos of the ingredients, and as many of the preparation.
-pub const MAX_PAGE_PHOTOS: usize = 10;
 pub const MAX_RECIPE_LENGTH: usize = 20_000;
 pub const MAX_NOTE_LENGTH: usize = 500;
 
+pub use recipes::photos::MAX_PAGE_PHOTOS;
 pub use spaces_core::{ValidationIssue, is_hex_id, js_length};
 
 /// A valid, normalized plan (ids, names and tags trimmed), or everything that is wrong with it.

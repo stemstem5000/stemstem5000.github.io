@@ -12,7 +12,6 @@ serde_json.workspace = true
 spaces-core.workspace = true
 recipes.workspace = true
 serde_path_to_error = "0.1"
-sha2 = "0.11"
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 
 [dev-dependencies]

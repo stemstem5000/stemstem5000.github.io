@@ -1,0 +1,43 @@
+[package]
+name = "recipe-web"
+description = "Fotos der Rezepte im Browser (Leptos), gemeinsam für Kochen und Backen"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+recipes.workspace = true
+spaces-core.workspace = true
+spaces-web.workspace = true
+serde_json.workspace = true
+leptos = { version = "0.8", features = ["csr"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+base64 = "0.23"
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+
+[dependencies.web-sys]
+version = "0.3"
+features = [
+  "Blob",
+  "BlobPropertyBag",
+  "CanvasRenderingContext2d",
+  "CryptoKey",
+  "Document",
+  "Element",
+  "Event",
+  "EventTarget",
+  "File",
+  "FileList",
+  "HtmlCanvasElement",
+  "HtmlDialogElement",
+  "HtmlElement",
+  "HtmlImageElement",
+  "HtmlInputElement",
+  "ImageBitmap",
+  "MouseEvent",
+  "Url",
+  "Window",
+]

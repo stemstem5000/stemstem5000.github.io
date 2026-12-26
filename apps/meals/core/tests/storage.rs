@@ -8,18 +8,15 @@ use common::{MONDAY, TestCrypto, block_on, test_plan};
 use mahlzeiten_core::storage::crypto::{decrypt_text, new_kdf_params};
 use mahlzeiten_core::storage::encoding::bytes_to_base64;
 use mahlzeiten_core::storage::household::{create_space, load_space, save_space, space_path};
-use mahlzeiten_core::storage::photos::{
-    decrypt_photo, encrypt_photo, photo_path, read_shared_photo, write_shared_photo,
-};
+use mahlzeiten_core::storage::photos::{PHOTOS, content_photo_id, photo_path, public_photo_path};
 use mahlzeiten_core::storage::plan_document::{
     MAX_REVISIONS, Photos, append_revision, create_document, is_changed_elsewhere, latest_revision, parse_document,
     referenced_photo_ids, restore_revision, serialize_document,
 };
 use mahlzeiten_core::storage::public_recipes::key_taken;
 use mahlzeiten_core::storage::public_recipes::{
-    ListedRecipe, RecipeListing, RecipePhotos, content_photo_id, ensure_signing_key, first_public_key, list_recipes,
-    public_files, public_key_path, public_photo_path, publish_recipe, read_public_photo, read_recipe, recipe_path,
-    rename_author, signing_secret_path, withdraw_recipe,
+    ListedRecipe, RecipeListing, RecipePhotos, ensure_signing_key, first_public_key, list_recipes, public_files,
+    public_key_path, publish_recipe, read_recipe, recipe_path, rename_author, signing_secret_path, withdraw_recipe,
 };
 use mahlzeiten_core::storage::{Crypto, DataStore, Error, KdfParams, MemoryStore, RemoteFile};
 use mahlzeiten_core::{
@@ -126,28 +123,28 @@ fn photos_in_the_local_file_reject_anything_that_is_not_an_image() {
 fn shared_photos_are_stored_encrypted_and_read_back() {
     let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
     let key = photo_key(&crypto);
-    let id = block_on(write_shared_photo(&store, &crypto, &key, ID, PHOTO)).unwrap();
+    let id = block_on(PHOTOS.write(&store, &crypto, &key, ID, PHOTO)).unwrap();
     let text = read(&store, &photo_path(ID, &id)).text;
     assert!(!text.contains("/9j/"));
     let start =
         format!(r#"{{"format":"meal-plan-photo","formatVersion":1,"householdId":"{ID}","photoId":"{id}","cipher""#);
     assert!(text.starts_with(&start) && text.ends_with("}\n"), "{text}");
-    assert_eq!(block_on(read_shared_photo(&store, &crypto, &key, ID, &id)).unwrap().as_deref(), Some(PHOTO));
-    assert_eq!(block_on(read_shared_photo(&store, &crypto, &key, ID, "bbbbbbbbbbbbbbbb")).unwrap(), None);
+    assert_eq!(block_on(PHOTOS.read(&store, &crypto, &key, ID, &id)).unwrap().as_deref(), Some(PHOTO));
+    assert_eq!(block_on(PHOTOS.read(&store, &crypto, &key, ID, "bbbbbbbbbbbbbbbb")).unwrap(), None);
 }
 
 #[test]
 fn shared_photos_do_not_open_with_another_key_or_under_another_id() {
     let crypto = TestCrypto::new();
     let key = photo_key(&crypto);
-    let text = block_on(encrypt_photo(&crypto, &key, ID, PHOTO_ID, PHOTO)).unwrap();
+    let text = block_on(PHOTOS.encrypt(&crypto, &key, ID, PHOTO_ID, PHOTO)).unwrap();
     let other_key = photo_key(&crypto);
-    assert_eq!(block_on(decrypt_photo(&crypto, &other_key, ID, PHOTO_ID, &text)).unwrap_err(), Error::Decryption);
+    assert_eq!(block_on(PHOTOS.decrypt(&crypto, &other_key, ID, PHOTO_ID, &text)).unwrap_err(), Error::Decryption);
     let other = "bbbbbbbbbbbbbbbb";
-    assert!(matches!(block_on(decrypt_photo(&crypto, &key, ID, other, &text)), Err(Error::InvalidContent(_))));
+    assert!(matches!(block_on(PHOTOS.decrypt(&crypto, &key, ID, other, &text)), Err(Error::InvalidContent(_))));
     let swapped = text.replace(&format!("\"photoId\":\"{PHOTO_ID}\""), &format!("\"photoId\":\"{other}\""));
     assert_ne!(swapped, text);
-    assert_eq!(block_on(decrypt_photo(&crypto, &key, ID, other, &swapped)).unwrap_err(), Error::Decryption);
+    assert_eq!(block_on(PHOTOS.decrypt(&crypto, &key, ID, other, &swapped)).unwrap_err(), Error::Decryption);
 }
 
 // Plan document
@@ -297,7 +294,7 @@ fn published_recipes_are_listed_for_all_households_and_can_be_imported() {
         )
     );
     assert_eq!(
-        block_on(read_public_photo(&store, recipe.photo_id.as_deref().unwrap())).unwrap().as_deref(),
+        block_on(PHOTOS.read_public(&store, recipe.photo_id.as_deref().unwrap())).unwrap().as_deref(),
         Some(PHOTO)
     );
 
@@ -479,8 +476,8 @@ fn public_photos_must_match_their_id() {
     let photo_id = listed.public.recipe.photo_id.unwrap();
     let path = public_photo_path(&photo_id);
     overwrite(&store, &path, &read(&store, &path).text.replace(PHOTO, "data:image/jpeg;base64,/9j/4AAQSkZJRgAA"));
-    assert!(matches!(block_on(read_public_photo(&store, &photo_id)), Err(Error::InvalidContent(_))));
-    assert_eq!(block_on(read_public_photo(&store, "0000000000000000")).unwrap(), None);
+    assert!(matches!(block_on(PHOTOS.read_public(&store, &photo_id)), Err(Error::InvalidContent(_))));
+    assert_eq!(block_on(PHOTOS.read_public(&store, "0000000000000000")).unwrap(), None);
 }
 
 // Publishing
@@ -599,7 +596,7 @@ fn photos_of_pages_are_published_and_signed() {
     let shared = block_on(list_all(&store, &crypto, &keys)).unwrap().recipes[0].public.recipe.clone();
     assert_eq!(shared.ingredient_photos, [content_photo_id(PHOTO)]);
     assert_eq!(shared.recipe_photos, [content_photo_id(page), content_photo_id(PHOTO)]);
-    assert_eq!(block_on(read_public_photo(&store, &shared.recipe_photos[0])).unwrap().as_deref(), Some(page));
+    assert_eq!(block_on(PHOTOS.read_public(&store, &shared.recipe_photos[0])).unwrap().as_deref(), Some(page));
 
     // The own ids are remembered, so only a new photo counts as a change.
     meal.published = Some(Publication {

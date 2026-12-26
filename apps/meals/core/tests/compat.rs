@@ -7,11 +7,9 @@ use common::{MONDAY, TestCrypto, block_on, large_plan, test_plan};
 use mahlzeiten_core::storage::crypto::{PublicJwk, decrypt_text};
 use mahlzeiten_core::storage::household::SpaceFile;
 use mahlzeiten_core::storage::household::{SpaceContent, decrypt_space, encrypt_space, serialize_space_file};
-use mahlzeiten_core::storage::photos::decrypt_photo;
+use mahlzeiten_core::storage::photos::{PHOTOS, content_photo_id, public_photo_path};
 use mahlzeiten_core::storage::plan_document::{export_plan, parse_document, serialize_document};
-use mahlzeiten_core::storage::public_recipes::{
-    content_photo_id, parse_key_file, public_photo_path, read_public_photo, verify_recipe,
-};
+use mahlzeiten_core::storage::public_recipes::{parse_key_file, verify_recipe};
 use mahlzeiten_core::storage::{Crypto, DataStore, Error, MemoryStore};
 use mahlzeiten_core::{MealPlan, create_example_plan, suggest_plan};
 use serde_json::Value;
@@ -89,7 +87,7 @@ fn shared_photos_open() {
     let crypto = TestCrypto::new();
     let file = parse_household_file(&fixture("household.json"), ID).unwrap();
     let key = block_on(crypto.derive_key("geheim", &file.kdf)).unwrap();
-    let photo = block_on(decrypt_photo(&crypto, &key, ID, "aaaaaaaaaaaaaaaa", &fixture("photo.json"))).unwrap();
+    let photo = block_on(PHOTOS.decrypt(&crypto, &key, ID, "aaaaaaaaaaaaaaaa", &fixture("photo.json"))).unwrap();
     assert_eq!(photo, PHOTO);
 }
 
@@ -109,7 +107,7 @@ fn published_recipes_and_their_photos_are_accepted() {
     assert_eq!(content_photo_id(PHOTO), photo_id);
     let store = MemoryStore::new();
     block_on(store.write(&public_photo_path(&photo_id), &fixture("public-photo.json"), None, "")).unwrap();
-    assert_eq!(block_on(read_public_photo(&store, &photo_id)).unwrap().as_deref(), Some(PHOTO));
+    assert_eq!(block_on(PHOTOS.read_public(&store, &photo_id)).unwrap().as_deref(), Some(PHOTO));
 }
 
 #[test]

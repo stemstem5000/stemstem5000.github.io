@@ -10,8 +10,9 @@ use mahlzeiten_core::recipe_text::{
 use mahlzeiten_core::{CATEGORIES, Category, Meal, MealPlan, MealStatus};
 use wasm_bindgen::JsCast;
 
-use super::page_photos::PagePhotos;
-use crate::photos::{PhotoContext, PhotoState, photo_state};
+pub use recipe_web::page_photos::CloseButton;
+use recipe_web::page_photos::PagePhotos;
+use recipe_web::photos::{PhotoContext, PhotoState, photo_state};
 
 /// «zuletzt vor 3 Tagen · geplant Fr 18.12.»
 pub fn status_text(status: Option<&MealStatus>) -> String {
@@ -163,19 +164,6 @@ pub fn MealPhoto(
             {content}
             {children.map(|c| c())}
         </span>
-    }
-}
-
-/// The ✕ in the upper right corner of a dialog; `plain` where no photo is behind it.
-#[component]
-pub fn CloseButton(
-    label: &'static str,
-    #[prop(optional)] plain: bool,
-    #[prop(into)] on_close: Callback<()>,
-) -> impl IntoView {
-    view! {
-        <button type="button" class="modal__close" class:modal__close--plain=plain aria-label=label
-            on:click=move |_| on_close.run(())>"✕"</button>
     }
 }
 

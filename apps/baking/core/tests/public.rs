@@ -3,10 +3,10 @@
 use std::collections::HashMap;
 
 use backen_core::storage::crypto::new_kdf_params;
+use backen_core::storage::photos::{PHOTOS, content_photo_id};
 use backen_core::storage::public::{
-    ListedRecipe, RecipeListing, RecipePhotos, content_photo_id, ensure_signing_key, first_public_key, key_taken,
-    list_recipes, public_files, public_key_path, publish_recipe, read_public_photo, read_recipe, recipe_path,
-    rename_author, withdraw_recipe,
+    ListedRecipe, RecipeListing, RecipePhotos, ensure_signing_key, first_public_key, key_taken, list_recipes,
+    public_files, public_key_path, publish_recipe, read_recipe, recipe_path, rename_author, withdraw_recipe,
 };
 use backen_core::storage::{Crypto, DataStore};
 use backen_core::{
@@ -108,7 +108,7 @@ fn published_recipes_are_listed_and_can_be_taken_over() {
         )
     );
     assert_eq!(
-        block_on(read_public_photo(&store, shared.photo_id.as_deref().unwrap())).unwrap().as_deref(),
+        block_on(PHOTOS.read_public(&store, shared.photo_id.as_deref().unwrap())).unwrap().as_deref(),
         Some(PHOTO)
     );
 
@@ -275,7 +275,7 @@ fn photos_of_pages_are_published_and_signed() {
     let shared = block_on(list_all(&store, &crypto, &keys)).unwrap().recipes[0].public.recipe.clone();
     assert_eq!(shared.ingredient_photos, [content_photo_id(PHOTO)]);
     assert_eq!(shared.recipe_photos, [content_photo_id(page), content_photo_id(PHOTO)]);
-    assert_eq!(block_on(read_public_photo(&store, &shared.recipe_photos[0])).unwrap().as_deref(), Some(page));
+    assert_eq!(block_on(PHOTOS.read_public(&store, &shared.recipe_photos[0])).unwrap().as_deref(), Some(page));
 
     // The own ids are remembered, so only a new photo counts as a change.
     meal.published = Some(Publication {

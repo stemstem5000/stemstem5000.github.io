@@ -11,12 +11,11 @@ use crate::recipe_text::MAX_INGREDIENTS_LENGTH;
 
 pub const MAX_NAME_LENGTH: usize = 100;
 pub const MAX_SHORT_LENGTH: usize = 120;
-/// Photos of the ingredients, and as many of the preparation.
-pub const MAX_PAGE_PHOTOS: usize = 10;
 pub const MAX_RECIPE_LENGTH: usize = 20_000;
 pub const MAX_NOTE_LENGTH: usize = 1_000;
 pub const MAX_RECIPES: usize = 2_000;
 
+pub use recipes::photos::MAX_PAGE_PHOTOS;
 pub use spaces_core::{ValidationIssue, is_hex_id, js_length};
 
 /// A valid, normalized book (ids, names and tags trimmed), or everything that is wrong with it.
