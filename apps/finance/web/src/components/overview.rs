@@ -1,6 +1,7 @@
 //! Read-only views of the figures: pension status, KPI tiles, per-asset table, checks,
 //! projection table and returns.
 
+use finanzapp_core::capital_tax::PayoutTax;
 use finanzapp_core::summary::AssetSummary;
 use finanzapp_core::{
     Asset, CheckKind, CheckResult, Performance, PerformanceSummary, PlanSummary, Projection, RowKind, YearGrowth,
@@ -39,6 +40,27 @@ pub fn coverage_bar(state: f64, own: f64, required: f64) -> impl IntoView {
 /// A part as a share of the need, like the headline's «gedeckt»: the parts add up to it.
 pub fn need_share(part: f64, need: f64) -> impl IntoView {
     view! { <span class="pension__share">{format!(" · {:.0}% des Bedarfs", (part / need * 100.0).floor())}</span> }
+}
+
+/// What the tax takes when the pillar 3a is drawn, and what drawing it over some years would save.
+pub fn payout_tax_line(tax: Option<PayoutTax>, retired: bool) -> Option<impl IntoView> {
+    tax.filter(|t| t.tax >= 0.5).map(|t| {
+        view! {
+            <p class="muted pension__detail">
+                {if retired { "Deine Säule 3a: Beim Bezug von " } else { "Säule 3a: Beim Bezug von " }} {format_chf(t.capital)}
+                {(t.years > 1).then(|| format!(" über {} Jahre", t.years))}
+                " gehen rund " <strong>{format_chf(t.tax)}</strong> " Steuern weg (" {format_percent((t.tax / t.capital * 1000.0).round() / 1000.0)}
+                "). Das ist schon abgezogen."
+                <Info about="Steuer beim Bezug der Säule 3a">
+                    "Die Säule 3a wird beim Auszahlen einmal besteuert, getrennt vom Einkommen und tiefer. Je mehr du im selben Jahr "
+                    "beziehst, desto höher ist der Satz. Mit mehreren 3a-Konten kannst du jedes Jahr eines beziehen. "
+                    "Kanton und Anzahl Jahre wählst du unter «Plan». Die App rechnet mit den Steuern 2026 im Hauptort des Kantons, "
+                    "für Alleinstehende ohne Kirchensteuer; ohne Kanton mit dem Durchschnitt aller Kantone. Bei Ehepaaren zählen die "
+                    "Bezüge beider im selben Jahr meist zusammen, ebenso Kapital aus der Pensionskasse. Quelle: Steuerrechner des Bundes."
+                </Info>
+            </p>
+        }
+    })
 }
 
 /// The answer to «reicht es?» first: whether the pension gap is closed, how much of the
@@ -172,6 +194,7 @@ pub fn PensionStatus(summary: PlanSummary, retirement_year: i32, target_replacem
                 })}
             </ul>
             {bridge}
+            {payout_tax_line(p.payout_tax, false)}
             {next}
         </section>
     }

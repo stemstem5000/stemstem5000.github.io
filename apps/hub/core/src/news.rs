@@ -17,6 +17,14 @@ pub const NEWS: &[News] = &[
     News {
         date: "2026-12-26",
         app: "Finanzen",
+        title: "Steuer beim Bezug der Säule 3a",
+        text: "Beim Auszahlen der Säule 3a werden Steuern fällig. Die App zieht sie jetzt ab, dein Ergebnis kann deshalb etwas \
+               tiefer sein. Unter «Plan» wählst du deinen Kanton und siehst, wie viel du sparst, wenn du über mehrere Jahre \
+               beziehst.",
+    },
+    News {
+        date: "2026-12-26",
+        app: "Finanzen",
         title: "Früher in Pension, richtig gerechnet",
         text: "Hörst du vor 65 auf, zählt die AHV jetzt erst ab 65, und die geschätzte PK-Rente ist tiefer. Die Übersicht zeigt, \
                wie viel Vermögen du für die Jahre bis dahin brauchst. Dein Ergebnis kann deshalb tiefer sein als vorher.",

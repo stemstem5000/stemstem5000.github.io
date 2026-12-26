@@ -1,6 +1,7 @@
 //! Key figures of a plan: wealth, pension, savings and per-asset shares.
 
 use crate::bridge::{Bridge, Income};
+use crate::capital_tax::PayoutTax;
 use crate::math::{growth_factor, safe_divide, sum};
 use crate::pensions::{Pensions, average_monthly_salary};
 use crate::plan::{Asset, AssetCategory, FinancialPlan};
@@ -45,6 +46,8 @@ pub struct PensionSummary {
     pub pensions: Pensions,
     pub total_monthly: f64,
     pub required_monthly: f64,
+    /// The tax on drawing the pillar 3a at retirement; `own_monthly` is what is left after it.
+    pub payout_tax: Option<PayoutTax>,
     /// With retirement before 65: what replaces the pensions until all are paid. If it is
     /// more than the wealth, `total_monthly` is less than the pensions, for the years until then.
     pub bridge: Option<Bridge>,
@@ -105,6 +108,10 @@ pub fn summarize_plan(plan: &FinancialPlan, projection: &Projection) -> PlanSumm
     // Cash stays a reserve in retirement too and pays no pension.
     let retirement_capital_real =
         (at_retirement_nominal - final_row.cash) / growth_factor(a.inflation, years_until_retirement);
+    let pillar3a_nominal =
+        sum(assets.iter().filter(|x| x.category == AssetCategory::Pillar3a).map(|x| final_row.balances[&x.id]));
+    let payout_tax = PayoutTax::of(a, pillar3a_nominal / growth_factor(a.inflation, years_until_retirement));
+    let retirement_capital_real = retirement_capital_real - payout_tax.map_or(0.0, |t| t.tax);
     let pensions = Pensions::of(a);
     let state_monthly = pensions.average_monthly();
     // The need is a share of the salary averaged over the year, so a 13th month's salary counts.
@@ -144,6 +151,7 @@ pub fn summarize_plan(plan: &FinancialPlan, projection: &Projection) -> PlanSumm
             own_monthly,
             state_monthly,
             total_annual: total_monthly * 12.0,
+            payout_tax,
             bridge: income.bridge(retirement_capital_real),
             pensions,
             total_monthly,

@@ -10,6 +10,7 @@
 //!   pensions, so it loses purchasing power.
 //! - Before 65 the AHV may be still to come (`ahv_starts_later`). The need stays the same,
 //!   so the assets pay more until then.
+//! - What is still in the pillar 3a counts without the tax on drawing it.
 //! - What the pensions do not cover is taken from the assets, in proportion to their
 //!   balances and at the start of the year (cautious: that money earns no return).
 //! - Pensions beyond the need count as spent; they do not add to the wealth.
@@ -18,6 +19,7 @@
 //! The current year only takes the months still to come and, like the projection
 //! before retirement, adds no return.
 
+use crate::capital_tax::{PayoutTax, payout_tax_today};
 use crate::math::{growth_factor, safe_divide, sum};
 use crate::pensions::{AHV_PAYMENTS_PER_YEAR, PENSION_FUND_PAYMENTS_PER_YEAR};
 use crate::plan::{Amounts, Asset, AssetCategory, Assumptions, CalendarDate, FinancialPlan, Phase};
@@ -98,14 +100,21 @@ pub struct Drawdown {
     /// The most that can be taken from the assets per month without the wealth shrinking
     /// until `until_age`; None if it shrinks even without taking anything.
     pub keeping_withdrawal: Option<f64>,
-    /// Wealth that is available for spending today (without a cash reserve).
+    /// Wealth that is available for spending today (without a cash reserve and `payout_tax`).
     pub available: f64,
+    /// The tax on what is still in the pillar 3a.
+    pub payout_tax: Option<PayoutTax>,
 }
 
 impl Drawdown {
     /// The most that can be taken from the assets per month so that it lasts until `until_age`.
     pub fn max_withdrawal(&self) -> f64 {
         (self.max_monthly - self.pensions_monthly).max(0.0)
+    }
+
+    /// The cash of `wealth` that stays as a reserve.
+    pub fn reserve(&self, wealth: f64) -> f64 {
+        wealth - self.available - self.payout_tax.map_or(0.0, |t| t.tax)
     }
 
     /// Nothing to take from and nothing to be taken: there is no wealth that could run out.
@@ -282,11 +291,16 @@ pub(crate) fn draw_down_with(plan: &FinancialPlan, as_of: CalendarDate, loss: Lo
         months: f64::from(remaining_contribution_months(as_of, current_year)),
         years: (birth_year + until_age - current_year).max(0),
     };
+    let payout_tax = payout_tax_today(plan);
+    let after_tax = |x: &Asset| match (x.category, payout_tax) {
+        (AssetCategory::Pillar3a, Some(tax)) => x.balance * tax.share_left(),
+        _ => x.balance,
+    };
     let pots: Vec<Pot> = plan
         .assets
         .iter()
         .map(|x| Pot {
-            balance: x.balance,
+            balance: after_tax(x),
             rate: x.expected_return,
             first_rate: loss(x).map_or(x.expected_return, |loss| -loss),
             spendable: is_spendable(x),
@@ -386,5 +400,6 @@ pub(crate) fn draw_down_with(plan: &FinancialPlan, as_of: CalendarDate, loss: Lo
         max_monthly,
         keeping_withdrawal,
         available,
+        payout_tax,
     })
 }

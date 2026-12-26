@@ -5,7 +5,7 @@ use finanzapp_core::{Asset, Drawdown, OLDEST_AGE, PlanSummary, Scenario, RowKind
 use leptos::prelude::*;
 
 use super::info::Info;
-use super::overview::{StatusIcon, mix_bar};
+use super::overview::{StatusIcon, mix_bar, payout_tax_line};
 use super::wealth_chart::asset_color;
 use crate::browser::{format_amount, format_chf, format_percent, format_whole_percent, today};
 use crate::draft::PlanDraft;
@@ -64,7 +64,8 @@ fn advice(d: &Drawdown) -> impl IntoView + use<> {
 #[component]
 pub fn DrawdownStatus(drawdown: Drawdown, wealth: f64) -> impl IntoView {
     let d = drawdown;
-    let reserve = wealth - d.available;
+    let reserve = d.reserve(wealth);
+    let tax = payout_tax_line(d.payout_tax, true);
     let need = d.need_monthly;
     if need <= 0.0 {
         return view! {
@@ -116,7 +117,7 @@ pub fn DrawdownStatus(drawdown: Drawdown, wealth: f64) -> impl IntoView {
                         "Die 13. AHV-Rente ist auf die Monate verteilt. Die AHV steigt mit der Inflation. Die PK-Rente bleibt "
                         "gleich hoch und verliert jedes Jahr an Kaufkraft"
                         {if d.withdrawal_stays_same { ". " } else { "; das gleicht die Entnahme aus. " }}
-                        "Steuern sind nicht eingerechnet."
+                        "Einkommens- und Vermögenssteuern sind nicht eingerechnet."
                     </Info>
                 </li>
                 <li>
@@ -135,6 +136,7 @@ pub fn DrawdownStatus(drawdown: Drawdown, wealth: f64) -> impl IntoView {
                     {if d.withdrawal_stays_same { "." } else { ". Dann nimmst du entsprechend weniger aus dem Vermögen." }}
                 </p>
             })}
+            {tax}
             {(reserve > 0.5).then(|| view! {
                 <p class="muted pension__detail">
                     "Deine Liquidität von " {format_chf(reserve)} " bleibt als Reserve stehen und ist nicht eingerechnet."
@@ -192,7 +194,7 @@ pub fn DrawdownKpis(drawdown: Drawdown, wealth: f64) -> impl IntoView {
             format!("Vermögen mit {}", d.until_age),
             format_chf(d.rows.last().map_or(0.0, |r| r.total_real)),
             match halfway {
-                _ if d.runs_out.is_some() && wealth - d.available > 0.5 => {
+                _ if d.runs_out.is_some() && d.reserve(wealth) > 0.5 => {
                     "in heutiger Kaufkraft, nur noch die Reserve".to_owned()
                 }
                 Some(value) => format!("in heutiger Kaufkraft · mit 85: {}", format_chf(value)),

@@ -3,12 +3,13 @@
 //! Lists are keyed by asset id and year, so typing never re-creates an input
 //! (and the cursor stays where it is).
 
+use finanzapp_core::capital_tax::{CANTONS, PAYOUT_YEARS};
 use finanzapp_core::drawdown::ahv_to_come;
 use finanzapp_core::pensions::{estimated_ahv_monthly, estimated_pension_fund_monthly};
 use finanzapp_core::{
     Asset, AssetCategory, AssumptionField, Assumptions, DEFAULT_INFLATION, DEFAULT_PLAN_UNTIL_AGE,
     DEFAULT_RETIREMENT_AGE, DEFAULT_TARGET_REPLACEMENT_RATE, DEFAULT_WITHDRAWAL_RATE, EMERGENCY_FUND_NAME,
-    FinancialPlan, Risk, add_asset, add_past_year, asset_mut, emergency_fund_id, need_monthly, next_past_year,
+    FinancialPlan, Risk, add_asset, add_past_year, asset_mut, emergency_fund_id, evaluate_plan, need_monthly, next_past_year,
     remove_asset, remove_snapshot, resume_work, set_birth_year, set_retirement_year, set_snapshot_balance,
     set_snapshot_contribution, withdrawal_monthly,
 };
@@ -141,6 +142,66 @@ const CAREER_GAPS_INFO: &str = "Zum Beispiel Jahre im Ausland, Studium ohne AHV-
 
 pub(super) const WITHOUT_PENSION_FUND_LABEL: &str = "Ich bin selbständig ohne Pensionskasse";
 pub(super) const WITHOUT_PENSION_FUND_INFO: &str = "Dann darfst du mehr in die Säule 3a einzahlen: 20 % deines Erwerbseinkommens bis zu einem Höchstbetrag. Eine PK-Rente schätzt die App dann nicht. Trag als Nettolohn dein Einkommen nach Abzug der AHV-Beiträge ein. Bist du selbständig und in einer Pensionskasse, lass das Kästchen leer.";
+
+/// Where and over how many years the pillar 3a is drawn; only for plans with one.
+#[component]
+fn PayoutTaxInputs(editor: PlanDraft) -> impl IntoView {
+    let draft = editor.draft;
+    let has_pillar3a = Memo::new(move |_| draft.with(|p| p.assets.iter().any(|x| x.category == AssetCategory::Pillar3a)));
+    let years = move || draft.with(|p| p.assumptions.pillar3a_payout_years());
+    let canton = move || draft.with(|p| p.assumptions.canton().map(|c| c.key));
+    // What the chosen years save against drawing all at once, or what three years would.
+    let saving = move || {
+        let pension = evaluate_plan(&draft.get(), today());
+        let tax = pension.drawdown.map_or(pension.summary.pension.payout_tax, |d| d.payout_tax)?;
+        let a = draft.with(|p| p.assumptions.clone());
+        let (saved, text) = if tax.years == 1 {
+            (tax.saved_over(&a, 3), "Über 3 Jahre verteilt zahlst du")
+        } else {
+            (-tax.saved_over(&a, 1), "Verglichen mit einem einzigen Jahr zahlst du")
+        };
+        (saved >= 1.0).then(|| format!("{text} rund {} weniger Steuern.", format_chf(saved)))
+    };
+    view! {
+        <Show when=move || has_pillar3a.get()>
+            <fieldset class="form-group">
+                <legend>"Steuer auf die Säule 3a"</legend>
+                <label class="field">
+                    <span class="field__label">"Kanton"</span>
+                    <select data-path="assumptions.canton" on:change=move |ev| {
+                        let key = event_target_value(&ev);
+                        draft.update(|p| p.assumptions.canton = (!key.is_empty()).then_some(key));
+                    }>
+                        <option value="" prop:selected=move || canton().is_none()>"Durchschnitt aller Kantone"</option>
+                        {CANTONS.iter().map(|c| view! {
+                            <option value=c.key prop:selected=move || canton() == Some(c.key)>{c.name}</option>
+                        }).collect_view()}
+                    </select>
+                </label>
+                <div class="field">
+                    <span class="field__label">
+                        "Bezug verteilt auf"
+                        <Info about="Bezug verteilt auf">
+                            "Ein 3a-Konto kannst du nur als Ganzes beziehen. Für 3 Jahre brauchst du also 3 Konten. Beziehen kannst du "
+                            "sie ab 60, arbeitest du weiter, bis höchstens 70. Die App rechnet mit gleich grossen Teilen."
+                        </Info>
+                    </span>
+                    <select aria-label="Bezug verteilt auf" data-path="assumptions.pillar3aPayoutYears" on:change=move |ev| {
+                        let years = event_target_value(&ev).parse::<f64>().ok().filter(|years| *years > 1.0);
+                        draft.update(|p| p.assumptions.pillar3a_payout_years = years);
+                    }>
+                        {PAYOUT_YEARS.map(|n| view! {
+                            <option value=n.to_string() prop:selected=move || years() == n>
+                                {if n == 1 { "1 Jahr (alles auf einmal)".to_owned() } else { format!("{n} Jahre") }}
+                            </option>
+                        }).collect_view()}
+                    </select>
+                    {move || saving().map(|text| view! { <span class="field__hint">{text}</span> })}
+                </div>
+            </fieldset>
+        </Show>
+    }
+}
 
 /// AHV and PK per month; an empty field uses the estimate shown in it.
 #[component]
@@ -330,6 +391,7 @@ fn RetiredAssumptions(editor: PlanDraft) -> impl IntoView {
                         "Bis zu diesem Alter gehen die Diagramme und Vergleiche. Schrumpft dein Vermögen, sollte es mindestens so lange reichen.",
                         Some(DEFAULT_PLAN_UNTIL_AGE.to_string()), |a| a.plan_until_age, |a, v| a.plan_until_age = v)}
                 </fieldset>
+                <PayoutTaxInputs editor />
         </div>
     }
 }
@@ -344,7 +406,7 @@ fn pension_text(entered: Option<f64>, estimate: f64, retired: bool) -> String {
 }
 
 /// The assumptions as text, label and value, for the phase the plan is in.
-fn assumption_facts(a: &Assumptions) -> Vec<(&'static str, String)> {
+fn assumption_facts(a: &Assumptions, has_pillar3a: bool) -> Vec<(&'static str, String)> {
     let amount = |v: Option<f64>| v.filter(|v| v.is_finite()).map_or_else(|| "–".to_owned(), format_chf);
     let year = |v: f64| if v.is_finite() { v.to_string() } else { "–".to_owned() };
     let retired = a.is_retired();
@@ -381,6 +443,12 @@ fn assumption_facts(a: &Assumptions) -> Vec<(&'static str, String)> {
         facts.push((AssumptionField::WithdrawalRate.label(), rate_text(a.withdrawal_rate)));
     }
     facts.push((AssumptionField::Inflation.label(), rate_text(a.inflation)));
+    if has_pillar3a {
+        let canton = a.canton().map_or("Durchschnitt aller Kantone", |c| c.name);
+        facts.push(("Kanton (Steuer auf die 3a)", canton.to_owned()));
+        let years = a.pillar3a_payout_years();
+        facts.push(("Bezug der Säule 3a", if years == 1 { "auf einmal".to_owned() } else { format!("über {years} Jahre") }));
+    }
     facts
 }
 
@@ -398,7 +466,9 @@ fn AssumptionsSection(editor: PlanDraft) -> impl IntoView {
         </div>
         <Show when=move || editing.get() fallback=move || view! {
             <dl class="facts">
-                {move || editor.draft.with(|p| assumption_facts(&p.assumptions)).into_iter().map(|(label, value)| view! {
+                {move || editor.draft.with(|p| {
+                    assumption_facts(&p.assumptions, p.assets.iter().any(|x| x.category == AssetCategory::Pillar3a))
+                }).into_iter().map(|(label, value)| view! {
                     <div><dt>{label}</dt><dd>{value}</dd></div>
                 }).collect_view()}
             </dl>
@@ -435,6 +505,7 @@ fn WorkingAssumptions(editor: PlanDraft) -> impl IntoView {
                     <RetirementYearInput editor />
                     {PENSION_INPUTS.iter().map(|f| assumption_field(editor, f)).collect_view()}
                 </fieldset>
+                <PayoutTaxInputs editor />
                 <CalculationSettings editor />
         </div>
     }

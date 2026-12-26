@@ -9,6 +9,7 @@ use std::collections::HashSet;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
+use crate::capital_tax::PAYOUT_YEARS;
 use crate::emergency_fund::with_emergency_fund;
 use crate::plan::{AssumptionField, FinancialPlan};
 
@@ -187,6 +188,18 @@ pub(crate) fn check_plan(plan: &FinancialPlan, prefix: &str, issues: &mut Issues
     if let Some(age) = a.plan_until_age {
         issues.number(at("assumptions.planUntilAge"), age, &UNTIL_AGE);
     }
+    if a.canton.is_some() && a.canton().is_none() {
+        issues.add(at("assumptions.canton"), "Unbekannter Kanton");
+    }
+    if let Some(years) = a.pillar3a_payout_years {
+        let range = Range {
+            min: f64::from(*PAYOUT_YEARS.start()),
+            max: f64::from(*PAYOUT_YEARS.end()),
+            integer: true,
+            unit: Unit::Plain,
+        };
+        issues.number(at("assumptions.pillar3aPayoutYears"), years, &range);
+    }
     issues.number(at("assumptions.targetReplacementRate"), a.target_replacement_rate, &SHARE);
 
     for (i, (asset, out)) in plan.assets.iter().zip(normalized.assets.iter_mut()).enumerate() {
@@ -292,6 +305,8 @@ pub fn describe_path(plan: &FinancialPlan, path: &str) -> String {
         }
     };
     let described = match parts.as_slice() {
+        ["assumptions", "canton"] => Some("Kanton".to_owned()),
+        ["assumptions", "pillar3aPayoutYears"] => Some("Bezug der Säule 3a".to_owned()),
         ["assumptions", "ahvMonthly"] => Some("AHV-Rente / Monat".to_owned()),
         ["assumptions", "birthYear"] => Some("Geburtsjahr".to_owned()),
         ["assumptions", "monthlyWithdrawal"] => Some("Entnahme / Monat".to_owned()),

@@ -48,6 +48,8 @@ pub fn test_plan() -> FinancialPlan {
             monthly_withdrawal: None,
             withdrawal_stays_same: false,
             ahv_starts_later: false,
+            canton: None,
+            pillar3a_payout_years: None,
             monthly_need: None,
             plan_until_age: None,
         },

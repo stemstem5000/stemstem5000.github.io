@@ -4,6 +4,7 @@
 //! Numbers the user types in a form are `f64`, like in the JSON file: while
 //! typing, a field may hold a fraction or NaN, and validation rejects it.
 
+use crate::capital_tax::Canton;
 use crate::yearly_limits::limits_of;
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
@@ -292,6 +293,12 @@ pub struct Assumptions {
     /// [`Assumptions::ahv_start_year`]. Only in files where it is on.
     #[serde(default, skip_serializing_if = "is_no")]
     pub ahv_starts_later: bool,
+    /// Where the pillar 3a is taxed when it is drawn, e.g. `ZH`; None: the average of all cantons.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub canton: Option<String>,
+    /// Over how many years the pillar 3a is drawn, one account a year; None: all at once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pillar3a_payout_years: Option<f64>,
     /// In retirement, only in plans from when the need was entered instead of the
     /// withdrawal: spending per month in today's money, averaged over the year.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -313,6 +320,14 @@ impl Assumptions {
 
     pub fn retirement_year(&self) -> i32 {
         self.retirement_year as i32
+    }
+
+    pub fn canton(&self) -> Option<&'static Canton> {
+        self.canton.as_deref().and_then(Canton::from_key)
+    }
+
+    pub fn pillar3a_payout_years(&self) -> i32 {
+        self.pillar3a_payout_years.map_or(1, |years| years as i32).max(1)
     }
 
     /// The age in the first year of retirement; None without a birth year.
