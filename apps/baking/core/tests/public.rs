@@ -99,6 +99,14 @@ fn published_recipes_are_listed_and_can_be_taken_over() {
     );
     assert_eq!(shared.ingredients, recipe.ingredients);
     assert_eq!(shared.photo_id, Some(content_photo_id(PHOTO)));
+    let public = read(&store, &format!("public/photos/{}.json", content_photo_id(PHOTO))).text;
+    let id = content_photo_id(PHOTO);
+    assert_eq!(
+        public,
+        format!(
+            "{{\"format\":\"baking-public-photo\",\"formatVersion\":1,\"photoId\":\"{id}\",\"dataUrl\":\"{PHOTO}\"}}\n"
+        )
+    );
     assert_eq!(
         block_on(read_public_photo(&store, shared.photo_id.as_deref().unwrap())).unwrap().as_deref(),
         Some(PHOTO)

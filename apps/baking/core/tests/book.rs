@@ -164,6 +164,9 @@ fn online_photos_are_stored_encrypted() {
     let id = block_on(write_shared_photo(&store, &crypto, &key, SPACE_ID, PHOTO)).unwrap();
     let file = block_on(store.read(&photo_path(SPACE_ID, &id))).unwrap().unwrap();
     assert!(!file.text.contains("/9j/"));
+    let start =
+        format!(r#"{{"format":"baking-photo","formatVersion":1,"spaceId":"{SPACE_ID}","photoId":"{id}","cipher""#);
+    assert!(file.text.starts_with(&start) && file.text.ends_with("}\n"), "{}", file.text);
     assert_eq!(block_on(read_shared_photo(&store, &crypto, &key, SPACE_ID, &id)).unwrap().as_deref(), Some(PHOTO));
 }
 

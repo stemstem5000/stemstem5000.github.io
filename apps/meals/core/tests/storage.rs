@@ -127,7 +127,11 @@ fn shared_photos_are_stored_encrypted_and_read_back() {
     let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
     let key = photo_key(&crypto);
     let id = block_on(write_shared_photo(&store, &crypto, &key, ID, PHOTO)).unwrap();
-    assert!(!read(&store, &photo_path(ID, &id)).text.contains("/9j/"));
+    let text = read(&store, &photo_path(ID, &id)).text;
+    assert!(!text.contains("/9j/"));
+    let start =
+        format!(r#"{{"format":"meal-plan-photo","formatVersion":1,"householdId":"{ID}","photoId":"{id}","cipher""#);
+    assert!(text.starts_with(&start) && text.ends_with("}\n"), "{text}");
     assert_eq!(block_on(read_shared_photo(&store, &crypto, &key, ID, &id)).unwrap().as_deref(), Some(PHOTO));
     assert_eq!(block_on(read_shared_photo(&store, &crypto, &key, ID, "bbbbbbbbbbbbbbbb")).unwrap(), None);
 }
@@ -284,6 +288,14 @@ fn published_recipes_are_listed_for_all_households_and_can_be_imported() {
         (A, meal.name.as_str(), meal.effort, &meal.tags, meal.recipe.as_str())
     );
     assert_eq!(recipe.photo_id, Some(content_photo_id(PHOTO)));
+    let public = read(&store, &format!("public/photos/{}.json", content_photo_id(PHOTO))).text;
+    let id = content_photo_id(PHOTO);
+    assert_eq!(
+        public,
+        format!(
+            "{{\"format\":\"meal-plan-public-photo\",\"formatVersion\":1,\"photoId\":\"{id}\",\"dataUrl\":\"{PHOTO}\"}}\n"
+        )
+    );
     assert_eq!(
         block_on(read_public_photo(&store, recipe.photo_id.as_deref().unwrap())).unwrap().as_deref(),
         Some(PHOTO)
