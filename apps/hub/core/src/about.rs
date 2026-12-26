@@ -135,14 +135,32 @@ pub const TOPICS: &[Topic] = &[
             ),
             text(
                 "Was andere sehen",
-                "Alle mit einem Zugang können die Benutzernamen und die Namen von Budgets, Plänen und \
-                 Rezeptbüchern lesen, nicht aber den Inhalt. Rezepte, die du veröffentlichst, und Feedback, das du \
-                 nicht privat meldest, sind für alle mit einem Zugang lesbar.",
+                "In den Apps sehen andere nur, was du mit ihnen teilst. Rezepte, die du veröffentlichst, und Feedback, \
+                 das du nicht privat meldest, sehen alle mit einem Zugang, samt dem Namen dazu.",
             ),
             text(
-                "Oder nur auf deinem Gerät",
-                "Ohne Konto arbeitet jede App mit einer Datei, die du selbst öffnest und speicherst. Dann wird nichts \
-                 hochgeladen. Mit Konto stellst du Budget und Finanzen dafür unter «Konto» (dein Bild oben rechts) auf lokal.",
+                "Namen sind nicht verschlüsselt",
+                "Benutzernamen und die Namen von Budgets, Plänen, Rezeptbüchern und Listen liegen unverschlüsselt bei \
+                 GitHub. Der Admin sieht sie in seinem Bereich. Andere mit einem Zugang könnten sie theoretisch auch lesen, \
+                 aber nicht in den Apps, sondern nur, wenn sie damit direkt auf das private Daten-Repository bei GitHub \
+                 zugreifen. Den Inhalt sehen sie auch dort nicht. Wähl also einen Namen, der nichts verrät.",
+            ),
+            text(
+                "Budget und Finanzen: auch nur auf deinem Gerät",
+                "Online sind deine Daten sehr gut geschützt, aber hundertprozentige Sicherheit kann niemand garantieren. \
+                 Lohn, Ausgaben und Vermögen sind besonders heikel. Willst du sie darum lieber nicht online haben, stellst \
+                 du Budget und Finanzen unter «Konto» (dein Bild oben rechts) auf lokal. Dann arbeitest du mit einer Datei, \
+                 die du selbst öffnest und speicherst, und nichts davon wird hochgeladen. Um die Sicherung der Datei \
+                 kümmerst du dich selbst.",
+            ),
+            text(
+                "Kochen, Backen und Einkaufen: mit Konto immer online",
+                "Rezepte und Einkaufslisten sind nicht heikel, und ihr Nutzen liegt im Teilen und darin, dass sie auf allen \
+                 Geräten da sind. Darum gibt es hier mit Konto keine Wahl. Verschlüsselt sind sie genauso.",
+            ),
+            text(
+                "Ohne Konto",
+                "Ohne Konto arbeitet jede App lokal mit einer Datei auf deinem Gerät. Teilen und Abgleichen gehen dann nicht.",
             ),
             text(
                 "Ohne Internet",
@@ -212,9 +230,9 @@ pub const TOPICS: &[Topic] = &[
             ),
             text(
                 "Wo die Grenzen sind",
-                "Wer einen Zugang hat, sieht Benutzernamen, die Namen der Bereiche und wer wann etwas geändert hat, \
-                 und für wen eine Einladung bereitliegt, aber nicht wozu und von wem. Mit einem Zugang lassen sich \
-                 Dateien auch löschen, ihr Verlauf bleibt aber bei GitHub. Wer entfernt wurde, könnte ältere \
+                "Wer mit seinem Zugang an den Apps vorbei direkt auf das Daten-Repository zugreift, sieht Benutzernamen, \
+                 die Namen der Bereiche, wer wann etwas geändert hat und für wen eine Einladung bereitliegt, aber nicht \
+                 wozu und von wem. So lassen sich auch Dateien löschen, ihr Verlauf bleibt aber bei GitHub. Wer entfernt wurde, könnte ältere \
                  Versionen im Verlauf weiterhin lesen. Wer dein entsperrtes Gerät in der Hand hat, kommt an deine \
                  Daten: Abmelden löscht die Schlüssel vom Gerät. Und die Verschlüsselung schützt dich vor GitHub \
                  und vor anderen Nutzern, nicht vor dem Code selbst: Wer die Apps ändern kann, könnte eine Version \

@@ -168,7 +168,7 @@ impl NewSpace {
                 <input maxlength=MAX_NAME.to_string() placeholder=format!("z. B. {}", app().words.example)
                     prop:value=move || self.name.get()
                     on:input=move |ev| { self.typed.set(true); self.name.set(event_target_value(&ev)); } />
-                <span class="field__hint">"Der Name ist nicht verschlüsselt: Der Admin und alle mit einem Zugangslink können ihn sehen, den Inhalt nicht."</span>
+                <span class="field__hint">"Der Name ist nicht verschlüsselt: Der Admin sieht ihn, andere mit einem Zugang nur direkt im Daten-Repository bei GitHub. Der Inhalt ist verschlüsselt."</span>
             </label>
         }
     }

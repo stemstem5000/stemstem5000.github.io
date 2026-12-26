@@ -237,8 +237,8 @@ fn name_section<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
     };
     option_row(
         "Name",
-        "Der Name ist nicht verschlüsselt, damit der Admin die Bereiche auseinanderhalten kann: Er und alle mit einem \
-         Zugangslink können ihn sehen. Der Inhalt bleibt verschlüsselt.",
+        "Der Name ist nicht verschlüsselt, damit der Admin die Bereiche auseinanderhalten kann. Andere mit \
+         einem Zugang sehen ihn nur direkt im Daten-Repository bei GitHub. Der Inhalt bleibt verschlüsselt.",
         form,
     )
 }
