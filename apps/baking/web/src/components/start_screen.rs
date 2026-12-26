@@ -10,7 +10,7 @@ use spaces_core::AppMode;
 use spaces_web::components::app_menu::AppMenu;
 use spaces_web::components::gate::Starter;
 use spaces_web::components::start::{AccountCorner, online_cards};
-use spaces_web::mode::{ModeNote, SignedOutNote, use_mode};
+use spaces_web::mode::{SignedOutNote, use_mode};
 use spaces_web::state::Spaces;
 use wasm_bindgen::JsCast;
 
@@ -188,8 +188,6 @@ pub fn StartScreen(
     let resumable = RwSignal::new(working_copy);
     let mode = use_mode(spaces);
     let online = move || mode.get() == AppMode::Online;
-    // Unfinished work in a file stays within reach, also when the app works online.
-    let with_file = Memo::new(move |_| !online() || resumable.with(Option::is_some));
     view! {
         <main class="app">
             <header class="header">
@@ -212,26 +210,28 @@ pub fn StartScreen(
                     <div class="start-grid">{online_cards(spaces, starter, on_open_shared)}</div>
                 </section>
             </Show>
-            <Show when=move || with_file.get()>
-                <section class="mode">
-                    <div class="mode__intro">
-                        <h2>"Datei auf diesem Gerät"</h2>
-                        <p class="muted">
+            // Also online: copies and files from before can always be opened.
+            <section class="mode">
+                <div class="mode__intro">
+                    <h2>"Datei auf diesem Gerät"</h2>
+                    <p class="muted">
+                        {move || if online() {
+                            "Eine frühere Rezept-Datei oder eine heruntergeladene Kopie öffnen. Sie bleibt auf diesem Gerät, getrennt von online."
+                        } else {
                             "Die Rezepte als JSON-Datei auf deinem Gerät, ohne Konto und ohne Server – du öffnest und speicherst die Datei selbst."
-                        </p>
-                    </div>
-                    <div class="start-grid">
-                        {move || resumable.get().map(|working_copy| view! {
-                            <ResumeCard working_copy on_start=on_start_local on_discard=move || resumable.set(None) />
-                        })}
-                        <Show when=move || !online()>
-                            <OpenFileCard on_start=on_start_local />
-                            <NewBookCard on_create=on_create_local />
-                        </Show>
-                    </div>
-                </section>
-            </Show>
-            <ModeNote spaces mode />
+                        }}
+                    </p>
+                </div>
+                <div class="start-grid">
+                    {move || resumable.get().map(|working_copy| view! {
+                        <ResumeCard working_copy on_start=on_start_local on_discard=move || resumable.set(None) />
+                    })}
+                    <OpenFileCard on_start=on_start_local />
+                    <Show when=move || !online()>
+                        <NewBookCard on_create=on_create_local />
+                    </Show>
+                </div>
+            </section>
         </main>
     }
 }

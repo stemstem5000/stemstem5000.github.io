@@ -4,7 +4,7 @@
 use finanzapp_core::scenarios::{HIGHER_INFLATION, RECOVERY_YEARS, SAFE_RETURN, WORLD_ETF_RETURN};
 use finanzapp_core::{
     Asset, FinancialPlan, OLDEST_AGE, Outcome, PlanEvaluation, Risk, Scenario, Shift, Shock, Trend, run_event,
-    run_scenario, run_shift, run_shock, shift_periods, shock_years,
+    run_scenario, run_shift, run_shock, shift_periods, shock_years, emergency_fund_return,
 };
 use leptos::html::Div;
 use leptos::prelude::*;
@@ -74,6 +74,7 @@ fn result(outcome: Outcome) -> (String, String) {
 
 /// What the scenarios assume for each asset, so an estimate that is wrong stands out.
 fn assumptions_table(assets: &[Asset]) -> impl IntoView + use<> {
+    let account_return = emergency_fund_return(assets);
     let rows = assets
         .iter()
         .map(|asset| {
@@ -90,7 +91,7 @@ fn assumptions_table(assets: &[Asset]) -> impl IntoView + use<> {
                         </span>
                     </td>
                     {Scenario::CASES
-                        .map(|s| view! { <td class="num">{format_percent(s.expected_return(asset))}</td> })
+                        .map(|s| view! { <td class="num">{format_percent(s.expected_return(asset, account_return))}</td> })
                         .collect_view()}
                     <td class="num">{crash}</td>
                 </tr>
@@ -459,7 +460,8 @@ fn AssumptionsDialog(
                 <h2>"Womit gerechnet wird"</h2>
                 {assets.with_value(|assets| assumptions_table(assets))}
                 <p class="muted">
-                    "Bei «Nur sparen» behalten Konten ihren Zins, alles andere bringt 0 %. "
+                    "Bei «Nur sparen» liegt alles, was du frei angelegt hast, auf einem Konto mit dem Zins deines Notgroschens. "
+                    "Die Säule 3a bleibt, bringt aber nur denselben Zins. "
                     "Je stärker eine Anlage schwankt, desto weiter liegen Bear und Bull Case auseinander. Rendite und "
                     "Einstufung änderst du unter «Plan»."
                 </p>

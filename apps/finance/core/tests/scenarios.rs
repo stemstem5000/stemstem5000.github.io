@@ -108,15 +108,15 @@ fn the_cases_move_the_return_by_the_risk_of_the_asset() {
     let returns = |rate: f64, risk: Option<Risk>| {
         let mut a = asset("x", "X", AssetCategory::Free, 0.0, 0.0, rate);
         a.risk = risk;
-        Scenario::CASES.map(|s| (s.expected_return(&a) * 10_000.0).round() / 100.0)
+        Scenario::CASES.map(|s| (s.expected_return(&a, 0.004) * 10_000.0).round() / 100.0)
     };
-    assert_eq!(returns(0.05, None), [0.0, 3.0, 5.0, 7.0]);
-    assert_eq!(returns(0.03, None), [0.0, 1.5, 3.0, 4.5]);
-    assert_eq!(returns(0.01, None), [1.0, 0.5, 1.0, 1.5]);
-    assert_eq!(returns(0.08, Some(Risk::Speculative)), [0.0, 3.0, 8.0, 13.0]);
+    assert_eq!(returns(0.05, None), [0.4, 3.0, 5.0, 7.0]);
+    assert_eq!(returns(0.03, None), [0.4, 1.5, 3.0, 4.5]);
+    assert_eq!(returns(0.01, None), [0.4, 0.5, 1.0, 1.5]);
+    assert_eq!(returns(0.08, Some(Risk::Speculative)), [0.4, 3.0, 8.0, 13.0]);
     // Not below zero, but a loss that is planned stays.
-    assert_eq!(returns(0.03, Some(Risk::Speculative)), [0.0, 0.0, 3.0, 8.0]);
-    assert_eq!(returns(-0.01, Some(Risk::Stocks)), [0.0, -1.0, -1.0, 1.0]);
+    assert_eq!(returns(0.03, Some(Risk::Speculative)), [0.4, 0.0, 3.0, 8.0]);
+    assert_eq!(returns(-0.01, Some(Risk::Stocks)), [0.4, -1.0, -1.0, 1.0]);
 }
 
 #[test]
@@ -127,11 +127,12 @@ fn the_bear_case_calculates_with_the_lower_return() {
 }
 
 #[test]
-fn without_investing_only_accounts_bring_interest() {
-    // 300'000 stay as they are, an account with 100'000 grows by 1 % in 2027 and 2028.
+fn without_investing_everything_brings_what_the_emergency_fund_does() {
+    // 400'000 grow by 1 % in 2027 and 2028, whatever they brought before; the fund itself pays no pension.
     let mut plan = worker(2029.0);
-    plan.assets.push(asset("konto", "Konto", AssetCategory::Free, 100_000.0, 0.0, 0.01));
-    let own = (300_000.0 + 100_000.0 * 1.01 * 1.01) * 0.04 / 12.0;
+    plan.assets.push(asset("konto", "Sparkonto", AssetCategory::Free, 100_000.0, 0.0, 0.002));
+    plan.assets.push(asset("notgroschen", "Notgroschen", AssetCategory::Cash, 20_000.0, 0.0, 0.01));
+    let own = 400_000.0 * 1.01 * 1.01 * 0.04 / 12.0;
     assert_close(surplus(&plan, Scenario::SavingOnly), own - 1_000.0, 6);
     assert!(surplus(&plan, Scenario::SavingOnly) < surplus(&plan, Scenario::Bear));
 
@@ -378,4 +379,44 @@ fn the_figures_of_a_case_follow_its_returns() {
     assert_close(bear.current_balance, 300_000.0, 6);
     assert_close(bear.value_at_retirement, 300_000.0 * 1.03 * 1.03, 6);
     assert_close(bear.unit_price_at_retirement.unwrap(), 100.0 * 1.03f64.powi(3), 6);
+}
+
+#[test]
+fn without_investing_the_free_assets_are_one_account() {
+    let mut plan = worker(2029.0);
+    plan.assets[0].monthly_contribution = 100.0;
+    plan.assets[0].contribution_day = Some(1.0);
+    plan.assets[0].unit_price = Some(100.0);
+    plan.assets.push(asset("3a", "Säule 3a", AssetCategory::Pillar3a, 50_000.0, 0.0, 0.04));
+    plan.assets.push(asset("btc", "Bitcoin", AssetCategory::Free, 10_000.0, 50.0, 0.1));
+    plan.assets.push(asset("notgroschen", "Notgroschen", AssetCategory::Cash, 20_000.0, 0.0, 0.01));
+    plan.history = vec![common::snapshot(2025, &[("etf", 200_000.0), ("btc", 5_000.0)], &[])];
+
+    let assets = case_assets(&plan, Scenario::SavingOnly);
+    let shown: Vec<_> = assets.iter().map(|a| (a.name.as_str(), a.balance, a.monthly_contribution)).collect();
+    assert_eq!(shown, [("Konto", 310_000.0, 150.0), ("Säule 3a", 50_000.0, 0.0), ("Notgroschen", 20_000.0, 0.0)]);
+    assert!(assets.iter().all(|a| a.expected_return == 0.01));
+    assert_eq!(case_assets(&plan, Scenario::Base).len(), 4);
+
+    let summary = case_summary(&plan, Scenario::SavingOnly, JANUARY);
+    assert_eq!(summary.assets.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["Konto", "Säule 3a", "Notgroschen"]);
+    assert_close(summary.assets[0].current_balance, 310_000.0, 6);
+    assert_close(summary.assets[0].annual_contribution, 1_800.0, 6);
+    assert_eq!(summary.assets[0].unit_price_at_retirement, None);
+    assert_close(summary.assets.iter().map(|a| a.share_at_retirement).sum(), 1.0, 6);
+    assert_close(summary.assets.iter().map(|a| a.value_at_retirement).sum(), summary.wealth.at_retirement_nominal, 6);
+
+    // The years show the same assets, the past ones too, and nothing is lost on the way.
+    let Course::Working(projection) = scenario_course(&plan, Scenario::SavingOnly, JANUARY) else { panic!("not retired") };
+    assert_close(projection.rows[0].balances["etf"], 205_000.0, 6);
+    for row in &projection.rows {
+        assert!(!row.balances.contains_key("btc"));
+        assert_close(row.balances.values().sum(), row.total, 6);
+    }
+
+    // In retirement as well.
+    let mut pensioner = retired(120_000.0, 0.05, 79.0);
+    pensioner.assets.push(asset("btc", "Bitcoin", AssetCategory::Free, 10_000.0, 0.0, 0.1));
+    let Course::Retired(d) = scenario_course(&pensioner, Scenario::SavingOnly, JANUARY) else { panic!("retired") };
+    assert!(d.rows.iter().all(|r| r.balances.len() == 1 && (r.balances["etf"] - r.total).abs() < 1e-6));
 }

@@ -1,7 +1,8 @@
 //! The views of a plan in retirement: whether the wealth grows, stays or shrinks with
 //! what is taken from it, and the years ahead. Also the notice when working life ends.
 
-use finanzapp_core::{Asset, Drawdown, OLDEST_AGE, PlanSummary, Scenario, RowKind, Trend, retire, retirement_reached};
+use finanzapp_core::{Asset, Drawdown, OLDEST_AGE, RowKind, Trend, retire, retirement_reached};
+use finanzapp_core::math::safe_divide;
 use leptos::prelude::*;
 
 use super::info::Info;
@@ -215,16 +216,16 @@ pub fn DrawdownKpis(drawdown: Drawdown, wealth: f64) -> impl IntoView {
     }
 }
 
-/// The assets today, with the returns of a case; what is saved or reached by retirement no longer matters.
+/// The assets of a case (`rows`) today, with its returns; `assets` are those of the plan, for the colours. What is saved or reached by retirement no longer matters.
 #[component]
-pub fn RetiredAssetsTable(summary: PlanSummary, assets: Vec<Asset>, case: Scenario) -> impl IntoView {
-    let parts = summary.assets.iter().map(|a| (asset_color(&assets, &a.asset_id), a.share_of_current_wealth)).collect();
+pub fn RetiredAssetsTable(total: f64, rows: Vec<Asset>, assets: Vec<Asset>) -> impl IntoView {
+    let share = move |asset: &Asset| safe_divide(asset.balance, total);
+    let parts = rows.iter().map(|a| (asset_color(&assets, &a.id), share(a))).collect();
     let bar =
-        (summary.wealth.current > 0.0).then(|| view! { <div class="mixes">{mix_bar("Heute".to_owned(), parts)}</div> });
-    let rows = assets
+        (total > 0.0).then(|| view! { <div class="mixes">{mix_bar("Heute".to_owned(), parts)}</div> });
+    let rows = rows
         .iter()
-        .zip(summary.assets)
-        .map(|(asset, row)| {
+        .map(|asset| {
             let color = asset_color(&assets, &asset.id);
             let category = asset.category.label();
             let name = asset.name.clone();
@@ -241,9 +242,9 @@ pub fn RetiredAssetsTable(summary: PlanSummary, assets: Vec<Asset>, case: Scenar
                     </td>
                     <td class="num">
                         {format_amount(asset.balance)}
-                        <span class="cell-detail">{format_whole_percent(row.share_of_current_wealth)}</span>
+                        <span class="cell-detail">{format_whole_percent(share(asset))}</span>
                     </td>
-                    <td class="num">{format_percent(case.expected_return(asset))}</td>
+                    <td class="num">{format_percent(asset.expected_return)}</td>
                 </tr>
             }
         })
@@ -263,7 +264,7 @@ pub fn RetiredAssetsTable(summary: PlanSummary, assets: Vec<Asset>, case: Scenar
                     <tfoot>
                         <tr>
                             <td>"Total"</td>
-                            <td class="num">{format_amount(summary.wealth.current)}</td>
+                            <td class="num">{format_amount(total)}</td>
                             <td></td>
                         </tr>
                     </tfoot>

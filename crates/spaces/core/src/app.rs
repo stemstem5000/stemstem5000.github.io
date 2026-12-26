@@ -34,6 +34,9 @@ pub struct SpaceApp {
     pub repo_name: &'static str,
     /// The app's folder in the data repository, without slashes.
     pub data_dir: &'static str,
+    /// Whether someone signed in may still choose to work with a file on the device: only where
+    /// the data is sensitive. Without an account every app works locally.
+    pub local_choice: bool,
     pub words: Words,
 }
 

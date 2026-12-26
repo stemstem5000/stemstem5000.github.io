@@ -1,6 +1,6 @@
-//! Whether an app works online or with a file on this device: chosen per app
-//! in the settings, kept on this device. The app's start page shows only
-//! the chosen way. While nobody is signed in, every app works locally.
+//! Whether an app works online or with a file on this device: chosen in the
+//! settings for the apps that offer it (`SpaceApp::local_choice`), kept on this
+//! device; the others are online. While nobody is signed in, every app works locally.
 
 use leptos::prelude::*;
 use spaces_core::{AppMode, SpaceApp};
@@ -21,7 +21,11 @@ pub fn mode_of(app: &SpaceApp) -> AppMode {
     if signed_in_user().is_none() { AppMode::Local } else { chosen_mode(app) }
 }
 
+/// Online for an app without a choice, also where it was set to local before the choice was taken away.
 fn chosen_mode(app: &SpaceApp) -> AppMode {
+    if !app.local_choice {
+        return AppMode::Online;
+    }
     AppMode::from_setting(load_setting(&mode_key(app)).as_deref())
 }
 
@@ -115,8 +119,8 @@ pub fn ModeNote(spaces: Spaces, #[prop(into)] mode: Signal<AppMode>) -> impl Int
     }
 }
 
-/// In the settings: a switch for each of `apps` (in an app only itself), on is
-/// online. Without an account there is nothing to switch.
+/// In the settings: a switch for each of `apps` (in an app only itself) that offers the
+/// choice, on is online. Without an account there is nothing to switch.
 #[component]
 pub fn ModeCard(apps: Vec<&'static SpaceApp>) -> impl IntoView {
     if signed_in_user().is_none() {
@@ -124,8 +128,8 @@ pub fn ModeCard(apps: Vec<&'static SpaceApp>) -> impl IntoView {
             <section class="card stack">
                 <h2>"Online oder lokal"</h2>
                 <p class="muted">
-                    "Ohne Konto arbeiten alle Apps lokal, mit Dateien auf diesem Gerät. Angemeldet wählst du hier für jede "
-                    "App, ob sie online arbeitet."
+                    "Ohne Konto arbeiten alle Apps lokal, mit Dateien auf diesem Gerät. Angemeldet arbeiten sie online; "
+                    "Budget und Finanzen kannst du auch dann auf lokal stellen."
                 </p>
                 <div class="button-row">
                     <a class="button" href=SIGN_IN_HASH>"Anmelden"</a>
@@ -134,6 +138,10 @@ pub fn ModeCard(apps: Vec<&'static SpaceApp>) -> impl IntoView {
             </section>
         }
         .into_any();
+    }
+    let apps: Vec<_> = apps.into_iter().filter(|app| app.local_choice).collect();
+    if apps.is_empty() {
+        return ().into_any();
     }
     let failed = RwSignal::new(false);
     let rows = apps

@@ -2,7 +2,8 @@
 //! assumption changed at a time. Nothing of it is stored, and the plan stays as entered.
 
 use crate::drawdown::{Drawdown, Trend, draw_down_with};
-use crate::plan::{Asset, CalendarDate, FinancialPlan, Risk};
+use crate::emergency_fund::emergency_fund_return;
+use crate::plan::{Amounts, Asset, AssetCategory, CalendarDate, FinancialPlan, Risk};
 use crate::projection::{Projection, project_wealth_with};
 use crate::summary::{PlanSummary, summarize_plan};
 
@@ -18,12 +19,16 @@ pub const WORLD_ETF_RETURN: f64 = 0.07;
 /// Swiss savings accounts and bonds of good quality pay when interest rates are low.
 pub const SAFE_RETURN: f64 = 0.005;
 
+/// The account that holds everything not in the pillar 3a or in cash, if nothing is invested.
+pub const SAVINGS_ACCOUNT_NAME: &str = "Konto";
+
 /// Percentage points the inflation is higher.
 pub const HIGHER_INFLATION: f64 = 0.015;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scenario {
-    /// Saved but not invested: accounts keep their interest, everything else brings nothing.
+    /// Saved but not invested: everything free is in one account with the return of the
+    /// emergency fund, and the pillar 3a, which cannot be moved, brings the same. Cash stays as it is.
     SavingOnly,
     /// Returns below the expected ones, year after year.
     Bear,
@@ -62,12 +67,13 @@ impl Scenario {
         }
     }
 
-    /// The return per year of an asset, apart from the year of a crash.
-    pub fn expected_return(self, asset: &Asset) -> f64 {
+    /// The return per year of an asset, apart from the year of a crash. `account_return` is
+    /// what an account brings, see [`emergency_fund_return`].
+    pub fn expected_return(self, asset: &Asset, account_return: f64) -> f64 {
         let base = asset.expected_return;
         let spread = asset.risk().return_spread();
         match self {
-            Scenario::SavingOnly if asset.risk() != Risk::Account => 0.0,
+            Scenario::SavingOnly if asset.category != AssetCategory::Cash => account_return,
             // An account does not go below zero; a loss that is planned stays.
             Scenario::Bear if base > 0.0 => (base - spread).max(0.0),
             Scenario::Bull => base + spread,
@@ -144,15 +150,61 @@ pub enum Course {
 /// The plan with the assumptions of a scenario, apart from the crash.
 fn plan_under(plan: &FinancialPlan, scenario: Scenario) -> FinancialPlan {
     let mut plan = plan.clone();
+    let account_return = emergency_fund_return(&plan.assets);
     for asset in &mut plan.assets {
         // Chosen first: the estimate depends on the return.
         asset.risk = Some(asset.risk());
-        asset.expected_return = scenario.expected_return(asset);
+        asset.expected_return = scenario.expected_return(asset, account_return);
     }
     if scenario == Scenario::HigherInflation {
         plan.assumptions.inflation += HIGHER_INFLATION;
     }
     plan
+}
+
+/// The free assets that are one account when nothing is invested. It is shown under the id of
+/// the first one, so it keeps a colour and never meets the id of another asset.
+///
+/// Only what is shown is put together: calculated one by one, contributions keep their day of
+/// the month, and at the same return the sum is the same.
+struct SavingsAccount {
+    id: String,
+    others: Vec<String>,
+}
+
+impl SavingsAccount {
+    fn of(plan: &FinancialPlan, case: Scenario) -> Option<Self> {
+        if case != Scenario::SavingOnly {
+            return None;
+        }
+        let mut free = plan.assets.iter().filter(|a| a.category == AssetCategory::Free).map(|a| a.id.clone());
+        Some(Self { id: free.next()?, others: free.collect() })
+    }
+
+    fn put_together(&self, amounts: &mut Amounts) {
+        let moved: f64 = self.others.iter().filter_map(|id| amounts.shift_remove(id)).sum();
+        if let Some(amount) = amounts.get_mut(&self.id) {
+            *amount += moved;
+        }
+    }
+}
+
+/// The assets as they are in one of [`Scenario::CASES`], with its returns: those of the plan,
+/// or without investing a single account in place of the free ones.
+pub fn case_assets(plan: &FinancialPlan, case: Scenario) -> Vec<Asset> {
+    let mut assets = plan_under(plan, case).assets;
+    if let Some(account) = SavingsAccount::of(plan, case) {
+        let moved: Vec<Asset> = assets.extract_if(.., |a| account.others.contains(&a.id)).collect();
+        if let Some(asset) = assets.iter_mut().find(|a| a.id == account.id) {
+            asset.name = SAVINGS_ACCOUNT_NAME.to_owned();
+            asset.balance += moved.iter().map(|a| a.balance).sum::<f64>();
+            asset.monthly_contribution += moved.iter().map(|a| a.monthly_contribution).sum::<f64>();
+            asset.contribution_day = None;
+            asset.unit_price = None;
+            asset.risk = Some(Risk::Account);
+        }
+    }
+    assets
 }
 
 /// A loss in working life in a year of choice. After a crash broad investments are back where
@@ -219,15 +271,48 @@ fn course_of(plan: &FinancialPlan, scenario: Scenario, as_of: CalendarDate) -> C
     }
 }
 
-/// The years of a (validated) plan under a scenario.
+/// The years of a (validated) plan under a scenario, with the assets of [`case_assets`].
 pub fn scenario_course(plan: &FinancialPlan, scenario: Scenario, as_of: CalendarDate) -> Course {
-    course_of(&plan_under(plan, scenario), scenario, as_of)
+    let mut course = course_of(&plan_under(plan, scenario), scenario, as_of);
+    if let Some(account) = SavingsAccount::of(plan, scenario) {
+        match &mut course {
+            Course::Working(projection) => {
+                for row in &mut projection.rows {
+                    account.put_together(&mut row.balances);
+                    account.put_together(&mut row.value_at_retirement);
+                }
+            }
+            Course::Retired(drawdown) => {
+                drawdown.rows.iter_mut().for_each(|row| account.put_together(&mut row.balances));
+            }
+        }
+    }
+    course
 }
 
-/// The key figures of a (validated) plan of working life in one of [`Scenario::CASES`].
+/// The key figures of a (validated) plan of working life in one of [`Scenario::CASES`], with
+/// the assets of [`case_assets`].
 pub fn case_summary(plan: &FinancialPlan, case: Scenario, as_of: CalendarDate) -> PlanSummary {
+    let account = SavingsAccount::of(plan, case);
     let plan = plan_under(plan, case);
-    summarize_plan(&plan, &project_wealth_with(&plan, as_of, &|_, _| None))
+    let mut summary = summarize_plan(&plan, &project_wealth_with(&plan, as_of, &|_, _| None));
+    if let Some(account) = account {
+        let moved: Vec<_> = summary.assets.extract_if(.., |a| account.others.contains(&a.asset_id)).collect();
+        if let Some(asset) = summary.assets.iter_mut().find(|a| a.asset_id == account.id) {
+            asset.name = SAVINGS_ACCOUNT_NAME.to_owned();
+            asset.unit_price_at_retirement = None;
+            for other in moved {
+                asset.current_balance += other.current_balance;
+                asset.year_end_estimate += other.year_end_estimate;
+                asset.value_at_retirement += other.value_at_retirement;
+                asset.annual_contribution += other.annual_contribution;
+                asset.share_of_contributions += other.share_of_contributions;
+                asset.share_of_current_wealth += other.share_of_current_wealth;
+                asset.share_at_retirement += other.share_at_retirement;
+            }
+        }
+    }
+    summary
 }
 
 /// How a (validated) plan ends under a scenario.

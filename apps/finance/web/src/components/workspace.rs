@@ -2,7 +2,7 @@
 
 use finanzapp_core::storage::{Revision, latest_revision};
 use finanzapp_core::{
-    Course, Scenario, case_summary, describe_path, emergency_fund_id, scenario_course, year_to_close, yearly_growth,
+    Course, Scenario, case_assets, case_summary, describe_path, emergency_fund_id, scenario_course, year_to_close, yearly_growth,
 };
 use leptos::prelude::*;
 use spaces_web::components::start::AccountLink;
@@ -121,7 +121,7 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
                 let table = move |i: usize| plan.evaluated.with(|(p, e)| {
                     let (case, assets) = (Scenario::CASES[i], p.assets.clone());
                     if e.drawdown.is_some() {
-                        view! { <RetiredAssetsTable summary=e.summary.clone() assets case /> }.into_any()
+                        view! { <RetiredAssetsTable total=e.summary.wealth.current rows=case_assets(p, case) assets /> }.into_any()
                     } else {
                         let summary = case_summary(p, case, today());
                         view! { <AssetSummaryTable summary retirement_year=p.assumptions.retirement_year() assets /> }.into_any()

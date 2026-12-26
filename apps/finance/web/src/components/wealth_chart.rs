@@ -4,7 +4,7 @@
 use finanzapp_core::chart::{monotone_path, nice_ticks};
 use finanzapp_core::math::growth_factor;
 use finanzapp_core::{
-    Amounts, Asset, AssetCategory, Course, FinancialPlan, PlanEvaluation, RowKind, Scenario, scenario_course,
+    Amounts, Asset, AssetCategory, Course, FinancialPlan, PlanEvaluation, RowKind, Scenario, case_assets, scenario_course,
     wealth_milestones,
 };
 use leptos::html::Div;
@@ -55,6 +55,12 @@ fn series_of(assets: &[Asset]) -> Vec<Series> {
 /// The colour an asset has in the chart, so tables can mark assets the same way.
 pub fn asset_color(assets: &[Asset], id: &str) -> String {
     series_of(assets).into_iter().find(|s| s.id == id).map_or_else(|| "var(--series-neutral)".into(), |s| s.color)
+}
+
+/// The series of a case. The colours are those of the plan, so an asset has the same in every case.
+fn series_in(plan: &FinancialPlan, case: Scenario) -> Vec<Series> {
+    let assets = case_assets(plan, case);
+    series_of(&assets).into_iter().map(|s| Series { color: asset_color(&plan.assets, &s.id), ..s }).collect()
 }
 
 /// Width of the chart container, kept up to date with a ResizeObserver.
@@ -167,7 +173,7 @@ pub fn WealthChart(
     let width = observe_width(container);
     // The year pointed at, the same in the charts of all cases.
     let hover = RwSignal::new(None::<usize>);
-    let series = Memo::new(move |_| evaluated.with(|(plan, _)| series_of(&plan.assets)));
+    let series = Memo::new(move |_| evaluated.with(|(plan, _)| Scenario::CASES.map(|s| series_in(plan, s))));
     let cases = Memo::new(move |_| evaluated.with(|(plan, _)| Scenario::CASES.map(|s| chart_case(plan, s))));
     // Each case fills its chart; how far apart they are show the axis and the years at the milestones.
     let ticks = Memo::new(move |_| {
@@ -177,7 +183,7 @@ pub fn WealthChart(
     let on_scroll = follow_slides(active, Scenario::CASES.len(), slides, width.into());
 
     let legend = move || {
-        let mut items = series.get();
+        let mut items = series.with(|series| series[active.get()].clone());
         items.reverse();
         items
             .into_iter()
@@ -187,7 +193,7 @@ pub fn WealthChart(
 
     let chart = move |index: usize| {
         let width = width.get().max(200.0);
-        let series = series.get();
+        let series = series.with(|series| series[index].clone());
         let ticks = ticks.with(|ticks| ticks[index].clone());
         cases.with(|cases| {
             let ChartCase { years: rows, runs_out, milestones } = &cases[index];
@@ -316,7 +322,7 @@ pub fn WealthChart(
             let n = rows.len();
             let row = rows.get(index)?;
             let mut items: Vec<(Series, f64)> = series
-                .get()
+                .with(|series| series[active.get()].clone())
                 .into_iter()
                 .map(|s| {
                     let v = row.balances.get(&s.id).copied().unwrap_or(0.0);

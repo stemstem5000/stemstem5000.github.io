@@ -24,7 +24,7 @@ pub mod yearly_limits;
 
 pub use checks::{CheckKind, CheckResult, run_checks, run_drawdown_checks};
 pub use drawdown::{Drawdown, DrawdownRow, OLDEST_AGE, Trend, YearFlows, draw_down, need_monthly, withdrawal_monthly};
-pub use emergency_fund::{EMERGENCY_FUND_ID, EMERGENCY_FUND_NAME, emergency_fund_id, is_blank, with_emergency_fund};
+pub use emergency_fund::{EMERGENCY_FUND_ID, EMERGENCY_FUND_NAME, emergency_fund_id, emergency_fund_return, is_blank, with_emergency_fund};
 pub use pensions::Pensions;
 pub use plan::*;
 pub use plan_edits::*;
@@ -34,7 +34,7 @@ pub use projection::{
 };
 pub use returns::{AssetPerformance, Performance, PerformanceSummary, YearResult, average_rate, compute_performance};
 pub use scenarios::{
-    Course, Outcome, Scenario, Shift, ShiftOutcome, Shock, case_summary, run_event, run_scenario, run_shift, run_shock,
+    Course, Outcome, Scenario, Shift, ShiftOutcome, Shock, case_assets, case_summary, run_event, run_scenario, run_shift, run_shock,
     scenario_course, shift_periods, shock_years,
 };
 pub use summary::{PlanSummary, summarize_plan};
@@ -95,6 +95,7 @@ pub const SPACE_APP: SpaceApp = SpaceApp {
     repo_owner: "stemstem5000",
     repo_name: "app-data",
     data_dir: "finance",
+    local_choice: true,
     words: Words {
         space: "Finanzplan",
         spaces: "Finanzpläne",

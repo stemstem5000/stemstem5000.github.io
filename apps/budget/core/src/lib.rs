@@ -67,6 +67,7 @@ pub const SPACE_APP: SpaceApp = SpaceApp {
     repo_owner: "stemstem5000",
     repo_name: "app-data",
     data_dir: "budget",
+    local_choice: true,
     words: Words {
         space: "Budget",
         spaces: "Budgets",

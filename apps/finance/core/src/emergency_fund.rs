@@ -21,6 +21,11 @@ pub fn emergency_fund_id(plan: &FinancialPlan) -> Option<&str> {
     position(&plan.assets).map(|i| plan.assets[i].id.as_str())
 }
 
+/// The return per year of the emergency fund; 0 without one.
+pub fn emergency_fund_return(assets: &[Asset]) -> f64 {
+    position(assets).map_or(0.0, |i| assets[i].expected_return)
+}
+
 /// The plan with its emergency fund: plans from before it was fixed get an empty one,
 /// or theirs gets its name back. The amounts stay as they are.
 pub fn with_emergency_fund(mut plan: FinancialPlan) -> FinancialPlan {

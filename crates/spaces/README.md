@@ -242,7 +242,7 @@ Bewusst so entschieden:
   Testperson) im local storage statt auf GitHub.
 - Es ist immer nur ein Bereich offen. Andere Bereiche werden nicht im Hintergrund
   synchronisiert, sondern beim Öffnen geladen.
-- Der lokale Modus (Datei auf dem Gerät) bleibt in allen Apps.
+- Der lokale Modus (Datei auf dem Gerät) bleibt ohne Konto in allen Apps, mit Konto nur in Budget und Finanzen.
 
 Noch nicht umgesetzt:
 

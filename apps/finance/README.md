@@ -86,7 +86,8 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
 - **Notgroschen** (`core/src/emergency_fund.rs`): Fester Teil jedes Plans, ohne Umbenennen oder
   Entfernen. Pläne ohne einen bekommen beim Laden einen mit Stand 0; ein umbenannter heisst wieder so.
 - **Szenarien** (`core/src/scenarios.rs`): Die eingegebene Rendite ist der Base Case. Die Übersicht
-  stellt ihm «Nur sparen» (nichts angelegt: Konten behalten ihren Zins, alles andere bringt 0 %)
+  stellt ihm «Nur sparen» (nichts angelegt: alles Freie liegt auf einem Konto mit dem Zins des Notgroschens, die Säule 3a bleibt
+  und bringt dasselbe, Liquidität bleibt, wie sie ist)
   sowie einen Bear und einen Bull Case gegenüber, im Arbeitsleben mit Balken bis zum Bedarf, mit jedes Jahr tieferen oder höheren
   Renditen, je nach «Einstufung» der Anlage: Konto ±0,5 Prozentpunkte, gemischt ±1,5, Aktien ±2,
   einzelne Aktien und Krypto ±5 (nie unter 0 %). Dazu «Einzelereignisse», wahlweise im

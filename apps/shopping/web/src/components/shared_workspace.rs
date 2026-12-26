@@ -24,7 +24,7 @@ fn BackupCopy(#[prop(into)] name: Signal<String>, list: RwSignal<ShoppingList>) 
     let download = move |_| list.with_untracked(|list| download_list_copy(&name.get_untracked(), list));
     option_row(
         "Sicherungskopie",
-        "Lädt die Liste als unverschlüsselte JSON-Datei herunter. Sie lässt sich öffnen, wenn die App unter «Konto» auf «Lokal» steht.",
+        "Lädt die Liste als unverschlüsselte JSON-Datei herunter. Öffnen kannst du sie auf der Startseite der App.",
         view! { <button type="button" class="button" on:click=download>"Kopie herunterladen"</button> },
     )
 }

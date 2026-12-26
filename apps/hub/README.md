@@ -34,8 +34,10 @@ Wartet eine Einladung zu einem Bereich irgendeiner App, steht sie zuoberst im Hu
 ## Online oder lokal
 
 Ohne Anmeldung arbeitet jede App lokal mit einer Datei; ihr Startbildschirm zeigt oben, wie man sich anmeldet
-(`#anmelden/<app>`, führt danach in die App zurück) oder einen Zugang anfragt (`#zugang`). Angemeldet hat jede App
-unter `#einstellungen` einen Schalter. Ihr Startbildschirm zeigt nur das Gewählte; ohne Wahl gilt online. Die Wahl liegt im Browser
+(`#anmelden/<app>`, führt danach in die App zurück) oder einen Zugang anfragt (`#zugang`). Angemeldet sind
+Kochen, Backen und Einkaufen immer online: Ihre Daten sind nicht heikel und zum Teilen da. Dateien und Kopien lassen sich
+dort trotzdem öffnen. Budget und Finanzen haben unter `#einstellungen` einen Schalter (`SpaceApp::local_choice`);
+ihr Startbildschirm zeigt nur das Gewählte, ohne Wahl gilt online. Die Wahl liegt im Browser
 (`spaces:mode:<Präfix>`), gilt also pro Gerät und bleibt beim Abmelden. Ein geöffneter Zugangslink
 oder der Link aus «Bescheid geben» stellt die App auf online. Angefangene Arbeit an einer Datei bleibt unter «Weiterarbeiten»
 erreichbar. Code: `crates/spaces/web/src/mode.rs`.

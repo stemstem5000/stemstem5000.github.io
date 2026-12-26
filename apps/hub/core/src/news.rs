@@ -17,6 +17,21 @@ pub const NEWS: &[News] = &[
     News {
         date: "2026-12-26",
         app: "Finanzen",
+        title: "«Nur sparen» zeigt ein Konto",
+        text: "Bei «Nur sparen» liegt jetzt alles, was du frei angelegt hast, auf einem Konto mit dem Zins deines \
+               Notgroschens. Die Säule 3a bleibt, bringt aber nur denselben Zins. Vorher rechnete die App für Anlagen \
+               mit 0 %.",
+    },
+    News {
+        date: "2026-12-26",
+        app: "Kochen und Backen und Einkaufen",
+        title: "Mit Konto immer online",
+        text: "Den Schalter zwischen online und lokal gibt es nur noch in Budget und Finanzen. Kochen, Backen und Einkaufen \
+               arbeiten angemeldet immer online. Dateien und heruntergeladene Kopien öffnest du dort auf der Startseite.",
+    },
+    News {
+        date: "2026-12-26",
+        app: "Finanzen",
         title: "Steuer beim Bezug der Säule 3a",
         text: "Beim Auszahlen der Säule 3a werden Steuern fällig. Die App zieht sie jetzt ab, dein Ergebnis kann deshalb etwas \
                tiefer sein. Unter «Plan» wählst du deinen Kanton und siehst, wie viel du sparst, wenn du über mehrere Jahre \

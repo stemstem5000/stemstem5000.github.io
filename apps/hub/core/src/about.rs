@@ -142,7 +142,7 @@ pub const TOPICS: &[Topic] = &[
             text(
                 "Oder nur auf deinem Gerät",
                 "Ohne Konto arbeitet jede App mit einer Datei, die du selbst öffnest und speicherst. Dann wird nichts \
-                 hochgeladen. Mit Konto stellst du eine App dafür unter «Konto» (dein Bild oben rechts) auf lokal.",
+                 hochgeladen. Mit Konto stellst du Budget und Finanzen dafür unter «Konto» (dein Bild oben rechts) auf lokal.",
             ),
             text(
                 "Ohne Internet",
