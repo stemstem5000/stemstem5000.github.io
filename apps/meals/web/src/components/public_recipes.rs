@@ -301,20 +301,22 @@ fn PublicRecipeDetail(
                     <span>"👤 " {author}</span>
                     {tags}
                 </p>
+                <div class="button-row">
+                    {own_id.map(|id| view! {
+                        <button type="button" class="button button--primary" on:click=move |_| on_edit.run(id.clone())>"Bearbeiten"</button>
+                    })}
+                    {to_list}
+                </div>
                 <RecipeView ingredients=recipe.ingredients.clone() recipe=recipe.recipe.clone()
                 ingredient_photos=recipe.ingredient_photos.clone() recipe_photos=recipe.recipe_photos.clone() empty="Ohne Rezepttext." />
                 <p class="muted">{note}</p>
                 <div class="modal__actions">
-                    {own_id.map(|id| view! {
-                        <button type="button" class="button button--primary" on:click=move |_| on_edit.run(id.clone())>"Bearbeiten"</button>
-                    })}
                     <Show when=move || !own && !favorite.get()>
                         <button type="button" class="button button--primary" on:click=move |_| toggle_favorite.run(())>"☆ Zu den Favoriten"</button>
                     </Show>
                     {(!own).then(|| view! {
                         <button type="button" class="button" on:click=move |_| copy(entry.clone())>"Als Kopie übernehmen"</button>
                     })}
-                    {to_list}
                     <button type="button" class="button button--ghost" on:click=move |_| on_close.run(())>"Schliessen"</button>
                 </div>
             </div>

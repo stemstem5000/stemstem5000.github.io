@@ -16,6 +16,13 @@ pub struct News {
 pub const NEWS: &[News] = &[
     News {
         date: "2026-12-26",
+        app: "Kochen und Backen",
+        title: "Knöpfe über dem Rezept",
+        text: "«Bearbeiten» und «Auf die Einkaufsliste» stehen jetzt über Zutaten und Zubereitung. So findest du sie auch \
+               bei langen Rezepten sofort.",
+    },
+    News {
+        date: "2026-12-26",
         app: "Alle Apps",
         title: "Alte Änderungen überschreiben keine neuen mehr",
         text: "Öffnest du eine App auf einem Gerät, das länger zu war, konnte eine alte Änderung von dort eine neuere von \

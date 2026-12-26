@@ -98,12 +98,14 @@ pub fn RecipeDetail(
                 </div>
                 <p class="meal-detail__meta">{meta}</p>
                 <p class="meal-detail__status">{status_line}</p>
+                <div class="button-row">
+                    <button type="button" class="button button--primary" on:click=move |_| on_edit.run(())>"Bearbeiten"</button>
+                    {to_list}
+                </div>
                 {body}
                 <SourceNote recipe />
                 <PublishPanel recipe />
                 <div class="modal__actions">
-                    <button type="button" class="button button--primary" on:click=move |_| on_edit.run(())>"Bearbeiten"</button>
-                    {to_list}
                     <button type="button" class="button" disabled=baked_today on:click=baked>
                         {move || if baked_today() { "Heute gebacken ✓" } else { "Heute gebacken" }}
                     </button>

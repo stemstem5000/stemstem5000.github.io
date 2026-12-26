@@ -275,6 +275,9 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .meal-detail__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .meal-detail__head h2 { margin: 0; font-size: 1.4rem; }
 .meal-detail__meta { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; margin: 0; font-size: 0.8rem; color: var(--text-muted); }
+/* Above the recipe, so they are in reach however long it is. */
+.meal-detail > .button-row { margin: 4px 0; }
+.meal-detail > .button-row:empty { display: none; }
 .meal-detail__status { margin: 0; font-size: 0.8rem; color: var(--text-muted); }
 .recipe { line-height: 1.55; font-size: 0.95rem; padding: 14px 16px; background: var(--page); border-radius: 10px; overflow-wrap: anywhere; }
 .recipe-note { margin: 0; font-size: 0.88rem; color: var(--text-secondary); white-space: pre-wrap; overflow-wrap: anywhere; }

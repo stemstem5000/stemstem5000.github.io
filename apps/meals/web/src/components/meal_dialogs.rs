@@ -113,12 +113,14 @@ pub fn MealDetail(
                 </div>
                 <p class="meal-detail__meta">{meta}</p>
                 <p class="meal-detail__status">{status_line}</p>
+                <div class="button-row">
+                    <button type="button" class="button button--primary" on:click=move |_| on_edit.run(())>{edit_label}</button>
+                    {to_list}
+                </div>
                 {recipe}
                 <SourceNote meal=meal />
                 <PublishPanel meal=meal />
                 <div class="modal__actions">
-                    <button type="button" class="button button--primary" on:click=move |_| on_edit.run(())>{edit_label}</button>
-                    {to_list}
                     <button type="button" class="button button--ghost" on:click=move |_| on_close.run(())>"Schliessen"</button>
                 </div>
             </div>
