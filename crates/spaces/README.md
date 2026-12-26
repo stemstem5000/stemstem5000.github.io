@@ -155,6 +155,10 @@ liest keine App mehr.
   GitHub sieht nur Geheimtext.
 - **Speichern ohne Überschreiben**: Jede Speicherung ist ein Commit. Hat jemand anderes
   inzwischen gespeichert, werden beide Änderungen zusammengeführt (Dreiweg-Merge der App).
+  Haben beide dasselbe geändert, zählt die neuere Änderung, nicht das Gerät, das zuletzt speichert. Jede Speicherung
+  nennt im Geheimtext den Editor, der sie gemacht hat (`savedBy`): So erkennt ein Gerät Änderungen, die schon
+  angekommen sind, obwohl die Antwort fehlte (App geschlossen, Verbindung weg), und spielt sie nicht nochmals ein
+  (`rebase_edits`).
 - **Wann gespeichert wird**, in allen Apps gleich (`editor.rs`, `typing.rs`): 5 Sekunden nach der letzten Änderung.
   Wer gerade tippt, wird nicht unterbrochen: dann 30 Sekunden nach dem letzten Zeichen, oder 5 Sekunden nachdem die
   Textfelder verlassen sind. Beim Wechsel des Reiters und beim Verlassen der App sofort. Die Apps melden dafür nichts selbst.

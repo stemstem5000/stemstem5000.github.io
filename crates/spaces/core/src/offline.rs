@@ -11,8 +11,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::Error;
 use crate::crypto::Crypto;
+use crate::store::DataStore;
 use crate::space::{
-    Space, SpaceContent, SpaceDocument, Synced, decrypt_space, encrypt_space, parse_space_file, serialize_space_file,
+    EditStamp, Space, SpaceContent, SpaceDocument, Synced, decrypt_space, encrypt_space, parse_space_file, rebase_edits,
+    serialize_space_file,
 };
 
 /// What is stored on the device, one per space.
@@ -32,6 +34,8 @@ pub struct OfflineCopy {
 pub struct Pending<D> {
     pub document: D,
     pub name: String,
+    /// Who edited and when: tells later whether they were sent after all, and what is newer.
+    pub edit: EditStamp,
 }
 
 /// Encrypts the state of `synced` and, if there is one, the draft not sent yet.
@@ -41,15 +45,16 @@ pub async fn make_copy<C: Crypto, D: SpaceDocument>(
     synced: &Synced<D>,
     draft: Option<&Pending<D>>,
 ) -> Result<OfflineCopy, Error> {
-    let encrypt = async |document: &D, name: &str| {
+    let encrypt = async |document: &D, name: &str, saved_at: &str, saved_by: &str| {
         let content = SpaceContent {
             document: document.clone(),
             name: name.to_owned(),
-            saved_at: synced.saved_at.clone(),
+            saved_at: saved_at.to_owned(),
             revision: synced.revision,
             deleted: false,
             members: synced.members.clone(),
             invited: synced.invited.clone(),
+            saved_by: saved_by.to_owned(),
         };
         let mut file = encrypt_space(crypto, &space.key, &synced.kdf, &space.id, &content).await?;
         // The device keeps nothing readable; the name in plain text is only for the repository.
@@ -57,10 +62,13 @@ pub async fn make_copy<C: Crypto, D: SpaceDocument>(
         Ok::<_, Error>(serialize_space_file(&file))
     };
     let draft = match draft {
-        Some(pending) => Some(encrypt(&pending.document, &pending.name).await?),
+        Some(pending) => {
+            Some(encrypt(&pending.document, &pending.name, &pending.edit.at, &pending.edit.editor).await?)
+        },
         None => None,
     };
-    Ok(OfflineCopy { sha: synced.sha.clone(), synced: encrypt(&synced.document, &synced.name).await?, draft })
+    let text = encrypt(&synced.document, &synced.name, &synced.saved_at, &synced.saved_by).await?;
+    Ok(OfflineCopy { sha: synced.sha.clone(), synced: text, draft })
 }
 
 /// Opens a copy with the space's key. `Error::Rollback` if it is older than
@@ -87,12 +95,15 @@ pub async fn open_copy<C: Crypto, D: SpaceDocument>(
         listed_name: content.name,
         members: content.members,
         invited: content.invited,
+        saved_by: content.saved_by,
     };
     let pending = match &copy.draft {
         Some(text) => {
             let file = parse_space_file::<D>(text, &space.id)?;
             let content = decrypt_space::<C, D>(crypto, &space.key, &file).await?;
-            Some(Pending { document: content.document, name: content.name })
+            // Copies of older app versions say when the state below was saved: any newer save counts more.
+            let edit = EditStamp { editor: content.saved_by, at: content.saved_at };
+            Some(Pending { document: content.document, name: content.name, edit })
         }
         None => None,
     };
@@ -100,12 +111,17 @@ pub async fn open_copy<C: Crypto, D: SpaceDocument>(
 }
 
 /// The edits not sent yet, made on top of `base`, applied to `current` (the
-/// state in the repository now). If someone else saved meanwhile, both
-/// changes are merged; the name only counts if it was changed here.
-pub fn reapply<D: SpaceDocument>(base: &Synced<D>, pending: Pending<D>, current: &Synced<D>) -> Pending<D> {
-    if base.sha == current.sha {
-        return pending;
-    }
-    let name = if pending.name.trim() == base.name { current.name.clone() } else { pending.name };
-    Pending { document: D::merge(&base.document, &pending.document, &current.document), name }
+/// state in the repository now). See [`rebase_edits`]: edits that were sent
+/// after all are left out, and the newer change counts.
+pub async fn reapply<C: Crypto, D: SpaceDocument>(
+    store: &impl DataStore,
+    crypto: &C,
+    space: &Space<C::Key>,
+    base: &Synced<D>,
+    pending: Pending<D>,
+    current: &Synced<D>,
+) -> Result<Pending<D>, Error> {
+    let Pending { document, name, edit } = pending;
+    let (document, name) = rebase_edits(store, crypto, space, base, &document, &name, &edit, current).await?;
+    Ok(Pending { document, name, edit })
 }

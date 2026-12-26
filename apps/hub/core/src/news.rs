@@ -16,6 +16,13 @@ pub struct News {
 pub const NEWS: &[News] = &[
     News {
         date: "2026-12-26",
+        app: "Alle Apps",
+        title: "Alte Änderungen überschreiben keine neuen mehr",
+        text: "Öffnest du eine App auf einem Gerät, das länger zu war, konnte eine alte Änderung von dort eine neuere von \
+               einem anderen Gerät überschreiben. Jetzt zählt immer die neuere.",
+    },
+    News {
+        date: "2026-12-26",
         app: "Finanzen",
         title: "Notgroschen wächst mit der Inflation",
         text: "Unter «Plan» bei «Rechnung» kannst du anhaken, dass du den Notgroschen jedes Jahr auffüllst, damit er gleich \

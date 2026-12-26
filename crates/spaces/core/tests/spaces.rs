@@ -11,9 +11,9 @@ use spaces_core::links::{
     message_author, parse_access, parse_request, request_link, sign_message,
 };
 use spaces_core::space::{
-    Cipher, MAX_NAME, Member, SpaceContent, SpaceFile, copy_name, create_space, create_space_with, delete_space, deleted_on_purpose,
+    Cipher, EditStamp, MAX_NAME, Member, SpaceContent, SpaceFile, copy_name, create_space, create_space_with, delete_space, deleted_on_purpose,
     encrypt_space, find_by_passphrase, find_restorable, is_alone, leave_space, load_space, load_version, rekey_space,
-    restore_space, save_space, serialize_space_file, space_path, with_member,
+    restore_space, save_space, save_space_with, serialize_space_file, space_path, with_member,
 };
 use spaces_core::testing::{TestCrypto, block_on};
 use spaces_core::{
@@ -24,7 +24,15 @@ use spaces_core::{
 const NOW: &str = "2026-12-13T10:00:00.000Z";
 const ID: &str = "0123456789abcdef";
 const OTHER: &str = "fedcba9876543210";
+/// After [`NOW`].
+const LATER: &str = "2026-12-13T11:00:00.000Z";
+const EVENING: &str = "2026-12-13T20:00:00.000Z";
 type Key = [u8; 32];
+
+/// An edit made on this device (one editor) at that time.
+fn stamp(at: &str) -> EditStamp {
+    EditStamp { editor: "00000000000000aa".into(), at: at.into() }
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 struct Note {
@@ -188,6 +196,7 @@ fn reads_files_without_a_name() {
         deleted: false,
         members: Vec::new(),
         invited: vec![],
+        saved_by: String::new(),
     };
     let file = block_on(encrypt_space(&crypto, &space.key, &kdf, ID, &content)).unwrap();
     overwrite(&store, &space_path(ID), &serialize_space_file(&file));
@@ -367,6 +376,7 @@ fn a_file_without_the_name_in_plain_text_needs_it() {
         deleted: false,
         members: Vec::new(),
         invited: vec![],
+        saved_by: String::new(),
     };
     let mut file = block_on(encrypt_space(&crypto, &space.key, &kdf, ID, &content)).unwrap();
     file.name = None; // as written before names were listed
@@ -423,6 +433,7 @@ fn ignores_files_made_with_another_passphrase_and_broken_files() {
         deleted: false,
         members: Vec::new(),
         invited: vec![],
+        saved_by: String::new(),
     };
     let forged = block_on(encrypt_space(&t.crypto, &intruder.key, &intruder_kdf, ID, &content)).unwrap();
     overwrite(&t.store, &path, &serialize_space_file(&forged));
@@ -525,6 +536,7 @@ fn a_version_marked_as_deleted_does_not_open() {
         deleted: true,
         members: Vec::new(),
         invited: vec![],
+        saved_by: String::new(),
     };
     let marked = block_on(encrypt_space(&t.crypto, &t.space.key, &t.kdf, ID, &content)).unwrap();
     overwrite(&t.store, &path, &serialize_space_file(&marked));
@@ -736,7 +748,7 @@ fn the_offline_copy_opens_with_the_key_and_keeps_the_draft() {
     let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
     let (kdf, space) = setup(&crypto, ID, "geheim");
     let synced = block_on(create_space(&store, &crypto, &space, &kdf, "Notizen", Notes::of(&["a"]), NOW)).unwrap();
-    let draft = Pending { document: synced.document.clone().with("n0", "offline"), name: "Neu".into() };
+    let draft = Pending { document: synced.document.clone().with("n0", "offline"), name: "Neu".into(), edit: stamp(LATER) };
 
     let copy = block_on(make_copy(&crypto, &space, &synced, Some(&draft))).unwrap();
     assert!(!copy.synced.contains("Notizen") && !copy.draft.as_ref().unwrap().contains("offline"));
@@ -759,16 +771,102 @@ fn offline_edits_are_merged_with_what_others_saved_meanwhile() {
     let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
     let (kdf, space) = setup(&crypto, ID, "geheim");
     let base = block_on(create_space(&store, &crypto, &space, &kdf, "Notizen", Notes::of(&["a", "b"]), NOW)).unwrap();
-    let offline = Pending { document: base.document.clone().with("n0", "A"), name: "Notizen".into() };
+    let offline = Pending { document: base.document.clone().with("n0", "A"), name: "Notizen".into(), edit: stamp(LATER) };
+    let reapply = |pending, current: &Synced<Notes>| {
+        block_on(reapply(&store, &crypto, &space, &base, pending, current)).unwrap()
+    };
 
     // Nobody else saved: the edits stay as they are.
-    assert_eq!(reapply(&base, offline.clone(), &base), offline);
+    assert_eq!(reapply(offline.clone(), &base), offline);
 
     let other = base.document.clone().with("n1", "B");
     let current = block_on(save_space(&store, &crypto, &space, &base, "Umbenannt", other, None, NOW)).unwrap().synced;
-    let merged = reapply(&base, offline, &current);
+    let merged = reapply(offline, &current);
     assert_eq!(merged.document, Notes::of(&["A", "B"]));
     assert_eq!(merged.name, "Umbenannt");
+}
+
+/// A device edits note 0 and closes before the answer to its save arrives; its
+/// copy still holds the edit as not sent. Returns the state it started from,
+/// the copy and what it saved.
+fn closed_while_saving(
+    crypto: &TestCrypto,
+    store: &MemoryStore,
+    space: &Space<Key>,
+    kdf: &KdfParams,
+) -> (spaces_core::offline::OfflineCopy, Synced<Notes>, Synced<Notes>) {
+    use spaces_core::offline::{Pending, make_copy};
+    let base = block_on(create_space(store, crypto, space, kdf, "Notizen", Notes::of(&["alt", "b"]), NOW)).unwrap();
+    let edited = base.document.clone().with("n0", "erste");
+    let draft = Pending { document: edited.clone(), name: "Notizen".into(), edit: stamp(LATER) };
+    let copy = block_on(make_copy(crypto, space, &base, Some(&draft))).unwrap();
+    let saved =
+        block_on(save_space_with(store, crypto, space, &base, "Notizen", edited, None, &stamp(LATER), LATER)).unwrap();
+    (copy, base, saved.synced)
+}
+
+#[test]
+fn edits_that_were_sent_after_all_do_not_overwrite_newer_ones() {
+    use spaces_core::offline::{open_copy, reapply};
+    let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
+    let (kdf, space) = setup(&crypto, ID, "geheim");
+    let (copy, _, saved) = closed_while_saving(&crypto, &store, &space, &kdf);
+    let (base, pending) = block_on(open_copy::<_, Notes>(&crypto, &space, &copy, 0)).unwrap();
+    let pending = pending.unwrap();
+    let reapply = |current: &Synced<Notes>| {
+        block_on(reapply(&store, &crypto, &space, &base, pending.clone(), current)).unwrap().document
+    };
+    assert_eq!(reapply(&saved), saved.document);
+
+    // Another device puts the old value back: only the history tells that this is newer.
+    let other = saved.document.clone().with("n0", "alt");
+    let current = block_on(save_space(&store, &crypto, &space, &saved, "Notizen", other.clone(), None, EVENING)).unwrap();
+    assert_eq!(reapply(&current.synced), other);
+    let other = other.with("n1", "B");
+    let current =
+        block_on(save_space(&store, &crypto, &space, &current.synced, "Notizen", other.clone(), None, EVENING)).unwrap();
+    assert_eq!(reapply(&current.synced), other);
+}
+
+#[test]
+fn a_save_without_an_answer_is_not_repeated() {
+    let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
+    let (kdf, space) = setup(&crypto, ID, "geheim");
+    let (_, base, saved) = closed_while_saving(&crypto, &store, &space, &kdf);
+    let versions = || store.versions(&space_path(ID)).len();
+    let before = versions();
+    let save = |document: Notes, at: &str| {
+        block_on(save_space_with(&store, &crypto, &space, &base, "Notizen", document, None, &stamp(at), at)).unwrap()
+    };
+
+    // Tried again: it is there already, so no new version.
+    let again = save(saved.document.clone(), LATER);
+    assert_eq!((again.synced, again.merged, versions()), (saved.clone(), false, before));
+
+    // Someone else changes the note, this device meanwhile only the other one.
+    let other = saved.document.clone().with("n0", "neuer");
+    block_on(save_space(&store, &crypto, &space, &saved, "Notizen", other, None, EVENING)).unwrap();
+    let result = save(saved.document.clone().with("n1", "B"), EVENING);
+    assert_eq!(result.synced.document, Notes::of(&["neuer", "B"]));
+}
+
+#[test]
+fn the_newer_of_two_edits_counts_whichever_device_saves_last() {
+    let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
+    let (kdf, space) = setup(&crypto, ID, "geheim");
+    let base = block_on(create_space(&store, &crypto, &space, &kdf, "Notizen", Notes::of(&["a", "b"]), NOW)).unwrap();
+    let other = base.document.clone().with("n0", "abends");
+    block_on(save_space(&store, &crypto, &space, &base, "Abends", other, None, EVENING)).unwrap();
+    let save = |document: Notes, name: &str, at: &str| {
+        let (edit, now) = (stamp(at), "2026-12-14T08:00:00.000Z");
+        block_on(save_space_with(&store, &crypto, &space, &base, name, document, None, &edit, now)).unwrap().synced
+    };
+
+    // Never sent before, but older: only what nobody else changed is taken from it.
+    let stale = save(base.document.clone().with("n0", "mittags").with("n1", "B"), "Mittags", LATER);
+    assert_eq!((stale.document, stale.name.as_str()), (Notes::of(&["abends", "B"]), "Abends"));
+    let newer = save(base.document.clone().with("n0", "heute"), "Heute", "2026-12-14T08:00:00.000Z");
+    assert_eq!((newer.document, newer.name.as_str()), (Notes::of(&["heute", "B"]), "Heute"));
 }
 
 // Building blocks for merging

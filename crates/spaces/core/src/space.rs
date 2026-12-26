@@ -15,7 +15,7 @@ use crate::account::normalize_username;
 use crate::crypto::{Crypto, KdfParams, PublicJwk, decrypt_text, encrypt_text};
 use crate::encoding::is_base64;
 use crate::pictures::Picture;
-use crate::store::DataStore;
+use crate::store::{DataStore, HISTORY_PAGE_SIZE};
 use crate::validation::{ValidationIssue, is_hex_id, js_length};
 
 pub const SPACE_FORMAT_VERSION: u32 = 1;
@@ -175,6 +175,8 @@ pub struct SpaceContent<D> {
     pub members: Vec<Member>,
     /// Who is invited and has not opened it yet.
     pub invited: Vec<Invited>,
+    /// The [`EditStamp::editor`] that saved it; empty if none did (or an older app version).
+    pub saved_by: String,
 }
 
 /// Where the spaces' files are (the name comes from the meal planner).
@@ -266,6 +268,9 @@ pub async fn encrypt_space<C: Crypto, D: SpaceDocument>(
     if !content.invited.is_empty() {
         fields.insert("invited".into(), serde_json::to_value(&content.invited).expect("invitations serialize"));
     }
+    if !content.saved_by.is_empty() {
+        fields.insert("savedBy".into(), content.saved_by.clone().into());
+    }
     let text = Value::Object(fields).to_string();
     let encrypted = encrypt_text(crypto, key, &text, &context::<D>(space_id)).await?;
     Ok(SpaceFile {
@@ -317,7 +322,8 @@ pub async fn decrypt_space<C: Crypto, D: SpaceDocument>(
         // The name becomes part of a path.
         .filter(|i| is_hex_id(&i.id) && normalize_username(&i.name).is_ok_and(|n| n == i.name) && i.key.is_valid())
         .collect();
-    Ok(SpaceContent { document, name, saved_at, revision, deleted, members, invited })
+    let saved_by = raw.get("savedBy").and_then(Value::as_str).filter(|id| is_hex_id(id)).unwrap_or("").to_owned();
+    Ok(SpaceContent { document, name, saved_at, revision, deleted, members, invited, saved_by })
 }
 
 // Loading and saving. Saving never overwrites a change made elsewhere: on a
@@ -347,6 +353,8 @@ pub struct Synced<D> {
     pub members: Vec<Member>,
     /// Who is invited and has not opened it yet.
     pub invited: Vec<Invited>,
+    /// The [`EditStamp::editor`] that saved it; empty if none did (or an older app version).
+    pub saved_by: String,
 }
 
 impl<D> Synced<D> {
@@ -392,6 +400,7 @@ pub async fn open_space_file<C: Crypto, D: SpaceDocument>(
         listed_name: file.name.clone().unwrap_or_default(),
         members: content.members,
         invited: content.invited,
+        saved_by: content.saved_by,
     })
 }
 
@@ -438,6 +447,7 @@ pub async fn create_space_with<C: Crypto, D: SpaceDocument>(
         deleted: false,
         members,
         invited: Vec::new(),
+        saved_by: String::new(),
     };
     let file = encrypt_space(crypto, &space.key, kdf, &space.id, &content).await?;
     let message = format!("Bereich {} eingerichtet", space.id);
@@ -452,6 +462,7 @@ pub async fn create_space_with<C: Crypto, D: SpaceDocument>(
         listed_name: file.name.unwrap_or_default(),
         members: content.members,
         invited: content.invited,
+        saved_by: content.saved_by,
     })
 }
 
@@ -461,9 +472,87 @@ pub struct SaveResult<D> {
     pub merged: bool,
 }
 
-/// Saves `document` under `name` on top of `base`. Changed elsewhere in the
-/// meantime: both changes are merged; the name only if it was changed here.
-/// `joining` is added to the members, if missing.
+/// Who made edits and when, to tell on a conflict what is newer.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct EditStamp {
+    /// Random id (16 hex digits) of the open editor; empty if it is not known.
+    pub editor: String,
+    /// When the last edit was made (ISO 8601).
+    pub at: String,
+}
+
+/// The edits from `base` to `mine` on top of `latest`. If both sides changed the
+/// same, the newer counts: `latest` if it was saved after the last edit.
+pub fn merge_edits<D: SpaceDocument>(base: &D, mine: &D, edited_at: &str, latest: &Synced<D>) -> D {
+    // Timestamps as `Date.toISOString()` writes them sort like the times.
+    if latest.saved_at.as_str() > edited_at {
+        D::merge(base, &latest.document, mine)
+    } else {
+        D::merge(base, mine, &latest.document)
+    }
+}
+
+/// The version that `edit.editor` itself saved on top of `base`, if it did
+/// without knowing: the app was closed or the connection lost before the
+/// answer came. `latest` is the newest version.
+async fn own_save<C: Crypto, D: SpaceDocument>(
+    store: &impl DataStore,
+    crypto: &C,
+    space: &Space<C::Key>,
+    base: &Synced<D>,
+    edit: &EditStamp,
+    latest: &Synced<D>,
+) -> Result<Option<(D, String, String)>, Error> {
+    if edit.editor.is_empty() || latest.revision <= base.revision {
+        return Ok(None);
+    }
+    // Every save counts the revision up by one, so its place in the history is known.
+    let revision = base.revision + 1;
+    if latest.revision == revision {
+        let own = latest.saved_by == edit.editor;
+        return Ok(own.then(|| (latest.document.clone(), latest.name.clone(), latest.saved_at.clone())));
+    }
+    let behind = (latest.revision - revision) as usize;
+    let path = space_path(&space.id);
+    let commits = store.history(&path, behind / HISTORY_PAGE_SIZE + 1).await?;
+    let Some(commit) = commits.get(behind % HISTORY_PAGE_SIZE) else { return Ok(None) };
+    let Some(text) = store.read_at(&path, &commit.sha).await? else { return Ok(None) };
+    // Not readable, e.g. from before a new key: then it says nothing.
+    let Ok(file) = parse_space_file::<D>(&text, &space.id) else { return Ok(None) };
+    let Ok(content) = decrypt_space::<C, D>(crypto, &space.key, &file).await else { return Ok(None) };
+    let own = content.revision == revision && content.saved_by == edit.editor;
+    Ok(own.then_some((content.document, content.name, content.saved_at)))
+}
+
+/// `document` and `name`, edited on top of `base`, brought onto `latest`.
+/// Edits that were saved already are not applied again, or they would undo
+/// what was changed after them. Otherwise see [`merge_edits`].
+#[allow(clippy::too_many_arguments)]
+pub async fn rebase_edits<C: Crypto, D: SpaceDocument>(
+    store: &impl DataStore,
+    crypto: &C,
+    space: &Space<C::Key>,
+    base: &Synced<D>,
+    document: &D,
+    name: &str,
+    edit: &EditStamp,
+    latest: &Synced<D>,
+) -> Result<(D, String), Error> {
+    if base.sha == latest.sha {
+        return Ok((document.clone(), name.to_owned()));
+    }
+    let own = own_save(store, crypto, space, base, edit, latest).await?;
+    let (base_document, base_name) = match &own {
+        Some((_, _, saved_at)) if edit.at <= *saved_at => return Ok((latest.document.clone(), latest.name.clone())),
+        Some((document, name, _)) => (document, name),
+        None => (&base.document, &base.name),
+    };
+    let renamed_later = latest.name != *base_name && latest.saved_at > edit.at;
+    let name = if name.trim() == base_name || renamed_later { latest.name.clone() } else { name.to_owned() };
+    Ok((merge_edits(base_document, document, &edit.at, latest), name))
+}
+
+/// [`save_space_with`] for edits made just now.
 #[allow(clippy::too_many_arguments)]
 pub async fn save_space<C: Crypto, D: SpaceDocument>(
     store: &impl DataStore,
@@ -473,6 +562,25 @@ pub async fn save_space<C: Crypto, D: SpaceDocument>(
     name: &str,
     document: D,
     joining: Option<&Member>,
+    now: &str,
+) -> Result<SaveResult<D>, Error> {
+    let edit = EditStamp { editor: String::new(), at: now.to_owned() };
+    save_space_with(store, crypto, space, base, name, document, joining, &edit, now).await
+}
+
+/// Saves `document` under `name` on top of `base`. Changed elsewhere in the
+/// meantime: both changes are merged (see [`rebase_edits`]); the name only if it was changed here.
+/// `joining` is added to the members, if missing.
+#[allow(clippy::too_many_arguments)]
+pub async fn save_space_with<C: Crypto, D: SpaceDocument>(
+    store: &impl DataStore,
+    crypto: &C,
+    space: &Space<C::Key>,
+    base: &Synced<D>,
+    name: &str,
+    document: D,
+    joining: Option<&Member>,
+    edit: &EditStamp,
     now: &str,
 ) -> Result<SaveResult<D>, Error> {
     let with_joining =
@@ -494,6 +602,7 @@ pub async fn save_space<C: Crypto, D: SpaceDocument>(
             deleted: false,
             members: members.clone(),
             invited: invited.clone(),
+            saved_by: edit.editor.clone(),
         };
         let file = encrypt_space(crypto, &space.key, &current.kdf, &space.id, &content).await?;
         match store.write(&path, &serialize_space_file(&file), Some(&current.sha), &message).await {
@@ -508,6 +617,7 @@ pub async fn save_space<C: Crypto, D: SpaceDocument>(
                     listed_name: file.name.unwrap_or_default(),
                     members,
                     invited,
+                    saved_by: content.saved_by,
                 };
                 return Ok(SaveResult { synced, merged });
             }
@@ -515,15 +625,21 @@ pub async fn save_space<C: Crypto, D: SpaceDocument>(
                 // An old version written back must not be merged into the document.
                 let latest =
                     load_space::<C, D>(store, crypto, space, current.revision).await?.ok_or(Error::MissingSpace)?;
-                next = D::merge(&current.document, &next, &latest.document);
-                if name == current.name {
-                    name = latest.name.clone();
-                }
+                (next, name) = rebase_edits(store, crypto, space, &current, &next, &name, edit, &latest).await?;
                 // Not the ones known here: someone may have left meanwhile.
                 members = with_joining(&latest.members);
                 invited = without(&latest.invited, joining);
+                // Its own save, only the answer was missing: nobody else changed anything.
+                merged |= edit.editor.is_empty() || latest.saved_by != edit.editor;
+                let nothing_left = next == latest.document
+                    && name == latest.name
+                    && members == latest.members
+                    && invited == latest.invited
+                    && !latest.needs_listed_name();
+                if nothing_left {
+                    return Ok(SaveResult { synced: latest, merged });
+                }
                 current = latest;
-                merged = true;
             }
             Err(error) => return Err(error),
         }
@@ -554,6 +670,7 @@ pub async fn change_people<C: Crypto, D: SpaceDocument>(
             deleted: false,
             members,
             invited,
+            saved_by: String::new(),
         };
         let file = encrypt_space(crypto, &space.key, &current.kdf, &space.id, &content).await?;
         let message = format!("Bereich {} aktualisiert", space.id);
@@ -569,6 +686,7 @@ pub async fn change_people<C: Crypto, D: SpaceDocument>(
                     listed_name: file.name.unwrap_or_default(),
                     members: content.members,
                     invited: content.invited,
+                    saved_by: content.saved_by,
                 });
             }
             Err(Error::Conflict) if attempt < MAX_ATTEMPTS => {}
@@ -625,6 +743,7 @@ pub async fn delete_space<C: Crypto, D: SpaceDocument>(
             deleted: true,
             members: current.members.clone(),
             invited: Vec::new(),
+            saved_by: String::new(),
         };
         let file = encrypt_space(crypto, &space.key, &current.kdf, &space.id, &content).await?;
         let message = format!("Bereich {} zum Löschen markiert", space.id);
@@ -709,6 +828,7 @@ pub async fn rekey_space<C: Crypto, D: SpaceDocument>(
         deleted: false,
         members,
         invited,
+        saved_by: String::new(),
     };
     let next = Space { id: space.id.clone(), key };
     let file = encrypt_space(crypto, &next.key, kdf, &space.id, &content).await?;
@@ -724,6 +844,7 @@ pub async fn rekey_space<C: Crypto, D: SpaceDocument>(
         listed_name: file.name.unwrap_or_default(),
         members: content.members,
         invited: content.invited,
+        saved_by: content.saved_by,
     };
     Ok((next, synced))
 }

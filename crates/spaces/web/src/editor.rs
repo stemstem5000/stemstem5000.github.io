@@ -10,9 +10,10 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use spaces_core::offline::{Pending, make_copy, open_copy, reapply};
 use spaces_core::space::{
-    Invited, Member, change_people, leave_space, load_space, open_space_file, read_space_file, save_space, with_member,
+    Invited, Member, EditStamp, change_people, leave_space, load_space, merge_edits, open_space_file, read_space_file, save_space_with,
+    with_member,
 };
-use spaces_core::{Error, Space, SpaceDocument, Synced, ValidationIssue};
+use spaces_core::{Crypto, Error, Space, SpaceDocument, Synced, ValidationIssue};
 use web_sys::CryptoKey;
 
 use crate::account::{key_from_account, reload};
@@ -95,6 +96,10 @@ pub struct SpaceEditor<D: Doc> {
     pub space: StoredValue<Space<CryptoKey>, LocalStorage>,
     /// This device's person, written into the space's list of members with the next save.
     member: StoredValue<Option<Member>>,
+    /// This editor and when the person last edited something, saved along (see `EditStamp`).
+    edit: StoredValue<EditStamp>,
+    /// Document and name as last seen: whatever differs from it is a new edit.
+    noted: StoredValue<(D, String)>,
     /// Undo and redo of this person's edits.
     pub history: History<D>,
 }
@@ -111,6 +116,8 @@ impl<D: Doc> SpaceEditor<D> {
     pub fn new(store: Rc<Store>, space: Space<CryptoKey>, initial: Synced<D>) -> Self {
         let draft = RwSignal::new(initial.document.clone());
         let name = RwSignal::new(initial.name.clone());
+        let noted = StoredValue::new((initial.document.clone(), initial.name.clone()));
+        let edit = EditStamp { editor: WebCrypto.random_hex(8), at: String::new() };
         let synced = RwSignal::new(initial);
         let saving = RwSignal::new(false);
         let error = RwSignal::new(None::<String>);
@@ -147,6 +154,8 @@ impl<D: Doc> SpaceEditor<D> {
             store: StoredValue::new_local(store),
             space: StoredValue::new_local(space),
             member: StoredValue::new(None),
+            edit: StoredValue::new(edit),
+            noted,
             history: History::new(draft, D::merge),
         };
 
@@ -208,6 +217,8 @@ impl<D: Doc> SpaceEditor<D> {
         }
         let on_visibility = move |_| {
             if is_visible() {
+                // Edits that were stuck come first, onto the newest state; without any, this only looks for changes.
+                editor.save_now();
                 editor.refresh();
             } else {
                 editor.save_now(); // leaving the app: save right away
@@ -235,6 +246,25 @@ impl<D: Doc> SpaceEditor<D> {
         Effect::new(move |_| set_unsaved_work(dirty.get()));
         on_cleanup(|| set_unsaved_work(false));
         editor
+    }
+
+    /// If the person changed something since the last look, it was just now.
+    fn note_edit(self) {
+        let Some(document) = self.draft.try_get_untracked() else { return };
+        let name = self.name.get_untracked();
+        if self.noted.with_value(|(d, n)| *d == document && *n == name) {
+            return;
+        }
+        self.edit.update_value(|e| e.at = now_iso());
+        self.noted.set_value((document, name));
+    }
+
+    /// Shows a document and name that are no edit of the person: loaded or merged.
+    fn show(self, document: D, name: String) {
+        self.history.rebase(&document);
+        self.noted.set_value((document.clone(), name.clone()));
+        self.draft.set(document);
+        self.name.set(name);
     }
 
     /// The list of members with this device's person in it, if they are missing.
@@ -265,7 +295,14 @@ impl<D: Doc> SpaceEditor<D> {
         let generation = Rc::new(Cell::new(0u64));
         Effect::new(move |_| {
             let synced = self.synced.get();
-            let draft = dirty.get().then(|| Pending { document: self.draft.get(), name: self.name.get() });
+            self.draft.track();
+            self.name.track();
+            self.note_edit();
+            let draft = dirty.get().then(|| Pending {
+                document: self.draft.get_untracked(),
+                name: self.name.get_untracked(),
+                edit: self.edit.get_value(),
+            });
             if !restored.get() {
                 return;
             }
@@ -309,19 +346,44 @@ impl<D: Doc> SpaceEditor<D> {
         }
         let space = self.space.get_value();
         let Ok((base, Some(pending))) = open_copy::<_, D>(&WebCrypto, &space, &copy, 0).await else { return };
-        let Some(current) = self.synced.try_get_untracked() else { return };
-        let unchanged = self.draft.with_untracked(|d| *d == current.document);
-        if !unchanged {
-            return; // edited already in the meantime: keep that
-        }
-        let Pending { document, name } = reapply(&base, pending, &current);
+        let store = self.store.get_value();
+        let (current, restored) = loop {
+            let Some(current) = self.synced.try_get_untracked() else { return };
+            // Not sent after all, or was only the answer missing?
+            let restored = match reapply(&*store, &WebCrypto, &space, &base, pending.clone(), &current).await {
+                Ok(restored) => restored,
+                // The history cannot be read now: never drop the edits for that, the newer change still counts.
+                Err(_) => Pending {
+                    document: merge_edits(&base.document, &pending.document, &pending.edit.at, &current),
+                    name: if pending.name.trim() == base.name { current.name.clone() } else { pending.name.clone() },
+                    edit: pending.edit.clone(),
+                },
+            };
+            match self.synced.try_with_untracked(|s| s.sha == current.sha) {
+                Some(true) => break (current, restored),
+                Some(false) => {} // a newer state was loaded meanwhile: again, on top of that
+                None => return,
+            }
+        };
+        let Pending { document, name, edit } = restored;
         if document == current.document && name.trim() == current.name {
             return;
         }
-        self.history.rebase(&document);
-        self.draft.set(document);
-        self.name.set(name);
+        // What was edited here in the meantime is newer still.
+        self.note_edit();
+        let draft = self.draft.get_untracked();
+        let edited_meanwhile = draft != current.document;
+        let document = if edited_meanwhile { D::merge(&current.document, &draft, &document) } else { document };
+        let edit = if edited_meanwhile { EditStamp { at: now_iso(), ..edit } } else { edit };
+        // Goes on as the editor that made them, so a save of theirs is recognised.
+        if edit.editor.is_empty() {
+            self.edit.update_value(|e| e.at = edit.at);
+        } else {
+            self.edit.set_value(edit);
+        }
+        self.show(document, name);
         self.notice.set(Some(Notice::Restored));
+        self.save().await;
     }
 
     pub fn save_now(&self) {
@@ -381,6 +443,7 @@ impl<D: Doc> SpaceEditor<D> {
     }
 
     async fn save(self) {
+        self.note_edit();
         let Some(document) = self.draft.try_get_untracked() else { return };
         let Ok(valid) = document.check() else { return };
         let name = self.name.get_untracked().trim().to_owned();
@@ -396,23 +459,24 @@ impl<D: Doc> SpaceEditor<D> {
         self.saving.set(true);
         let store = self.store.get_value();
         let space = self.space.get_value();
-        match save_space(&*store, &WebCrypto, &space, &base, &name, valid, joining.as_ref(), &now_iso()).await {
+        let edit = self.edit.get_value();
+        let saved =
+            save_space_with(&*store, &WebCrypto, &space, &base, &name, valid, joining.as_ref(), &edit, &now_iso()).await;
+        match saved {
             Ok(result) => {
                 self.synced.set(result.synced.clone());
+                self.note_edit();
                 // A rename typed while saving stays; otherwise take the saved name (maybe from another device).
-                if self.name.get_untracked().trim() == name {
-                    self.name.set(result.synced.name.clone());
-                }
+                let current_name = self.name.get_untracked();
+                let next_name = if current_name.trim() == name { result.synced.name.clone() } else { current_name };
                 // Keep edits made while saving: merge them onto what was saved.
-                let history = self.history;
-                self.draft.update(|current| {
-                    *current = if *current == document {
-                        result.synced.document.clone()
-                    } else {
-                        D::merge(&document, current, &result.synced.document)
-                    };
-                    history.rebase(current);
-                });
+                let current = self.draft.get_untracked();
+                let next = if current == document {
+                    result.synced.document.clone()
+                } else {
+                    D::merge(&document, &current, &result.synced.document)
+                };
+                self.show(next, next_name);
                 self.error.set(None);
                 self.offline.set(false);
                 if result.merged {
@@ -500,17 +564,15 @@ impl<D: Doc> SpaceEditor<D> {
     /// Shows `latest` from the repository; edits not saved yet stay on top.
     fn take(self, latest: Synced<D>) {
         let Some(before) = self.synced.try_get_untracked() else { return };
-        self.draft.update(|draft| {
-            *draft = if *draft == before.document {
-                latest.document.clone()
-            } else {
-                D::merge(&before.document, draft, &latest.document)
-            };
-            self.history.rebase(draft);
-        });
-        if self.name.with_untracked(|n| n.trim() == before.name) {
-            self.name.set(latest.name.clone());
-        }
+        self.note_edit();
+        let (draft, name) = (self.draft.get_untracked(), self.name.get_untracked());
+        let next = if draft == before.document {
+            latest.document.clone()
+        } else {
+            self.edit.with_value(|e| merge_edits(&before.document, &draft, &e.at, &latest))
+        };
+        let next_name = if name.trim() == before.name { latest.name.clone() } else { name };
+        self.show(next, next_name);
         self.synced.set(latest);
     }
 
@@ -579,9 +641,7 @@ impl<D: Doc> SpaceEditor<D> {
         match result.and_then(|latest| latest.ok_or(Error::MissingSpace)) {
             Ok(latest) => {
                 if latest.sha != current.sha && unchanged() {
-                    self.history.rebase(&latest.document);
-                    self.draft.set(latest.document.clone());
-                    self.name.set(latest.name.clone());
+                    self.show(latest.document.clone(), latest.name.clone());
                     self.synced.set(latest);
                     self.notice.set(Some(Notice::ChangedElsewhere));
                 }

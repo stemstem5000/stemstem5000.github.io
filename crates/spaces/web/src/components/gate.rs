@@ -272,7 +272,7 @@ pub async fn read_document<D: Doc>(known: &KnownSpace) -> Result<D, Error> {
     if let Some(copy) = load_copy(&known.id).await
         && let Ok((base, Some(pending))) = open_copy::<_, D>(&WebCrypto, &opened.space, &copy, 0).await
     {
-        document = reapply(&base, pending, &opened.synced).document;
+        document = reapply(&*store, &WebCrypto, &opened.space, &base, pending, &opened.synced).await?.document;
     }
     document.check().map_err(|_| Error::Other(format!("In «{name}» sind Eingaben ungültig. Korrigiere sie zuerst.")))
 }
