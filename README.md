@@ -16,6 +16,9 @@ Website mit eigener Adresse, eigenem Symbol auf dem Home-Bildschirm und eigenem 
 Die Daten liegen nicht hier, sondern verschlüsselt im privaten Repository
 `stemstem5000/app-data` (oder als Datei auf dem Gerät).
 
+Wie die Apps zusammenhängen und wie Konten, Teilen und Sicherheit funktionieren, erklärt
+[ARCHITEKTUR.md](ARCHITEKTUR.md) mit Diagrammen.
+
 ## Aufbau
 
 | Ordner | Inhalt |
