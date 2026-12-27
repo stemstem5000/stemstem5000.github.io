@@ -358,7 +358,7 @@ fn income_step(draft: RwSignal<Draft>) -> impl IntoView {
                         draft.update(|d| d.salary_payments_per_year = value);
                     }>
                     <option value="12">"12"</option>
-                    <option value="13">{tr("13 (mit 13. Monatslohn)", "13 (with a 13th monthly salary)")}</option>
+                    <option value="13">{tr("13 (mit 13. Monatslohn)", "13 (with 13th salary)")}</option>
                     <option value="14">"14"</option>
                 </select>
             </label>

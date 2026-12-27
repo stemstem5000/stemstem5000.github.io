@@ -512,7 +512,7 @@ fn step_income(draft: RwSignal<Draft>) -> impl IntoView {
                 <select on:change=move |ev| {
                     if let Ok(n) = event_target_value(&ev).parse::<f64>() { draft.update(|d| d.salary_payments_per_year = n); }
                 }>
-                    {[(12.0, "12"), (13.0, tr("13 (mit 13. Monatslohn)", "13 (with a 13th monthly salary)")), (14.0, "14")].into_iter().map(|(n, label)| view! {
+                    {[(12.0, "12"), (13.0, tr("13 (mit 13. Monatslohn)", "13 (with 13th salary)")), (14.0, "14")].into_iter().map(|(n, label)| view! {
                         <option value=n.to_string() prop:selected=move || draft.with(|d| d.salary_payments_per_year == n)>{label}</option>
                     }).collect_view()}
                 </select>

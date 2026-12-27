@@ -146,7 +146,7 @@ input:disabled { opacity: 0.5; }
 .button--primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .button--ghost { border-color: transparent; background: none; color: var(--text-secondary); }
 
-.form-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+.form-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px 20px; }
 .form-group { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; }
 .form-total { margin: 0; padding-top: 10px; border-top: 1px solid var(--grid); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .form-group legend { font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); margin-bottom: 4px; }

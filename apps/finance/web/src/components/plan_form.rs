@@ -132,7 +132,7 @@ fn SalaryPaymentsSelect(editor: PlanDraft) -> impl IntoView {
                     draft.update(|p| p.assumptions.salary_payments_per_year = n);
                 }
             }>
-                {[(12.0, "12"), (13.0, tr("13 (mit 13. Monatslohn)", "13 (with a 13th monthly salary)")), (14.0, "14")].into_iter().map(|(n, label)| view! {
+                {[(12.0, "12"), (13.0, tr("13 (mit 13. Monatslohn)", "13 (with 13th salary)")), (14.0, "14")].into_iter().map(|(n, label)| view! {
                     <option value=n.to_string() prop:selected=move || payments() == n>{label}</option>
                 }).collect_view()}
             </select>
