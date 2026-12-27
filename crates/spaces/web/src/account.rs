@@ -600,7 +600,7 @@ pub async fn check_admin(app: &'static SpaceApp) -> Result<AdminCheck, Error> {
     })
 }
 
-async fn current_in(app: &'static SpaceApp) -> Result<Option<Account<CryptoKey>>, Error> {
+pub(crate) async fn current_in(app: &'static SpaceApp) -> Result<Option<Account<CryptoKey>>, Error> {
     if let Some(account) = CURRENT.with(|c| c.borrow().clone()) {
         return Ok(Some(account));
     }

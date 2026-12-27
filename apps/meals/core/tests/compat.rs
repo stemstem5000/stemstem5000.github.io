@@ -74,12 +74,12 @@ fn household_files_open_and_are_written_the_same_way() {
         (fixture_plan(), 1, "2026-12-13T10:00:00.000Z")
     );
 
-    // The text inside the encryption stays the same, too.
+    // The text inside the encryption stays the same, too, except for the document's version.
     let context = format!("meal-plan-household:v1:{ID}");
     let plain = block_on(decrypt_text(&crypto, &key, &file.cipher.iv, &file.data, &context)).unwrap();
     let ours = block_on(encrypt_space(&crypto, &key, &file.kdf, ID, &content)).unwrap();
     let our_plain = block_on(decrypt_text(&crypto, &key, &ours.cipher.iv, &ours.data, &context)).unwrap();
-    assert_eq!(our_plain, plain);
+    assert_eq!(our_plain.replace(r#""documentVersion":2,"#, ""), plain);
 }
 
 #[test]

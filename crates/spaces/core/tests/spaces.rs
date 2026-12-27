@@ -10,6 +10,7 @@ use spaces_core::links::{
     AccessGrant, Commit, DeviceAccess, SESSION_GAP_MS, SpaceRequest, access_link, days_until, group_commits,
     is_old_invite, message_author, parse_access, parse_request, request_link, sign_message,
 };
+use spaces_core::plain_name::{has_plain_name, only_removed_name, remove_plain_name};
 use spaces_core::space::{
     Cipher, EditStamp, MAX_NAME, Member, SpaceContent, SpaceFile, copy_name, create_space, create_space_with,
     delete_space, deleted_on_purpose, encrypt_space, find_by_passphrase, find_restorable, is_alone, leave_space,
@@ -170,19 +171,6 @@ fn rejects_the_file_of_another_app() {
     overwrite(&store, &space_path(ID), &text);
     let opened = block_on(load_space::<_, OtherApp>(&store, &crypto, &space, 0));
     assert_eq!(opened.unwrap_err(), Error::Decryption, "the format is bound to the ciphertext");
-}
-
-#[test]
-fn keeps_the_name_encrypted_and_lists_it_in_plain_text() {
-    let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
-    let (kdf, space) = setup(&crypto, ID, "geheim");
-    block_on(create_space(&store, &crypto, &space, &kdf, " Haushalt Bern ", Notes::default(), NOW)).unwrap();
-    // The plain name is for the admin only; the space goes by the encrypted one.
-    let text = read(&store, &space_path(ID)).text.replace("Haushalt Bern", "Gefälscht");
-    overwrite(&store, &space_path(ID), &text);
-    let loaded = load(&store, &crypto, &space, 0).unwrap();
-    assert_eq!(loaded.name, "Haushalt Bern");
-    assert!(loaded.needs_listed_name(), "a changed plain name is written again");
 }
 
 #[test]
@@ -347,54 +335,61 @@ fn treats_files_from_before_the_counter_as_revision_0() {
     overwrite(&store, &space_path(ID), &serialize_space_file(&legacy));
     let loaded = load(&store, &crypto, &space, 0).unwrap();
     assert_eq!(loaded.revision, 0);
-    assert!(!loaded.needs_listed_name(), "no name at all: nothing to list");
 }
 
-// The name in plain text, for the admin
+// The name in plain text in older files
 
-#[test]
-fn the_name_is_readable_in_the_file_and_follows_a_rename() {
-    let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
-    let (kdf, space) = setup(&crypto, ID, "geheim");
-    let created = block_on(create_space(&store, &crypto, &space, &kdf, "Notizen", Notes::default(), NOW)).unwrap();
-    let raw: Value = serde_json::from_str(&read(&store, &space_path(ID)).text).unwrap();
-    assert_eq!(raw["name"], "Notizen");
-    assert!(!created.needs_listed_name());
-    block_on(save_space(&store, &crypto, &space, &created, "Neuer Name", Notes::default(), None, NOW)).unwrap();
-    let raw: Value = serde_json::from_str(&read(&store, &space_path(ID)).text).unwrap();
-    assert_eq!(raw["name"], "Neuer Name");
+/// As older app versions left the file: with the name in plain text.
+fn with_plain_name(store: &MemoryStore, name: &str) {
+    let mut raw: Value = serde_json::from_str(&read(store, &space_path(ID)).text).unwrap();
+    raw["name"] = name.into();
+    overwrite(store, &space_path(ID), &raw.to_string());
 }
 
 #[test]
-fn a_file_without_the_name_in_plain_text_needs_it() {
+fn the_name_is_only_in_the_encrypted_content() {
     let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
     let (kdf, space) = setup(&crypto, ID, "geheim");
-    let content = SpaceContent {
-        document: Notes::default(),
-        name: "Notizen".into(),
-        saved_at: NOW.into(),
-        revision: 1,
-        deleted: false,
-        members: Vec::new(),
-        invited: vec![],
-        saved_by: String::new(),
-    };
-    let mut file = block_on(encrypt_space(&crypto, &space.key, &kdf, ID, &content)).unwrap();
-    file.name = None; // as written before names were listed
-    overwrite(&store, &space_path(ID), &serialize_space_file(&file));
+    let created =
+        block_on(create_space(&store, &crypto, &space, &kdf, " Haushalt Bern ", Notes::default(), NOW)).unwrap();
+    assert!(!created.has_plain_name);
+    let text = read(&store, &space_path(ID)).text;
+    assert!(!text.contains("Haushalt") && !has_plain_name(&text));
+    assert_eq!(load(&store, &crypto, &space, 0).unwrap().name, "Haushalt Bern");
+}
+
+#[test]
+fn the_next_save_takes_out_a_name_in_plain_text() {
+    let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
+    let (kdf, space) = setup(&crypto, ID, "geheim");
+    block_on(create_space(&store, &crypto, &space, &kdf, "Notizen", Notes::default(), NOW)).unwrap();
+    with_plain_name(&store, "Gefälscht");
     let loaded = load(&store, &crypto, &space, 0).unwrap();
-    assert!(loaded.needs_listed_name());
-    let saved = block_on(save_space(
-        &store,
-        &crypto,
-        &space,
-        &loaded,
-        &loaded.name.clone(),
-        loaded.document.clone(),
-        None,
-        NOW,
-    ));
-    assert!(!saved.unwrap().synced.needs_listed_name());
+    assert_eq!((loaded.name.as_str(), loaded.has_plain_name), ("Notizen", true));
+    let document = loaded.document.clone();
+    let saved = block_on(save_space(&store, &crypto, &space, &loaded, "Notizen", document, None, NOW)).unwrap();
+    assert!(!saved.synced.has_plain_name);
+    assert!(!has_plain_name(&read(&store, &space_path(ID)).text));
+}
+
+#[test]
+fn the_admin_area_takes_out_plain_names_without_touching_the_content() {
+    let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
+    let (kdf, space) = setup(&crypto, ID, "geheim");
+    let base = block_on(create_space(&store, &crypto, &space, &kdf, "Notizen", Notes::of(&["a", "b"]), NOW)).unwrap();
+    with_plain_name(&store, "Notizen");
+    let file = read(&store, &space_path(ID));
+    let base = Synced { sha: file.sha.clone(), ..base };
+    block_on(remove_plain_name(&store, ID, &file)).unwrap();
+    assert!(!read(&store, &space_path(ID)).text.contains("Notizen"));
+    let last = block_on(store.last_change(&space_path(ID))).unwrap().unwrap();
+    assert!(only_removed_name(&last.title));
+    // A device that had the older file open saves on top of it.
+    let saved = block_on(save_space(&store, &crypto, &space, &base, "Notizen", Notes::of(&["a", "b", "c"]), None, NOW))
+        .unwrap();
+    assert_eq!((saved.synced.document, saved.synced.revision), (Notes::of(&["a", "b", "c"]), 2));
+    // Someone saved since: nothing is overwritten.
+    assert_eq!(block_on(remove_plain_name(&store, ID, &file)).unwrap_err(), Error::Conflict);
 }
 
 #[test]
@@ -402,8 +397,7 @@ fn rejects_an_empty_name_in_plain_text() {
     let (crypto, store) = (TestCrypto::new(), MemoryStore::new());
     let (kdf, space) = setup(&crypto, ID, "geheim");
     block_on(create_space(&store, &crypto, &space, &kdf, "Notizen", Notes::default(), NOW)).unwrap();
-    let text = read(&store, &space_path(ID)).text.replace("\"name\": \"Notizen\"", "\"name\": \"  \"");
-    overwrite(&store, &space_path(ID), &text);
+    with_plain_name(&store, "  ");
     assert!(matches!(load(&store, &crypto, &space, 0), Err(Error::InvalidSpaceFile(_))));
 }
 
@@ -1142,7 +1136,7 @@ struct NewerCounted(Counted);
 impl SpaceDocument for NewerCounted {
     const FILE_FORMAT: &'static str = "counted";
     const CONTENT_KEY: &'static str = "counted";
-    const VERSION: u64 = 2;
+    const VERSION: u64 = 3;
     fn validate(value: Value) -> Result<Self, Vec<ValidationIssue>> {
         Counted::validate(value).map(NewerCounted)
     }

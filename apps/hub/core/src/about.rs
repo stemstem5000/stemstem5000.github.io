@@ -140,11 +140,12 @@ pub const TOPICS: &[Topic] = &[
                  das du nicht privat meldest, sehen alle mit einem Zugang, samt dem Namen dazu.",
             ),
             text(
-                "Namen sind nicht verschlüsselt",
-                "Benutzernamen und die Namen von Budgets, Plänen, Rezeptbüchern und Listen liegen unverschlüsselt bei \
-                 GitHub. Der Admin sieht sie in seinem Bereich. Andere mit einem Zugang könnten sie theoretisch auch lesen, \
-                 aber nicht in den Apps, sondern nur, wenn sie damit direkt auf das private Daten-Repository bei GitHub \
-                 zugreifen. Den Inhalt sehen sie auch dort nicht. Wähl also einen Namen, der nichts verrät.",
+                "Wer Namen sieht",
+                "Wie deine Budgets, Pläne, Rezeptbücher und Listen heissen, sehen nur du und die Leute, mit denen du sie \
+                 teilst. Auch der Admin sieht die Namen nicht, nur dass es etwas gibt und welches Konto wann zuletzt \
+                 gespeichert hat. Veröffentlichst du ein Rezept, steht der Name des Rezeptbuchs oder Plans dabei. \
+                 Benutzernamen sind nicht verschlüsselt: Der Admin sieht sie in seinem Bereich, andere mit einem Zugang nur, \
+                 wenn sie damit direkt auf das Daten-Repository zugreifen. Wähl also einen Benutzernamen, der nichts verrät.",
             ),
             text(
                 "Budget und Finanzen: auch nur auf deinem Gerät",

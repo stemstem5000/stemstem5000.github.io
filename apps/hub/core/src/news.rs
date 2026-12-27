@@ -17,6 +17,13 @@ pub const NEWS: &[News] = &[
     News {
         date: "2026-12-27",
         app: "Alle Apps",
+        title: "Namen sind jetzt verschlüsselt",
+        text: "Wie dein Budget, dein Plan, dein Rezeptbuch oder deine Liste heisst, sehen nur noch du und die Leute, mit \
+               denen du teilst, auch der Admin nicht mehr. Benutzernamen sind weiterhin nicht verschlüsselt.",
+    },
+    News {
+        date: "2026-12-27",
+        app: "Alle Apps",
         title: "Versionsnummer in den Einstellungen",
         text: "Ganz unten in den Einstellungen steht klein, welche Version du hast. Die Startseite und jede App haben \
                ihre eigene Nummer. So siehst du, ob eine App auf zwei Geräten gleich aktuell ist.",

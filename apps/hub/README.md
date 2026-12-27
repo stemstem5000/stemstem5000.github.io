@@ -16,7 +16,9 @@ Schlüssel des Geräts. Das hält Neugierige ab; eine Sperre ist es nicht, denn 
 Daten-Repository über GitHub direkt lesen und ändern.
 
 - **Konten** (`users/`): wer ein Konto hat, wie es sich anmeldet und wann es sich zuletzt geändert hat.
-- **Bereiche**: alle Bereiche aller Apps im Daten-Repository, pro App mit Namen und letzter Änderung.
+- **Bereiche**: alle Bereiche aller Apps im Daten-Repository, pro App mit letzter Änderung und dem
+  Konto, das sie gemacht hat. Namen sind verschlüsselt und erscheinen nur bei Bereichen aus dem eigenen Konto. Lesbare
+  Namen aus älteren Dateien entfernt die Seite beim Öffnen.
 - **Zugang geben**: persönliche Zugangslinks, ein Token pro Person, ohne Ablaufdatum. Der Link öffnet den Hub,
   der den Zugang für alle Apps speichert.
 

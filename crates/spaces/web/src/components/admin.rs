@@ -3,26 +3,33 @@
 //! the data repository as a personal access link; with it, they create their
 //! account and then their own spaces in every app. Nothing entered here is stored.
 //!
-//! The lists read the repository with this device's access: names are kept in
-//! plain text in each file, so spaces in use can be told from forgotten ones.
+//! The lists read the repository with this device's access. The names of spaces
+//! are encrypted: the admin sees only those of the spaces in their own account,
+//! of the others the id, and when and by which account they were last saved.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
 
 use futures_util::future::try_join;
+use futures_util::lock::Mutex;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use spaces_core::account::{ACCOUNTS_DIR, AccountFile, account_path, list_accounts, parse_account_file};
 use spaces_core::invites::forget_person;
-use spaces_core::links::{AccessGrant, MAX_PERSON_NAME, access_link};
+use spaces_core::links::{AccessGrant, Commit, MAX_PERSON_NAME, access_link};
+use spaces_core::plain_name::{has_plain_name, only_removed_name, remove_plain_name};
 use spaces_core::restore::{Removed, find_removed, restore_removed};
-use spaces_core::space::{SPACES_DIR, list_spaces, listed_name, space_path};
+use spaces_core::space::{SPACES_DIR, list_spaces, space_path};
 use spaces_core::store::read_all;
 use spaces_core::{DataStore, Error};
 use wasm_bindgen::JsCast;
 
-use crate::account::{AdminCheck, check_admin};
+use crate::account::{AdminCheck, check_admin, current_in};
 use crate::browser::{can_share, confirm, copy_to_clipboard, format_date_time, share};
 use crate::config::SpaceApp;
 use crate::device::{known_spaces, load_access_of};
-use crate::store::{open_account_store, open_data_store_of};
+use crate::store::{Store, open_account_store, open_data_store_of};
 
 /// This device's access, which the lists read the repository with.
 fn access(app: &SpaceApp) -> Result<String, Error> {
@@ -117,26 +124,69 @@ struct Listed {
     changed: String,
     /// Who changed it last, as their device names them; empty if unknown.
     changed_by: String,
-    /// Its name in plain text in the file, else the one this device knows;
-    /// None for files from before names were listed, until someone opens the space.
+    /// Its name, if it is one of the admin's own spaces.
     name: Option<String>,
+}
+
+/// The names of the admin's own spaces in `app`, by id: from their account, newer ones from this device.
+async fn own_names(app: &'static SpaceApp) -> HashMap<String, String> {
+    let account = current_in(app).await.ok().flatten();
+    let entries = account.map(|a| a.keyring.spaces).unwrap_or_default();
+    let mut names: HashMap<String, String> =
+        entries.into_iter().filter(|e| e.app == app.data_dir).map(|e| (e.id, e.name)).collect();
+    names.extend(known_spaces(app).spaces.into_iter().filter(|k| !k.label.is_empty()).map(|k| (k.id, k.label)));
+    names.retain(|_, name| !name.is_empty());
+    names
+}
+
+/// When and by whom the space was last saved: taking out its plain name was no save.
+async fn last_save(store: &Store, path: &str) -> Result<Commit, Error> {
+    let last = store.last_change(path).await?.unwrap_or_default();
+    if !only_removed_name(&last.title) {
+        return Ok(last);
+    }
+    Ok(store.history(path, 1).await?.into_iter().find(|c| !only_removed_name(&c.title)).unwrap_or(last))
+}
+
+thread_local! {
+    /// GitHub refuses commits at the same time, and the lists of all apps load at once.
+    static CLEANING: Rc<Mutex<()>> = Rc::default();
+}
+
+/// Takes the names in plain text out of older files. Best effort: what does
+/// not work now is tried again with the next visit.
+async fn remove_plain_names(app: &'static SpaceApp, ids: Vec<String>) {
+    let Ok(token) = access(app) else { return };
+    let store = open_data_store_of(app, &token);
+    let cleaning = CLEANING.with(Rc::clone);
+    let _one_at_a_time = cleaning.lock().await;
+    for id in ids {
+        let Ok(Some(file)) = store.read(&space_path(&id)).await else { continue };
+        let _ = remove_plain_name(&*store, &id, &file).await;
+    }
 }
 
 async fn list_all(app: &'static SpaceApp) -> Result<Vec<Listed>, Error> {
     let store = open_data_store_of(app, &access(app)?);
-    let known = known_spaces(app);
-    let (store, known) = (&*store, &known);
+    let names = own_names(app).await;
+    let plain = RefCell::new(Vec::new());
+    let (store, names, plain_ids) = (&*store, &names, &plain);
     let mut listed = read_all(list_spaces(store).await?, |id| async move {
         let path = space_path(&id);
-        let (last, file) = try_join(store.last_change(&path), store.read(&path)).await?;
-        let last = last.unwrap_or_default();
-        let known_label = known.get(&id).map(|k| k.label.clone()).filter(|l| !l.is_empty());
-        let name = file.as_ref().and_then(|f| listed_name(&f.text)).or(known_label);
+        let (last, file) = try_join(last_save(store, &path), store.read(&path)).await?;
+        if file.is_some_and(|f| has_plain_name(&f.text)) {
+            plain_ids.borrow_mut().push(id.clone());
+        }
+        let name = names.get(&id).cloned();
         Ok(Listed { id, changed: last.date, changed_by: last.author, name })
     })
     .await?;
     // Newest first; ISO dates sort as text.
     listed.sort_by(|a, b| b.changed.cmp(&a.changed));
+    let plain = plain.into_inner();
+    if !plain.is_empty() {
+        spawn_local(remove_plain_names(app, plain));
+    }
     Ok(listed)
 }
 
@@ -146,6 +196,11 @@ async fn remove_space(app: &'static SpaceApp, id: &str) -> Result<(), Error> {
     let path = space_path(id);
     let Some(file) = store.read(&path).await? else { return Ok(()) };
     store.remove(&path, &file.sha, &format!("Bereich {id} vom Admin gelöscht")).await
+}
+
+/// The name of an own space, else «Bereich 0123456789abcdef».
+fn space_label(name: Option<String>, id: &str) -> String {
+    name.unwrap_or_else(|| format!("Bereich {id}"))
 }
 
 /// «25.12.2026, 10:00, von anna», as far as it is known.
@@ -178,7 +233,7 @@ pub fn SpaceOverview(app: &'static SpaceApp, shown: Shown) -> impl IntoView {
         load();
     });
     let delete = move |entry: Listed| {
-        let name = entry.name.clone().unwrap_or_else(|| entry.id.clone());
+        let name = space_label(entry.name.clone(), &entry.id);
         if !confirm(&format!(
             "«{name}» löschen? Wer dabei ist, sieht danach, dass die Datei fehlt, und kann sie aus dem Verlauf zurückholen."
         )) {
@@ -201,11 +256,7 @@ pub fn SpaceOverview(app: &'static SpaceApp, shown: Shown) -> impl IntoView {
     };
     let row = move |entry: Listed| {
         let detail = when_and_who(&entry.changed, &entry.changed_by);
-        // Without a name, the file's own tells it apart.
-        let (label, detail) = match entry.name.clone() {
-            Some(name) => (name, detail),
-            None => ("Noch ohne Namen".to_owned(), format!("{detail} · {}", entry.id)),
-        };
+        let label = space_label(entry.name.clone(), &entry.id);
         view! {
             <li class="space-overview__item">
                 <div>
@@ -262,10 +313,10 @@ impl RemovedKind {
     }
 
     /// How the admin recognizes it; None for other files in the folder.
-    fn label(self, removed: &Removed) -> Option<String> {
+    fn label(self, removed: &Removed, names: &HashMap<String, String>) -> Option<String> {
         let stem = removed.name.strip_suffix(".json").filter(|s| !s.is_empty() && !s.contains('.'))?;
         Some(match self {
-            Self::Spaces => listed_name(&removed.text).unwrap_or_else(|| stem.to_owned()),
+            Self::Spaces => space_label(names.get(stem).cloned(), stem),
             Self::Accounts => stem.to_owned(),
         })
     }
@@ -292,7 +343,8 @@ fn RemovedOverview(
             let found = async { find_removed(&*kind.store(app, &access(app)?), kind.dir()).await }.await;
             match found {
                 Ok(list) => {
-                    let labelled = list.into_iter().filter_map(|r| kind.label(&r).map(|l| (l, r))).collect();
+                    let names = own_names(app).await;
+                    let labelled = list.into_iter().filter_map(|r| kind.label(&r, &names).map(|l| (l, r))).collect();
                     removed.try_set(Some(labelled));
                 }
                 Err(e) => {

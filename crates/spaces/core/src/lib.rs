@@ -26,6 +26,7 @@ pub mod merge;
 pub mod offline;
 pub mod passkey;
 pub mod pictures;
+pub mod plain_name;
 pub mod restore;
 pub mod space;
 pub mod store;

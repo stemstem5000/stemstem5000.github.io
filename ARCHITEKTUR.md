@@ -125,16 +125,21 @@ Sicherung kümmert man sich selbst.
 
 ## Wer sieht was?
 
-| | Leute im Bereich | Andere mit Zugang, auch der Admin | Ohne Zugang |
-|---|---|---|---|
-| Inhalt eines Bereichs | ja | nein | nein |
-| Name eines Bereichs, Zeitpunkt der Änderungen und wer sie gemacht hat | ja | ja | nein |
-| Benutzernamen, für wen eine Einladung bereitliegt | ja | ja | nein |
-| Profilbild | ja | nein | nein |
-| Veröffentlichte Rezepte | ja | ja, das ist ihr Zweck | nein |
+| | Leute im Bereich | Admin | Andere mit Zugang | Ohne Zugang |
+|---|---|---|---|---|
+| Inhalt eines Bereichs | ja | nein | nein | nein |
+| Name eines Bereichs | ja | nein | nein | nein |
+| Zeitpunkt der Änderungen und wer sie gemacht hat | ja | ja | ja | nein |
+| Benutzernamen, für wen eine Einladung bereitliegt | ja | ja | ja | nein |
+| Profilbild | ja | nein | nein | nein |
+| Veröffentlichte Rezepte, mit dem Namen des Rezeptbuchs oder Haushalts | ja | ja | ja, das ist ihr Zweck | nein |
 
-Die Namen sieht man nicht in den Apps, sondern nur, wenn man mit dem Token direkt auf das Repository zugreift. Der Admin
-sieht sie auch im Admin-Bereich. Private Tickets im Feedback lesen nur der Admin und wer sie geschrieben hat.
+Der Admin sieht, dass es einen Bereich gibt und welches Konto ihn wann zuletzt gespeichert hat, aber nicht, wie er heisst.
+In älteren Versionen im Git-Verlauf kann der Name noch lesbar stehen.
+
+Benutzernamen und Zeitpunkte sieht man nicht in den Apps, sondern nur, wenn man mit dem Token direkt auf das Repository
+zugreift. Der Admin sieht sie auch im Admin-Bereich. Private Tickets im Feedback lesen nur der Admin und wer sie
+geschrieben hat.
 
 ### Grenzen
 

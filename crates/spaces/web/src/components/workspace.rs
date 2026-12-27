@@ -238,12 +238,7 @@ fn name_section<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
             </div>
         </form>
     };
-    option_row(
-        "Name",
-        "Der Name ist nicht verschlüsselt, damit der Admin die Bereiche auseinanderhalten kann. Andere mit \
-         einem Zugang sehen ihn nur direkt im Daten-Repository bei GitHub. Der Inhalt bleibt verschlüsselt.",
-        form,
-    )
+    option_row("Name", "Der Name ist verschlüsselt: Nur du und die Leute, mit denen du teilst, sehen ihn.", form)
 }
 
 /// Take the person out of the space, and the space out of their account (on

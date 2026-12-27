@@ -483,9 +483,8 @@ impl<D: Doc> SpaceEditor<D> {
         let name = self.name.get_untracked().trim().to_owned();
         let base = self.synced.get_untracked();
         let joining = self.missing_member(&base).and_then(|_| self.member.get_value());
-        // Unchanged, but the file lacks the name in plain text or this person: save once to write it.
-        let unchanged =
-            document == base.document && name == base.name && !base.needs_listed_name() && joining.is_none();
+        // Unchanged, but the file has the name in plain text or lacks this person: save once.
+        let unchanged = document == base.document && name == base.name && !base.has_plain_name && joining.is_none();
         if self.busy.get_value() || unchanged {
             return;
         }

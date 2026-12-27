@@ -114,8 +114,8 @@ Konto, bleibt die Datei liegen (die Id steht nur verschlüsselt im Konto).
   haben stattdessen eine Passphrase (PBKDF2-SHA-256, 600 000 Runden): Wer ihren Schlüssel noch nicht im Konto hat, gibt sie einmal ein.
 - **Leute**: Im verschlüsselten Inhalt steht, wer dabei ist (`members`: Konto-Id, Benutzername, öffentlicher Schlüssel), eingetragen beim
   Öffnen, und wer eingeladen ist (`invited`).
-- **Name**: steht verschlüsselt in der Datei; dieser gilt. Zusätzlich steht er lesbar darin (`name`), damit der Admin die Bereiche
-  auseinanderhält. Lesen kann ihn jede Person mit Zugang zum Repository.
+- **Name**: steht nur verschlüsselt im Inhalt, auch der Admin kann ihn nicht lesen. Ältere Dateien haben ihn zusätzlich lesbar (`name`);
+  das nächste Speichern oder der Adminbereich entfernt ihn (`spaces_core::plain_name`), im Git-Verlauf bleibt er.
 - **Entfernen** (alle dürfen es) verschlüsselt den Bereich mit einem neuen Schlüssel und schickt ihn allen, die bleiben. Ältere Versionen
   im Verlauf bleiben mit dem alten Schlüssel lesbar.
 - **Verlassen**: Wer geht, trägt sich aus der Liste aus, und der Bereich verschwindet aus dem eigenen Konto. Ist sonst niemand eingetragen,
@@ -165,7 +165,8 @@ Konto, bleibt die Datei liegen (die Id steht nur verschlüsselt im Konto).
 - **Menü** (`components/app_menu.rs`): Das App-Symbol oben links wechselt zwischen den Bereichen und führt zu den anderen Apps. Das Zahnrad
   daneben öffnet die Einstellungen des offenen Bereichs (`#bereich`), das Bild oben rechts das Konto. Einzeln installierte Apps führen nicht
   zu den anderen (`launch.rs`). «Home» und andere Apps ersetzen die offene im Verlauf, «Zurück» führt nicht wieder hinein.
-- **Adminbereich** (`components/admin.rs`, `#admin` im Hub): Konten, Bereiche aller Apps mit Namen und letzter Änderung, Zugangslinks. Vergessenes
+- **Adminbereich** (`components/admin.rs`, `#admin` im Hub): Konten, Bereiche aller Apps mit letzter Änderung (Namen nur bei
+  denen im eigenen Konto), Zugangslinks. Vergessenes
   lässt sich löschen; «Gelöschte anzeigen» sucht im Verlauf danach und stellt es wieder her, so verschlüsselt, wie es war. Die Suche
   prüft die neusten 500 Commits des Ordners und davon höchstens 40 im Detail; Älteres steht im Git-Verlauf.
 

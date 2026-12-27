@@ -14,7 +14,6 @@ use mahlzeiten_core::storage::public_recipes::{
 use mahlzeiten_core::{Meal, Publication, changed_since_published, update_meal};
 use serde::{Deserialize, Serialize};
 use spaces_core::Space as Household;
-use spaces_core::space::listed_names;
 use web_sys::CryptoKey;
 
 use crate::browser::{compare_names, now_iso};
@@ -27,7 +26,7 @@ use spaces_web::web_crypto::WebCrypto;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PublicEntry {
     pub listed: ListedRecipe,
-    /// The household's name: as signed in its recipes, else as known on this device or listed in its file.
+    /// The household's name: as signed in its recipes, else as known on this device.
     pub author: String,
     pub own: bool,
 }
@@ -268,28 +267,10 @@ impl PublicRecipes {
         if let Some(spaces) = self.spaces {
             labels.extend(spaces.all().into_iter().filter(|k| !k.label.is_empty()).map(|k| (k.id, k.label)));
         }
-        // Whose names may be shown: the authors of the meals taken over, and of what is listed below.
-        let mut authors: Vec<String> = self
-            .plan
-            .plan
-            .with_untracked(|b| b.meals.iter().filter_map(|r| Some(r.source.as_ref()?.household_id.clone())).collect());
-
         // Every household with a public key may publish (everyone here got access from the admin).
         let files = public_files(&*store).await.map_err(|e| e.to_string())?;
         let keys = trusted_keys(&store, &files.publishers).await;
         let listing = list_recipes(&*store, &WebCrypto, &files, &keys, &known).await.map_err(|e| e.to_string())?;
-
-        // Recipes carry their author's name. Only for those without one, the name in plain text in the household's file is read.
-        let signed = |id: &String| {
-            listing.recipes.iter().any(|l| l.public.recipe.household_id == *id && !l.public.author.is_empty())
-        };
-        authors.extend(
-            listing.recipes.iter().filter(|l| l.public.author.is_empty()).map(|l| l.public.recipe.household_id.clone()),
-        );
-        authors.retain(|id| !labels.contains_key(id) && !signed(id));
-        authors.sort();
-        authors.dedup();
-        labels.extend(listed_names(&*store, &authors).await.unwrap_or_default());
 
         let mut entries: Vec<PublicEntry> = listing
             .recipes
@@ -337,7 +318,7 @@ impl PublicRecipes {
         self.round.update(|r| *r += 1);
     }
 
-    /// The household's name: as signed in its recipes, else as known on this device or listed in its file.
+    /// The household's name: as signed in its recipes, else as known on this device.
     pub fn author_of(&self, household_id: &str) -> String {
         let signed = self.state.with(|s| match s {
             PublicState::Ready { entries, .. } => entries

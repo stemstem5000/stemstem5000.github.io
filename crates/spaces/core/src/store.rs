@@ -9,6 +9,7 @@ use futures_util::stream::{self, StreamExt, TryStreamExt};
 
 use crate::Error;
 use crate::links::{Commit, message_author, message_title};
+use crate::plain_name::REMOVED_TITLE;
 
 /// The most GitHub returns per page.
 pub const HISTORY_PAGE_SIZE: usize = 100;
@@ -95,8 +96,8 @@ pub const MAY_REMOVE_LOOKBACK: usize = 10;
 
 /// How the apps title commits that only write a file. Looking for removed
 /// files, GitHub skips those, so it needs not fetch every save.
-const WRITE_TITLES: [&str; 5] =
-    [" aktualisiert", " eingerichtet", " angelegt", " zum Löschen markiert", " wiederhergestellt"];
+const WRITE_TITLES: [&str; 6] =
+    [" aktualisiert", " eingerichtet", " angelegt", " zum Löschen markiert", " wiederhergestellt", REMOVED_TITLE];
 
 /// Whether a commit with this message may have removed a file.
 pub fn may_remove(message: &str) -> bool {

@@ -15,6 +15,7 @@ use crate::account::normalize_username;
 use crate::crypto::{Crypto, KdfParams, PublicJwk, decrypt_text, encrypt_text};
 use crate::encoding::is_base64;
 use crate::pictures::Picture;
+use crate::plain_name::only_removed_name;
 use crate::store::{DataStore, HISTORY_PAGE_SIZE};
 use crate::validation::{ValidationIssue, is_hex_id, js_length};
 
@@ -56,7 +57,8 @@ pub trait SpaceDocument: Clone + PartialEq + Serialize + DeserializeOwned + 'sta
     const CONTENT_KEY: &'static str;
     /// Goes up by one with every new field of the document. An app that is still open in an
     /// older version would lose the field with its next save, so it refuses newer documents.
-    const VERSION: u64 = 1;
+    /// Starts at 2: apps that only know 1 write the space's name in plain text.
+    const VERSION: u64 = 2;
 
     /// Checks and normalizes the document read from a file.
     fn validate(value: Value) -> Result<Self, Vec<ValidationIssue>>;
@@ -93,9 +95,7 @@ pub struct SpaceFile {
     pub kdf: KdfParams,
     pub cipher: Cipher,
     pub data: String,
-    /// The space's name in plain text, so the admin sees which space is which.
-    /// Anyone with access to the repository can read it, and it is not
-    /// protected against changes: the people of the space go by the encrypted name.
+    /// The name in plain text, only in older files (see [`crate::plain_name`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
 }
@@ -195,22 +195,6 @@ pub fn space_path(space_id: &str) -> String {
     format!("{SPACES_DIR}/{space_id}.json")
 }
 
-/// The name in plain text of a space file, if it has one; reads any app's file.
-pub fn listed_name(text: &str) -> Option<String> {
-    let raw: Value = serde_json::from_str(text).ok()?;
-    raw["name"].as_str().map(str::trim).filter(|n| !n.is_empty()).map(str::to_owned)
-}
-
-/// The plain-text names of these spaces, as far as their files have one.
-pub async fn listed_names(store: &impl DataStore, ids: &[String]) -> Result<Vec<(String, String)>, Error> {
-    let reads = ids.iter().map(|id| async move {
-        let file = store.read(&space_path(id)).await?;
-        Ok(file.and_then(|f| listed_name(&f.text)).map(|name| (id.clone(), name)))
-    });
-    let names: Result<Vec<_>, Error> = futures_util::future::join_all(reads).await.into_iter().collect();
-    Ok(names?.into_iter().flatten().collect())
-}
-
 fn invalid(path: &str, message: &str) -> Error {
     Error::InvalidSpaceFile(vec![ValidationIssue::new(path, message)])
 }
@@ -292,7 +276,7 @@ pub async fn encrypt_space<C: Crypto, D: SpaceDocument>(
         kdf: kdf.clone(),
         cipher: Cipher { name: "AES-GCM".into(), iv: encrypted.iv },
         data: encrypted.data,
-        name: (!content.name.is_empty()).then(|| content.name.clone()),
+        name: None,
     })
 }
 
@@ -362,21 +346,14 @@ pub struct Synced<D> {
     pub saved_at: String,
     pub kdf: KdfParams,
     pub revision: u64,
-    /// The name in plain text in the file (see [`SpaceFile::name`]); empty if it has none.
-    pub listed_name: String,
+    /// The file still has the name in plain text: saving once takes it out.
+    pub has_plain_name: bool,
     /// Who opened the space since its key was last renewed.
     pub members: Vec<Member>,
     /// Who is invited and has not opened it yet.
     pub invited: Vec<Invited>,
     /// The [`EditStamp::editor`] that saved it; empty if none did (or an older app version).
     pub saved_by: String,
-}
-
-impl<D> Synced<D> {
-    /// The file lacks the name in plain text, or has an outdated one: the next save writes it.
-    pub fn needs_listed_name(&self) -> bool {
-        !self.name.is_empty() && self.listed_name != self.name
-    }
 }
 
 const MAX_ATTEMPTS: u32 = 4;
@@ -412,7 +389,7 @@ pub async fn open_space_file<C: Crypto, D: SpaceDocument>(
         saved_at: content.saved_at,
         kdf: file.kdf.clone(),
         revision: content.revision,
-        listed_name: file.name.clone().unwrap_or_default(),
+        has_plain_name: file.name.is_some(),
         members: content.members,
         invited: content.invited,
         saved_by: content.saved_by,
@@ -474,7 +451,7 @@ pub async fn create_space_with<C: Crypto, D: SpaceDocument>(
         saved_at: content.saved_at,
         kdf: kdf.clone(),
         revision: 1,
-        listed_name: file.name.unwrap_or_default(),
+        has_plain_name: false,
         members: content.members,
         invited: content.invited,
         saved_by: content.saved_by,
@@ -536,7 +513,9 @@ async fn own_save<C: Crypto, D: SpaceDocument>(
     let behind = (latest.revision - revision) as usize;
     let path = space_path(&space.id);
     let commits = store.history(&path, behind / HISTORY_PAGE_SIZE + 1).await?;
-    let Some(commit) = commits.get(behind % HISTORY_PAGE_SIZE) else { return Ok(None) };
+    // The admin area taking out a plain name was no save.
+    let mut saves = commits.iter().filter(|c| !only_removed_name(&c.title));
+    let Some(commit) = saves.nth(behind % HISTORY_PAGE_SIZE) else { return Ok(None) };
     let Some(text) = store.read_at(&path, &commit.sha).await? else { return Ok(None) };
     // Not readable, e.g. from before a new key: then it says nothing.
     let Ok(file) = parse_space_file::<D>(&text, &space.id) else { return Ok(None) };
@@ -635,7 +614,7 @@ pub async fn save_space_with<C: Crypto, D: SpaceDocument>(
                     saved_at: content.saved_at,
                     kdf: current.kdf,
                     revision: content.revision,
-                    listed_name: file.name.unwrap_or_default(),
+                    has_plain_name: false,
                     members,
                     invited,
                     saved_by: content.saved_by,
@@ -664,7 +643,7 @@ pub async fn save_space_with<C: Crypto, D: SpaceDocument>(
                     && name == latest.name
                     && members == latest.members
                     && invited == latest.invited
-                    && !latest.needs_listed_name();
+                    && !latest.has_plain_name;
                 if nothing_left {
                     return Ok(SaveResult { synced: latest, merged });
                 }
@@ -712,7 +691,7 @@ pub async fn change_people<C: Crypto, D: SpaceDocument>(
                     saved_at: content.saved_at,
                     kdf: current.kdf,
                     revision: content.revision,
-                    listed_name: file.name.unwrap_or_default(),
+                    has_plain_name: false,
                     members: content.members,
                     invited: content.invited,
                     saved_by: content.saved_by,
@@ -870,7 +849,7 @@ pub async fn rekey_space<C: Crypto, D: SpaceDocument>(
         saved_at: content.saved_at,
         kdf: kdf.clone(),
         revision: content.revision,
-        listed_name: file.name.unwrap_or_default(),
+        has_plain_name: false,
         members: content.members,
         invited: content.invited,
         saved_by: content.saved_by,
