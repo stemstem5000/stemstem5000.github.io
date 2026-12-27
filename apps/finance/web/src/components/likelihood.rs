@@ -2,19 +2,21 @@
 //! markets, at the top of «Risiko».
 
 use finanzapp_core::chart::monotone_path;
-use finanzapp_core::{FinancialPlan, Likelihood, PlanEvaluation, Range, Risk, Safety, likelihood};
+use finanzapp_core::{
+    Asset, FinancialPlan, Likelihood, PlanEvaluation, Range, Risk, Safety, likelihood, middle_return, shown_name,
+};
 use leptos::prelude::*;
 use spaces_core::lang::tr;
 use spaces_core::trf;
 
 use super::info::Info;
 use super::yearly_charts::{Scale, YearFrame};
-use crate::browser::{format_chf, format_whole_percent, today};
+use crate::browser::{format_chf, format_percent, format_whole_percent, today};
 
 type Evaluated = (FinancialPlan, PlanEvaluation);
 
 /// The likelihood of the plan, calculated anew only when the plan changes.
-pub fn likelihood_of(evaluated: Signal<Evaluated>) -> Memo<Option<Likelihood>> {
+fn likelihood_of(evaluated: Signal<Evaluated>) -> Memo<Option<Likelihood>> {
     Memo::new(move |_| evaluated.with(|(plan, _)| likelihood(plan, today())))
 }
 
@@ -150,15 +152,59 @@ fn explanation() -> impl IntoView {
                 "Assumed ups and downs per year: account none, mixed {}, stocks {}, single stocks {}, crypto {}. ",
                 percent(Risk::Mixed), percent(Risk::Stocks), percent(Risk::SingleStocks), percent(Risk::Crypto)
             )}
-            {tr("In einem schlechten Jahr fallen alle zusammen. Bei einzelnen Aktien und Krypto laufen die meisten Verläufe schlechter als deine Rendite und wenige viel besser. ", "In a bad year all of them fall together. With single stocks and crypto, most courses do worse than your return and a few much better. ")}
+            {tr("In einem schlechten Jahr fallen alle zusammen. ", "In a bad year all of them fall together. ")}
             {tr("Der Notgroschen bleibt unangetastet. Das ist eine Modellrechnung, keine Vorhersage.", "The emergency fund stays untouched. This is a model calculation, not a prediction.")}
         </Info>
     }
 }
 
+/// How single stocks and crypto are treated, with what it means for those in the plan; nothing
+/// without any.
+fn speculative_note(assets: &[Asset]) -> Option<impl IntoView + use<>> {
+    let has_money = |a: &&Asset| a.balance > 0.0 || a.monthly_contribution > 0.0;
+    let speculative: Vec<&Asset> =
+        assets.iter().filter(has_money).filter(|a| a.risk().volatility() > Risk::Stocks.volatility()).collect();
+    if speculative.is_empty() {
+        return None;
+    }
+    let examples = speculative
+        .into_iter()
+        .map(|asset| {
+            view! {
+                <br />
+                {trf!(
+                    "«{}»: Schwankung {} pro Jahr. Du erwartest {} Rendite, in der Mitte der Verläufe sind es {}.",
+                    "“{}”: goes up and down by {} per year. You expect a return of {}, in the middle of the courses it is {}.",
+                    shown_name(&asset.name),
+                    format_whole_percent(asset.risk().volatility()),
+                    format_percent(asset.expected_return),
+                    format_whole_percent(middle_return(asset))
+                )}
+            }
+        })
+        .collect_view();
+    let title = tr(
+        "Krypto und einzelne Aktien sind strenger gerechnet",
+        "Crypto and single stocks are calculated more strictly",
+    );
+    Some(view! {
+        <p class="muted likely__note likely__strict">
+            {title}
+            <Info about=title>
+                {tr("Sie schwanken viel stärker als ein breiter Fonds. Nach einem Verlust von 50% braucht es 100% Gewinn, um wieder am ", "They go up and down much more than a broad fund. After a loss of 50% it takes a gain of 100% to get back to the ")}
+                {tr("Anfang zu sein. Darum laufen die meisten Verläufe schlechter als deine Rendite und wenige viel besser; erst alle zusammen ", "start. So most courses do worse than your return and a few much better; only all of them together ")}
+                {tr("ergeben im Durchschnitt deine Rendite. Sonst sähe ein Plan sicherer aus, je mehr man spekuliert. ", "bring your return on average. Otherwise a plan would look safer the more you speculate. ")}
+                {tr("Fällt die Börse, fallen sie immer mit. Die Schwankungen sind Annahmen.", "When the markets fall, they always fall too. The ups and downs are assumptions.")}
+                {examples}
+            </Info>
+        </p>
+    })
+}
+
 /// The first card under «Risiko».
 #[component]
-pub fn LikelihoodCard(likely: Memo<Option<Likelihood>>) -> impl IntoView {
+pub fn LikelihoodCard(#[prop(into)] evaluated: Signal<Evaluated>) -> impl IntoView {
+    let likely = likelihood_of(evaluated);
     move || {
         let Some(likely) = likely.get() else {
             return view! {
@@ -185,6 +231,7 @@ pub fn LikelihoodCard(likely: Memo<Option<Likelihood>>) -> impl IntoView {
                     <p class="muted likely__note">{tr("Ohne Geburtsjahr rechnet die App damit, dass du mit 65 aufhörst. Du trägst es unter «Plan» ein.", "Without your year of birth the app assumes that you stop at 65. You enter it under “Plan”.")}</p>
                 })}
                 {amounts(&likely)}
+                {evaluated.with(|(plan, _)| speculative_note(&plan.assets))}
                 {range}
                 {age_chart(likely.by_age.clone())}
             </section>

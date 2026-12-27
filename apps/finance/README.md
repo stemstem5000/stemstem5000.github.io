@@ -66,7 +66,7 @@ Online needs an access link from the admin; it is valid for all apps. Encryption
 - **Likelihood** (`core/src/likelihood.rs`): the plan runs through 2000 courses of the markets with good and bad years in random order, always the same
   ones, so the same plan gives the same figures. It shows in how many the money lasts until the planned age, the amount per month that lasts in 85 % of
   them, and while working the range of the wealth at retirement. Only returns vary, all investments in the same direction. Assumed ups and downs per year:
-  account 0 %, mixed 10, shares 15, single shares 30, crypto 70. The expected return is the middle of the courses; for single shares and crypto it is the
+  account 0 %, mixed 10, shares 15, single shares 30, crypto 60. The expected return is the middle of the courses; for single shares and crypto it is the
   average, so most courses do worse. Without a year of birth, retirement at 65 is assumed. The PK pension stays the same in francs.
 - **Scenarios** (`core/src/scenarios.rs`): the return you enter is the base case. The overview compares it with, and «Risiko» with the single events:
   - «Nur sparen» (only saving): nothing is invested; everything free is in an account with the interest of the emergency fund, pillar 3a stays and earns

@@ -13,7 +13,7 @@ use spaces_web::components::start::AccountLink;
 use spaces_web::history::{History, history_buttons, keep_mine};
 
 use super::close_year::CloseYearDialog;
-use super::likelihood::{LikelihoodCard, likelihood_of};
+use super::likelihood::LikelihoodCard;
 use super::overview::{
     AllFigures, AssetSummaryTable, AssetsCard, ChecksPanel, KpiTiles, PensionBadge, PensionStatus, ProjectionTable,
     ReturnsView, ShownIssue,
@@ -106,7 +106,7 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
         PlanView::Risk => view! {
             <CloseYearDialog plan />
             <ChecksPanel checks issues on_show_issue year_over on_close_year />
-            <LikelihoodCard likely=likelihood_of(plan.evaluated.into()) />
+            <LikelihoodCard evaluated=plan.evaluated />
             <EventsCard evaluated=plan.evaluated />
         }
         .into_any(),

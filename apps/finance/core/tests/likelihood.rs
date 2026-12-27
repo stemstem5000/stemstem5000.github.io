@@ -101,6 +101,24 @@ fn speculating_does_not_make_a_plan_safer() {
 }
 
 #[test]
+fn only_what_is_speculative_does_worse_in_the_middle() {
+    let middle = |risk| middle_return(&retired(100_000.0, risk, 0.0).assets[0]);
+    assert_close(middle(Risk::Mixed), 0.04, 9);
+    assert_close(middle(Risk::Stocks), 0.04, 9);
+    assert!(middle(Risk::SingleStocks) < 0.04 && middle(Risk::Crypto) < middle(Risk::SingleStocks));
+
+    // It is what the middle run really brings: the wealth of the last years of saving.
+    let mut plan = working();
+    plan.assumptions.retirement_year = 2028.0;
+    plan.assumptions.inflation = 0.0;
+    plan.history.clear();
+    plan.assets = vec![asset("btc", "Bitcoin", AssetCategory::Free, 100_000.0, 0.0, 0.1)];
+    plan.assets[0].risk = Some(Risk::Crypto);
+    let after_a_year = chance(&plan).at_retirement.unwrap().middle;
+    assert!((after_a_year / 100_000.0 - 1.0 - middle_return(&plan.assets[0])).abs() < 0.01, "{after_a_year}");
+}
+
+#[test]
 fn a_steady_return_looks_safer_than_it_is() {
     let mut plan = retired(400_000.0, Risk::Stocks, 0.0);
     plan.assumptions.monthly_withdrawal = Some(1.0);

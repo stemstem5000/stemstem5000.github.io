@@ -41,14 +41,14 @@ const TOLERANCE: f64 = 1e-6;
 impl Risk {
     /// How much the return of a single year typically is off the expected one (the standard
     /// deviation). Rounded assumptions: broad stock markets fluctuate by 15 to 20 % a year,
-    /// Bitcoin by 60 to 80 %.
+    /// Bitcoin by 60 to 80 % for long, less in recent years.
     pub fn volatility(self) -> f64 {
         match self {
             Risk::Account => 0.0,
             Risk::Mixed => 0.1,
             Risk::Stocks => 0.15,
             Risk::SingleStocks => 0.3,
-            Risk::Crypto | Risk::Speculative => 0.7,
+            Risk::Crypto | Risk::Speculative => 0.6,
         }
     }
 }
@@ -147,6 +147,12 @@ impl NeedOfYear {
 fn cost_of_speculation(volatility: f64) -> f64 {
     let usual = Risk::Stocks.volatility();
     if volatility > usual { ((usual * usual - volatility * volatility) / 2.0).exp() } else { 1.0 }
+}
+
+/// The return per year in the middle of the runs: the expected one, but less for single stocks
+/// and crypto, whose average comes from a few large gains.
+pub fn middle_return(asset: &Asset) -> f64 {
+    (1.0 + asset.expected_return) * cost_of_speculation(asset.risk().volatility()) - 1.0
 }
 
 /// What an asset does in a year, the same in every run.

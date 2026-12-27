@@ -525,6 +525,7 @@ p.pension__next { padding: 10px 14px; }
 .likely__dots .likely__dot--lasts { background: var(--safety); }
 .likely__text { margin: 0 0 10px; font-size: 0.9rem; }
 .likely__note { margin: 6px 0 0; font-size: 0.8rem; }
+.likely__strict { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
 .likely__range { position: relative; height: 10px; border-radius: 5px; background: var(--grid); }
 .likely__range > span { position: absolute; top: 0; bottom: 0; border-radius: 5px; background: var(--accent); }
 .likely__range > i { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--text-primary); box-shadow: 0 0 0 1px var(--surface-1); }
