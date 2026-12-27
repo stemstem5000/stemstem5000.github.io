@@ -61,6 +61,7 @@
 .tabs .tab { transition: none; }
 .header > .tabs .tab-lens .tab { color: var(--accent); }
 .header > .tabs.tabs--lifted > .tab { color: var(--text-primary); }
+.header > .tabs.tabs--arrived > .tab--active { color: var(--accent); }
 @media (prefers-color-scheme: dark) { .tabs { --rim: rgba(255, 255, 255, 0.35); --rim-shine: rgba(255, 255, 255, 0.25); } }
 /* Phones: closer together, so three long words fit beside each other in a card. */
 @media (max-width: 600px) { .tab { padding-inline: clamp(5px, 6.5vw - 15px, 14px); } }

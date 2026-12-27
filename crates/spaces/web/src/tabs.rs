@@ -64,10 +64,10 @@ pub fn tab_face(label: &'static str) -> impl IntoView {
 }
 
 /// How fast the marker goes to its tab, follows a finger, is lifted and laid down.
-const GO: f64 = 25.0;
+const GO: f64 = 22.0;
 const FOLLOW: f64 = 45.0;
 const LIFT: f64 = 38.0;
-const LAY_DOWN: f64 = 24.0;
+const LAY_DOWN: f64 = 17.0;
 /// It stays lifted at least this long, and until it is this close to its tab.
 const LIFTED_S: f64 = 0.2;
 const CLOSE_PX: f64 = 6.0;
@@ -76,6 +76,17 @@ const LARGER_MAIN: (f64, f64) = (10.0, 6.0);
 const LARGER: (f64, f64) = (7.0, 4.0);
 /// The main tabs themselves grow a little, too.
 const BAR_GROWS: f64 = 0.02;
+/// The drop is soft: long and flat while it gets faster, narrow and high when it brakes,
+/// the more so the faster it was. Its middle is followed by a slower speed (behind by
+/// `TRAIL_S`); the difference of the two says how much it is stretched (above 0) or
+/// squashed (below 0), as a share of its width.
+const TRAIL_S: f64 = 0.19;
+const STRETCH: f64 = 0.00007;
+const SQUASH: f64 = 0.00068;
+const SOFTEST: (f64, f64) = (-0.28, 0.16);
+/// How fast it takes on that shape, and how much of it goes to the height.
+const YIELD: f64 = 18.0;
+const TO_HEIGHT: f64 = 0.85;
 /// The longest step in time between two frames: after a pause it goes on where it was.
 const LONGEST_STEP_S: f64 = 1.0 / 30.0;
 
@@ -116,6 +127,9 @@ struct Glide {
     width: Spring,
     height: Spring,
     lift: Spring,
+    /// How much it is stretched or squashed, and the slower speed that says so.
+    shape: Spring,
+    trail: f64,
     /// Since when it goes to its tab, in seconds of this glide.
     seconds: f64,
     /// A finger rests on the marker, or drags it.
@@ -144,6 +158,8 @@ impl Glide {
             spring.jump(spring.goal);
         }
         self.lift.jump(0.0);
+        self.shape.jump(0.0);
+        self.trail = 0.0;
     }
 
     /// One frame further; whether there is more to come.
@@ -153,22 +169,45 @@ impl Glide {
         for spring in self.springs() {
             spring.step(seconds, pace);
         }
+        let speed = self.speed();
+        self.trail += (speed - self.trail) * (1.0 - (-seconds / TRAIL_S).exp());
+        let ahead = (speed - self.trail) * self.direction();
+        let shape = ahead * if ahead > 0.0 { STRETCH } else { SQUASH };
+        self.shape.goal = shape.clamp(SOFTEST.0, SOFTEST.1);
+        self.shape.step(seconds, YIELD);
         let under_way = self.seconds < LIFTED_S || (self.left.goal - self.left.at).abs() > CLOSE_PX;
         self.lift.goal = if self.held || under_way { 1.0 } else { 0.0 };
         self.lift.step(seconds, if self.lift.goal > 0.0 { LIFT } else { LAY_DOWN });
-        let rests = self.lift.goal == 0.0 && self.lift.rests(0.02) && self.springs().iter().all(|s| s.rests(0.3));
+        let in_shape = self.shape.goal.abs() < 0.005 && self.shape.rests(0.005);
+        let rests =
+            self.lift.goal == 0.0 && self.lift.rests(0.02) && in_shape && self.springs().iter().all(|s| s.rests(0.3));
         !rests
     }
 
-    /// Where the marker is drawn: larger the more it is lifted, longer the faster it goes.
+    /// How fast the middle of the marker goes, to the right above 0.
+    fn speed(&self) -> f64 {
+        self.left.speed + self.width.speed / 2.0
+    }
+
+    /// Where it came from: 1 on the way to the right, -1 to the left, also just after it arrived.
+    fn direction(&self) -> f64 {
+        if self.trail < 0.0 { -1.0 } else { 1.0 }
+    }
+
+    /// Where the marker is drawn: larger the more it is lifted, in the shape of a soft drop.
+    /// Squashed, its front stays where it is and the back runs up to it.
     fn area(&self, larger: (f64, f64)) -> Area {
         let lift = self.lift.at.max(0.0);
-        let longer = (self.left.speed.abs() * 0.012).min(10.0) * lift;
+        let shape = self.shape.at;
+        let (full_width, full_height) = (self.width.at + 2.0 * larger.0 * lift, self.height.at + 2.0 * larger.1 * lift);
+        let width = full_width * (1.0 + shape);
+        let height = full_height * (1.0 - TO_HEIGHT * shape);
+        let to_front = (full_width - width).max(0.0) / 2.0 * self.direction();
         Area {
-            left: self.left.at - larger.0 * lift - longer / 2.0,
-            top: self.top.at - larger.1 * lift,
-            width: self.width.at + 2.0 * larger.0 * lift + longer,
-            height: self.height.at + 2.0 * larger.1 * lift,
+            left: self.left.at + (self.width.at - width) / 2.0 + to_front,
+            top: self.top.at + (self.height.at - height) / 2.0,
+            width,
+            height,
         }
     }
 }
@@ -211,8 +250,13 @@ fn draw(row: &HtmlElement, glide: &Glide) {
     if let Some(lens) = &glide.lens {
         // Once it stands over its tab, the tab is clear to read.
         let moving = (glide.left.speed.abs() / 250.0).min(1.0);
-        lens.draw(area, lift, lift * (0.12 + 0.88 * moving));
+        // Squashed, the names bend at its rim even when it is laid down already.
+        let squashed = (-glide.shape.at * 1.6).max(0.0);
+        lens.draw(area, lift, (lift * (0.12 + 0.88 * moving)).max(squashed));
     }
+    // Arrived, but still squashed: what of the name is beside the marker has its colour already.
+    let arrived = glide.running && glide.lift.goal == 0.0;
+    let _ = row.class_list().toggle_with_force("tabs--arrived", arrived);
     if main {
         let grown = format!("scale({:.4})", 1.0 + BAR_GROWS * lift);
         let _ = row.style().set_property("transform", if glide.running { &grown } else { "none" });
@@ -303,6 +347,10 @@ const DRAG_START_PX: f64 = 8.0;
 const CLICK_AFTER_DRAG_MS: f64 = 400.0;
 /// How long after a drag Safari on the iPhone may leave out the click of a new tap.
 const TAP_AFTER_DRAG_MS: f64 = 1000.0;
+/// A finger put down again this soon after a tap: Safari on the iPhone takes that for
+/// a double tap and, if the finger stays, shows its magnifier for text. So the tabs
+/// keep such a touch from Safari, which then sends no click for it either.
+const TOUCH_AGAIN_MS: f64 = 600.0;
 
 /// A finger on a row of tabs.
 #[derive(Clone, Copy)]
@@ -310,8 +358,8 @@ struct Press {
     pointer: i32,
     start_x: f64,
     dragging: bool,
-    /// Soon after a drag: the tap is turned into a click here.
-    after_drag: bool,
+    /// Soon after a drag or another tap: the tap is turned into a click here.
+    click_self: bool,
 }
 
 /// The tabs of `row`, from left to right.
@@ -350,6 +398,7 @@ fn make_draggable(row: &Element, glide: &SharedGlide) {
     let _ = row.set_attribute("data-draggable", "");
     let press: Rc<Cell<Option<Press>>> = Rc::default();
     let dragged_at = Rc::new(Cell::new(f64::NEG_INFINITY));
+    let touched_at = Rc::new(Cell::new(f64::NEG_INFINITY));
     let listen = |name: &str, capture: bool, listener: Box<dyn Fn(Event)>| {
         let listener = Closure::<dyn Fn(Event)>::wrap(listener).into_js_value();
         let _ = row.add_event_listener_with_callback_and_bool(name, listener.unchecked_ref(), capture);
@@ -357,22 +406,34 @@ fn make_draggable(row: &Element, glide: &SharedGlide) {
     let row_of = |event: &Event| event.current_target().and_then(|row| row.dyn_into::<HtmlElement>().ok());
 
     listen("pointerdown", false, {
-        let (press, dragged_at, glide) = (press.clone(), dragged_at.clone(), glide.clone());
+        let (press, dragged_at, touched_at, glide) =
+            (press.clone(), dragged_at.clone(), touched_at.clone(), glide.clone());
         Box::new(move |event| {
             let row = row_of(&event);
             let target = event.target().and_then(|target| target.dyn_into::<Element>().ok());
             let event: PointerEvent = event.unchecked_into();
             // A new tap counts, however soon after a drag.
             let after_drag = js_sys::Date::now() - dragged_at.replace(f64::NEG_INFINITY) < TAP_AFTER_DRAG_MS;
+            let is_touch = event.pointer_type() == "touch";
+            let click_self = after_drag || (is_touch && js_sys::Date::now() - touched_at.get() < TOUCH_AGAIN_MS);
             if event.is_primary() && event.button() == 0 {
                 let (pointer, start_x) = (event.pointer_id(), f64::from(event.client_x()));
-                press.set(Some(Press { pointer, start_x, dragging: false, after_drag }));
+                press.set(Some(Press { pointer, start_x, dragging: false, click_self }));
                 // The marker rises to the finger that is put on it.
                 let on_marker = target.is_some_and(|target| target.closest(".tab--active").ok().flatten().is_some());
                 if let Some(row) = row.filter(|_| on_marker && !reduced_motion()) {
                     glide.borrow_mut().held = true;
                     place(&row, &glide, true);
                 }
+            }
+        })
+    });
+    // Comes right after `pointerdown`.
+    listen("touchstart", false, {
+        let press = press.clone();
+        Box::new(move |event| {
+            if event.cancelable() && press.get().is_some_and(|press| press.click_self) {
+                event.prevent_default();
             }
         })
     });
@@ -403,7 +464,8 @@ fn make_draggable(row: &Element, glide: &SharedGlide) {
         })
     });
     for name in ["pointerup", "pointercancel"] {
-        let (press, dragged_at, glide) = (press.clone(), dragged_at.clone(), glide.clone());
+        let (press, dragged_at, touched_at, glide) =
+            (press.clone(), dragged_at.clone(), touched_at.clone(), glide.clone());
         listen(
             name,
             false,
@@ -413,6 +475,7 @@ fn make_draggable(row: &Element, glide: &SharedGlide) {
                 let event: PointerEvent = event.unchecked_into();
                 let Some(last) = press.get().filter(|press| press.pointer == event.pointer_id()) else { return };
                 press.set(None);
+                touched_at.set(js_sys::Date::now());
                 {
                     let mut now = glide.borrow_mut();
                     (now.held, now.dragged) = (false, false);
@@ -420,7 +483,7 @@ fn make_draggable(row: &Element, glide: &SharedGlide) {
                 if !last.dragging {
                     let tapped = event.target().and_then(|target| target.dyn_into::<Element>().ok());
                     let tab = tapped.and_then(|target| target.closest(".tab").ok().flatten());
-                    if let Some(tab) = tab.filter(|_| chosen && last.after_drag) {
+                    if let Some(tab) = tab.filter(|_| chosen && last.click_self) {
                         // The browser's own click, if it comes after all, is then ignored.
                         dragged_at.set(js_sys::Date::now());
                         tab.unchecked_into::<HtmlElement>().click();
@@ -512,11 +575,13 @@ mod tests {
     const FIRST: Area = Area { left: 4.0, top: 4.0, width: 80.0, height: 50.0 };
     const LAST: Area = Area { left: 240.0, top: 4.0, width: 90.0, height: 50.0 };
 
-    /// The marker on its way from the first to the last tab, frame by frame.
-    fn glide() -> Vec<(Area, f64)> {
+    const NEXT: Area = Area { left: 86.0, top: 4.0, width: 80.0, height: 50.0 };
+
+    /// The marker on its way between two tabs, frame by frame, with how far it is lifted.
+    fn way(from: Area, to: Area) -> Vec<(Area, f64)> {
         let mut glide = Glide::default();
-        glide.jump_to(FIRST);
-        glide.head_for(LAST);
+        glide.jump_to(from);
+        glide.head_for(to);
         let mut frames = Vec::new();
         while glide.step(1.0 / 60.0) {
             frames.push((glide.area(LARGER_MAIN), glide.lift.at));
@@ -525,11 +590,19 @@ mod tests {
         frames
     }
 
+    fn glide() -> Vec<(Area, f64)> {
+        way(FIRST, LAST)
+    }
+
+    fn narrowest(frames: &[(Area, f64)]) -> Area {
+        frames.iter().map(|(area, _)| *area).min_by(|a, b| a.width.total_cmp(&b.width)).unwrap()
+    }
+
     #[test]
     fn the_marker_arrives_soon_and_hardly_goes_beyond() {
         let frames = glide();
         let seconds = frames.len() as f64 / 60.0;
-        assert!((0.3..0.7).contains(&seconds), "{seconds}");
+        assert!((0.5..1.4).contains(&seconds), "{seconds}");
         let (last, lift) = frames.last().copied().unwrap();
         assert!((last.left - LAST.left).abs() < 1.0 && (last.width - LAST.width).abs() < 1.0 && lift < 0.05);
         let right = LAST.left + LAST.width + LARGER_MAIN.0;
@@ -537,10 +610,34 @@ mod tests {
     }
 
     #[test]
+    fn it_is_long_and_flat_on_the_way_and_narrow_and_high_when_it_brakes() {
+        let frames = glide();
+        let longest = frames.iter().map(|(area, _)| area.width).fold(0.0, f64::max);
+        assert!(longest > LAST.width + 2.0 * LARGER_MAIN.0, "{longest}");
+        let squashed = narrowest(&frames);
+        assert!((0.72..0.86).contains(&(squashed.width / LAST.width)), "{squashed:?}");
+        assert!(squashed.height > LAST.height * 1.1, "{squashed:?}");
+    }
+
+    #[test]
+    fn it_is_squashed_towards_where_it_goes() {
+        let to_the_right = narrowest(&way(FIRST, LAST));
+        assert!((to_the_right.left + to_the_right.width - LAST.left - LAST.width).abs() < 5.0, "{to_the_right:?}");
+        let to_the_left = narrowest(&way(LAST, FIRST));
+        assert!((to_the_left.left - FIRST.left).abs() < 5.0, "{to_the_left:?}");
+    }
+
+    #[test]
+    fn a_short_way_squashes_it_less() {
+        let short = narrowest(&way(FIRST, NEXT)).width / NEXT.width;
+        assert!((0.88..0.98).contains(&short), "{short}");
+    }
+
+    #[test]
     fn it_is_a_drop_on_the_way_only() {
         let frames = glide();
         let on_the_way = frames[(LIFTED_S * 60.0) as usize - 3];
-        assert!(on_the_way.1 > 0.9 && on_the_way.0.height > FIRST.height + 10.0);
+        assert!(on_the_way.1 > 0.9 && on_the_way.0.height > FIRST.height + 5.0);
     }
 
     #[test]
