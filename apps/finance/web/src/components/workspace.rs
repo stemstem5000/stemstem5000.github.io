@@ -166,14 +166,18 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
             }}
         }
         .into_any(),
-        PlanView::Returns => view! {
+        PlanView::Returns => {
+            // Out here, so the choice survives an edit in the history.
+            let shown = RwSignal::new(None);
+            view! {
             <CloseYearDialog plan />
             <ChecksPanel checks issues on_show_issue year_over on_close_year />
-            {move || plan.evaluated.with(|(_, e)| view! { <ReturnsView performance=e.performance.clone() /> })}
+            {move || plan.evaluated.with(|(_, e)| view! { <ReturnsView performance=e.performance.clone() shown /> })}
             <HistoryCard editor=plan />
             <FieldFocus plan />
         }
-        .into_any(),
+        .into_any()
+        }
     }
 }
 

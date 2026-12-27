@@ -14,6 +14,7 @@ use spaces_core::trf;
 
 use super::info::Info;
 use super::modal::Modal;
+use super::returns_chart::{AgainstAssumption, YearlyReturns};
 use super::wealth_chart::asset_color;
 use super::yearly_charts::{CaseName, CaseSlides};
 use crate::browser::{format_amount, format_chf, format_percent, format_signed_amount, format_whole_percent, today};
@@ -713,9 +714,14 @@ fn year_block(year: String, total: Option<&YearResult>, assets: Vec<(String, &Ye
     }
 }
 
-/// Actual returns per asset and year, computed from the recorded history.
+/// Actual returns per asset and year, computed from the recorded history. `shown` is the
+/// investment chosen in the chart.
 #[component]
-pub fn ReturnsView(performance: Performance) -> impl IntoView {
+pub fn ReturnsView(performance: Performance, shown: RwSignal<Option<String>>) -> impl IntoView {
+    let charts = view! {
+        <YearlyReturns performance=performance.clone() shown />
+        <AgainstAssumption assets=performance.assets.clone() />
+    };
     let Performance { evaluated_years, running_year, assets, total } = performance;
     // Framed green or red by the gain over all years.
     let (gained, lost) = (total.total_gain > 0.0, total.total_gain < 0.0);
@@ -762,7 +768,8 @@ pub fn ReturnsView(performance: Performance) -> impl IntoView {
             })
             .collect_view();
         view! {
-            <h3>{tr("Pro Jahr", "Per year")}</h3>
+            {charts}
+            <h3>{tr("Jahre in Zahlen", "Years in figures")}</h3>
             <ul class="year-returns">{year_blocks}</ul>
             <div class="table-scroll returns-wide">
                 <table class="table returns-table">

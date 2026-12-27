@@ -514,6 +514,22 @@ p.pension__next { padding: 10px 14px; }
 .table .asset-table__narrow { display: none; }
 
 /* The returns of each year, on phones in place of the table */
+/* Charts under «Rendite» */
+.chart__bar--running, .legend__swatch--running { opacity: 0.5; }
+.legend__swatch--running { background: var(--accent); }
+.chart__average { stroke: var(--text-primary); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.legend__line { width: 16px; border-top: 2px dashed var(--text-primary); }
+.legend__mark { width: 2px; height: 14px; background: var(--text-primary); }
+.returns-choice { width: auto; max-width: 100%; margin-top: 12px; }
+.chart-head + .legend { margin-top: 10px; }
+.against { list-style: none; margin: 0; padding: 0; font-size: 0.875rem; }
+.against li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; padding: 8px 0; overflow-wrap: anywhere; }
+.against__values { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.against__values strong { color: var(--text-primary); }
+.against__track { position: relative; flex: 0 0 100%; height: 8px; border-radius: 4px; background: var(--grid); }
+.against__track > span { position: absolute; top: 0; bottom: 0; border-radius: 4px; }
+.against__track > i { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--text-primary); box-shadow: 0 0 0 1px var(--surface-1); }
+
 .year-returns { display: none; list-style: none; margin: 0; padding: 0; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
 .year-returns li { padding: 10px 0; border-bottom: 1px solid var(--grid); }
 .year-returns li:last-child { border-bottom: 0; }

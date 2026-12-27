@@ -42,8 +42,8 @@ struct Bar {
 
 /// Where values and years are drawn.
 #[derive(Clone, Copy)]
-struct Scale {
-    width: f64,
+pub struct Scale {
+    pub(super) width: f64,
     count: usize,
     low: f64,
     high: f64,
@@ -71,7 +71,7 @@ impl Scale {
         }
     }
 
-    fn y(self, value: f64) -> f64 {
+    pub(super) fn y(self, value: f64) -> f64 {
         TOP + (HEIGHT - TOP - BOTTOM) * (self.high - value) / (self.high - self.low)
     }
 
@@ -83,7 +83,7 @@ impl Scale {
 
 /// Axes, year labels, the year pointed at and its tooltip, around what `draw` draws.
 #[component]
-fn YearFrame(
+pub(super) fn YearFrame(
     #[prop(into)] label: String,
     years: Vec<i32>,
     ticks: Vec<f64>,
@@ -155,7 +155,7 @@ fn YearFrame(
 }
 
 /// A piece of a bar from `from` to `to` (values), with a rounded end at `to` if it is the outermost.
-fn piece(scale: Scale, index: usize, from: f64, to: f64, outermost: bool) -> String {
+pub(super) fn piece(scale: Scale, index: usize, from: f64, to: f64, outermost: bool) -> String {
     let width = (scale.slot() * 0.72).clamp(2.0, 28.0);
     let (left, right) = (scale.x(index) - width / 2.0, scale.x(index) + width / 2.0);
     let (start, end) = (scale.y(from), scale.y(to));

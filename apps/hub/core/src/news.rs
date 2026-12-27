@@ -22,6 +22,15 @@ pub fn news() -> Vec<News> {
         News {
             date: "2026-12-27",
             app: "Finanzen",
+            title: tr("Rendite als Diagramm", "Return as a chart"),
+            text: tr(
+                "Unter «Rendite» siehst du jetzt Balken für jedes Jahr, für alles zusammen oder eine einzelne Anlage. Darunter steht pro Anlage, was sie im Schnitt gebracht hat und was dein Plan annimmt.",
+                "Under “Return” you now see bars for every year, for everything together or a single investment. Below, you see for each investment what it brought on average and what your plan assumes.",
+            ),
+        },
+        News {
+            date: "2026-12-27",
+            app: "Finanzen",
             title: tr("Säule 3a: heute und bei der Pensionierung", "Pillar 3a: today and at retirement"),
             text: tr(
                 "In der Übersicht steht beim Bezug der Säule 3a jetzt, wie viel der Betrag heute wert ist und wie viele Franken es im Jahr der Pensionierung sind.",
