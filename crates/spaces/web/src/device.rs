@@ -132,6 +132,34 @@ pub fn store_seen_revision(space_id: &str, salt: &str, revision: u64) {
     store_setting(&revision_key(app(), space_id), &value.to_string());
 }
 
+// Which saves were made on this device. Shared by all apps: Kochen and
+// Einkaufen open the same spaces.
+
+const EDITORS_KEY: &str = "spaces:editors";
+/// Every opening of a space that saves something adds one; the oldest go.
+const MAX_EDITORS: usize = 100;
+
+fn own_editors() -> Vec<String> {
+    load_setting(EDITORS_KEY).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
+/// Remembers an editor (`EditStamp::editor`) of this device, before it saves.
+pub fn note_editor(editor: &str) {
+    let mut editors = own_editors();
+    if editor.is_empty() || editors.last().is_some_and(|e| e == editor) {
+        return;
+    }
+    editors.retain(|e| e != editor);
+    editors.push(editor.to_owned());
+    let too_many = editors.len().saturating_sub(MAX_EDITORS);
+    editors.drain(..too_many);
+    store_setting(EDITORS_KEY, &serde_json::to_string(&editors).unwrap_or_default());
+}
+
+pub fn is_own_editor(editor: &str) -> bool {
+    own_editors().iter().any(|e| e == editor)
+}
+
 // Who uses this device, and when its tokens expire. Shared by all apps.
 
 const PERSON_KEY: &str = "spaces:person";

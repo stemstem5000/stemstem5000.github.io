@@ -16,6 +16,13 @@ pub struct News {
 pub const NEWS: &[News] = &[
     News {
         date: "2026-12-27",
+        app: "Alle Apps",
+        title: "Weniger falsche Meldungen",
+        text: "«Auf einem anderen Gerät wurde etwas geändert» erscheint nicht mehr, wenn du die Änderung selbst auf \
+               diesem Gerät gemacht hast.",
+    },
+    News {
+        date: "2026-12-27",
         app: "Home",
         title: "Die Startseite geht auch ohne Internet",
         text: "Einmal geöffnet, startet auch die Startseite ohne Verbindung, und du kommst von dort in deine Apps. Mit \

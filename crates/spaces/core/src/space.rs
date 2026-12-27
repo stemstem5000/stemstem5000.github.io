@@ -485,6 +485,23 @@ pub fn merge_edits<D: SpaceDocument>(base: &D, mine: &D, edited_at: &str, latest
     }
 }
 
+/// Whether there is something in `latest` that people did not do here, so they
+/// should be told: another document or name than in `before`, the state last
+/// seen. `is_own` tells the editors of this device (see [`Synced::saved_by`]):
+/// one of them may have saved without hearing back, because the app was closed.
+pub fn changed_elsewhere<D: SpaceDocument>(
+    before: &Synced<D>,
+    latest: &Synced<D>,
+    is_own: impl Fn(&str) -> bool,
+) -> bool {
+    if latest.document == before.document && latest.name == before.name {
+        return false; // only the members, the invitations or the file itself
+    }
+    // With more than one save in between, the others may have come from elsewhere.
+    let one_save = latest.revision == before.revision + 1;
+    !(one_save && !latest.saved_by.is_empty() && is_own(&latest.saved_by))
+}
+
 /// The version that `edit.editor` itself saved on top of `base`, if it did
 /// without knowing: the app was closed or the connection lost before the
 /// answer came. `latest` is the newest version.
@@ -638,7 +655,7 @@ pub async fn save_space_with<C: Crypto, D: SpaceDocument>(
                 members = with_joining(&latest.members);
                 invited = without(&latest.invited, joining);
                 // Its own save, only the answer was missing: nobody else changed anything.
-                merged |= edit.editor.is_empty() || latest.saved_by != edit.editor;
+                merged |= changed_elsewhere(&current, &latest, |editor| editor == edit.editor);
                 let nothing_left = next == latest.document
                     && name == latest.name
                     && members == latest.members

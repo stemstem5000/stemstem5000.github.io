@@ -12,10 +12,10 @@ use spaces_core::links::{
 };
 use spaces_core::plain_name::{has_plain_name, only_removed_name, remove_plain_name};
 use spaces_core::space::{
-    Cipher, EditStamp, MAX_NAME, Member, SpaceContent, SpaceFile, copy_name, create_space, create_space_with,
-    delete_space, deleted_on_purpose, encrypt_space, find_by_passphrase, find_restorable, is_alone, leave_space,
-    load_space, load_version, rekey_space, restore_space, save_space, save_space_with, serialize_space_file,
-    space_path, with_member,
+    Cipher, EditStamp, MAX_NAME, Member, SpaceContent, SpaceFile, change_people, changed_elsewhere, copy_name,
+    create_space, create_space_with, delete_space, deleted_on_purpose, encrypt_space, find_by_passphrase,
+    find_restorable, is_alone, leave_space, load_space, load_version, rekey_space, restore_space, save_space,
+    save_space_with, serialize_space_file, space_path, with_member,
 };
 use spaces_core::testing::{TestCrypto, block_on};
 use spaces_core::{
@@ -989,6 +989,47 @@ fn a_space_with_a_random_key_opens_with_no_passphrase() {
     assert_eq!(load(&store, &crypto, &space, 0).unwrap().document, Notes::of(&["x"]));
     let found = block_on(find_by_passphrase::<_, Notes>(&store, &crypto, "", &[])).unwrap();
     assert!(found.is_empty());
+}
+
+/// A device that opens a space from its copy looks for what is new. It must not take its own
+/// last save, whose answer it never got, for a change made elsewhere.
+#[test]
+fn only_what_others_changed_counts_as_changed_elsewhere() {
+    let (store, crypto) = (MemoryStore::default(), TestCrypto::default());
+    let kdf = random_key_params(&crypto);
+    let space = Space { id: ID.to_owned(), key: [7; 32] };
+    let base = block_on(create_space(&store, &crypto, &space, &kdf, "Notizen", Notes::of(&["a"]), NOW)).unwrap();
+    let mine = stamp(LATER);
+    let save = |base: &Synced<Notes>, texts: &[&str], edit: &EditStamp| {
+        block_on(save_space_with(&store, &crypto, &space, base, "Notizen", Notes::of(texts), None, edit, LATER))
+            .unwrap()
+            .synced
+    };
+    let elsewhere = |before: &Synced<Notes>| {
+        let latest = block_on(load_space(&store, &crypto, &space, 0)).unwrap().unwrap();
+        changed_elsewhere(before, &latest, |editor| editor == mine.editor)
+    };
+    assert!(!elsewhere(&base));
+
+    // Saved while the app was being closed: the copy still has the state before.
+    let own = save(&base, &["a", "b"], &mine);
+    assert!(!elsewhere(&base));
+
+    // Someone was invited: nothing to see in the document.
+    let invited = block_on(change_people::<_, Notes>(&store, &crypto, &space, 0, LATER, |members, _| {
+        members.push(Member { id: "0011223344556677".into(), name: "berta".into(), key: None, picture: None });
+        Ok(())
+    }))
+    .unwrap();
+    assert!(!elsewhere(&own));
+
+    // Another device, and this one again on top: the first change still came from elsewhere.
+    let other = EditStamp { editor: "00000000000000bb".into(), at: LATER.into() };
+    let theirs = save(&invited, &["a", "b", "c"], &other);
+    assert!(elsewhere(&invited));
+    save(&theirs, &["a", "b", "c", "d"], &mine);
+    assert!(elsewhere(&invited));
+    assert!(!elsewhere(&theirs));
 }
 
 #[test]

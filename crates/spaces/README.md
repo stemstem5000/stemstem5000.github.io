@@ -150,7 +150,9 @@ Konto, bleibt die Datei liegen (die Id steht nur verschlüsselt im Konto).
 - **Ohne Überschreiben**: Jede Speicherung ist ein Commit. Hat inzwischen jemand anderes gespeichert, werden beide Änderungen zusammengeführt
   (Dreiweg-Merge der App). Haben beide dasselbe geändert, zählt die neuere Änderung, nicht das Gerät, das zuletzt speichert. Jede
   Speicherung nennt im Geheimtext den Editor, der sie gemacht hat (`savedBy`): So erkennt ein Gerät Änderungen, die schon angekommen sind,
-  obwohl die Antwort fehlte, und spielt sie nicht nochmals ein (`rebase_edits`).
+  obwohl die Antwort fehlte, und spielt sie nicht nochmals ein (`rebase_edits`). Aus demselben Grund merkt sich das Gerät seine letzten
+  Editoren (`note_editor`): Der Hinweis «Auf einem anderen Gerät wurde etwas geändert» kommt nur, wenn Inhalt oder Name anders sind und
+  die Speicherung nicht von hier stammt (`changed_elsewhere`).
 - **Wann** (`editor.rs`, `typing.rs`), in allen Apps gleich: 5 Sekunden nach der letzten Änderung. Wer gerade tippt, wird nicht unterbrochen:
   dann 30 Sekunden nach dem letzten Zeichen, oder 5 Sekunden nachdem die Textfelder verlassen sind. Beim Wechsel des Reiters und beim
   Verlassen der App sofort. Die Apps melden dafür nichts selbst.

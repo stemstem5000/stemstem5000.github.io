@@ -10,15 +10,15 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use spaces_core::offline::{Pending, make_copy, open_copy, reapply};
 use spaces_core::space::{
-    EditStamp, Invited, Member, change_people, leave_space, load_space, merge_edits, open_space_file, read_space_file,
-    save_space_with, with_member,
+    EditStamp, Invited, Member, change_people, changed_elsewhere, leave_space, load_space, merge_edits,
+    open_space_file, read_space_file, save_space_with, with_member,
 };
 use spaces_core::{Crypto, Error, Space, SpaceDocument, Synced, ValidationIssue};
 use web_sys::CryptoKey;
 
 use crate::account::{key_from_account, reload};
 use crate::browser::{clear_after_a_moment, is_visible, now_iso, pause, set_unsaved_work};
-use crate::device::store_seen_revision;
+use crate::device::{is_own_editor, note_editor, store_seen_revision};
 use crate::history::History;
 use crate::invites::{own_member, renewed_key};
 use crate::offline::{load_copy, store_copy};
@@ -406,6 +406,7 @@ impl<D: Doc> SpaceEditor<D> {
             return;
         }
         let (store, space, edit) = (self.store.get_value(), self.space.get_value(), self.edit.get_value());
+        note_editor(&edit.editor);
         spawn_local(async move {
             let pending = Pending { document: draft, name: name.clone(), edit: edit.clone() };
             if let Ok(copy) = make_copy(&WebCrypto, &space, &base, Some(&pending)).await {
@@ -493,6 +494,7 @@ impl<D: Doc> SpaceEditor<D> {
         let store = self.store.get_value();
         let space = self.space.get_value();
         let edit = self.edit.get_value();
+        note_editor(&edit.editor);
         let saved =
             save_space_with(&*store, &WebCrypto, &space, &base, &name, valid, joining.as_ref(), &edit, &now_iso())
                 .await;
@@ -681,9 +683,12 @@ impl<D: Doc> SpaceEditor<D> {
         match result.and_then(|latest| latest.ok_or(Error::MissingSpace)) {
             Ok(latest) => {
                 if latest.sha != current.sha && unchanged() {
+                    let elsewhere = changed_elsewhere(&current, &latest, is_own_editor);
                     self.show(latest.document.clone(), latest.name.clone());
                     self.synced.set(latest);
-                    self.notice.set(Some(Notice::ChangedElsewhere));
+                    if elsewhere {
+                        self.notice.set(Some(Notice::ChangedElsewhere));
+                    }
                 }
                 self.error.set(None);
                 self.offline.set(false);
