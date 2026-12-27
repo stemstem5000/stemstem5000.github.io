@@ -129,9 +129,10 @@ pub const TOPICS: &[Topic] = &[
         hint: "Wo sie liegen und wer sie lesen kann",
         blocks: &[
             text(
-                "Online und verschlüsselt",
-                "Deine Daten liegen online bei GitHub. Verschlüsselt wird schon auf deinem Gerät: Ohne den Schlüssel \
-                 kann sie niemand lesen, auch GitHub und der Admin nicht.",
+                "Online und Ende-zu-Ende verschlüsselt",
+                "Deine Daten liegen online bei GitHub, Ende-zu-Ende verschlüsselt: Dein Gerät verschlüsselt sie, bevor \
+                 sie es verlassen, und erst deine Geräte und die der Leute, mit denen du teilst, entschlüsseln sie \
+                 wieder. Dazwischen kann sie niemand lesen, auch GitHub und der Admin nicht.",
             ),
             text(
                 "Was andere sehen",
@@ -175,8 +176,10 @@ pub const TOPICS: &[Topic] = &[
         blocks: &[
             text(
                 "Der Grundsatz",
-                "Verschlüsselt und entschlüsselt wird nur in deinem Browser. Bei GitHub liegen ausschliesslich \
-                 verschlüsselte Dateien, in einem privaten Repository. Die Apps haben keinen eigenen Server, keine \
+                "Die Apps verschlüsseln Ende-zu-Ende: Verschlüsselt und entschlüsselt wird nur in den Browsern der Leute, \
+                 die dabei sind, und nur sie haben die Schlüssel. Bei GitHub liegt der Inhalt verschlüsselt, in einem \
+                 privaten Repository. Ausgenommen sind Rezepte, die du veröffentlichst, öffentliches Feedback und die \
+                 Namen. Die Apps haben keinen eigenen Server, keine \
                  Werbung und kein Tracking, und sie laden keinen Code von fremden Seiten.",
             ),
             text(
