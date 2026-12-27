@@ -4,6 +4,7 @@
 use crate::emergency_fund::{EMERGENCY_FUND_ID, EMERGENCY_FUND_NAME};
 use crate::plan::{Asset, AssetCategory, Assumptions, FinancialPlan, Phase, Risk};
 use crate::plan_edits::create_empty_plan;
+use spaces_core::lang::tr;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct SavingsAnswer {
@@ -84,7 +85,7 @@ fn assets_from(
 ) -> Vec<Asset> {
     let mut assets = Vec::new();
     if let Some(pillar3a) = pillar3a {
-        assets.push(asset("3a".to_owned(), "Säule 3a", AssetCategory::Pillar3a, pillar3a));
+        assets.push(asset("3a".to_owned(), tr("Säule 3a", "Pillar 3a"), AssetCategory::Pillar3a, pillar3a));
     }
     for (index, investment) in investments.iter().enumerate() {
         assets.push(Asset {

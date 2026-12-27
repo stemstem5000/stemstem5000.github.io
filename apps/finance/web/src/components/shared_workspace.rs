@@ -6,6 +6,8 @@ use finanzapp_core::storage::{create_document, file_name_for, latest_revision, p
 use finanzapp_core::{FinancialPlan, is_blank};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use spaces_web::components::account_pages::close_settings;
 use spaces_web::components::app_menu::AppMenu;
 use spaces_web::components::gate::Opened;
@@ -13,7 +15,7 @@ use spaces_web::components::workspace::{offer_space_settings, option_row, sync_n
 use spaces_web::editor::SpaceEditor;
 
 use super::wizard::NewClientWizard;
-use super::workspace::{PLAN_TABS, PlanView, follow_field_requests, plan_view};
+use super::workspace::{PlanView, follow_field_requests, plan_tabs, plan_view};
 use crate::browser::{confirm, describe_js_error, now_iso};
 use crate::draft::PlanDraft;
 use spaces_web::file_access::{deliver_file, read_chosen_file};
@@ -26,7 +28,12 @@ enum Tab {
 
 /// The current state as a plan file, like the ones opened from this device.
 fn download_copy(name: String, plan: FinancialPlan) {
-    let document = create_document(&name, plan, "Kopie des Online-Finanzplans", &now_iso());
+    let document = create_document(
+        &name,
+        plan,
+        tr("Kopie des Online-Finanzplans", "Copy of the online financial plan"),
+        &now_iso(),
+    );
     spawn_local(async move {
         let _ = deliver_file(&file_name_for(&document), &serialize_document(&document)).await;
     });
@@ -47,15 +54,20 @@ fn take_over_file(
             let opened = match read_chosen_file(file).await {
                 Ok(opened) => opened,
                 Err(js) => {
-                    error.set(Some(format!("Die Datei konnte nicht gelesen werden: {}", describe_js_error(&js))));
+                    error.set(Some(trf!(
+                        "Die Datei konnte nicht gelesen werden: {}",
+                        "The file could not be read: {}",
+                        describe_js_error(&js)
+                    )));
                     return;
                 }
             };
             match parse_document(&opened.content, &opened.file_name, &now_iso()) {
                 Ok(document) => {
-                    let question = format!(
+                    let question = trf!(
                         "«{}» übernehmen? Es ersetzt den aktuellen Stand von «{name}» für alle. \
                          Willst du den bisherigen behalten, lade zuerst eine Kopie herunter.",
+                        "Take over “{}”? It replaces the current state of “{name}” for everyone. If you want to keep the current one, download a copy first.",
                         document.name
                     );
                     if confirm(&question) {
@@ -63,7 +75,9 @@ fn take_over_file(
                         editor.replace(latest_revision(&document).plan.clone());
                     }
                 }
-                Err(invalid) => error.set(Some(format!("Die Datei ist ungültig: {invalid}"))),
+                Err(invalid) => {
+                    error.set(Some(trf!("Die Datei ist ungültig: {invalid}", "The file is not valid: {invalid}")))
+                }
             }
         });
     }
@@ -75,12 +89,15 @@ fn FileCopy(editor: SpaceEditor<FinancialPlan>) -> impl IntoView {
     let download = move |_| download_copy(editor.name.get_untracked(), editor.draft.get_untracked());
     let chosen = take_over_file(editor, error);
     option_row(
-        "Datei",
-        "Lädt den Finanzplan als unverschlüsselte Datei herunter. Sie lässt sich öffnen, wenn die App unter «Konto» auf «Lokal» steht. Umgekehrt übernimmt «Datei übernehmen» einen Plan aus einer Datei hierher.",
+        tr("Datei", "File"),
+        tr(
+            "Lädt den Finanzplan als unverschlüsselte Datei herunter. Sie lässt sich öffnen, wenn die App unter «Konto» auf «Lokal» steht. Umgekehrt übernimmt «Datei übernehmen» einen Plan aus einer Datei hierher.",
+            "Downloads the financial plan as an unencrypted file. It can be opened when the app is set to “Local” under “Account”. The other way round, “Take over file” brings a plan from a file here.",
+        ),
         view! {
-            <button type="button" class="button" on:click=download>"Als Datei herunterladen"</button>
+            <button type="button" class="button" on:click=download>{tr("Als Datei herunterladen", "Download as file")}</button>
             <label class="button button--ghost file-button">
-                "Datei übernehmen …"
+                {tr("Datei übernehmen …", "Take over file …")}
                 <input type="file" accept="application/json,.json" class="visually-hidden" on:change=chosen />
             </label>
             {move || error.get().map(|message| view! { <p class="banner banner--error" role="alert">{message}</p> })}
@@ -119,10 +136,11 @@ pub fn SharedWorkspace(
     };
     let start_wizard = move || {
         if is_empty()
-            || confirm(
+            || confirm(tr(
                 "Den Assistenten neu durchlaufen? Das Ergebnis ersetzt den aktuellen Stand für alle; \
                  lade zuerst eine Kopie herunter, wenn du den bisherigen behalten willst.",
-            )
+                "Go through the assistant again? The result replaces the current state for everyone; download a copy first if you want to keep it.",
+            ))
         {
             wizard.set(true);
         }
@@ -136,8 +154,8 @@ pub fn SharedWorkspace(
     };
     offer_space_settings(editor, on_leave, move || {
         view! {
-        {option_row("Assistent", "Fragt alles neu ab und ersetzt danach den aktuellen Stand.", view! {
-            <button type="button" class="button button--ghost" on:click=move |_| restart_wizard()>"Assistent neu durchlaufen"</button>
+        {option_row(tr("Assistent", "Assistant"), tr("Fragt alles neu ab und ersetzt danach den aktuellen Stand.", "Asks everything again and then replaces the current state."), view! {
+            <button type="button" class="button button--ghost" on:click=move |_| restart_wizard()>{tr("Assistent neu durchlaufen", "Restart assistant")}</button>
         })}
         <FileCopy editor />
     }.into_any()
@@ -146,15 +164,15 @@ pub fn SharedWorkspace(
         is_empty().then(|| {
             view! {
                 <section class="card stack">
-                    <h2>"Wie willst du anfangen?"</h2>
+                    <h2>{tr("Wie willst du anfangen?", "How do you want to start?")}</h2>
                     <p class="muted">
-                        "Der Assistent fragt alles Schritt für Schritt ab, ob du noch arbeitest oder schon pensioniert bist. "
-                        "Oder übernimm einen Plan, den du als Datei auf dem Gerät hast."
+                        {tr("Der Assistent fragt alles Schritt für Schritt ab, ob du noch arbeitest oder schon pensioniert bist. ", "The assistant asks everything step by step, whether you are still working or already retired. ")}
+                        {tr("Oder übernimm einen Plan, den du als Datei auf dem Gerät hast.", "Or take over a plan you have as a file on this device.")}
                     </p>
                     <div class="button-row">
-                        <button type="button" class="button button--primary" on:click=move |_| start_wizard()>"Assistent starten"</button>
+                        <button type="button" class="button button--primary" on:click=move |_| start_wizard()>{tr("Assistent starten", "Start assistant")}</button>
                         <label class="button button--ghost file-button">
-                            "Datei übernehmen …"
+                            {tr("Datei übernehmen …", "Take over file …")}
                             <input type="file" accept="application/json,.json" class="visually-hidden" on:change=take_over />
                         </label>
                     </div>
@@ -183,7 +201,7 @@ pub fn SharedWorkspace(
                         <span class="header__status">{sync_status(editor)}</span>
                     </div>
                     <nav class="tabs" role="tablist" node_ref=tab_row>
-                        {PLAN_TABS.into_iter().map(|(v, label)| (Tab::Plan(v), label))
+                        {plan_tabs().into_iter().map(|(v, label)| (Tab::Plan(v), label))
                             .map(|(id, label)| view! {
                                 <button type="button" role="tab" aria-selected=move || (tab.get() == id).to_string()
                                     class="tab" class:tab--active=move || tab.get() == id on:click=move |_| tab.set(id)>

@@ -2,12 +2,15 @@
 //! going wrong, and moving to safety before retirement.
 
 use finanzapp_core::scenarios::{HIGHER_INFLATION, RECOVERY_YEARS, SAFE_RETURN, WORLD_ETF_RETURN};
+use finanzapp_core::shown_name;
 use finanzapp_core::{
     Asset, FinancialPlan, OLDEST_AGE, Outcome, PlanEvaluation, Risk, Scenario, Shift, Shock, Trend,
     emergency_fund_return, run_event, run_scenario, run_shift, run_shock, shift_periods, shock_years,
 };
 use leptos::html::Div;
 use leptos::prelude::*;
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use spaces_web::tabs::slide_marker;
 
 use super::info::Info;
@@ -17,13 +20,13 @@ use crate::browser::{format_chf, format_percent, today};
 
 pub fn name(scenario: Scenario) -> &'static str {
     match scenario {
-        Scenario::SavingOnly => "Nur sparen",
-        Scenario::Bear => "Bear Case",
-        Scenario::Base => "Base Case",
-        Scenario::Bull => "Bull Case",
-        Scenario::HigherInflation => "Höhere Inflation",
-        Scenario::Crash => "Börsencrash",
-        Scenario::CryptoWorthless => "Krypto wird wertlos",
+        Scenario::SavingOnly => tr("Nur sparen", "Saving only"),
+        Scenario::Bear => tr("Bear Case", "Bear case"),
+        Scenario::Base => tr("Base Case", "Base case"),
+        Scenario::Bull => tr("Bull Case", "Bull case"),
+        Scenario::HigherInflation => tr("Höhere Inflation", "Higher inflation"),
+        Scenario::Crash => tr("Börsencrash", "Stock market crash"),
+        Scenario::CryptoWorthless => tr("Krypto wird wertlos", "Crypto becomes worthless"),
     }
 }
 
@@ -33,15 +36,24 @@ fn format_loss(loss: f64) -> String {
 
 pub fn description(scenario: Scenario) -> String {
     match scenario {
-        Scenario::SavingOnly => "alles auf dem Konto, nichts angelegt".to_owned(),
-        Scenario::Bear => "es läuft schlechter: tiefere Renditen".to_owned(),
-        Scenario::Base => "dein Plan, wie eingegeben".to_owned(),
-        Scenario::Bull => "es läuft besser: höhere Renditen".to_owned(),
-        Scenario::HigherInflation => {
-            format!("jedes Jahr {} Prozentpunkte mehr", (HIGHER_INFLATION * 1000.0).round() / 10.0)
+        Scenario::SavingOnly => {
+            tr("alles auf dem Konto, nichts angelegt", "everything in an account, nothing invested").to_owned()
         }
-        Scenario::Crash => format!("Aktien verlieren {}", format_loss(Risk::Stocks.crash_loss())),
-        Scenario::CryptoWorthless => "Krypto fällt auf null, der Rest läuft normal".to_owned(),
+        Scenario::Bear => tr("es läuft schlechter: tiefere Renditen", "things go worse: lower returns").to_owned(),
+        Scenario::Base => tr("dein Plan, wie eingegeben", "your plan as entered").to_owned(),
+        Scenario::Bull => tr("es läuft besser: höhere Renditen", "things go better: higher returns").to_owned(),
+        Scenario::HigherInflation => {
+            trf!(
+                "jedes Jahr {} Prozentpunkte mehr",
+                "{} percentage points more every year",
+                (HIGHER_INFLATION * 1000.0).round() / 10.0
+            )
+        }
+        Scenario::Crash => trf!("Aktien verlieren {}", "stocks lose {}", format_loss(Risk::Stocks.crash_loss())),
+        Scenario::CryptoWorthless => {
+            tr("Krypto fällt auf null, der Rest läuft normal", "crypto falls to zero, everything else goes as normal")
+                .to_owned()
+        }
     }
 }
 
@@ -49,24 +61,28 @@ pub fn description(scenario: Scenario) -> String {
 fn result(outcome: Outcome) -> (String, String) {
     match outcome {
         Outcome::Working { coverage, surplus_monthly } => (
-            format!("{:.0}% gedeckt", (coverage * 100.0).floor()),
+            trf!("{:.0}% gedeckt", "{:.0}% covered", (coverage * 100.0).floor()),
             if surplus_monthly >= 0.0 {
-                format!("{} pro Monat Reserve", format_chf(surplus_monthly))
+                trf!("{} pro Monat Reserve", "{} per month in reserve", format_chf(surplus_monthly))
             } else {
-                format!("{} pro Monat fehlen", format_chf(-surplus_monthly))
+                trf!("{} pro Monat fehlen", "{} per month missing", format_chf(-surplus_monthly))
             },
         ),
         Outcome::Retired { runs_out_age, until_age, trend, lasts_until_age, left, max_withdrawal, .. } => (
             match (trend, lasts_until_age) {
-                (Trend::Grows, _) => "wächst".to_owned(),
-                (Trend::Stays, _) => "bleibt etwa gleich".to_owned(),
-                (Trend::Shrinks, Some(age)) => format!("reicht bis Alter {age}"),
-                (Trend::Shrinks, None) => format!("reicht über {OLDEST_AGE} hinaus"),
+                (Trend::Grows, _) => tr("wächst", "grows").to_owned(),
+                (Trend::Stays, _) => tr("bleibt etwa gleich", "stays about the same").to_owned(),
+                (Trend::Shrinks, Some(age)) => trf!("reicht bis Alter {age}", "lasts until age {age}"),
+                (Trend::Shrinks, None) => trf!("reicht über {OLDEST_AGE} hinaus", "lasts beyond {OLDEST_AGE}"),
             },
             if runs_out_age.is_some() {
-                format!("bis {until_age}: höchstens {} Entnahme", format_chf(max_withdrawal))
+                trf!(
+                    "bis {until_age}: höchstens {} Entnahme",
+                    "until {until_age}: withdraw at most {}",
+                    format_chf(max_withdrawal)
+                )
             } else {
-                format!("mit {until_age}: {}", format_chf(left))
+                trf!("mit {until_age}: {}", "at {until_age}: {}", format_chf(left))
             },
         ),
     }
@@ -85,9 +101,9 @@ fn assumptions_table(assets: &[Asset]) -> impl IntoView + use<> {
             view! {
                 <tr>
                     <td>
-                        {asset.name.clone()}
+                        {shown_name(&asset.name).to_owned()}
                         <span class="cell-detail">
-                            {asset.chosen_risk().is_none().then_some("geschätzt: ")} {asset.risk().label()}
+                            {asset.chosen_risk().is_none().then_some(tr("geschätzt: ", "estimated: "))} {asset.risk().label()}
                         </span>
                     </td>
                     {Scenario::CASES
@@ -103,9 +119,9 @@ fn assumptions_table(assets: &[Asset]) -> impl IntoView + use<> {
             <table class="table scenario-table">
                 <thead>
                     <tr>
-                        <th>"Rendite p.a."</th>
-                        {Scenario::CASES.map(|s| view! { <th class="num">{name(s).trim_end_matches(" Case")}</th> }).collect_view()}
-                        <th class="num">"Crash"</th>
+                        <th>{tr("Rendite p.a.", "Return per year")}</th>
+                        {Scenario::CASES.map(|s| view! { <th class="num">{name(s).trim_end_matches(tr(" Case", " case"))}</th> }).collect_view()}
+                        <th class="num">{tr("Crash", "Crash")}</th>
                     </tr>
                 </thead>
                 <tbody>{rows}</tbody>
@@ -159,7 +175,7 @@ fn case_list(plan: &FinancialPlan) -> impl IntoView + use<> {
     view! {
         <ul class="scenarios">{rows}</ul>
         {matches!(outcomes[0].1, Outcome::Working { .. }).then(|| view! {
-            <p class="muted scenarios__note">"Der Strich im Balken ist dein Bedarf."</p>
+            <p class="muted scenarios__note">{tr("Der Strich im Balken ist dein Bedarf.", "The line in the bar is what you need.")}</p>
         })}
     }
 }
@@ -188,8 +204,8 @@ fn event_case(active: usize) -> Scenario {
 
 /// What the events are compared with: the same case without any of them.
 fn without_event(plan: &FinancialPlan, case: Scenario) -> impl IntoView + use<> {
-    let detail = format!("nur der {}", name(case));
-    scenario_row("Ohne Ereignis", detail, run_scenario(plan, case, today()), None)
+    let detail = trf!("nur der {}", "only the {}", name(case));
+    scenario_row(tr("Ohne Ereignis", "Without an event"), detail, run_scenario(plan, case, today()), None)
 }
 
 /// The events in retirement: losses come in the next year.
@@ -221,9 +237,9 @@ fn events_by_year(plan: &FinancialPlan, chosen: RwSignal<Option<i32>>, case: RwS
             .into_iter()
             .map(|y| {
                 let when = match y - now {
-                    _ if y == last => "am Schluss".to_owned(),
-                    1 => "in 1 Jahr".to_owned(),
-                    n => format!("in {n} Jahren"),
+                    _ if y == last => tr("am Schluss", "at the end").to_owned(),
+                    1 => tr("in 1 Jahr", "in 1 year").to_owned(),
+                    n => trf!("in {n} Jahren", "in {n} years"),
                 };
                 view! {
                     <button type="button" class="moment" class:moment--active=move || year.get() == y
@@ -235,8 +251,8 @@ fn events_by_year(plan: &FinancialPlan, chosen: RwSignal<Option<i32>>, case: RwS
             })
             .collect_view();
         view! {
-            <p class="muted moments__intro">"Wann kommt der Verlust? Am Schluss trifft er am meisten Vermögen."</p>
-            <div class="moments" role="group" aria-label="Wann der Verlust kommt">{buttons}</div>
+            <p class="muted moments__intro">{tr("Wann kommt der Verlust? Am Schluss trifft er am meisten Vermögen.", "When does the loss come? At the end it hits the most wealth.")}</p>
+            <div class="moments" role="group" aria-label=tr("Wann der Verlust kommt", "When the loss comes")>{buttons}</div>
         }
     });
     // What does not depend on the year stands above the choice.
@@ -264,10 +280,15 @@ fn events_by_year(plan: &FinancialPlan, chosen: RwSignal<Option<i32>>, case: RwS
                     // At the end there is no time left to recover or to save anew.
                     _ if year >= last => description(scenario),
                     Scenario::Crash => {
-                        format!("{} und erholen sich danach in {RECOVERY_YEARS} Jahren", description(scenario))
+                        trf!(
+                            "{} und erholen sich danach in {RECOVERY_YEARS} Jahren",
+                            "{} and recover within {RECOVERY_YEARS} years",
+                            description(scenario)
+                        )
                     }
-                    _ => format!(
+                    _ => trf!(
                         "fällt auf null, danach sparst du in einen Welt-ETF mit {}",
+                        "falls to zero, after that you save in a world ETF with {}",
                         format_percent(case.world_etf_return())
                     ),
                 };
@@ -283,8 +304,14 @@ fn events_by_year(plan: &FinancialPlan, chosen: RwSignal<Option<i32>>, case: RwS
 }
 
 /// The shares to compare that are safe in the last year before retirement.
-const SAFE_SHARES: [(f64, &str); 4] =
-    [(0.0, "Nichts"), (0.25, "Ein Viertel"), (0.5, "Die Hälfte"), (0.75, "Drei Viertel")];
+fn safe_shares() -> [(f64, &'static str); 4] {
+    [
+        (0.0, tr("Nichts", "Nothing")),
+        (0.25, tr("Ein Viertel", "A quarter")),
+        (0.5, tr("Die Hälfte", "Half")),
+        (0.75, tr("Drei Viertel", "Three quarters")),
+    ]
+}
 
 fn working_figures(outcome: Outcome) -> (f64, f64) {
     match outcome {
@@ -298,9 +325,9 @@ fn shift_cell(outcome: Outcome, unchanged: Outcome, is_first: bool) -> impl Into
     let (coverage, surplus) = working_figures(outcome);
     let detail = if is_first {
         if surplus >= 0.0 {
-            format!("{} Reserve", format_chf(surplus))
+            trf!("{} Reserve", "{} in reserve", format_chf(surplus))
         } else {
-            format!("{} fehlen", format_chf(-surplus))
+            trf!("{} fehlen", "{} missing", format_chf(-surplus))
         }
     } else {
         let change = surplus - working_figures(unchanged).1;
@@ -321,12 +348,13 @@ fn shift_cell(outcome: Outcome, unchanged: Outcome, is_first: bool) -> impl Into
 fn shift_card(plan: &FinancialPlan, active: RwSignal<usize>) -> Option<AnyView> {
     let periods = shift_periods(plan);
     let last_period = *periods.last()?;
-    let options: Vec<String> = periods.iter().map(|years| format!("{years} Jahre")).collect();
-    let switch = (periods.len() > 1).then(|| view! { <Switch label="Über wie viele Jahre" options active /> });
+    let options: Vec<String> = periods.iter().map(|years| trf!("{years} Jahre", "{years} years")).collect();
+    let switch = (periods.len() > 1)
+        .then(|| view! { <Switch label=tr("Über wie viele Jahre", "Over how many years") options active /> });
     let plan = plan.clone();
     let content = move || {
         let years = periods.get(active.get()).copied().unwrap_or(last_period);
-        let outcomes = SAFE_SHARES.map(|(share, label)| (label, run_shift(&plan, Shift { share, years }, today())));
+        let outcomes = safe_shares().map(|(share, label)| (label, run_shift(&plan, Shift { share, years }, today())));
         let unchanged = outcomes[0].1;
         let half = outcomes[2].1;
         let cost = working_figures(unchanged.usual).1 - working_figures(half.usual).1;
@@ -335,9 +363,9 @@ fn shift_card(plan: &FinancialPlan, active: RwSignal<usize>) -> Option<AnyView> 
         let conclusion = (cost >= 0.5 && gain >= 0.5).then(|| {
             view! {
                 <p class="shift__conclusion">
-                    "Die Hälfte umschichten kostet dich " <strong>{format_chf(cost)} " pro Monat"</strong>
-                    ", wenn alles normal läuft. Kommt am Schluss ein Crash, hast du dafür "
-                    <strong>{format_chf(gain)} " pro Monat"</strong> " mehr."
+                    {tr("Die Hälfte umschichten kostet dich ", "Moving half costs you ")} <strong>{format_chf(cost)} {tr(" pro Monat", " per month")}</strong>
+                    {tr(", wenn alles normal läuft. Kommt am Schluss ein Crash, hast du dafür ", " if everything goes as normal. If a crash comes at the end, you then have ")}
+                    <strong>{format_chf(gain)} {tr(" pro Monat", " per month")}</strong> {tr(" mehr.", " more.")}
                 </p>
             }
         });
@@ -357,17 +385,17 @@ fn shift_card(plan: &FinancialPlan, active: RwSignal<usize>) -> Option<AnyView> 
         let first = plan.assumptions.retirement_year() - years;
         view! {
             <p class="muted">
-                {if years == 1 { format!("Du verschiebst {first} einen Teil") } else { format!("Du verschiebst ab {first} jedes Jahr einen Teil") }}
-                " deiner schwankenden Anlagen in sichere, zum Beispiel aufs Konto oder in Obligationen. Was bringt das?"
+                {if years == 1 { trf!("Du verschiebst {first} einen Teil", "In {first} you move part of") } else { trf!("Du verschiebst ab {first} jedes Jahr einen Teil", "Every year from {first} you move part of") }}
+                {tr(" deiner schwankenden Anlagen in sichere, zum Beispiel aufs Konto oder in Obligationen. Was bringt das?", " your more volatile investments into safe ones, for example into an account or bonds. What does that bring?")}
             </p>
             {conclusion}
             <div class="table-scroll">
                 <table class="table shift-table">
                     <thead>
                         <tr>
-                            <th>"Am Schluss sicher"</th>
-                            <th class="num">"Ohne Crash"</th>
-                            <th class="num">"Mit Crash"</th>
+                            <th>{tr("Am Schluss sicher", "Safe at the end")}</th>
+                            <th class="num">{tr("Ohne Crash", "Without a crash")}</th>
+                            <th class="num">{tr("Mit Crash", "With a crash")}</th>
                         </tr>
                     </thead>
                     <tbody>{rows}</tbody>
@@ -378,12 +406,12 @@ fn shift_card(plan: &FinancialPlan, active: RwSignal<usize>) -> Option<AnyView> 
     Some(view! {
         <section class="card">
             <div class="card__head">
-                <h2>"Umschichten vor der Pensionierung" <Info about="Umschichten vor der Pensionierung">
-                    "Prozent: wie viel deines Bedarfs gedeckt ist. Darunter der Unterschied pro Monat zu «Nichts», in heutiger "
-                    "Kaufkraft. Sichere Anlagen bringen in dieser Rechnung " {format_percent(SAFE_RETURN)}
-                    " pro Jahr und verlieren im Crash nichts. Der Crash kommt im letzten Jahr vor der Pensionierung. Umgeschichtet "
-                    "wird in gleichen Schritten. Steuern und Gebühren sind nicht dabei. Auch nach der Pensionierung bleibt Geld "
-                    "lange angelegt, ein Teil des Verlusts kann sich also noch erholen."
+                <h2>{tr("Umschichten vor der Pensionierung", "Moving to safety before retirement")} <Info about=tr("Umschichten vor der Pensionierung", "Moving to safety before retirement")>
+                    {tr("Prozent: wie viel deines Bedarfs gedeckt ist. Darunter der Unterschied pro Monat zu «Nichts», in heutiger ", "Percentages: how much of what you need is covered. Below, the difference per month to “Nothing”, in today's ")}
+                    {tr("Kaufkraft. Sichere Anlagen bringen in dieser Rechnung ", "purchasing power. In this calculation safe investments bring ")} {format_percent(SAFE_RETURN)}
+                    {tr(" pro Jahr und verlieren im Crash nichts. Der Crash kommt im letzten Jahr vor der Pensionierung. Umgeschichtet ", " per year and lose nothing in a crash. The crash comes in the last year before retirement. The money is moved ")}
+                    {tr("wird in gleichen Schritten. Steuern und Gebühren sind nicht dabei. Auch nach der Pensionierung bleibt Geld ", "in equal steps. Taxes and fees are not included. Even after retirement money stays ")}
+                    {tr("lange angelegt, ein Teil des Verlusts kann sich also noch erholen.", "invested for a long time, so part of the loss can still recover.")}
                 </Info></h2>
                 {switch}
             </div>
@@ -412,21 +440,21 @@ pub fn ScenariosCard(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluat
             let retired = evaluation.drawdown.is_some();
             let assets = StoredValue::new(plan.assets.clone());
             let (when, events) = if retired {
-                (" Verluste kommen gleich im nächsten Jahr.", events_retired(plan, case).into_any())
+                (tr(" Verluste kommen gleich im nächsten Jahr.", " Losses come right next year."), events_retired(plan, case).into_any())
             } else {
-                let when = if shock_years(plan).len() > 1 { "" } else { " Verluste kommen im letzten Jahr vor der Pensionierung." };
+                let when = if shock_years(plan).len() > 1 { "" } else { tr(" Verluste kommen im letzten Jahr vor der Pensionierung.", " Losses come in the last year before retirement.") };
                 (when, events_by_year(plan, shock_year, case).into_any())
             };
-            let cases = Scenario::EVENT_CASES.map(|s| name(s).trim_end_matches(" Case").to_owned()).to_vec();
+            let cases = Scenario::EVENT_CASES.map(|s| name(s).trim_end_matches(tr(" Case", " case")).to_owned()).to_vec();
             Some(view! {
                 <section class="card">
-                    <h2>"Szenarien" <Info about="Szenarien">
-                        "Was, wenn deine Anlagen über all die Jahre schlechter oder besser laufen als erwartet? Und was, wenn du gar nicht anlegst? "
-                        "Beträge in heutiger Kaufkraft. Das sind Beispiele, keine Vorhersagen."
+                    <h2>{tr("Szenarien", "Scenarios")} <Info about=tr("Szenarien", "Scenarios")>
+                        {tr("Was, wenn deine Anlagen über all die Jahre schlechter oder besser laufen als erwartet? Und was, wenn du gar nicht anlegst? ", "What if your investments do worse or better than expected over all these years? And what if you do not invest at all? ")}
+                        {tr("Beträge in heutiger Kaufkraft. Das sind Beispiele, keine Vorhersagen.", "Amounts in today's purchasing power. These are examples, not predictions.")}
                     </Info></h2>
                     {case_list(plan)}
                     <button type="button" class="button scenarios__assumptions" on:click=move |_| show_assumptions.set(true)>
-                        "Womit gerechnet wird"
+                        {tr("Womit gerechnet wird", "How it is calculated")}
                     </button>
                     <Show when=move || show_assumptions.get()>
                         <AssumptionsDialog assets retired on_close=move |()| show_assumptions.set(false) />
@@ -434,10 +462,10 @@ pub fn ScenariosCard(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluat
                 </section>
                 <section class="card">
                     <div class="card__head">
-                        <h2>"Einzelereignisse"</h2>
-                        <Switch label="Szenario der Einzelereignisse" options=cases active=case />
+                        <h2>{tr("Einzelereignisse", "Single events")}</h2>
+                        <Switch label=tr("Szenario der Einzelereignisse", "Scenario of the single events") options=cases active=case />
                     </div>
-                    <p class="muted">"Eine einzelne Sache geht schief. Oben rechts wählst du, wie es sonst läuft." {when}</p>
+                    <p class="muted">{tr("Eine einzelne Sache geht schief. Oben rechts wählst du, wie es sonst läuft.", "One single thing goes wrong. At the top right you choose how things go otherwise.")} {when}</p>
                     {events}
                 </section>
                 {shift_card(plan, shift_period)}
@@ -455,37 +483,37 @@ fn AssumptionsDialog(
 ) -> impl IntoView {
     let crypto = assets.with_value(|assets| assets.iter().any(|a| a.risk() == Risk::Crypto));
     view! {
-        <Modal label="Womit gerechnet wird" on_close>
+        <Modal label=tr("Womit gerechnet wird", "How it is calculated") on_close>
             <div class="close-year stack">
-                <h2>"Womit gerechnet wird"</h2>
+                <h2>{tr("Womit gerechnet wird", "How it is calculated")}</h2>
                 {assets.with_value(|assets| assumptions_table(assets))}
                 <p class="muted">
-                    "Bei «Nur sparen» liegt alles, was du frei angelegt hast, auf einem Konto mit dem Zins deines Notgroschens. "
-                    "Die Säule 3a bleibt, bringt aber nur denselben Zins. "
-                    "Je stärker eine Anlage schwankt, desto weiter liegen Bear und Bull Case auseinander. Rendite und "
-                    "Einstufung änderst du unter «Plan»."
+                    {tr("Bei «Nur sparen» liegt alles, was du frei angelegt hast, auf einem Konto mit dem Zins deines Notgroschens. ", "With “Saving only”, everything you have invested freely is in an account with the interest of your emergency fund. ")}
+                    {tr("Die Säule 3a bleibt, bringt aber nur denselben Zins. ", "The pillar 3a stays, but only brings the same interest. ")}
+                    {tr("Je stärker eine Anlage schwankt, desto weiter liegen Bear und Bull Case auseinander. Rendite und ", "The more an investment goes up and down, the further apart are the bear and bull case. You change the return and ")}
+                    {tr("Einstufung änderst du unter «Plan».", "the type under “Plan”.")}
                 </p>
                 {if retired {
                     view! {
-                        <p class="muted">"Nach dem Crash gilt wieder deine Rendite, ohne dass der Verlust aufgeholt wird."</p>
+                        <p class="muted">{tr("Nach dem Crash gilt wieder deine Rendite, ohne dass der Verlust aufgeholt wird.", "After the crash your return applies again, without making up for the loss.")}</p>
                     }.into_any()
                 } else {
                     view! {
                         <p class="muted">
-                            "Nach einem Crash sind Aktien und gemischte Anlagen nach " {RECOVERY_YEARS} " Jahren wieder auf dem Stand "
-                            "davor, danach gilt wieder deine Rendite. Das ist eine Annahme: Es kann auch länger dauern. "
-                            "Einzelne Aktien und Krypto erholen sich in dieser Rechnung nicht."
+                            {tr("Nach einem Crash sind Aktien und gemischte Anlagen nach ", "After a crash, stocks and mixed investments are back at the level before it within ")} {RECOVERY_YEARS} {tr(" Jahren wieder auf dem Stand ", " years; ")}
+                            {tr("davor, danach gilt wieder deine Rendite. Das ist eine Annahme: Es kann auch länger dauern. ", "after that your return applies again. This is an assumption: it can also take longer. ")}
+                            {tr("Einzelne Aktien und Krypto erholen sich in dieser Rechnung nicht.", "In this calculation single stocks and crypto do not recover.")}
                         </p>
                         {crypto.then(|| view! {
                             <p class="muted">
-                                "Ist Krypto auf null, fliesst die Sparrate dafür in einen Welt-ETF. Dafür rechnet die App mit "
-                                {format_percent(WORLD_ETF_RETURN)} " pro Jahr, im Bear und Bull Case mit 2 Prozentpunkten weniger oder mehr. Auch das ist eine Annahme."
+                                {tr("Ist Krypto auf null, fliesst die Sparrate dafür in einen Welt-ETF. Dafür rechnet die App mit ", "Once crypto is at zero, the savings for it go into a world ETF. For this the app assumes ")}
+                                {format_percent(WORLD_ETF_RETURN)} {tr(" pro Jahr, im Bear und Bull Case mit 2 Prozentpunkten weniger oder mehr. Auch das ist eine Annahme.", " per year, and 2 percentage points less or more in the bear and bull case. This is an assumption, too.")}
                             </p>
                         })}
                     }.into_any()
                 }}
                 <div class="modal__actions">
-                    <button type="button" class="button button--primary" on:click=move |_| on_close.run(())>"Schliessen"</button>
+                    <button type="button" class="button button--primary" on:click=move |_| on_close.run(())>{tr("Schliessen", "Close")}</button>
                 </div>
             </div>
         </Modal>

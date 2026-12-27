@@ -2,6 +2,7 @@
 //! (e.g. removing an asset also removes it from all snapshots).
 
 use spaces_core::ids::new_id;
+use spaces_core::lang::tr;
 
 use crate::drawdown::{pensions_monthly, planned_withdrawals, withdrawal_monthly};
 use crate::emergency_fund::{emergency_fund_id, with_emergency_fund};
@@ -139,7 +140,7 @@ pub fn add_asset(plan: &mut FinancialPlan) {
     let id = new_id("asset");
     plan.assets.push(Asset {
         id,
-        name: "Neue Anlage".to_owned(),
+        name: tr("Neue Anlage", "New investment").to_owned(),
         category: AssetCategory::Free,
         balance: 0.0,
         monthly_contribution: 0.0,

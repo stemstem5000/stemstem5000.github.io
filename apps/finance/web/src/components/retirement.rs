@@ -2,8 +2,11 @@
 //! what is taken from it, and the years ahead. Also the notice when working life ends.
 
 use finanzapp_core::math::safe_divide;
+use finanzapp_core::shown_name;
 use finanzapp_core::{Asset, Drawdown, OLDEST_AGE, RowKind, Trend, retire, retirement_reached};
 use leptos::prelude::*;
+use spaces_core::lang::tr;
+use spaces_core::trf;
 
 use super::info::Info;
 use super::overview::{StatusIcon, mix_bar, payout_tax_line};
@@ -14,18 +17,28 @@ use crate::draft::PlanDraft;
 /// What becomes of the wealth, and if it shrinks, until when it lasts.
 fn verdict(d: &Drawdown) -> String {
     if d.lives_on_pensions() {
-        return "Du lebst ganz von deinen Renten".to_owned();
+        return tr("Du lebst ganz von deinen Renten", "You live entirely on your pensions").to_owned();
     }
     if d.available <= 0.0 {
-        return "Es ist kein Vermögen da, aus dem du etwas nehmen kannst".to_owned();
+        return tr(
+            "Es ist kein Vermögen da, aus dem du etwas nehmen kannst",
+            "There is no wealth you could take anything from",
+        )
+        .to_owned();
     }
     match (d.trend, d.lasts_until, d.lasts_until_age) {
-        (Trend::Grows, ..) => "Dein Vermögen wächst".to_owned(),
-        (Trend::Stays, ..) => "Dein Vermögen bleibt etwa gleich".to_owned(),
+        (Trend::Grows, ..) => tr("Dein Vermögen wächst", "Your wealth is growing").to_owned(),
+        (Trend::Stays, ..) => tr("Dein Vermögen bleibt etwa gleich", "Your wealth stays about the same").to_owned(),
         (Trend::Shrinks, Some(year), Some(age)) => {
-            format!("Dein Vermögen schrumpft und reicht bis Alter {age} (Jahr {year})")
+            trf!(
+                "Dein Vermögen schrumpft und reicht bis Alter {age} (Jahr {year})",
+                "Your wealth is shrinking and lasts until age {age} (year {year})"
+            )
         }
-        (Trend::Shrinks, ..) => format!("Dein Vermögen schrumpft, reicht aber über Alter {OLDEST_AGE} hinaus"),
+        (Trend::Shrinks, ..) => trf!(
+            "Dein Vermögen schrumpft, reicht aber über Alter {OLDEST_AGE} hinaus",
+            "Your wealth is shrinking but lasts beyond age {OLDEST_AGE}"
+        ),
     }
 }
 
@@ -40,24 +53,25 @@ fn advice(d: &Drawdown) -> impl IntoView + use<> {
     let compared = move |amount: f64| {
         let difference = format_chf((amount - planned).abs());
         if amount < planned {
-            format!("{difference} weniger als jetzt")
+            trf!("{difference} weniger als jetzt", "{difference} less than now")
         } else {
-            format!("{difference} mehr als jetzt")
+            trf!("{difference} mehr als jetzt", "{difference} more than now")
         }
     };
     let line = move |goal: String, amount: f64| {
-        view! { <li>{goal} ": höchstens " <strong>{format_chf(amount)} " pro Monat"</strong> " entnehmen, " {compared(amount)}</li> }
+        view! { <li>{goal} {tr(": höchstens ", ": withdraw at most ")} <strong>{format_chf(amount)} {tr(" pro Monat", " per month")}</strong> {tr(" entnehmen, ", ", ")} {compared(amount)}</li> }
     };
     let keeping = match d.keeping_withdrawal {
         _ if d.trend == Trend::Stays => None,
-        Some(amount) => Some(line("Damit dein Vermögen erhalten bleibt".to_owned(), amount).into_any()),
+        Some(amount) => Some(line(tr("Damit dein Vermögen erhalten bleibt", "To keep your wealth").to_owned(), amount).into_any()),
         None => Some(
-            view! { <li>"Auch ohne Entnahme verliert dein Vermögen an Kaufkraft: Es bringt weniger ein, als die Preise steigen."</li> }
+            view! { <li>{tr("Auch ohne Entnahme verliert dein Vermögen an Kaufkraft: Es bringt weniger ein, als die Preise steigen.", "Even without withdrawals your wealth loses purchasing power: it brings in less than prices rise.")}</li> }
                 .into_any(),
         ),
     };
-    let lasting =
-        d.runs_out.is_some().then(|| line(format!("Damit es bis Alter {} reicht", d.until_age), d.max_withdrawal()));
+    let lasting = d.runs_out.is_some().then(|| {
+        line(trf!("Damit es bis Alter {} reicht", "To make it last until age {}", d.until_age), d.max_withdrawal())
+    });
     (d.available > 0.0 && (keeping.is_some() || lasting.is_some())).then(|| {
         view! { <div class="pension__next"><ul>{lasting} {keeping}</ul></div> }
     })
@@ -72,11 +86,11 @@ pub fn DrawdownStatus(drawdown: Drawdown, wealth: f64) -> impl IntoView {
     let need = d.need_monthly;
     if need <= 0.0 {
         return view! {
-            <section class="card pension" aria-label="Ruhestand">
-                <h2 class="pension__title">"Noch keine Aussage zum Ruhestand"</h2>
+            <section class="card pension" aria-label=tr("Ruhestand", "Retirement")>
+                <h2 class="pension__title">{tr("Noch keine Aussage zum Ruhestand", "Nothing to say about your retirement yet")}</h2>
                 <p class="pension__sub">
-                    "Trag unter «Plan» deine Renten ein und wie viel du pro Monat aus dem Vermögen nimmst. "
-                    "Dann siehst du, ob dein Vermögen wächst oder schrumpft."
+                    {tr("Trag unter «Plan» deine Renten ein und wie viel du pro Monat aus dem Vermögen nimmst. ", "Under “Plan”, enter your pensions and how much you take from your wealth per month. ")}
+                    {tr("Dann siehst du, ob dein Vermögen wächst oder schrumpft.", "Then you see whether your wealth is growing or shrinking.")}
                 </p>
             </section>
         }
@@ -88,23 +102,23 @@ pub fn DrawdownStatus(drawdown: Drawdown, wealth: f64) -> impl IntoView {
     let percent = (d.change() * 100.0).round();
     let change = if percent < 0.0 { format!("−{:.0}%", -percent) } else { format!("+{percent:.0}%") };
     view! {
-        <section class=if fine { "card pension pension--good" } else { "card pension pension--gap" } aria-label="Ruhestand">
+        <section class=if fine { "card pension pension--good" } else { "card pension pension--gap" } aria-label=tr("Ruhestand", "Retirement")>
             <div class="pension__head">
                 <span class="pension__icon" aria-hidden="true">{if fine { "✓" } else { "!" }}</span>
                 <div class="pension__text">
                     <h2 class="pension__title">{verdict(&d)}</h2>
                     <p class="pension__sub">
-                        "Du lebst von " <strong>{format_chf(need)}</strong> " pro Monat."
+                        {tr("Du lebst von ", "You live on ")} <strong>{format_chf(need)}</strong> {tr(" pro Monat.", " per month.")}
                         {has_wealth.then(|| view! {
-                            " Aus " {format_chf(d.available)} " Vermögen heute werden bis Alter " {d.until_age} " "
-                            <strong>{format_chf(d.available_at_end)}</strong> ", in heutiger Kaufkraft."
+                            {tr(" Aus ", " Your wealth: ")} {format_chf(d.available)} {tr(" Vermögen heute werden bis Alter ", " today, and at age ")} {d.until_age} " "
+                            <strong>{format_chf(d.available_at_end)}</strong> {tr(", in heutiger Kaufkraft.", ", in today's purchasing power.")}
                         })}
                     </p>
                 </div>
                 {has_wealth.then(|| view! {
                     <p class="pension__coverage">
                         <span class="pension__coverage-value">{change}</span>
-                        <span class="pension__coverage-label">"bis Alter " {d.until_age}</span>
+                        <span class="pension__coverage-label">{tr("bis Alter ", "until age ")} {d.until_age}</span>
                     </p>
                 })}
             </div>
@@ -115,34 +129,34 @@ pub fn DrawdownStatus(drawdown: Drawdown, wealth: f64) -> impl IntoView {
             <ul class="legend pension__legend">
                 <li>
                     <span class="legend__swatch coverage__part--state"></span>
-                    "AHV + PK " <strong>{format_chf(d.pensions_monthly)}</strong>
-                    <Info about="AHV + PK">
-                        "Die 13. AHV-Rente ist auf die Monate verteilt. Die AHV steigt mit der Inflation. Die PK-Rente bleibt "
-                        "gleich hoch und verliert jedes Jahr an Kaufkraft"
-                        {if d.withdrawal_stays_same { ". " } else { "; das gleicht die Entnahme aus. " }}
-                        "Einkommens- und Vermögenssteuern sind nicht eingerechnet."
+                    {tr("AHV + PK ", "AHV + PK ")} <strong>{format_chf(d.pensions_monthly)}</strong>
+                    <Info about=tr("AHV + PK", "AHV + PK")>
+                        {tr("Die 13. AHV-Rente ist auf die Monate verteilt. Die AHV steigt mit der Inflation. Die PK-Rente bleibt ", "AHV is the state pension, PK the pension fund (Pensionskasse). The 13th AHV pension is spread over the months. The AHV rises with inflation. The pension from the pension fund ")}
+                        {tr("gleich hoch und verliert jedes Jahr an Kaufkraft", "stays the same and loses purchasing power every year")}
+                        {if d.withdrawal_stays_same { ". " } else { tr("; das gleicht die Entnahme aus. ", "; the withdrawal makes up for that. ") }}
+                        {tr("Einkommens- und Vermögenssteuern sind nicht eingerechnet.", "Income and wealth taxes are not included.")}
                     </Info>
                 </li>
                 <li>
                     <span class="legend__swatch coverage__part--own"></span>
-                    "aus dem Vermögen " <strong>{format_chf(d.withdrawal_monthly)}</strong>
+                    {tr("aus dem Vermögen ", "from your wealth ")} <strong>{format_chf(d.withdrawal_monthly)}</strong>
                     {(d.withdrawal_monthly > 0.0).then(|| view! {
                         <span class="pension__share">
-                            {if d.withdrawal_stays_same { "bleibt gleich" } else { "steigt mit der Inflation" }}
+                            {if d.withdrawal_stays_same { tr("bleibt gleich", "stays the same") } else { tr("steigt mit der Inflation", "rises with inflation") }}
                         </span>
                     })}
                 </li>
             </ul>
             {d.ahv_to_come.map(|(year, monthly)| view! {
                 <p class="muted pension__detail">
-                    "Ab " {year} " kommt die AHV mit " <strong>{format_chf(monthly)}</strong> " pro Monat dazu"
-                    {if d.withdrawal_stays_same { "." } else { ". Dann nimmst du entsprechend weniger aus dem Vermögen." }}
+                    {tr("Ab ", "From ")} {year} {tr(" kommt die AHV mit ", ", the AHV adds ")} <strong>{format_chf(monthly)}</strong> {tr(" pro Monat dazu", " per month")}
+                    {if d.withdrawal_stays_same { "." } else { tr(". Dann nimmst du entsprechend weniger aus dem Vermögen.", ". You then take that much less from your wealth.") }}
                 </p>
             })}
             {tax}
             {(reserve > 0.5).then(|| view! {
                 <p class="muted pension__detail">
-                    "Deine Liquidität von " {format_chf(reserve)} " bleibt als Reserve stehen und ist nicht eingerechnet."
+                    {tr("Deine Liquidität von ", "Your cash of ")} {format_chf(reserve)} {tr(" bleibt als Reserve stehen und ist nicht eingerechnet.", " stays as a reserve and is not included.")}
                 </p>
             })}
             {next}
@@ -157,7 +171,7 @@ pub fn DrawdownBadge(drawdown: Drawdown) -> impl IntoView {
     if drawdown.need_monthly <= 0.0 {
         return view! {
             <p class="pension-badge" role="status">
-                <span>"Trag deine Renten und die Entnahme ein, dann zeigt sich, ob dein Vermögen wächst oder schrumpft."</span>
+                <span>{tr("Trag deine Renten und die Entnahme ein, dann zeigt sich, ob dein Vermögen wächst oder schrumpft.", "Enter your pensions and the withdrawal to see whether your wealth is growing or shrinking.")}</span>
             </p>
         }
         .into_any();
@@ -180,33 +194,44 @@ pub fn DrawdownKpis(drawdown: Drawdown, wealth: f64) -> impl IntoView {
     let yearly = d.withdrawal_monthly * 12.0;
     let tiles = [
         (
-            "Vermögen heute".to_owned(),
+            tr("Vermögen heute", "Wealth today").to_owned(),
             format_chf(wealth),
-            format!("davon {} zum Leben eingerechnet", format_chf(d.available)),
+            trf!("davon {} zum Leben eingerechnet", "of which {} counted for living", format_chf(d.available)),
         ),
         (
-            "Entnahme pro Monat".to_owned(),
+            tr("Entnahme pro Monat", "Withdrawal per month").to_owned(),
             format_chf(d.withdrawal_monthly),
             if d.available > 0.0 {
-                format!("{} pro Jahr, {} des Vermögens", format_chf(yearly), format_percent(yearly / d.available))
+                trf!(
+                    "{} pro Jahr, {} des Vermögens",
+                    "{} per year, {} of your wealth",
+                    format_chf(yearly),
+                    format_percent(yearly / d.available)
+                )
             } else {
-                "was die Renten nicht decken".to_owned()
+                tr("was die Renten nicht decken", "what the pensions do not cover").to_owned()
             },
         ),
         (
-            format!("Vermögen mit {}", d.until_age),
+            trf!("Vermögen mit {}", "Wealth at {}", d.until_age),
             format_chf(d.rows.last().map_or(0.0, |r| r.total_real)),
             match halfway {
-                _ if d.runs_out.is_some() && d.reserve(wealth) > 0.5 => {
-                    "in heutiger Kaufkraft, nur noch die Reserve".to_owned()
-                }
-                Some(value) => format!("in heutiger Kaufkraft · mit 85: {}", format_chf(value)),
-                None => "in heutiger Kaufkraft".to_owned(),
+                _ if d.runs_out.is_some() && d.reserve(wealth) > 0.5 => tr(
+                    "in heutiger Kaufkraft, nur noch die Reserve",
+                    "in today's purchasing power, only the reserve is left",
+                )
+                .to_owned(),
+                Some(value) => trf!(
+                    "in heutiger Kaufkraft · mit 85: {}",
+                    "in today's purchasing power · at 85: {}",
+                    format_chf(value)
+                ),
+                None => tr("in heutiger Kaufkraft", "in today's purchasing power").to_owned(),
             },
         ),
     ];
     view! {
-        <section class="kpis" aria-label="Kennzahlen">
+        <section class="kpis" aria-label=tr("Kennzahlen", "Key figures")>
             {tiles.into_iter().map(|(label, value, detail)| view! {
                 <article class="card kpi">
                     <h3 class="kpi__label">{label}</h3>
@@ -223,13 +248,14 @@ pub fn DrawdownKpis(drawdown: Drawdown, wealth: f64) -> impl IntoView {
 pub fn RetiredAssetsTable(total: f64, rows: Vec<Asset>, assets: Vec<Asset>) -> impl IntoView {
     let share = move |asset: &Asset| safe_divide(asset.balance, total);
     let parts = rows.iter().map(|a| (asset_color(&assets, &a.id), share(a))).collect();
-    let bar = (total > 0.0).then(|| view! { <div class="mixes">{mix_bar("Heute".to_owned(), parts)}</div> });
+    let bar =
+        (total > 0.0).then(|| view! { <div class="mixes">{mix_bar(tr("Heute", "Today").to_owned(), parts)}</div> });
     let rows = rows
         .iter()
         .map(|asset| {
             let color = asset_color(&assets, &asset.id);
             let category = asset.category.label();
-            let name = asset.name.clone();
+            let name = shown_name(&asset.name).to_owned();
             view! {
                 <tr>
                     <td>
@@ -256,15 +282,15 @@ pub fn RetiredAssetsTable(total: f64, rows: Vec<Asset>, assets: Vec<Asset>) -> i
                 <table class="table asset-table">
                     <thead>
                         <tr>
-                            <th>"Anlage"</th>
-                            <th class="num">"Heute"</th>
-                            <th class="num">"Rendite p.a."</th>
+                            <th>{tr("Anlage", "Investment")}</th>
+                            <th class="num">{tr("Heute", "Today")}</th>
+                            <th class="num">{tr("Rendite p.a.", "Return per year")}</th>
                         </tr>
                     </thead>
                     <tbody>{rows}</tbody>
                     <tfoot>
                         <tr>
-                            <td>"Total"</td>
+                            <td>{tr("Total", "Total")}</td>
                             <td class="num">{format_amount(total)}</td>
                             <td></td>
                         </tr>
@@ -297,7 +323,7 @@ pub fn DrawdownTable(drawdown: Drawdown) -> impl IntoView {
                     <td class="num">{amount(row.flows.map(|f| f.pensions))}</td>
                     <td class="num group-end">
                         {amount(row.flows.map(|f| f.withdrawal))}
-                        {shortfall.map(|s| view! { <span class="cell-detail negative">"es fehlen " {format_amount(s)}</span> })}
+                        {shortfall.map(|s| view! { <span class="cell-detail negative">{tr("es fehlen ", "missing ")} {format_amount(s)}</span> })}
                     </td>
                     <td class="num strong">{format_amount(row.total)}</td>
                     <td class="num">{if kind == RowKind::Actual { "–".to_owned() } else { format_amount(row.total_real) }}</td>
@@ -307,9 +333,9 @@ pub fn DrawdownTable(drawdown: Drawdown) -> impl IntoView {
         .collect_view();
     view! {
         <p class="muted">
-            "Beträge in CHF pro Jahr, in Franken des jeweiligen Jahres. Was die Renten nicht decken, kommt zu Beginn des "
-            "Jahres anteilig aus deinen Anlagen. Renten über dem Bedarf gelten als ausgegeben. Vom laufenden Jahr zählen "
-            "nur die Monate, die noch kommen. «real» ist das Vermögen in heutiger Kaufkraft."
+            {tr("Beträge in CHF pro Jahr, in Franken des jeweiligen Jahres. Was die Renten nicht decken, kommt zu Beginn des ", "Amounts in CHF per year, in francs of that year. What the pensions do not cover is taken from your investments at the start of the ")}
+            {tr("Jahres anteilig aus deinen Anlagen. Renten über dem Bedarf gelten als ausgegeben. Vom laufenden Jahr zählen ", "year, from each in proportion. Pensions above what you need count as spent. Of the current year, only the months still to come ")}
+            {tr("nur die Monate, die noch kommen. «real» ist das Vermögen in heutiger Kaufkraft.", "count. “real” is your wealth in today's purchasing power.")}
         </p>
         <div class="table-scroll">
             <table class="table projection-table">
@@ -317,15 +343,15 @@ pub fn DrawdownTable(drawdown: Drawdown) -> impl IntoView {
                     <tr class="table__groups">
                         <th class="sticky-col"></th>
                         <th class="group"></th>
-                        <th colspan="3" class="group">"Im Jahr"</th>
-                        <th colspan="2" class="group">"Vermögen Ende Jahr"</th>
+                        <th colspan="3" class="group">{tr("Im Jahr", "During the year")}</th>
+                        <th colspan="2" class="group">{tr("Vermögen Ende Jahr", "Wealth at end of year")}</th>
                     </tr>
                     <tr>
-                        <th class="sticky-col">"Jahr"</th>
-                        <th class="num group-end">"Alter"</th>
-                        <th class="num">"Bedarf"</th>
-                        <th class="num">"AHV + PK"</th>
-                        <th class="num group-end">"Entnahme"</th>
+                        <th class="sticky-col">{tr("Jahr", "Year")}</th>
+                        <th class="num group-end">{tr("Alter", "Age")}</th>
+                        <th class="num">{tr("Bedarf", "Needed")}</th>
+                        <th class="num">{tr("AHV + PK", "AHV + PK")}</th>
+                        <th class="num group-end">{tr("Entnahme", "Withdrawal")}</th>
                         <th class="num">"nominal"</th>
                         <th class="num">"real"</th>
                     </tr>
@@ -352,16 +378,16 @@ pub fn RetirementNotice(plan: PlanDraft) -> impl IntoView {
         reached.get().map(|year| {
             view! {
                 <section class="card stack" role="status">
-                    <h2>"Zeit für den Ruhestand"</h2>
+                    <h2>{tr("Zeit für den Ruhestand", "Time for retirement")}</h2>
                     <p>
-                        "Dein Pensionierungsjahr " {year} " ist erreicht. Stell den Plan um: Dann siehst du, ob dein Vermögen "
-                        "wächst oder schrumpft und wie viel du daraus nehmen kannst. Anlagen und Historie bleiben erhalten; "
-                        "Renten und Entnahme übernimmt die App als Vorschlag."
+                        {tr("Dein Pensionierungsjahr ", "You have reached your year of retirement, ")} {year} {tr(" ist erreicht. Stell den Plan um: Dann siehst du, ob dein Vermögen ", ". Switch the plan: then you see whether your wealth ")}
+                        {tr("wächst oder schrumpft und wie viel du daraus nehmen kannst. Anlagen und Historie bleiben erhalten; ", "is growing or shrinking and how much you can take from it. Investments and history are kept; ")}
+                        {tr("Renten und Entnahme übernimmt die App als Vorschlag.", "the app suggests the pensions and the withdrawal.")}
                     </p>
-                    <p class="muted">"Arbeitest du noch? Dann trag unter «Plan» → «Annahmen» ein späteres Pensionierungsjahr ein."</p>
+                    <p class="muted">{tr("Arbeitest du noch? Dann trag unter «Plan» → «Annahmen» ein späteres Pensionierungsjahr ein.", "Are you still working? Then enter a later year of retirement under “Plan” → “Assumptions”.")}</p>
                     <div class="button-row">
                         <button type="button" class="button button--primary" on:click=move |_| switch_to_retirement(plan)>
-                            "Auf Ruhestand umstellen"
+                            {tr("Auf Ruhestand umstellen", "Switch to retirement")}
                         </button>
                     </div>
                 </section>

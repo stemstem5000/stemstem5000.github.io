@@ -2,9 +2,16 @@
 //! always called the same. Other cash assets are possible beside it.
 
 use crate::plan::{Asset, AssetCategory, FinancialPlan};
+use spaces_core::lang::tr;
 
 pub const EMERGENCY_FUND_ID: &str = "notgroschen";
+/// As stored, whatever the language, so that people sharing a plan do not rename it for each other.
 pub const EMERGENCY_FUND_NAME: &str = "Notgroschen";
+
+/// The name of an investment as shown: the emergency fund in the current language, the others as entered.
+pub fn shown_name(name: &str) -> &str {
+    if name.trim() == EMERGENCY_FUND_NAME { tr("Notgroschen", "Emergency fund") } else { name }
+}
 
 fn position(assets: &[Asset]) -> Option<usize> {
     let cash = |a: &Asset| a.category == AssetCategory::Cash;

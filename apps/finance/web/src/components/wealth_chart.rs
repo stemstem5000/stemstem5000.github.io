@@ -3,12 +3,15 @@
 
 use finanzapp_core::chart::{monotone_path, nice_ticks};
 use finanzapp_core::math::growth_factor;
+use finanzapp_core::shown_name;
 use finanzapp_core::{
     Amounts, Asset, AssetCategory, Course, FinancialPlan, PlanEvaluation, RowKind, Scenario, case_assets,
     scenario_course, wealth_milestones,
 };
 use leptos::html::Div;
 use leptos::prelude::*;
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
 use web_sys::{ResizeObserver, ResizeObserverEntry};
@@ -44,10 +47,10 @@ struct Series {
 fn series_of(assets: &[Asset]) -> Vec<Series> {
     let cash = assets.iter().filter(|a| a.category == AssetCategory::Cash);
     let invested = assets.iter().filter(|a| a.category != AssetCategory::Cash);
-    cash.map(|a| Series { id: a.id.clone(), name: a.name.clone(), color: "var(--series-cash)".into() })
+    cash.map(|a| Series { id: a.id.clone(), name: shown_name(&a.name).to_owned(), color: "var(--series-cash)".into() })
         .chain(invested.enumerate().map(|(i, a)| Series {
             id: a.id.clone(),
-            name: a.name.clone(),
+            name: shown_name(&a.name).to_owned(),
             color: format!("var({})", SERIES_VARS[i % SERIES_VARS.len()]),
         }))
         .collect()
@@ -256,7 +259,7 @@ pub fn WealthChart(
                 let (anchor, offset) = if x(i) > width / 2.0 { ("end", -6.0) } else { ("start", 6.0) };
                 view! {
                     <line class="chart__marker" x1=x(i) x2=x(i) y1=TOP y2=TOP + plot_height></line>
-                    <text class="chart__marker-label" x=x(i) + offset y=TOP + 12.0 text-anchor=anchor>"Geld aufgebraucht"</text>
+                    <text class="chart__marker-label" x=x(i) + offset y=TOP + 12.0 text-anchor=anchor>{tr("Geld aufgebraucht", "Money used up")}</text>
                 }
             });
 
@@ -300,7 +303,7 @@ pub fn WealthChart(
                     height=HEIGHT
                     viewBox=format!("0 0 {width} {HEIGHT}")
                     role="img"
-                    aria-label=format!("Vermögensentwicklung pro Anlage, {}", name(Scenario::CASES[index]))
+                    aria-label=trf!("Vermögensentwicklung pro Anlage, {}", "Wealth per investment over time, {}", name(Scenario::CASES[index]))
                     on:mousemove=pick
                     on:mouseleave=move |_| hover.set(None)
                 >
@@ -335,7 +338,7 @@ pub fn WealthChart(
             let x = LEFT + if n > 1 { (width - LEFT - RIGHT) * index as f64 / (n - 1) as f64 } else { 0.0 };
             Some(view! {
                 <div class="chart__tooltip" style=tooltip_position(x, width)>
-                    <p class="chart__tooltip-title">"Ende " {row.year}</p>
+                    <p class="chart__tooltip-title">{tr("Ende ", "End of ")} {row.year}</p>
                     {items.into_iter().map(|(s, value)| view! {
                         <p class="chart__tooltip-item">
                             <span class="legend__swatch" style:background=s.color aria-hidden="true"></span>
@@ -344,12 +347,12 @@ pub fn WealthChart(
                     }).collect_view()}
                     <p class="chart__tooltip-total">
                         <span class="legend__swatch" aria-hidden="true"></span>
-                        "Total: " {format_chf(row.total)}
+                        {tr("Total: ", "Total: ")} {format_chf(row.total)}
                     </p>
                     {row.total_real.map(|real| view! {
                         <p class="chart__tooltip-item">
                             <span class="legend__swatch" aria-hidden="true"></span>
-                            "in heutiger Kaufkraft: " {format_chf(real)}
+                            {tr("in heutiger Kaufkraft: ", "in today's purchasing power: ")} {format_chf(real)}
                         </p>
                     })}
                 </div>
@@ -361,8 +364,8 @@ pub fn WealthChart(
         <section class="card">
             <div class="chart-head">
                 <div>
-                    <h2>"Vermögensentwicklung"</h2>
-                    <p class="muted">"Jahresendbestand pro Anlage, gestapelt (nominal)"</p>
+                    <h2>{tr("Vermögensentwicklung", "Wealth over time")}</h2>
+                    <p class="muted">{tr("Jahresendbestand pro Anlage, gestapelt (nominal)", "Balance per investment at the end of each year, stacked (nominal)")}</p>
                 </div>
             </div>
             <p class="chart-case" aria-live="polite">
@@ -390,11 +393,11 @@ pub fn CaseTabs(active: RwSignal<usize>) -> impl IntoView {
     let row = NodeRef::<Div>::new();
     slide_marker(move || row.get().map(Into::into), move || active.track());
     view! {
-        <div class="tabs tabs--case" role="group" aria-label="Szenario der Diagramme" node_ref=row>
+        <div class="tabs tabs--case" role="group" aria-label=tr("Szenario der Diagramme", "Scenario of the charts") node_ref=row>
             {Scenario::CASES.into_iter().enumerate().map(|(i, scenario)| view! {
                 <button type="button" class="tab" class:tab--active=move || active.get() == i
                     aria-pressed=move || (active.get() == i).to_string() on:click=move |_| active.set(i)>
-                    {name(scenario).trim_end_matches(" Case")}
+                    {name(scenario).trim_end_matches(tr(" Case", " case"))}
                 </button>
             }).collect_view()}
         </div>

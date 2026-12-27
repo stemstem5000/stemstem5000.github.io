@@ -4,13 +4,15 @@
 //! Field checks run first; the checks across fields (years, ids, history) only
 //! run once every field is valid on its own.
 
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use std::collections::HashSet;
 
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use crate::capital_tax::PAYOUT_YEARS;
-use crate::emergency_fund::with_emergency_fund;
+use crate::emergency_fund::{shown_name, with_emergency_fund};
 use crate::plan::{AssumptionField, FinancialPlan};
 
 const MIN_YEAR: f64 = 1900.0;
@@ -75,13 +77,13 @@ impl Issues {
 
     fn number(&mut self, path: impl Into<String>, value: f64, range: &Range) {
         let message = if !value.is_finite() {
-            "Muss eine Zahl sein".to_owned()
+            tr("Muss eine Zahl sein", "Must be a number").to_owned()
         } else if range.integer && value.fract() != 0.0 {
-            "Muss eine ganze Zahl sein".to_owned()
+            tr("Muss eine ganze Zahl sein", "Must be a whole number").to_owned()
         } else if value < range.min {
-            format!("Muss mindestens {} sein", show(range.min, range.unit))
+            trf!("Muss mindestens {} sein", "Must be at least {}", show(range.min, range.unit))
         } else if value > range.max {
-            format!("Darf höchstens {} sein", show(range.max, range.unit))
+            trf!("Darf höchstens {} sein", "Must be at most {}", show(range.max, range.unit))
         } else {
             return;
         };
@@ -93,9 +95,9 @@ impl Issues {
         let trimmed = value.trim();
         let length = trimmed.chars().count();
         if length == 0 {
-            self.add(path, "Darf nicht leer sein");
+            self.add(path, tr("Darf nicht leer sein", "Must not be empty"));
         } else if length > max_chars {
-            self.add(path, format!("Höchstens {max_chars} Zeichen"));
+            self.add(path, trf!("Höchstens {max_chars} Zeichen", "At most {max_chars} characters"));
         }
         trimmed.to_owned()
     }
@@ -133,7 +135,7 @@ pub(crate) fn deserialize<T: DeserializeOwned>(value: Value, prefix: &str) -> Re
                 Segment::Unknown => None,
             })
             .collect();
-        let message = format!("Ungültiger Wert ({})", error.inner());
+        let message = trf!("Ungültiger Wert ({})", "Invalid value ({})", error.inner());
         ValidationIssue::new(join(prefix, &segments.join(".")), message)
     })
 }
@@ -164,19 +166,33 @@ pub(crate) fn check_plan(plan: &FinancialPlan, prefix: &str, issues: &mut Issues
     issues.number(at("assumptions.inflation"), a.inflation, &RATE);
     // Optional in working life; in retirement there is nothing to estimate them from.
     for (key, value, range, missing) in [
-        ("birthYear", a.birth_year, &YEAR, "Bitte gib dein Geburtsjahr ein"),
+        ("birthYear", a.birth_year, &YEAR, tr("Bitte gib dein Geburtsjahr ein", "Please enter your year of birth")),
         (
             "monthlyWithdrawal",
             a.monthly_withdrawal.or(a.monthly_need),
             &AMOUNT,
-            "Bitte gib ein, wie viel du pro Monat aus dem Vermögen nimmst (0, wenn nichts)",
+            tr(
+                "Bitte gib ein, wie viel du pro Monat aus dem Vermögen nimmst (0, wenn nichts)",
+                "Please enter how much you take from your wealth per month (0 if nothing)",
+            ),
         ),
-        ("ahvMonthly", a.ahv_monthly, &AMOUNT, "Bitte gib deine AHV-Rente ein (0, wenn du keine bekommst)"),
+        (
+            "ahvMonthly",
+            a.ahv_monthly,
+            &AMOUNT,
+            tr(
+                "Bitte gib deine AHV-Rente ein (0, wenn du keine bekommst)",
+                "Please enter your AHV pension (0 if you do not get one)",
+            ),
+        ),
         (
             "pensionFundMonthly",
             a.pension_fund_monthly,
             &AMOUNT,
-            "Bitte gib deine PK-Rente ein (0, wenn du keine bekommst)",
+            tr(
+                "Bitte gib deine PK-Rente ein (0, wenn du keine bekommst)",
+                "Please enter your pension from the pension fund (0 if you do not get one)",
+            ),
         ),
     ] {
         match value {
@@ -189,7 +205,7 @@ pub(crate) fn check_plan(plan: &FinancialPlan, prefix: &str, issues: &mut Issues
         issues.number(at("assumptions.planUntilAge"), age, &UNTIL_AGE);
     }
     if a.canton.is_some() && a.canton().is_none() {
-        issues.add(at("assumptions.canton"), "Unbekannter Kanton");
+        issues.add(at("assumptions.canton"), tr("Unbekannter Kanton", "Unknown canton"));
     }
     if let Some(years) = a.pillar3a_payout_years {
         let range = Range {
@@ -215,9 +231,9 @@ pub(crate) fn check_plan(plan: &FinancialPlan, prefix: &str, issues: &mut Issues
         issues.number(at("expectedReturn"), asset.expected_return, &RATE);
         if let Some(price) = asset.unit_price {
             if !price.is_finite() {
-                issues.add(at("unitPrice"), "Muss eine Zahl sein");
+                issues.add(at("unitPrice"), tr("Muss eine Zahl sein", "Must be a number"));
             } else if price <= 0.0 {
-                issues.add(at("unitPrice"), "Muss grösser als 0 sein");
+                issues.add(at("unitPrice"), tr("Muss grösser als 0 sein", "Must be greater than 0"));
             }
         }
     }
@@ -242,9 +258,15 @@ pub(crate) fn check_plan(plan: &FinancialPlan, prefix: &str, issues: &mut Issues
 fn check_ages(birth_year: i32, plan: &FinancialPlan, at: &dyn Fn(&str) -> String, issues: &mut Issues) {
     let age = plan.assumptions.current_year() - birth_year;
     if age < 0 {
-        issues.add(at("assumptions.birthYear"), "Geburtsjahr muss vor dem aktuellen Jahr liegen");
+        issues.add(
+            at("assumptions.birthYear"),
+            tr("Geburtsjahr muss vor dem aktuellen Jahr liegen", "Year of birth must be before the current year"),
+        );
     } else if plan.assumptions.plan_until_age() <= age {
-        issues.add(at("assumptions.planUntilAge"), format!("Muss über deinem Alter ({age}) liegen"));
+        issues.add(
+            at("assumptions.planUntilAge"),
+            trf!("Muss über deinem Alter ({age}) liegen", "Must be above your age ({age})"),
+        );
     }
 }
 
@@ -255,32 +277,59 @@ fn check_consistency(plan: &FinancialPlan, at: &dyn Fn(&str) -> String, issues: 
     } else {
         let retirement_year = plan.assumptions.retirement_year();
         if retirement_year <= current_year {
-            issues.add(at("assumptions.retirementYear"), "Pensionierungsjahr muss nach dem aktuellen Jahr liegen");
+            issues.add(
+                at("assumptions.retirementYear"),
+                tr(
+                    "Pensionierungsjahr muss nach dem aktuellen Jahr liegen",
+                    "Year of retirement must be after the current year",
+                ),
+            );
         }
         if retirement_year - current_year > MAX_PROJECTION_YEARS {
-            issues.add(at("assumptions.retirementYear"), format!("Projektion maximal {MAX_PROJECTION_YEARS} Jahre"));
+            issues.add(
+                at("assumptions.retirementYear"),
+                trf!(
+                    "Projektion maximal {MAX_PROJECTION_YEARS} Jahre",
+                    "Projection of at most {MAX_PROJECTION_YEARS} years"
+                ),
+            );
         }
     }
 
     let mut asset_ids = HashSet::new();
     for (i, asset) in plan.assets.iter().enumerate() {
         if !asset_ids.insert(asset.id.as_str()) {
-            issues.add(at(&format!("assets.{i}.id")), format!("Doppelte Anlage-ID \"{}\"", asset.id));
+            issues.add(
+                at(&format!("assets.{i}.id")),
+                trf!("Doppelte Anlage-ID \"{}\"", "Duplicate investment ID \"{}\"", asset.id),
+            );
         }
     }
 
     let mut years = HashSet::new();
     for (i, snapshot) in plan.history.iter().enumerate() {
         if snapshot.year >= current_year {
-            issues.add(at(&format!("history.{i}.year")), "Historische Werte müssen vor dem aktuellen Jahr liegen");
+            issues.add(
+                at(&format!("history.{i}.year")),
+                tr(
+                    "Historische Werte müssen vor dem aktuellen Jahr liegen",
+                    "Past values must be from before the current year",
+                ),
+            );
         }
         if !years.insert(snapshot.year) {
-            issues.add(at(&format!("history.{i}.year")), format!("Jahr {} ist doppelt erfasst", snapshot.year));
+            issues.add(
+                at(&format!("history.{i}.year")),
+                trf!("Jahr {} ist doppelt erfasst", "Year {} is entered twice", snapshot.year),
+            );
         }
         for (field, amounts) in [("balances", &snapshot.balances), ("contributions", &snapshot.contributions)] {
             for id in amounts.keys() {
                 if !asset_ids.contains(id.as_str()) {
-                    issues.add(at(&format!("history.{i}.{field}.{id}")), format!("Unbekannte Anlage \"{id}\""));
+                    issues.add(
+                        at(&format!("history.{i}.{field}.{id}")),
+                        trf!("Unbekannte Anlage \"{id}\"", "Unknown investment \"{id}\""),
+                    );
                 }
             }
         }
@@ -299,43 +348,51 @@ pub fn describe_path(plan: &FinancialPlan, path: &str) -> String {
         };
         let position = index.or_else(|| plan.assets.iter().position(|a| Some(a.id.as_str()) == id));
         match (asset.map(|a| a.name.trim()), position) {
-            (Some(name), _) if !name.is_empty() => name.to_owned(),
-            (_, Some(i)) => format!("Anlage {}", i + 1),
-            _ => format!("Anlage «{}»", id.unwrap_or_default()),
+            (Some(name), _) if !name.is_empty() => shown_name(name).to_owned(),
+            (_, Some(i)) => trf!("Anlage {}", "Investment {}", i + 1),
+            _ => trf!("Anlage «{}»", "Investment “{}”", id.unwrap_or_default()),
         }
     };
     let described = match parts.as_slice() {
-        ["assumptions", "canton"] => Some("Kanton".to_owned()),
-        ["assumptions", "pillar3aPayoutYears"] => Some("Bezug der Säule 3a".to_owned()),
-        ["assumptions", "ahvMonthly"] => Some("AHV-Rente / Monat".to_owned()),
-        ["assumptions", "birthYear"] => Some("Geburtsjahr".to_owned()),
-        ["assumptions", "monthlyWithdrawal"] => Some("Entnahme / Monat".to_owned()),
-        ["assumptions", "planUntilAge"] => Some("Planen bis Alter".to_owned()),
-        ["assumptions", "pensionFundMonthly"] => Some("PK-Rente / Monat".to_owned()),
+        ["assumptions", "canton"] => Some(tr("Kanton", "Canton").to_owned()),
+        ["assumptions", "pillar3aPayoutYears"] => Some(tr("Bezug der Säule 3a", "Drawing the pillar 3a").to_owned()),
+        ["assumptions", "ahvMonthly"] => Some(tr("AHV-Rente / Monat", "AHV pension / month").to_owned()),
+        ["assumptions", "birthYear"] => Some(tr("Geburtsjahr", "Year of birth").to_owned()),
+        ["assumptions", "monthlyWithdrawal"] => Some(tr("Entnahme / Monat", "Withdrawal / month").to_owned()),
+        ["assumptions", "planUntilAge"] => Some(tr("Planen bis Alter", "Plan until age").to_owned()),
+        ["assumptions", "pensionFundMonthly"] => Some(tr("PK-Rente / Monat", "Pension fund / month").to_owned()),
         ["assumptions", key] => {
             AssumptionField::ALL.into_iter().find(|f| f.key() == *key).map(|f| f.label().to_owned())
         }
         ["assets", index, field] => index.parse::<usize>().ok().map(|i| {
             let label = match *field {
-                "name" => "Name",
-                "id" => "Kennung",
-                "category" => "Kategorie",
-                "balance" => "Stand heute",
-                "monthlyContribution" => "Sparen / Monat",
-                "contributionDay" => "Einzahlungstag",
-                "expectedReturn" => "Rendite p.a.",
-                "risk" => "Schwankung",
-                "unitPrice" => "Kurs",
+                "name" => tr("Name", "Name"),
+                "id" => tr("Kennung", "ID"),
+                "category" => tr("Kategorie", "Category"),
+                "balance" => tr("Stand heute", "Balance today"),
+                "monthlyContribution" => tr("Sparen / Monat", "Savings / month"),
+                "contributionDay" => tr("Einzahlungstag", "Day of payment"),
+                "expectedReturn" => tr("Rendite p.a.", "Return per year"),
+                "risk" => tr("Schwankung", "Risk"),
+                "unitPrice" => tr("Kurs", "Price"),
                 other => other,
             };
             format!("{} – {label}", asset_name(Some(i), None))
         }),
         ["history", index, rest @ ..] => index.parse::<usize>().ok().and_then(|i| {
-            let year = plan.history.get(i).map_or_else(|| format!("Zeile {}", i + 1), |s| s.year.to_string());
+            let year = plan.history.get(i).map_or_else(|| trf!("Zeile {}", "Row {}", i + 1), |s| s.year.to_string());
             match rest {
-                ["year"] => Some(format!("Historie {year} – Jahr")),
-                ["balances", id] => Some(format!("Historie {year}, {} – Stand Ende Jahr", asset_name(None, Some(id)))),
-                ["contributions", id] => Some(format!("Historie {year}, {} – Eingezahlt", asset_name(None, Some(id)))),
+                ["year"] => Some(trf!("Historie {year} – Jahr", "History {year} – year")),
+                ["balances", id] => Some(trf!(
+                    "Historie {year}, {} – Stand Ende Jahr",
+                    "History {year}, {} – balance at end of year",
+                    asset_name(None, Some(id))
+                )),
+                ["contributions", id] => Some(trf!(
+                    "Historie {year}, {} – Eingezahlt",
+                    "History {year}, {} – paid in",
+                    asset_name(None, Some(id))
+                )),
                 _ => None,
             }
         }),

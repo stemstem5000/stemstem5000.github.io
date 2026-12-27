@@ -2,6 +2,8 @@
 //! revision history. The file is the single source of truth; the website
 //! itself stores nothing on a server.
 
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
@@ -46,9 +48,9 @@ impl fmt::Display for InvalidDocument {
         let issues: Vec<String> = self
             .issues
             .iter()
-            .map(|i| format!("{}: {}", if i.path.is_empty() { "(Datei)" } else { &i.path }, i.message))
+            .map(|i| format!("{}: {}", if i.path.is_empty() { tr("(Datei)", "(file)") } else { &i.path }, i.message))
             .collect();
-        write!(f, "Ungültige Datei: {}", issues.join("; "))
+        write!(f, "{}", trf!("Ungültige Datei: {}", "Invalid file: {}", issues.join("; ")))
     }
 }
 
@@ -73,21 +75,31 @@ pub fn create_document(name: &str, plan: FinancialPlan, note: &str, now: &str) -
 /// plan exports of earlier app versions (which become version 1).
 /// Everything is validated; inconsistent files are rejected as a whole.
 pub fn parse_document(content: &str, file_name: &str, now: &str) -> Result<PlanDocument, InvalidDocument> {
-    let raw: Value = serde_json::from_str(content)
-        .map_err(|_| InvalidDocument::from(vec![ValidationIssue::new("", "Keine gültige JSON-Datei")]))?;
+    let raw: Value = serde_json::from_str(content).map_err(|_| {
+        InvalidDocument::from(vec![ValidationIssue::new("", tr("Keine gültige JSON-Datei", "Not a valid JSON file"))])
+    })?;
 
     let is_document = raw.as_object().is_some_and(|object| object.contains_key("format"));
     if !is_document {
         let plan = validate_plan_value(migrate_plan(raw))?;
-        return Ok(create_document(&name_from_file_name(file_name), plan, "Importiert aus älterem Export", now));
+        return Ok(create_document(
+            &name_from_file_name(file_name),
+            plan,
+            tr("Importiert aus älterem Export", "Imported from an older export"),
+            now,
+        ));
     }
 
     let raw = migrate_document(raw);
     if raw.get("format").and_then(Value::as_str) != Some(FILE_FORMAT) {
-        return Err(vec![ValidationIssue::new("format", "Unbekanntes Dateiformat")].into());
+        return Err(vec![ValidationIssue::new("format", tr("Unbekanntes Dateiformat", "Unknown file format"))].into());
     }
     if raw.get("formatVersion").and_then(Value::as_f64) != Some(f64::from(FORMAT_VERSION)) {
-        return Err(vec![ValidationIssue::new("formatVersion", "Nicht unterstützte Version des Dateiformats")].into());
+        return Err(vec![ValidationIssue::new(
+            "formatVersion",
+            tr("Nicht unterstützte Version des Dateiformats", "This version of the file format is not supported"),
+        )]
+        .into());
     }
     let document: PlanDocument = deserialize(raw, "").map_err(|issue| vec![issue])?;
     validate_document(document)
@@ -97,20 +109,20 @@ fn validate_document(mut document: PlanDocument) -> Result<PlanDocument, Invalid
     let mut issues = Issues::default();
     document.name = issues.text("name", &document.name, 100);
     if document.revisions.is_empty() {
-        issues.add("revisions", "Mindestens eine Version erwartet");
+        issues.add("revisions", tr("Mindestens eine Version erwartet", "At least one version expected"));
     }
     for (index, revision) in document.revisions.iter_mut().enumerate() {
         let at = |field: &str| format!("revisions.{index}.{field}");
         if !is_iso_datetime(&revision.saved_at) {
-            issues.add(at("savedAt"), "Ungültiger Zeitpunkt");
+            issues.add(at("savedAt"), tr("Ungültiger Zeitpunkt", "Invalid date or time"));
         }
         if revision.note.chars().count() > 200 {
-            issues.add(at("note"), "Höchstens 200 Zeichen");
+            issues.add(at("note"), tr("Höchstens 200 Zeichen", "At most 200 characters"));
         }
         revision.plan = check_plan(&revision.plan, &at("plan"), &mut issues);
         let expected = index as u32 + 1;
         if revision.version != expected {
-            issues.add(at("version"), format!("Version {expected} erwartet"));
+            issues.add(at("version"), trf!("Version {expected} erwartet", "Version {expected} expected"));
         }
     }
     if issues.0.is_empty() { Ok(document) } else { Err(issues.0.into()) }
@@ -165,9 +177,18 @@ pub fn append_revision(
 /// Restores an older version by appending it as the newest one; nothing is lost.
 pub fn restore_revision(document: &PlanDocument, version: u32, now: &str) -> Result<PlanDocument, InvalidDocument> {
     let Some(revision) = document.revisions.iter().find(|r| r.version == version) else {
-        return Err(vec![ValidationIssue::new("", format!("Version {version} existiert nicht"))].into());
+        return Err(vec![ValidationIssue::new(
+            "",
+            trf!("Version {version} existiert nicht", "Version {version} does not exist"),
+        )]
+        .into());
     };
-    append_revision(document, &revision.plan, &format!("Wiederhergestellt aus Version {version}"), now)
+    append_revision(
+        document,
+        &revision.plan,
+        &trf!("Wiederhergestellt aus Version {version}", "Restored from version {version}"),
+        now,
+    )
 }
 
 pub fn name_from_file_name(file_name: &str) -> String {
@@ -184,7 +205,7 @@ pub fn name_from_file_name(file_name: &str) -> String {
         name = name[..open].trim_end();
     }
     match name.trim() {
-        "" => "Unbenannt".to_owned(),
+        "" => tr("Unbenannt", "Untitled").to_owned(),
         name => name.to_owned(),
     }
 }

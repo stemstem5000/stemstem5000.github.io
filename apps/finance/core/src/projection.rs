@@ -4,6 +4,7 @@
 //! - `Estimate`: the current year, balance plus the contributions still to come
 //! - `Forecast`: future years, previous balance compounded plus annual contributions
 
+use spaces_core::lang::tr;
 use std::collections::HashMap;
 
 use crate::emergency_fund::emergency_fund_id;
@@ -28,9 +29,9 @@ impl RowKind {
 
     pub fn label(self) -> &'static str {
         match self {
-            RowKind::Actual => "Ist",
-            RowKind::Estimate => "Schätzung",
-            RowKind::Forecast => "Prognose",
+            RowKind::Actual => tr("Ist", "Actual"),
+            RowKind::Estimate => tr("Schätzung", "Estimate"),
+            RowKind::Forecast => tr("Prognose", "Forecast"),
         }
     }
 }

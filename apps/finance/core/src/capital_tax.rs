@@ -11,6 +11,7 @@
 
 use crate::math::{safe_divide, sum};
 use crate::plan::{AssetCategory, Assumptions, FinancialPlan};
+use spaces_core::lang::tr;
 
 /// The amounts drawn that [`Canton::taxes`] belong to.
 const DRAWN: [f64; 16] = [
@@ -36,7 +37,8 @@ const DRAWN: [f64; 16] = [
 pub struct Canton {
     /// As in the file, e.g. `ZH`.
     pub key: &'static str,
-    pub name: &'static str,
+    /// In German; for the page see [`Canton::name`].
+    name: &'static str,
     /// The tax on each of the amounts in [`DRAWN`].
     taxes: [f64; DRAWN.len()],
 }
@@ -76,6 +78,21 @@ pub const CANTONS: [Canton; 26] = [
 pub const PAYOUT_YEARS: std::ops::RangeInclusive<i32> = 1..=5;
 
 impl Canton {
+    /// Its name in the current language.
+    pub fn name(&self) -> &'static str {
+        let english = match self.key {
+            "FR" => "Fribourg",
+            "GE" => "Geneva",
+            "LU" => "Lucerne",
+            "NE" => "Neuchâtel",
+            "TI" => "Ticino",
+            "VD" => "Vaud",
+            "VS" => "Valais",
+            _ => self.name,
+        };
+        tr(self.name, english)
+    }
+
     pub fn from_key(key: &str) -> Option<&'static Canton> {
         CANTONS.iter().find(|c| c.key == key)
     }

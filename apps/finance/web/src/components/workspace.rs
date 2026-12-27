@@ -6,6 +6,8 @@ use finanzapp_core::{
     yearly_growth,
 };
 use leptos::prelude::*;
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use spaces_web::components::app_menu::AppMenu;
 use spaces_web::components::start::AccountLink;
 use spaces_web::history::{History, history_buttons, keep_mine};
@@ -37,12 +39,14 @@ pub enum PlanView {
     Returns,
 }
 
-pub const PLAN_TABS: [(PlanView, &str); 4] = [
-    (PlanView::Overview, "Übersicht"),
-    (PlanView::Projection, "Projektion"),
-    (PlanView::Inputs, "Plan"),
-    (PlanView::Returns, "Rendite"),
-];
+pub fn plan_tabs() -> [(PlanView, &'static str); 4] {
+    [
+        (PlanView::Overview, tr("Übersicht", "Overview")),
+        (PlanView::Projection, tr("Projektion", "Projection")),
+        (PlanView::Inputs, tr("Plan", "Plan")),
+        (PlanView::Returns, tr("Rendite", "Return")),
+    ]
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tab {
@@ -104,7 +108,7 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
                 // Just switched, with inputs still missing: the figures of working life say nothing any more.
                 None if plan.draft.with(|p| p.assumptions.is_retired()) => view! {
                     <p class="pension-badge" role="status">
-                        <span>"Fülle die markierten Felder aus, dann zeigt sich, ob dein Vermögen wächst oder schrumpft."</span>
+                        <span>{tr("Fülle die markierten Felder aus, dann zeigt sich, ob dein Vermögen wächst oder schrumpft.", "Fill in the marked fields to see whether your wealth is growing or shrinking.")}</span>
                     </p>
                 }.into_any(),
                 None => view! { <PensionBadge summary /> }.into_any(),
@@ -202,11 +206,11 @@ pub fn follow_field_requests(plan: PlanDraft, show: impl Fn(PlanView) + 'static)
 fn file_status(editor: Editor) -> String {
     let name = editor.file_name.get();
     if !editor.saved_to_file.get() {
-        "nicht in Datei gespeichert".to_owned()
+        tr("nicht in Datei gespeichert", "not saved to a file").to_owned()
     } else if editor.overwrites_in_place.get() {
-        format!("gespeichert in «{name}»")
+        trf!("gespeichert in «{name}»", "saved in “{name}”")
     } else {
-        format!("gespeichert als «{name}»")
+        trf!("gespeichert als «{name}»", "saved as “{name}”")
     }
 }
 
@@ -221,15 +225,15 @@ fn ProblemBanner(editor: Editor) -> impl IntoView {
                 view! {
                     <div class="banner banner--error" role="alert">
                         <p>
-                            "«" {editor.file_name.get_untracked()} "» wurde inzwischen anderswo geändert (Version "
-                            {latest.version} " vom " {format_date_time(&latest.saved_at)} "). Deine Version wurde nicht geschrieben."
+                            {tr("«", "“")} {editor.file_name.get_untracked()} {tr("» wurde inzwischen anderswo geändert (Version ", "” was changed elsewhere in the meantime (version ")}
+                            {latest.version} {tr(" vom ", " of ")} {format_date_time(&latest.saved_at)} {tr("). Deine Version wurde nicht geschrieben.", "). Your version was not written.")}
                         </p>
                         <div class="button-row">
                             <button type="button" class="button" on:click=move |_| editor.reload_from_disk(on_disk.clone())>
-                                "Datei laden (eigene Änderungen verwerfen)"
+                                {tr("Datei laden (eigene Änderungen verwerfen)", "Load file (discard own changes)")}
                             </button>
                             <button type="button" class="button button--ghost" on:click=move |_| editor.overwrite_disk()>
-                                "Trotzdem überschreiben"
+                                {tr("Trotzdem überschreiben", "Overwrite anyway")}
                             </button>
                         </div>
                     </div>
@@ -238,13 +242,19 @@ fn ProblemBanner(editor: Editor) -> impl IntoView {
             }
             other => {
                 let message = match other {
-                    SaveProblem::Error(message) => format!("Speichern fehlgeschlagen: {message}"),
-                    _ => "Speichern abgebrochen – die Version ist angelegt, aber noch nicht in einer Datei.".to_owned(),
+                    SaveProblem::Error(message) => {
+                        trf!("Speichern fehlgeschlagen: {message}", "Saving failed: {message}")
+                    }
+                    _ => tr(
+                        "Speichern abgebrochen – die Version ist angelegt, aber noch nicht in einer Datei.",
+                        "Saving cancelled – the version exists but is not in a file yet.",
+                    )
+                    .to_owned(),
                 };
                 view! {
                     <div class="banner banner--error" role="alert">
                         <p>{message}</p>
-                        <button type="button" class="button" on:click=move |_| editor.save_again()>"Erneut speichern"</button>
+                        <button type="button" class="button" on:click=move |_| editor.save_again()>{tr("Erneut speichern", "Save again")}</button>
                     </div>
                 }
                 .into_any()
@@ -277,22 +287,22 @@ fn SaveBar(editor: Editor) -> impl IntoView {
         <div class="savebar">
             <span class="savebar__status">
                 {move || if editor.is_dirty.get() {
-                    "Ungespeicherte Änderungen".to_owned()
+                    tr("Ungespeicherte Änderungen", "Unsaved changes").to_owned()
                 } else {
-                    format!("Version {} · {}", editor.latest.with(|l| l.version), file_status(editor))
+                    trf!("Version {} · {}", "Version {} · {}", editor.latest.with(|l| l.version), file_status(editor))
                 }}
             </span>
             // Only with something to save, so the bar stays small the rest of the time.
             <Show when=move || editor.is_dirty.get()>
-                <input class="savebar__note" placeholder="Notiz zur Änderung (optional)" maxlength="200"
+                <input class="savebar__note" placeholder=tr("Notiz zur Änderung (optional)", "Note about the change (optional)") maxlength="200"
                     prop:value=move || note.get()
                     on:input=move |ev| note.set(event_target_value(&ev)) />
                 <button type="button" class="button button--ghost" disabled=move || editor.busy.get() on:click=discard>
-                    "Verwerfen"
+                    {tr("Verwerfen", "Discard")}
                 </button>
             </Show>
             <button type="button" class="button button--primary" disabled=move || !can_save() || editor.busy.get() on:click=save>
-                "Speichern"
+                {tr("Speichern", "Save")}
             </button>
         </div>
         <ProblemBanner editor />
@@ -317,7 +327,7 @@ fn RevisionList(editor: Editor) -> impl IntoView {
                 } else {
                     view! {
                         <button type="button" class="button button--ghost" disabled=disabled on:click=move |_| editor.restore(version)>
-                            "Wiederherstellen"
+                            {tr("Wiederherstellen", "Restore")}
                         </button>
                     }
                     .into_any()
@@ -327,12 +337,12 @@ fn RevisionList(editor: Editor) -> impl IntoView {
     };
     view! {
         <section class="card">
-            <h2>"Versionen"</h2>
+            <h2>{tr("Versionen", "Versions")}</h2>
             <p class="muted">
-                "Jede Speicherung wird als neue Version in der Datei abgelegt – nichts wird überschrieben. "
-                "Wiederherstellen legt den alten Stand als neue Version an."
+                {tr("Jede Speicherung wird als neue Version in der Datei abgelegt – nichts wird überschrieben. ", "Every time you save, a new version is added to the file – nothing is overwritten. ")}
+                {tr("Wiederherstellen legt den alten Stand als neue Version an.", "Restoring adds the old state as a new version.")}
             </p>
-            <button type="button" class="button" on:click=move |_| editor.download_copy()>"Kopie der Datei herunterladen"</button>
+            <button type="button" class="button" on:click=move |_| editor.download_copy()>{tr("Kopie der Datei herunterladen", "Download a copy of the file")}</button>
             <ol class="revisions">
                 {move || editor.document.with(|d| d.revisions.iter().rev().cloned().map(row).collect_view())}
             </ol>
@@ -347,8 +357,11 @@ pub fn DocumentWorkspace(session: Session, #[prop(into)] on_close: Callback<()>)
     let tab = RwSignal::new(Tab::Plan(PlanView::Overview));
 
     let close = move |()| {
-        let message = "Es gibt Änderungen, die noch nicht in der Datei gespeichert sind. Trotzdem schliessen? \
-                       Sie bleiben als Zwischenstand in diesem Browser erhalten.";
+        let message = tr(
+            "Es gibt Änderungen, die noch nicht in der Datei gespeichert sind. Trotzdem schliessen? \
+                       Sie bleiben als Zwischenstand in diesem Browser erhalten.",
+            "There are changes that are not saved to the file yet. Close anyway? They stay in this browser as a working copy.",
+        );
         if !editor.has_unsaved_work.get_untracked() {
             clear_working_copy(); // everything is in the file; nothing to resume
             on_close.run(());
@@ -379,12 +392,12 @@ pub fn DocumentWorkspace(session: Session, #[prop(into)] on_close: Callback<()>)
         <main class="app">
             <header class="header">
                 <div class="header__title">
-                    <AppMenu title=Signal::derive(move || editor.document.with(|d| d.name.clone())) on_start=close start_label="Schliessen, zur Startseite" spaces=false />
+                    <AppMenu title=Signal::derive(move || editor.document.with(|d| d.name.clone())) on_start=close start_label=tr("Schliessen, zur Startseite", "Close, to the start page") spaces=false />
                     <span class="header__status">{history_buttons(history)} <AccountLink /></span>
                 </div>
                 <nav class="tabs" role="tablist" node_ref=tab_row>
-                    {PLAN_TABS.into_iter().map(|(v, label)| (Tab::Plan(v), label))
-                        .chain([(Tab::Revisions, "Versionen")])
+                    {plan_tabs().into_iter().map(|(v, label)| (Tab::Plan(v), label))
+                        .chain([(Tab::Revisions, tr("Versionen", "Versions"))])
                         .map(|(id, label)| view! {
                         <button type="button" role="tab" aria-selected=move || (tab.get() == id).to_string()
                             class="tab" class:tab--active=move || tab.get() == id on:click=move |_| tab.set(id)>

@@ -6,6 +6,8 @@ use crate::math::{approximately_equal, sum};
 use crate::plan::{CalendarDate, FinancialPlan};
 use crate::projection::Projection;
 use crate::summary::PlanSummary;
+use spaces_core::lang::tr;
+use spaces_core::trf;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CheckKind {
@@ -51,9 +53,9 @@ fn year_check(plan: &FinancialPlan, as_of: CalendarDate) -> CheckResult {
     CheckResult {
         id: "current-year-matches-date",
         kind: CheckKind::Integrity,
-        label: "Aktuelles Jahr entspricht heutigem Datum",
+        label: tr("Aktuelles Jahr entspricht heutigem Datum", "Current year matches today's date"),
         passed: as_of.is_plan_year(plan_year),
-        detail: format!("Plan: {plan_year}, heute: {}", as_of.year),
+        detail: trf!("Plan: {plan_year}, heute: {}", "Plan: {plan_year}, today: {}", as_of.year),
     }
 }
 
@@ -68,18 +70,22 @@ pub fn run_drawdown_checks(plan: &FinancialPlan, drawdown: &Drawdown, as_of: Cal
         CheckResult {
             id: "need-is-accounted-for",
             kind: CheckKind::Integrity,
-            label: "Kontrolle Entnahme: Renten, Entnahmen und Lücken ergeben den Bedarf",
+            label: tr(
+                "Kontrolle Entnahme: Renten, Entnahmen und Lücken ergeben den Bedarf",
+                "Check of withdrawals: pensions, withdrawals and gaps add up to what you need",
+            ),
             passed: covered,
-            detail: format!("{} Jahre geprüft", flows().count()),
+            detail: trf!("{} Jahre geprüft", "{} years checked", flows().count()),
         },
         year_check(plan, as_of),
         CheckResult {
             id: "money-lasts",
             kind: CheckKind::Goal,
-            label: "Das Geld reicht bis zum geplanten Alter",
+            label: tr("Das Geld reicht bis zum geplanten Alter", "The money lasts until the planned age"),
             passed: drawdown.runs_out.is_none() || drawdown.lives_on_pensions(),
-            detail: format!(
+            detail: trf!(
                 "Entnahme höchstens {} / Monat, geplant {}",
+                "Withdrawal at most {} / month, planned {}",
                 format_chf_plain(drawdown.max_withdrawal()),
                 format_chf_plain(drawdown.withdrawal_monthly)
             ),
@@ -103,22 +109,31 @@ pub fn run_checks(
         CheckResult {
             id: "goal-shares-sum-to-one",
             kind: CheckKind::Integrity,
-            label: "Kontrolle Ziel: Zielanteile ergeben 100 %",
+            label: tr(
+                "Kontrolle Ziel: Zielanteile ergeben 100 %",
+                "Check of the goal: shares of the goal add up to 100 %",
+            ),
             // Without any target wealth there is nothing to distribute.
             passed: target == 0.0 || (goal_share_sum * 100.0).round() / 100.0 == 1.0,
-            detail: format!("Summe der Zielanteile: {}", format_percent(goal_share_sum)),
+            detail: trf!("Summe der Zielanteile: {}", "Sum of the shares: {}", format_percent(goal_share_sum)),
         },
         CheckResult {
             id: "retirement-changes-match-target",
             kind: CheckKind::Integrity,
-            label: "Kontrolle Vermögen: Zuwächse ergeben Zielvermögen",
+            label: tr(
+                "Kontrolle Vermögen: Zuwächse ergeben Zielvermögen",
+                "Check of wealth: growth adds up to the target wealth",
+            ),
             passed: approximately_equal(retirement_value_sum, target),
             detail: format!("{} vs. {}", format_chf_plain(retirement_value_sum), format_chf_plain(target)),
         },
         CheckResult {
             id: "final-year-has-no-remaining-growth",
             kind: CheckKind::Integrity,
-            label: "Letztes Jahr: Projektion entspricht Endbestand",
+            label: tr(
+                "Letztes Jahr: Projektion entspricht Endbestand",
+                "Last year: projection matches the final balance",
+            ),
             passed: approximately_equal(final_row.value_at_retirement_nominal, target),
             detail: format!(
                 "{} vs. {}",
@@ -130,10 +145,11 @@ pub fn run_checks(
         CheckResult {
             id: "pension-gap-closed",
             kind: CheckKind::Goal,
-            label: "Lücke geschlossen: Rente deckt Bedarf",
+            label: tr("Lücke geschlossen: Rente deckt Bedarf", "Gap closed: pension covers what you need"),
             passed: pension.gap_closed,
-            detail: format!(
+            detail: trf!(
                 "{} / Monat vs. Bedarf {}",
+                "{} / month, needed {}",
                 format_chf_plain(pension.total_monthly),
                 format_chf_plain(pension.required_monthly)
             ),

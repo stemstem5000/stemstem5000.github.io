@@ -8,6 +8,7 @@ use crate::capital_tax::Canton;
 use crate::yearly_limits::limits_of;
 use indexmap::IndexMap;
 use serde::{Deserialize, Deserializer, Serialize};
+use spaces_core::lang::tr;
 
 /// Amounts in CHF per asset id, in a stable order.
 pub type Amounts = IndexMap<String, f64>;
@@ -52,9 +53,9 @@ impl AssetCategory {
 
     pub fn label(self) -> &'static str {
         match self {
-            AssetCategory::Pillar3a => "Säule 3a",
-            AssetCategory::Free => "Frei (3b)",
-            AssetCategory::Cash => "Liquidität",
+            AssetCategory::Pillar3a => tr("Säule 3a", "Pillar 3a"),
+            AssetCategory::Free => tr("Frei (3b)", "Free (3b)"),
+            AssetCategory::Cash => tr("Liquidität", "Cash"),
         }
     }
 }
@@ -94,11 +95,11 @@ impl Risk {
 
     pub fn label(self) -> &'static str {
         match self {
-            Risk::Account => "Konto (keine)",
-            Risk::Mixed => "Gemischt (mittel)",
-            Risk::Stocks => "Aktien (hoch)",
-            Risk::SingleStocks | Risk::Speculative => "Einzelne Aktien (sehr hoch)",
-            Risk::Crypto => "Krypto (extrem)",
+            Risk::Account => tr("Konto (keine)", "Account (none)"),
+            Risk::Mixed => tr("Gemischt (mittel)", "Mixed (medium)"),
+            Risk::Stocks => tr("Aktien (hoch)", "Stocks (high)"),
+            Risk::SingleStocks | Risk::Speculative => tr("Einzelne Aktien (sehr hoch)", "Single stocks (very high)"),
+            Risk::Crypto => tr("Krypto (extrem)", "Crypto (extreme)"),
         }
     }
 
@@ -446,13 +447,13 @@ impl AssumptionField {
     /// The label of the input, also used in messages.
     pub fn label(self) -> &'static str {
         match self {
-            Self::CurrentYear => "Aktuelles Jahr",
-            Self::RetirementYear => "Pensionierungsjahr",
-            Self::MonthlyNetSalary => "Lohn netto / Monat",
-            Self::SalaryPaymentsPerYear => "Monatslöhne pro Jahr",
-            Self::WithdrawalRate => "Entnahmerate",
-            Self::Inflation => "Inflation",
-            Self::TargetReplacementRate => "Nötige Rente (vom Lohn)",
+            Self::CurrentYear => tr("Aktuelles Jahr", "Current year"),
+            Self::RetirementYear => tr("Pensionierungsjahr", "Year of retirement"),
+            Self::MonthlyNetSalary => tr("Lohn netto / Monat", "Net salary / month"),
+            Self::SalaryPaymentsPerYear => tr("Monatslöhne pro Jahr", "Monthly salaries per year"),
+            Self::WithdrawalRate => tr("Entnahmerate", "Withdrawal rate"),
+            Self::Inflation => tr("Inflation", "Inflation"),
+            Self::TargetReplacementRate => tr("Nötige Rente (vom Lohn)", "Pension needed (of salary)"),
         }
     }
 

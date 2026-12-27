@@ -7,6 +7,8 @@ use finanzapp_core::{
 };
 use leptos::html::Div;
 use leptos::prelude::*;
+use spaces_core::lang::tr;
+use spaces_core::trf;
 
 use spaces_web::outside::forget_on_tap_outside;
 use spaces_web::slides::follow_slides;
@@ -250,9 +252,9 @@ pub fn GrowthCard(cases: [Vec<YearGrowth>; Scenario::CASES.len()], active: RwSig
         view! {
             <section class="card">
                 <div class="chart-head">
-                    <h2>"Zuwachs pro Jahr" <Info about="Zuwachs pro Jahr">
-                        "Um wie viel dein Vermögen im Jahr wächst, in Franken des jeweiligen Jahres. Vergangene Jahre rechnen mit "
-                        "den Werten aus der Historie, ab dem laufenden Jahr gilt dein Plan. Verluste gehen nach unten."
+                    <h2>{tr("Zuwachs pro Jahr", "Growth per year")} <Info about=tr("Zuwachs pro Jahr", "Growth per year")>
+                        {tr("Um wie viel dein Vermögen im Jahr wächst, in Franken des jeweiligen Jahres. Vergangene Jahre rechnen mit ", "How much your wealth grows in a year, in francs of that year. Past years use the values from the history; ")}
+                        {tr("den Werten aus der Historie, ab dem laufenden Jahr gilt dein Plan. Verluste gehen nach unten.", "from the current year on your plan applies. Losses point downwards.")}
                     </Info></h2>
                     <CaseName active />
                 </div>
@@ -267,14 +269,33 @@ fn growth_chart(growth: &[YearGrowth]) -> AnyView {
     let forecast: Vec<&YearGrowth> = growth.iter().filter(|g| g.kind == RowKind::Forecast).collect();
     let sentence = forecast.first().map(|first| {
         if forecast.iter().all(|g| g.savings == 0.0 && g.returns == 0.0) {
-            "Du zahlst nichts mehr ein, und ohne Rendite wächst dein Vermögen nicht.".to_owned()
+            tr(
+                "Du zahlst nichts mehr ein, und ohne Rendite wächst dein Vermögen nicht.",
+                "You no longer pay anything in, and without a return your wealth does not grow.",
+            )
+            .to_owned()
         } else if forecast.iter().all(|g| g.savings <= 0.0) {
-            "Du zahlst nichts mehr ein: Der Zuwachs kommt allein aus der Rendite.".to_owned()
+            tr(
+                "Du zahlst nichts mehr ein: Der Zuwachs kommt allein aus der Rendite.",
+                "You no longer pay anything in: the growth comes from the return alone.",
+            )
+            .to_owned()
         } else {
             match returns_lead_from(growth) {
-                Some(year) if year == first.year => "Die Rendite bringt schon jetzt mehr als dein Sparen.".to_owned(),
-                Some(year) => format!("Ab {year} bringt die Rendite mehr als dein Sparen."),
-                None => "Bis zur Pensionierung trägt dein Sparen mehr bei als die Rendite.".to_owned(),
+                Some(year) if year == first.year => tr(
+                    "Die Rendite bringt schon jetzt mehr als dein Sparen.",
+                    "The return already brings more than your savings.",
+                )
+                .to_owned(),
+                Some(year) => trf!(
+                    "Ab {year} bringt die Rendite mehr als dein Sparen.",
+                    "From {year} the return brings more than your savings."
+                ),
+                None => tr(
+                    "Bis zur Pensionierung trägt dein Sparen mehr bei als die Rendite.",
+                    "Until retirement your savings add more than the return.",
+                )
+                .to_owned(),
             }
         }
     });
@@ -283,21 +304,21 @@ fn growth_chart(growth: &[YearGrowth]) -> AnyView {
         .map(|g| Bar {
             year: g.year,
             parts: vec![
-                Part { name: "Sparen", color: CALM, value: g.savings },
-                Part { name: "Rendite", color: STRONG, value: g.returns },
+                Part { name: tr("Sparen", "Savings"), color: CALM, value: g.savings },
+                Part { name: tr("Rendite", "Return"), color: STRONG, value: g.returns },
             ],
             notes: match g.savings_share() {
                 Some(share) => vec![
-                    format!("Zuwachs: {}", format_chf(g.savings + g.returns)),
-                    format!("davon Sparen: {}", format_whole_percent(share)),
+                    trf!("Zuwachs: {}", "Growth: {}", format_chf(g.savings + g.returns)),
+                    trf!("davon Sparen: {}", "of which savings: {}", format_whole_percent(share)),
                 ],
-                None => vec![format!("Veränderung: {}", format_chf(g.savings + g.returns))],
+                None => vec![trf!("Veränderung: {}", "Change: {}", format_chf(g.savings + g.returns))],
             },
         })
         .collect();
     view! {
         {sentence.map(|s| view! { <p class="chart-case">{s}</p> })}
-        <StackedBars label="Zuwachs pro Jahr, aufgeteilt in Sparen und Rendite" bars />
+        <StackedBars label=tr("Zuwachs pro Jahr, aufgeteilt in Sparen und Rendite", "Growth per year, split into savings and return") bars />
     }
     .into_any()
 }
@@ -316,10 +337,10 @@ pub fn GoalCard(
         view! {
             <section class="card">
                 <div class="chart-head">
-                    <h2>"Weg zum Ziel" <Info about="Weg zum Ziel">
-                        "Das Ziel ist dein Vermögen bei der Pensionierung nach Plan. Die Kurve zeigt für jedes Jahr, wie viel davon du "
-                        "auch erreichst, wenn du danach nichts mehr einzahlst: Was schon da ist, bringt bis dahin weiter Rendite. "
-                        "Darum zählt früh Gespartes mehr. In den anderen Szenarien ist das Ziel, was du dort bei der Pensionierung hast."
+                    <h2>{tr("Weg zum Ziel", "Way to the goal")} <Info about=tr("Weg zum Ziel", "Way to the goal")>
+                        {tr("Das Ziel ist dein Vermögen bei der Pensionierung nach Plan. Die Kurve zeigt für jedes Jahr, wie viel davon du ", "The goal is your wealth at retirement according to the plan. For every year the curve shows how much of it you ")}
+                        {tr("auch erreichst, wenn du danach nichts mehr einzahlst: Was schon da ist, bringt bis dahin weiter Rendite. ", "reach even if you pay in nothing after that: what is already there keeps bringing a return until then. ")}
+                        {tr("Darum zählt früh Gespartes mehr. In den anderen Szenarien ist das Ziel, was du dort bei der Pensionierung hast.", "That is why early savings count for more. In the other scenarios the goal is what you have there at retirement.")}
                     </Info></h2>
                     <CaseName active />
                 </div>
@@ -383,10 +404,14 @@ fn goal_chart(projection: Projection, retirement_year: i32, scenario: Scenario) 
     let half = position(half_year);
     let quarters = quarter_years.map_or((None, None), |(q, tq)| (position(Some(q)), position(Some(tq))));
     // The points named in the curve, from left to right.
-    let marks: Vec<Mark> = [(quarters.0, "¼ der Zeit", "¼"), (half, "Halbzeit", "½"), (quarters.1, "¾ der Zeit", "¾")]
-        .into_iter()
-        .filter_map(|(index, long, short)| Some(Mark { index: index?, long, short }))
-        .collect();
+    let marks: Vec<Mark> = [
+        (quarters.0, tr("¼ der Zeit", "¼ of the time"), "¼"),
+        (half, tr("Halbzeit", "Halfway"), "½"),
+        (quarters.1, tr("¾ der Zeit", "¾ of the time"), "¾"),
+    ]
+    .into_iter()
+    .filter_map(|(index, long, short)| Some(Mark { index: index?, long, short }))
+    .collect();
     let container = NodeRef::<Div>::new();
     let width = observe_width(container);
     let count = rows.len();
@@ -398,14 +423,19 @@ fn goal_chart(projection: Projection, retirement_year: i32, scenario: Scenario) 
     };
     let last = rows.len() - 1;
     // The years to stop paying in that are worth a line below the curve, with what they stand for.
-    let mut stops = vec![(now, "dieses Jahr".to_owned())];
+    let mut stops = vec![(now, tr("dieses Jahr", "this year").to_owned())];
     if let Some((q, tq)) = quarter_years {
-        stops.extend(position(Some(q)).map(|i| (i, "nach einem Viertel der Zeit".to_owned())));
-        stops.extend(position(Some(tq)).map(|i| (i, "nach drei Vierteln der Zeit".to_owned())));
+        stops.extend(
+            position(Some(q)).map(|i| (i, tr("nach einem Viertel der Zeit", "after a quarter of the time").to_owned())),
+        );
+        stops.extend(
+            position(Some(tq))
+                .map(|i| (i, tr("nach drei Vierteln der Zeit", "after three quarters of the time").to_owned())),
+        );
     }
-    stops.extend(half.map(|i| (i, "Halbzeit".to_owned())));
+    stops.extend(half.map(|i| (i, tr("Halbzeit", "halfway").to_owned())));
     if last > now {
-        stops.push((last, "bis zur Pensionierung".to_owned()));
+        stops.push((last, tr("bis zur Pensionierung", "until retirement").to_owned()));
     }
     stops.sort_by_key(|(i, _)| *i);
     let stop_rows = StoredValue::new(
@@ -417,7 +447,7 @@ fn goal_chart(projection: Projection, retirement_year: i32, scenario: Scenario) 
     let stop_row = |(year, meaning, share): &(i32, String, String)| {
         view! {
             <tr>
-                <td>"Ende " {*year} <span class="cell-detail">{meaning.clone()}</span></td>
+                <td>{tr("Ende ", "End of ")} {*year} <span class="cell-detail">{meaning.clone()}</span></td>
                 <td class="num strong">{share.clone()}</td>
             </tr>
         }
@@ -460,7 +490,7 @@ fn goal_chart(projection: Projection, retirement_year: i32, scenario: Scenario) 
         view! {
             <line class="chart__goal-half" x1=LEFT x2=scale.width - RIGHT y1=half_goal y2=half_goal></line>
             <text class="chart__goal-half-label" x=scale.width - RIGHT - 4.0 y=half_goal - 6.0 text-anchor="end">
-                "Hälfte des Ziels"
+                {tr("Hälfte des Ziels", "Half of the goal")}
             </text>
             <path d=area class="chart__goal-area"></path>
             <path d=line class="chart__goal-line"></path>
@@ -476,11 +506,11 @@ fn goal_chart(projection: Projection, retirement_year: i32, scenario: Scenario) 
         rows.with_value(|rows| {
             let row = &rows[index];
             view! {
-                <p class="chart__tooltip-title">"Ende " {row.year}</p>
-                <p class="chart__tooltip-item">"Anteil am Ziel: " {format_percent(row.goal_progress)}</p>
+                <p class="chart__tooltip-title">{tr("Ende ", "End of ")} {row.year}</p>
+                <p class="chart__tooltip-item">{tr("Anteil am Ziel: ", "Share of the goal: ")} {format_percent(row.goal_progress)}</p>
                 {(index > 0).then(|| view! {
                     <p class="chart__tooltip-item">
-                        "Beitrag des Jahres: " {if row.goal_share < 0.0 { "" } else { "+" }} {format_percent(row.goal_share)}
+                        {tr("Beitrag des Jahres: ", "Contribution of the year: ")} {if row.goal_share < 0.0 { "" } else { "+" }} {format_percent(row.goal_share)}
                     </p>
                 })}
             }
@@ -488,23 +518,23 @@ fn goal_chart(projection: Projection, retirement_year: i32, scenario: Scenario) 
         })
     };
     let opening = match scenario {
-        Scenario::Base => "Dein Ziel sind ".to_owned(),
-        Scenario::SavingOnly => "Ohne anzulegen sind dein Ziel ".to_owned(),
-        _ => format!("Im {} sind dein Ziel ", name(scenario)),
+        Scenario::Base => tr("Dein Ziel sind ", "Your goal is ").to_owned(),
+        Scenario::SavingOnly => tr("Ohne anzulegen sind dein Ziel ", "Without investing your goal is ").to_owned(),
+        _ => trf!("Im {} sind dein Ziel ", "In the {} your goal is ", name(scenario)),
     };
     Some(view! {
         <p class="chart-case">
-            {opening} <strong>{format_chf(target_wealth)}</strong> " bei der Pensionierung " {retirement_year}
-            ". Die Kurve zeigt, wie viel davon du auch erreichst, wenn du schon früher mit Einzahlen aufhörst."
+            {opening} <strong>{format_chf(target_wealth)}</strong> {tr(" bei der Pensionierung ", " at retirement in ")} {retirement_year}
+            {tr(". Die Kurve zeigt, wie viel davon du auch erreichst, wenn du schon früher mit Einzahlen aufhörst.", ". The curve shows how much of it you reach even if you stop paying in earlier.")}
             {move || (has_marks && naming.get() != Naming::Long)
-                .then_some(" ¼, ½ und ¾ stehen für die Zeit bis zur Pensionierung.")}
+                .then_some(tr(" ¼, ½ und ¾ stehen für die Zeit bis zur Pensionierung.", " ¼, ½ and ¾ stand for the time until retirement."))}
         </p>
         <div node_ref=container>
-            <YearFrame label="Anteil am Ziel pro Jahr" years ticks format_tick=format_percent slots=false draw tooltip />
+            <YearFrame label=tr("Anteil am Ziel pro Jahr", "Share of the goal per year") years ticks format_tick=format_percent slots=false draw tooltip />
         </div>
         <Show when=move || naming.get() == Naming::Tiny>
             <table class="table goal-stops">
-                <thead><tr><th>"Du zahlst ein bis"</th><th class="num">"So viel vom Ziel"</th></tr></thead>
+                <thead><tr><th>{tr("Du zahlst ein bis", "You pay in until")}</th><th class="num">{tr("So viel vom Ziel", "Share of the goal")}</th></tr></thead>
                 <tbody>{stop_rows.with_value(|stops| stops.iter().map(stop_row).collect_view())}</tbody>
             </table>
         </Show>
@@ -525,35 +555,39 @@ pub fn NeedCard(drawdown: Drawdown) -> impl IntoView {
             Some(Bar {
                 year: r.year,
                 parts: vec![
-                    Part { name: "AHV + PK", color: CALM, value: f.pensions.min(f.need) },
-                    Part { name: "Aus dem Vermögen", color: STRONG, value: f.withdrawal },
-                    Part { name: "Es fehlt", color: MISSING, value: f.shortfall },
+                    Part { name: tr("AHV + PK", "AHV + PK"), color: CALM, value: f.pensions.min(f.need) },
+                    Part { name: tr("Aus dem Vermögen", "From your wealth"), color: STRONG, value: f.withdrawal },
+                    Part { name: tr("Es fehlt", "Missing"), color: MISSING, value: f.shortfall },
                 ],
-                notes: vec![format!("Bedarf: {}", format_chf(f.need)), format!("Alter {}", r.age)],
+                notes: vec![trf!("Bedarf: {}", "Needed: {}", format_chf(f.need)), trf!("Alter {}", "Age {}", r.age)],
             })
         })
         .collect();
     let first = drawdown.rows.iter().find(|r| r.kind == RowKind::Forecast)?;
     let flows = first.flows.filter(|f| f.need > 0.0)?;
     let sentence = if flows.pensions >= flows.need {
-        format!("{} decken die Renten den ganzen Bedarf.", first.year)
+        trf!("{} decken die Renten den ganzen Bedarf.", "In {}, the pensions cover everything you need.", first.year)
     } else {
         let share = format_whole_percent(flows.pensions / flows.need);
-        format!("{} decken die Renten {share} des Bedarfs, der Rest muss aus dem Vermögen kommen.", first.year)
+        trf!(
+            "{} decken die Renten {share} des Bedarfs, der Rest muss aus dem Vermögen kommen.",
+            "In {}, the pensions cover {share} of what you need; the rest has to come from your wealth.",
+            first.year
+        )
     };
     Some(view! {
         <section class="card">
-            <h2>"Wovon du lebst" <Info about="Wovon du lebst">
-                "Renten und Entnahme pro Jahr, in Franken des jeweiligen Jahres. Die AHV steigt mit der Inflation, die "
-                "PK-Rente nicht. "
+            <h2>{tr("Wovon du lebst", "What you live on")} <Info about=tr("Wovon du lebst", "What you live on")>
+                {tr("Renten und Entnahme pro Jahr, in Franken des jeweiligen Jahres. Die AHV steigt mit der Inflation, die ", "Pensions and withdrawal per year, in francs of that year. The AHV (state pension) rises with inflation, the ")}
+                {tr("PK-Rente nicht. ", "pension from the pension fund (PK) does not. ")}
                 {if drawdown.withdrawal_stays_same {
-                    "Aus dem Vermögen kommt jedes Jahr gleich viel."
+                    tr("Aus dem Vermögen kommt jedes Jahr gleich viel.", "The same amount comes from your wealth every year.")
                 } else {
-                    "Damit du dir gleich viel leisten kannst, kommt mit der Zeit mehr aus dem Vermögen."
+                    tr("Damit du dir gleich viel leisten kannst, kommt mit der Zeit mehr aus dem Vermögen.", "So that you can afford the same, more comes from your wealth over time.")
                 }}
             </Info></h2>
             <p class="chart-case">{sentence}</p>
-            <StackedBars label="Bedarf pro Jahr, gedeckt aus Renten und Vermögen" bars />
+            <StackedBars label=tr("Bedarf pro Jahr, gedeckt aus Renten und Vermögen", "What you need per year, covered by pensions and wealth") bars />
         </section>
     })
 }

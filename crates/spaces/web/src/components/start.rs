@@ -170,7 +170,7 @@ impl NewSpace {
         view! {
             <label class="field">
                 <span class="field__label">{tr("Name", "Name")}</span>
-                <input maxlength=MAX_NAME.to_string() placeholder=format!("z. B. {}", app().words().example)
+                <input maxlength=MAX_NAME.to_string() placeholder=trf!("z. B. {}", "e.g. {}", app().words().example)
                     prop:value=move || self.name.get()
                     on:input=move |ev| { self.typed.set(true); self.name.set(event_target_value(&ev)); } />
                 <span class="field__hint">{tr("Name und Inhalt sind verschlüsselt: Nur du und die Leute, mit denen du teilst, sehen sie.", "Name and content are encrypted: only you and the people you share with see them.")}</span>

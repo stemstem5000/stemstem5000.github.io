@@ -6,6 +6,7 @@ use crate::emergency_fund::emergency_fund_return;
 use crate::plan::{Amounts, Asset, AssetCategory, CalendarDate, FinancialPlan, Risk};
 use crate::projection::{Projection, project_wealth_with};
 use crate::summary::{PlanSummary, summarize_plan};
+use spaces_core::lang::tr;
 
 /// Years a broad stock market takes after a crash to be back where it was. Rounded
 /// assumption: with dividends it took about six years after 2007, longer after 2000.
@@ -20,7 +21,9 @@ pub const WORLD_ETF_RETURN: f64 = 0.07;
 pub const SAFE_RETURN: f64 = 0.005;
 
 /// The account that holds everything not in the pillar 3a or in cash, if nothing is invested.
-pub const SAVINGS_ACCOUNT_NAME: &str = "Konto";
+pub fn savings_account_name() -> &'static str {
+    tr("Konto", "Account")
+}
 
 /// Percentage points the inflation is higher.
 pub const HIGHER_INFLATION: f64 = 0.015;
@@ -196,7 +199,7 @@ pub fn case_assets(plan: &FinancialPlan, case: Scenario) -> Vec<Asset> {
     if let Some(account) = SavingsAccount::of(plan, case) {
         let moved: Vec<Asset> = assets.extract_if(.., |a| account.others.contains(&a.id)).collect();
         if let Some(asset) = assets.iter_mut().find(|a| a.id == account.id) {
-            asset.name = SAVINGS_ACCOUNT_NAME.to_owned();
+            asset.name = savings_account_name().to_owned();
             asset.balance += moved.iter().map(|a| a.balance).sum::<f64>();
             asset.monthly_contribution += moved.iter().map(|a| a.monthly_contribution).sum::<f64>();
             asset.contribution_day = None;
@@ -301,7 +304,7 @@ pub fn case_summary(plan: &FinancialPlan, case: Scenario, as_of: CalendarDate) -
     if let Some(account) = account {
         let moved: Vec<_> = summary.assets.extract_if(.., |a| account.others.contains(&a.asset_id)).collect();
         if let Some(asset) = summary.assets.iter_mut().find(|a| a.asset_id == account.id) {
-            asset.name = SAVINGS_ACCOUNT_NAME.to_owned();
+            asset.name = savings_account_name().to_owned();
             asset.unit_price_at_retirement = None;
             for other in moved {
                 asset.current_balance += other.current_balance;

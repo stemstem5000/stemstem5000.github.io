@@ -6,6 +6,7 @@
 use finanzapp_core::capital_tax::{CANTONS, PAYOUT_YEARS};
 use finanzapp_core::drawdown::ahv_to_come;
 use finanzapp_core::pensions::{estimated_ahv_monthly, estimated_pension_fund_monthly};
+use finanzapp_core::shown_name;
 use finanzapp_core::{
     Asset, AssetCategory, AssumptionField, Assumptions, DEFAULT_INFLATION, DEFAULT_PLAN_UNTIL_AGE,
     DEFAULT_RETIREMENT_AGE, DEFAULT_TARGET_REPLACEMENT_RATE, DEFAULT_WITHDRAWAL_RATE, EMERGENCY_FUND_NAME,
@@ -14,6 +15,8 @@ use finanzapp_core::{
     set_snapshot_balance, set_snapshot_contribution, withdrawal_monthly,
 };
 use leptos::prelude::*;
+use spaces_core::lang::tr;
+use spaces_core::trf;
 
 use super::info::Info;
 use super::number_field::NumberField;
@@ -73,15 +76,15 @@ fn BirthYearInput(editor: PlanDraft) -> impl IntoView {
     let guessed =
         Memo::new(move |_| draft.with(|p| p.assumptions.retirement_year_assumed && p.assumptions.birth_year.is_none()));
     view! {
-        <NumberField label="Geburtsjahr" optional=true path="assumptions.birthYear"
-            info="Daraus nimmt die App die Pensionierung mit 65 an. Ein anderes Jahr trägst du unter «Pensionierungsjahr» ein."
+        <NumberField label=tr("Geburtsjahr", "Year of birth") optional=true path="assumptions.birthYear"
+            info=tr("Daraus nimmt die App die Pensionierung mit 65 an. Ein anderes Jahr trägst du unter «Pensionierungsjahr» ein.", "From this the app assumes that you retire at 65. You enter another year under “Year of retirement”.")
             value=Signal::derive(move || draft.with(|p| p.assumptions.birth_year))
             error=error_at(editor, "assumptions.birthYear".to_owned())
             on_change=move |v| draft.update(|p| set_birth_year(&mut p.assumptions, v)) />
         <Show when=move || guessed.get()>
             <span class="field__hint">
-                "Ohne Geburtsjahr nimmt die App die Pensionierung im Jahr "
-                {move || draft.with(|p| p.assumptions.retirement_year)} " an."
+                {tr("Ohne Geburtsjahr nimmt die App die Pensionierung im Jahr ", "Without a year of birth, the app assumes that you retire in ")}
+                {move || draft.with(|p| p.assumptions.retirement_year)} {tr(" an.", ".")}
             </span>
         </Show>
     }
@@ -95,15 +98,15 @@ fn RetirementYearInput(editor: PlanDraft) -> impl IntoView {
         draft.with(|p| {
             let a = &p.assumptions;
             if a.birth_year.is_some() {
-                format!("Mit {DEFAULT_RETIREMENT_AGE}: {}", a.retirement_year)
+                trf!("Mit {DEFAULT_RETIREMENT_AGE}: {}", "At {DEFAULT_RETIREMENT_AGE}: {}", a.retirement_year)
             } else {
-                format!("Annahme {}", a.retirement_year)
+                trf!("Annahme {}", "Assumed {}", a.retirement_year)
             }
         })
     });
     view! {
         <NumberField label=AssumptionField::RetirementYear.label() optional=true placeholder path="assumptions.retirementYear"
-            info="Leer lassen: Pensionierung mit 65. Gehst du früher oder später, trag das Jahr ein. Vor 65 fehlt die AHV noch, und die geschätzte PK-Rente ist pro Jahr 6 % tiefer; die Lücke bis dahin zahlt dein Vermögen."
+            info=tr("Leer lassen: Pensionierung mit 65. Gehst du früher oder später, trag das Jahr ein. Vor 65 fehlt die AHV noch, und die geschätzte PK-Rente ist pro Jahr 6 % tiefer; die Lücke bis dahin zahlt dein Vermögen.", "Leave empty: retirement at 65. If you retire earlier or later, enter the year. Before 65 there is no AHV yet, and the estimated pension from the pension fund is 6 % lower per year; your wealth pays for the gap until then.")
             value=Signal::derive(move || draft.with(|p| {
                 (!p.assumptions.retirement_year_assumed).then_some(p.assumptions.retirement_year)
             }))
@@ -111,7 +114,7 @@ fn RetirementYearInput(editor: PlanDraft) -> impl IntoView {
             on_change=move |v| draft.update(|p| set_retirement_year(&mut p.assumptions, v)) />
         // Without an age the years before the AHV are unknown.
         <Show when=move || draft.with(|p| p.assumptions.birth_year.is_none() && !p.assumptions.retirement_year_assumed)>
-            <span class="field__hint">"Trag auch dein Geburtsjahr ein. Sonst merkt die App nicht, wenn du vor 65 aufhörst und die AHV noch fehlt."</span>
+            <span class="field__hint">{tr("Trag auch dein Geburtsjahr ein. Sonst merkt die App nicht, wenn du vor 65 aufhörst und die AHV noch fehlt.", "Enter your year of birth, too. Otherwise the app does not notice if you stop before 65 and there is no AHV yet.")}</span>
         </Show>
     }
 }
@@ -129,7 +132,7 @@ fn SalaryPaymentsSelect(editor: PlanDraft) -> impl IntoView {
                     draft.update(|p| p.assumptions.salary_payments_per_year = n);
                 }
             }>
-                {[(12.0, "12"), (13.0, "13 (mit 13. Monatslohn)"), (14.0, "14")].into_iter().map(|(n, label)| view! {
+                {[(12.0, "12"), (13.0, tr("13 (mit 13. Monatslohn)", "13 (with a 13th monthly salary)")), (14.0, "14")].into_iter().map(|(n, label)| view! {
                     <option value=n.to_string() prop:selected=move || payments() == n>{label}</option>
                 }).collect_view()}
             </select>
@@ -137,11 +140,25 @@ fn SalaryPaymentsSelect(editor: PlanDraft) -> impl IntoView {
     }
 }
 
-const CAREER_GAPS_LABEL: &str = "Wahrscheinlich Lücken oder bis vor Kurzem weniger verdient";
-const CAREER_GAPS_INFO: &str = "Zum Beispiel Jahre im Ausland, Studium ohne AHV-Beiträge, Teilzeit oder ein später Einstieg. Angehakt, wie es die meisten sind: Die geschätzten Renten sind 15 % tiefer als eine volle Rente. Nimm den Haken nur weg, wenn du sicher keine Lücken hast.";
+fn career_gaps_label() -> &'static str {
+    tr("Wahrscheinlich Lücken oder bis vor Kurzem weniger verdient", "Probably gaps, or earned less until recently")
+}
+fn career_gaps_info() -> &'static str {
+    tr(
+        "Zum Beispiel Jahre im Ausland, Studium ohne AHV-Beiträge, Teilzeit oder ein später Einstieg. Angehakt, wie es die meisten sind: Die geschätzten Renten sind 15 % tiefer als eine volle Rente. Nimm den Haken nur weg, wenn du sicher keine Lücken hast.",
+        "For example years abroad, studies without AHV contributions, part-time work or a late start. Ticked, as it is for most people: the estimated pensions are 15 % lower than a full pension. Only untick it if you are sure that you have no gaps.",
+    )
+}
 
-pub(super) const WITHOUT_PENSION_FUND_LABEL: &str = "Ich bin selbständig ohne Pensionskasse";
-pub(super) const WITHOUT_PENSION_FUND_INFO: &str = "Dann darfst du mehr in die Säule 3a einzahlen: 20 % deines Erwerbseinkommens bis zu einem Höchstbetrag. Eine PK-Rente schätzt die App dann nicht. Trag als Nettolohn dein Einkommen nach Abzug der AHV-Beiträge ein. Bist du selbständig und in einer Pensionskasse, lass das Kästchen leer.";
+pub(super) fn without_pension_fund_label() -> &'static str {
+    tr("Ich bin selbständig ohne Pensionskasse", "I am self-employed without a pension fund")
+}
+pub(super) fn without_pension_fund_info() -> &'static str {
+    tr(
+        "Dann darfst du mehr in die Säule 3a einzahlen: 20 % deines Erwerbseinkommens bis zu einem Höchstbetrag. Eine PK-Rente schätzt die App dann nicht. Trag als Nettolohn dein Einkommen nach Abzug der AHV-Beiträge ein. Bist du selbständig und in einer Pensionskasse, lass das Kästchen leer.",
+        "Then you may pay more into the pillar 3a: 20 % of your earned income up to a maximum. The app then does not estimate a pension from a pension fund. As net salary, enter your income after AHV contributions. If you are self-employed and have a pension fund, leave the box empty.",
+    )
+}
 
 /// Where and over how many years the pillar 3a is drawn; only for plans with one.
 #[component]
@@ -157,43 +174,46 @@ fn PayoutTaxInputs(editor: PlanDraft) -> impl IntoView {
         let tax = pension.drawdown.map_or(pension.summary.pension.payout_tax, |d| d.payout_tax)?;
         let a = draft.with(|p| p.assumptions.clone());
         let (saved, text) = if tax.years == 1 {
-            (tax.saved_over(&a, 3), "Über 3 Jahre verteilt zahlst du")
+            (tax.saved_over(&a, 3), tr("Über 3 Jahre verteilt zahlst du", "Spread over 3 years, you pay"))
         } else {
-            (-tax.saved_over(&a, 1), "Verglichen mit einem einzigen Jahr zahlst du")
+            (
+                -tax.saved_over(&a, 1),
+                tr("Verglichen mit einem einzigen Jahr zahlst du", "Compared with a single year, you pay"),
+            )
         };
-        (saved >= 1.0).then(|| format!("{text} rund {} weniger Steuern.", format_chf(saved)))
+        (saved >= 1.0).then(|| trf!("{text} rund {} weniger Steuern.", "{text} about {} less tax.", format_chf(saved)))
     };
     view! {
         <Show when=move || has_pillar3a.get()>
             <fieldset class="form-group">
-                <legend>"Steuer auf die Säule 3a"</legend>
+                <legend>{tr("Steuer auf die Säule 3a", "Tax on the pillar 3a")}</legend>
                 <label class="field">
-                    <span class="field__label">"Kanton"</span>
+                    <span class="field__label">{tr("Kanton", "Canton")}</span>
                     <select data-path="assumptions.canton" on:change=move |ev| {
                         let key = event_target_value(&ev);
                         draft.update(|p| p.assumptions.canton = (!key.is_empty()).then_some(key));
                     }>
-                        <option value="" prop:selected=move || canton().is_none()>"Durchschnitt aller Kantone"</option>
+                        <option value="" prop:selected=move || canton().is_none()>{tr("Durchschnitt aller Kantone", "Average of all cantons")}</option>
                         {CANTONS.iter().map(|c| view! {
-                            <option value=c.key prop:selected=move || canton() == Some(c.key)>{c.name}</option>
+                            <option value=c.key prop:selected=move || canton() == Some(c.key)>{c.name()}</option>
                         }).collect_view()}
                     </select>
                 </label>
                 <div class="field">
                     <span class="field__label">
-                        "Bezug verteilt auf"
-                        <Info about="Bezug verteilt auf">
-                            "Ein 3a-Konto kannst du nur als Ganzes beziehen. Für 3 Jahre brauchst du also 3 Konten. Beziehen kannst du "
-                            "sie ab 60, arbeitest du weiter, bis höchstens 70. Die App rechnet mit gleich grossen Teilen."
+                        {tr("Bezug verteilt auf", "Draw over")}
+                        <Info about=tr("Bezug verteilt auf", "Draw over")>
+                            {tr("Ein 3a-Konto kannst du nur als Ganzes beziehen. Für 3 Jahre brauchst du also 3 Konten. Beziehen kannst du ", "You can only draw a 3a account as a whole. So for 3 years you need 3 accounts. You can draw ")}
+                            {tr("sie ab 60, arbeitest du weiter, bis höchstens 70. Die App rechnet mit gleich grossen Teilen.", "them from 60 and, if you keep working, until 70 at the latest. The app calculates with parts of the same size.")}
                         </Info>
                     </span>
-                    <select aria-label="Bezug verteilt auf" data-path="assumptions.pillar3aPayoutYears" on:change=move |ev| {
+                    <select aria-label=tr("Bezug verteilt auf", "Draw over") data-path="assumptions.pillar3aPayoutYears" on:change=move |ev| {
                         let years = event_target_value(&ev).parse::<f64>().ok().filter(|years| *years > 1.0);
                         draft.update(|p| p.assumptions.pillar3a_payout_years = years);
                     }>
                         {PAYOUT_YEARS.map(|n| view! {
                             <option value=n.to_string() prop:selected=move || years() == n>
-                                {if n == 1 { "1 Jahr (alles auf einmal)".to_owned() } else { format!("{n} Jahre") }}
+                                {if n == 1 { tr("1 Jahr (alles auf einmal)", "1 year (all at once)").to_owned() } else { trf!("{n} Jahre", "{n} years") }}
                             </option>
                         }).collect_view()}
                     </select>
@@ -216,8 +236,9 @@ fn PensionInputs(editor: PlanDraft) -> impl IntoView {
                       get: Get,
                       set: Set,
                       estimate: fn(&Assumptions) -> f64| {
-        let placeholder =
-            Signal::derive(move || draft.with(|p| format!("Schätzung {}", format_amount(estimate(&p.assumptions)))));
+        let placeholder = Signal::derive(move || {
+            draft.with(|p| trf!("Schätzung {}", "Estimate {}", format_amount(estimate(&p.assumptions))))
+        });
         view! {
             <NumberField label unit="CHF" optional=true info placeholder
                 path=format!("assumptions.{key}")
@@ -228,16 +249,16 @@ fn PensionInputs(editor: PlanDraft) -> impl IntoView {
     };
     view! {
         <fieldset class="form-group">
-            <legend>"Renten pro Monat"</legend>
-            {field("AHV-Rente", "ahvMonthly",
-                "Leer lassen: Schätzung aus dem Lohn. Genau: Rentenvorausberechnung der Ausgleichskasse, für die Rente ab 65. Die 13. AHV-Rente rechnet die App dazu.",
+            <legend>{tr("Renten pro Monat", "Pensions per month")}</legend>
+            {field(tr("AHV-Rente", "AHV pension"), "ahvMonthly",
+                tr("Leer lassen: Schätzung aus dem Lohn. Genau: Rentenvorausberechnung der Ausgleichskasse, für die Rente ab 65. Die 13. AHV-Rente rechnet die App dazu.", "The state pension. Leave empty: estimated from your salary. For the exact amount, ask your compensation office (Ausgleichskasse) for a pension forecast, for the pension from 65. The app adds the 13th AHV pension."),
                 |a| a.ahv_monthly, |a, v| a.ahv_monthly = v, estimated_ahv_monthly)}
-            {field("Pensionskasse", "pensionFundMonthly",
-                "Leer lassen: Schätzung (25 % des heutigen Lohns, mit Lücken 15 % weniger). Genau: «voraussichtliche Altersrente» auf dem PK-Ausweis, pro Jahr ÷ 12. Gehst du vor 65, nimm die Rente für dieses Alter. Beides gilt in Franken des Pensionierungsjahres; die App rechnet es mit der Inflation in heutige Kaufkraft um.",
+            {field(tr("Pensionskasse", "Pension fund (PK)"), "pensionFundMonthly",
+                tr("Leer lassen: Schätzung (25 % des heutigen Lohns, mit Lücken 15 % weniger). Genau: «voraussichtliche Altersrente» auf dem PK-Ausweis, pro Jahr ÷ 12. Gehst du vor 65, nimm die Rente für dieses Alter. Beides gilt in Franken des Pensionierungsjahres; die App rechnet es mit der Inflation in heutige Kaufkraft um.", "Leave empty: estimated (25 % of today's salary, 15 % less with gaps). Exact: “voraussichtliche Altersrente” (expected retirement pension) on the certificate of your pension fund, per year ÷ 12. If you retire before 65, use the pension for that age. Both are in francs of the year of retirement; the app converts them to today's purchasing power using the inflation."),
                 |a| a.pension_fund_monthly, |a, v| a.pension_fund_monthly = v, estimated_pension_fund_monthly)}
             // Without an estimate there is nothing it could lower.
             <Show when=move || draft.with(|p| p.assumptions.ahv_monthly.is_none() || p.assumptions.pension_fund_monthly.is_none())>
-                {setting(editor, CAREER_GAPS_LABEL, CAREER_GAPS_INFO, |a| !a.full_career, |a, v| a.full_career = !v)}
+                {setting(editor, career_gaps_label(), career_gaps_info(), |a| !a.full_career, |a, v| a.full_career = !v)}
             </Show>
         </fieldset>
     }
@@ -245,13 +266,18 @@ fn PensionInputs(editor: PlanDraft) -> impl IntoView {
 
 fn assumption_info(field: AssumptionField) -> &'static str {
     match field {
-        AssumptionField::WithdrawalRate => {
-            "So viel Prozent deines Vermögens entnimmst du im Alter pro Jahr. 4 % ist eine verbreitete Faustregel."
-        }
-        AssumptionField::Inflation => "Damit rechnet die App alle Beträge in die Kaufkraft von heute um.",
-        AssumptionField::TargetReplacementRate => {
-            "Wie viel deines heutigen Lohns du im Alter zum Leben brauchst. Oft rechnet man mit 70–80 %."
-        }
+        AssumptionField::WithdrawalRate => tr(
+            "So viel Prozent deines Vermögens entnimmst du im Alter pro Jahr. 4 % ist eine verbreitete Faustregel.",
+            "The percentage of your wealth you withdraw per year in old age. 4 % is a common rule of thumb.",
+        ),
+        AssumptionField::Inflation => tr(
+            "Damit rechnet die App alle Beträge in die Kaufkraft von heute um.",
+            "The app uses this to convert all amounts to today's purchasing power.",
+        ),
+        AssumptionField::TargetReplacementRate => tr(
+            "Wie viel deines heutigen Lohns du im Alter zum Leben brauchst. Oft rechnet man mit 70–80 %.",
+            "How much of today's salary you need to live on in old age. 70–80 % is a common assumption.",
+        ),
         _ => "",
     }
 }
@@ -272,7 +298,7 @@ fn assumption_field(editor: PlanDraft, f: &AssumptionInput) -> impl IntoView + u
     let draft = editor.draft;
     let field = f.field;
     let default = default_of(field);
-    let placeholder = default.map(|d| format!("Standard {}", format_percent(d)));
+    let placeholder = default.map(|d| trf!("Standard {}", "Default {}", format_percent(d)));
     view! {
         <NumberField
             label=field.label()
@@ -302,20 +328,20 @@ fn PhaseChoice(editor: PlanDraft) -> impl IntoView {
     view! {
         <fieldset class="form-group phase-choice">
             <legend>
-                "Lebensphase"
-                <Info about="Lebensphase">
-                    "Beim Umstellen bleibt alles gespeichert: Anlagen, Historie und die Angaben der anderen Lebensphase."
+                {tr("Lebensphase", "Stage of life")}
+                <Info about=tr("Lebensphase", "Stage of life")>
+                    {tr("Beim Umstellen bleibt alles gespeichert: Anlagen, Historie und die Angaben der anderen Lebensphase.", "Everything stays saved when you switch: investments, history and the details of the other stage of life.")}
                 </Info>
             </legend>
             <div class="phase-choice__options">
                 <label class="checkbox">
                     <input type="radio" name="phase" prop:checked=move || !retired()
                         on:change=move |_| editor.draft.update(resume_work) />
-                    "Ich arbeite"
+                    {tr("Ich arbeite", "I am working")}
                 </label>
                 <label class="checkbox">
                     <input type="radio" name="phase" prop:checked=retired on:change=move |_| switch_to_retirement(editor) />
-                    "Ich bin pensioniert"
+                    {tr("Ich bin pensioniert", "I am retired")}
                 </label>
             </div>
         </fieldset>
@@ -349,47 +375,47 @@ fn RetiredAssumptions(editor: PlanDraft) -> impl IntoView {
     view! {
         <div class="form-groups">
             <fieldset class="form-group">
-                <legend>"Zeitraum"</legend>
+                <legend>{tr("Zeitraum", "Time span")}</legend>
                 <CurrentYearInput editor />
-                {field("Geburtsjahr", "", "birthYear", "", None, |a| a.birth_year, set_birth_year)}
+                {field(tr("Geburtsjahr", "Year of birth"), "", "birthYear", "", None, |a| a.birth_year, set_birth_year)}
             </fieldset>
             <fieldset class="form-group">
-                <legend>"Wovon du pro Monat lebst"</legend>
-                {field("AHV-Rente", "CHF", "ahvMonthly",
-                    "Der Betrag, den du jeden Monat bekommst. Die 13. AHV-Rente rechnet die App dazu. Bekommst du keine, trag 0 ein.",
+                <legend>{tr("Wovon du pro Monat lebst", "What you live on per month")}</legend>
+                {field(tr("AHV-Rente", "AHV pension"), "CHF", "ahvMonthly",
+                    tr("Der Betrag, den du jeden Monat bekommst. Die 13. AHV-Rente rechnet die App dazu. Bekommst du keine, trag 0 ein.", "The amount you get every month. The app adds the 13th AHV pension. If you do not get one, enter 0."),
                     None, |a| a.ahv_monthly, |a, v| a.ahv_monthly = v)}
                 <Show when=move || before_ahv.get()>
-                    {setting(editor, "Die AHV kommt erst mit 65",
-                        "Angehakt: Du bekommst noch keine AHV. Trag oben die Rente ein, die du mit 65 erwartest. Bis dahin nimmst du mehr aus dem Vermögen. Beziehst du die AHV schon vorher, nimm den Haken weg.",
+                    {setting(editor, tr("Die AHV kommt erst mit 65", "The AHV only starts at 65"),
+                        tr("Angehakt: Du bekommst noch keine AHV. Trag oben die Rente ein, die du mit 65 erwartest. Bis dahin nimmst du mehr aus dem Vermögen. Beziehst du die AHV schon vorher, nimm den Haken weg.", "Ticked: you do not get any AHV yet. Above, enter the pension you expect at 65. Until then you take more from your wealth. If you already draw the AHV earlier, untick it."),
                         |a| a.ahv_starts_later, |a, v| a.ahv_starts_later = v)}
                 </Show>
-                {field("Pensionskasse", "CHF", "pensionFundMonthly",
-                    "Der Betrag, den du jeden Monat bekommst. Hast du dir das Geld auszahlen lassen, trag 0 ein und erfasse es als Anlage.",
+                {field(tr("Pensionskasse", "Pension fund (PK)"), "CHF", "pensionFundMonthly",
+                    tr("Der Betrag, den du jeden Monat bekommst. Hast du dir das Geld auszahlen lassen, trag 0 ein und erfasse es als Anlage.", "The amount you get every month. If you had the money paid out, enter 0 and add it as an investment."),
                     None, |a| a.pension_fund_monthly, |a, v| a.pension_fund_monthly = v)}
-                {field("Entnahme aus dem Vermögen", "CHF", "monthlyWithdrawal",
-                    "Wie viel du jeden Monat aus deinen Anlagen nimmst, zusätzlich zu den Renten. Nimmst du nichts, trag 0 ein. Was nur einmal im Jahr kommt, geteilt durch 12.",
+                {field(tr("Entnahme aus dem Vermögen", "Withdrawal from wealth"), "CHF", "monthlyWithdrawal",
+                    tr("Wie viel du jeden Monat aus deinen Anlagen nimmst, zusätzlich zu den Renten. Nimmst du nichts, trag 0 ein. Was nur einmal im Jahr kommt, geteilt durch 12.", "How much you take from your investments every month, in addition to the pensions. If you take nothing, enter 0. For what only comes once a year, divide by 12."),
                     None, withdrawal_monthly, |a, v| {
                         a.monthly_withdrawal = v;
                         // Replaces the need of an older plan.
                         a.monthly_need = None;
                     })}
-                {setting(editor, "Entnahme steigt mit der Inflation",
-                    "Angehakt: Du kannst dir jedes Jahr gleich viel leisten. Die Entnahme steigt mit den Preisen und gleicht auch aus, dass die PK-Rente an Kaufkraft verliert. Sonst nimmst du jedes Jahr gleich viele Franken: Das Vermögen hält länger, aber du kannst dir mit der Zeit weniger leisten.",
+                {setting(editor, tr("Entnahme steigt mit der Inflation", "Withdrawal rises with inflation"),
+                    tr("Angehakt: Du kannst dir jedes Jahr gleich viel leisten. Die Entnahme steigt mit den Preisen und gleicht auch aus, dass die PK-Rente an Kaufkraft verliert. Sonst nimmst du jedes Jahr gleich viele Franken: Das Vermögen hält länger, aber du kannst dir mit der Zeit weniger leisten.", "Ticked: you can afford the same every year. The withdrawal rises with prices and also makes up for the pension from the pension fund losing purchasing power. Otherwise you take the same number of francs every year: your wealth lasts longer, but over time you can afford less."),
                     |a| !a.withdrawal_stays_same, |a, v| a.withdrawal_stays_same = !v)}
                 {move || draft.with(|p| need_monthly(&p.assumptions)).filter(|need| need.is_finite()).map(|need| view! {
                     <p class="form-total" role="status">
-                        "Zusammen " <strong>{format_chf(need)}</strong> " pro Monat"
-                        <Info about="Zusammen">
-                            "Dein Bedarf: davon lebst du, mit Steuern und Krankenkasse. Die 13. AHV-Rente ist auf die Monate verteilt."
+                        {tr("Zusammen ", "Together ")} <strong>{format_chf(need)}</strong> {tr(" pro Monat", " per month")}
+                        <Info about=tr("Zusammen", "Together")>
+                            {tr("Dein Bedarf: davon lebst du, mit Steuern und Krankenkasse. Die 13. AHV-Rente ist auf die Monate verteilt.", "What you need: you live on this, including taxes and health insurance. The 13th AHV pension is spread over the months.")}
                         </Info>
                     </p>
                 })}
             </fieldset>
                 <fieldset class="form-group">
-                    <legend>"Rechnung"</legend>
+                    <legend>{tr("Rechnung", "Calculation")}</legend>
                     {assumption_field(editor, &input(AssumptionField::Inflation, None, true))}
-                    {field("Planen bis Alter", "Jahre", "planUntilAge",
-                        "Bis zu diesem Alter gehen die Diagramme und Vergleiche. Schrumpft dein Vermögen, sollte es mindestens so lange reichen.",
+                    {field(tr("Planen bis Alter", "Plan until age"), tr("Jahre", "years"), "planUntilAge",
+                        tr("Bis zu diesem Alter gehen die Diagramme und Vergleiche. Schrumpft dein Vermögen, sollte es mindestens so lange reichen.", "The charts and comparisons go up to this age. If your wealth is shrinking, it should last at least this long."),
                         Some(DEFAULT_PLAN_UNTIL_AGE.to_string()), |a| a.plan_until_age, |a, v| a.plan_until_age = v)}
                 </fieldset>
                 <PayoutTaxInputs editor />
@@ -401,7 +427,7 @@ fn RetiredAssumptions(editor: PlanDraft) -> impl IntoView {
 fn pension_text(entered: Option<f64>, estimate: f64, retired: bool) -> String {
     match entered {
         Some(amount) if amount.is_finite() => format_chf(amount),
-        None if !retired && estimate.is_finite() => format!("{} (geschätzt)", format_chf(estimate)),
+        None if !retired && estimate.is_finite() => trf!("{} (geschätzt)", "{} (estimated)", format_chf(estimate)),
         _ => "–".to_owned(),
     }
 }
@@ -412,45 +438,58 @@ fn assumption_facts(a: &Assumptions, has_pillar3a: bool) -> Vec<(&'static str, S
     let year = |v: f64| if v.is_finite() { v.to_string() } else { "–".to_owned() };
     let retired = a.is_retired();
     let mut facts = vec![
-        ("Lebensphase", if retired { "Pensioniert" } else { "Ich arbeite" }.to_owned()),
-        ("Geburtsjahr", a.birth_year.map_or_else(|| "nicht angegeben".to_owned(), year)),
+        (
+            tr("Lebensphase", "Stage of life"),
+            if retired { tr("Pensioniert", "Retired") } else { tr("Ich arbeite", "I am working") }.to_owned(),
+        ),
+        (
+            tr("Geburtsjahr", "Year of birth"),
+            a.birth_year.map_or_else(|| tr("nicht angegeben", "not entered").to_owned(), year),
+        ),
     ];
     if !retired {
-        let assumed = if a.retirement_year_assumed { " (Annahme)" } else { "" };
-        facts.push(("Pensionierung", format!("{}{assumed}", year(a.retirement_year))));
+        let assumed = if a.retirement_year_assumed { tr(" (Annahme)", " (assumed)") } else { "" };
+        facts.push((tr("Pensionierung", "Retirement"), format!("{}{assumed}", year(a.retirement_year))));
         facts.push((
             AssumptionField::MonthlyNetSalary.label(),
             format!("{} × {}", amount(Some(a.monthly_net_salary)), a.salary_payments_per_year),
         ));
     }
-    facts.push(("AHV-Rente / Monat", pension_text(a.ahv_monthly, estimated_ahv_monthly(a), retired)));
     facts.push((
-        "Pensionskasse / Monat",
+        tr("AHV-Rente / Monat", "AHV pension / month"),
+        pension_text(a.ahv_monthly, estimated_ahv_monthly(a), retired),
+    ));
+    facts.push((
+        tr("Pensionskasse / Monat", "Pension fund / month"),
         if !retired && a.without_pension_fund && a.pension_fund_monthly.is_none() {
-            "keine".to_owned()
+            tr("keine", "none").to_owned()
         } else {
             pension_text(a.pension_fund_monthly, estimated_pension_fund_monthly(a), retired)
         },
     ));
     if retired {
         if let Some(start) = ahv_to_come(a) {
-            facts.push(("AHV ab", start.to_string()));
+            facts.push((tr("AHV ab", "AHV from"), start.to_string()));
         }
-        facts.push(("Entnahme / Monat", amount(withdrawal_monthly(a))));
-        facts.push(("Zusammen / Monat", amount(need_monthly(a))));
-        facts.push(("Planen bis Alter", a.plan_until_age().to_string()));
+        facts.push((tr("Entnahme / Monat", "Withdrawal / month"), amount(withdrawal_monthly(a))));
+        facts.push((tr("Zusammen / Monat", "Together / month"), amount(need_monthly(a))));
+        facts.push((tr("Planen bis Alter", "Plan until age"), a.plan_until_age().to_string()));
     } else {
         facts.push((AssumptionField::TargetReplacementRate.label(), rate_text(a.target_replacement_rate)));
         facts.push((AssumptionField::WithdrawalRate.label(), rate_text(a.withdrawal_rate)));
     }
     facts.push((AssumptionField::Inflation.label(), rate_text(a.inflation)));
     if has_pillar3a {
-        let canton = a.canton().map_or("Durchschnitt aller Kantone", |c| c.name);
-        facts.push(("Kanton (Steuer auf die 3a)", canton.to_owned()));
+        let canton = a.canton().map_or(tr("Durchschnitt aller Kantone", "Average of all cantons"), |c| c.name());
+        facts.push((tr("Kanton (Steuer auf die 3a)", "Canton (tax on the 3a)"), canton.to_owned()));
         let years = a.pillar3a_payout_years();
         facts.push((
-            "Bezug der Säule 3a",
-            if years == 1 { "auf einmal".to_owned() } else { format!("über {years} Jahre") },
+            tr("Bezug der Säule 3a", "Drawing the pillar 3a"),
+            if years == 1 {
+                tr("auf einmal", "all at once").to_owned()
+            } else {
+                trf!("über {years} Jahre", "over {years} years")
+            },
         ));
     }
     facts
@@ -465,8 +504,8 @@ fn AssumptionsSection(editor: PlanDraft) -> impl IntoView {
     let (editing, invalid) = editing_state(editor, blank, |path| path.starts_with("assumptions."));
     view! {
         <div class="card__head">
-            <h2>"Annahmen"</h2>
-            <EditButton about="Annahmen" editing invalid />
+            <h2>{tr("Annahmen", "Assumptions")}</h2>
+            <EditButton about=tr("Annahmen", "Assumptions") editing invalid />
         </div>
         <Show when=move || editing.get() fallback=move || view! {
             <dl class="facts">
@@ -492,20 +531,20 @@ fn WorkingAssumptions(editor: PlanDraft) -> impl IntoView {
     view! {
         <div class="form-groups">
             <fieldset class="form-group">
-                <legend>"Zeitraum"</legend>
+                <legend>{tr("Zeitraum", "Time span")}</legend>
                 <CurrentYearInput editor />
                 <BirthYearInput editor />
             </fieldset>
             <fieldset class="form-group">
-                <legend>"Einkommen"</legend>
+                <legend>{tr("Einkommen", "Income")}</legend>
                 {assumption_field(editor, &input(AssumptionField::MonthlyNetSalary, Some("CHF"), false))}
                 <SalaryPaymentsSelect editor />
-                {setting(editor, WITHOUT_PENSION_FUND_LABEL, WITHOUT_PENSION_FUND_INFO,
+                {setting(editor, without_pension_fund_label(), without_pension_fund_info(),
                     |a| a.without_pension_fund, |a, v| a.without_pension_fund = v)}
             </fieldset>
                 <PensionInputs editor />
                 <fieldset class="form-group">
-                    <legend>"Pension"</legend>
+                    <legend>{tr("Pension", "Pension")}</legend>
                     <RetirementYearInput editor />
                     {PENSION_INPUTS.iter().map(|f| assumption_field(editor, f)).collect_view()}
                 </fieldset>
@@ -541,23 +580,33 @@ fn setting(
 fn CalculationSettings(editor: PlanDraft) -> impl IntoView {
     view! {
         <fieldset class="form-group">
-            <legend>"Rechnung"</legend>
-            {setting(editor, "Sparraten steigen mit der Inflation",
-                "Angehakt: Du sparst jedes Jahr um die Inflation mehr, z. B. weil dein Lohn mitwächst. Sonst bleibt der Betrag gleich.",
+            <legend>{tr("Rechnung", "Calculation")}</legend>
+            {setting(editor, tr("Sparraten steigen mit der Inflation", "Savings rise with inflation"),
+                tr("Angehakt: Du sparst jedes Jahr um die Inflation mehr, z. B. weil dein Lohn mitwächst. Sonst bleibt der Betrag gleich.", "Ticked: every year you save more, in line with inflation, e.g. because your salary rises, too. Otherwise the amount stays the same."),
                 |a| a.contributions_grow_with_inflation, |a, v| a.contributions_grow_with_inflation = v)}
-            {setting(editor, "Notgroschen wächst mit der Inflation",
-                "Angehakt: Du füllst den Notgroschen jedes Jahr auf, damit er gleich viel wert bleibt. Was der Zins nicht bringt, \
-                 zählt als Sparen, zusätzlich zu deinen Sparraten. Auf die Rente hat das keinen Einfluss.",
+            {setting(editor, tr("Notgroschen wächst mit der Inflation", "Emergency fund grows with inflation"),
+                tr("Angehakt: Du füllst den Notgroschen jedes Jahr auf, damit er gleich viel wert bleibt. Was der Zins nicht bringt, \
+                 zählt als Sparen, zusätzlich zu deinen Sparraten. Auf die Rente hat das keinen Einfluss.", "Ticked: you top up the emergency fund every year so that it keeps its value. What the interest does not bring counts as saving, in addition to your savings. It does not affect the pension."),
                 |a| a.emergency_fund_grows_with_inflation, |a, v| a.emergency_fund_grows_with_inflation = v)}
         </fieldset>
     }
 }
 
-const RETURN_INFO: &str = "Was du im Durchschnitt über viele Jahre realistisch erwartest, weder vorsichtig noch optimistisch: dein Base Case. Den schlechteren und den besseren Fall (Bear und Bull Case) rechnet die Übersicht unter «Szenarien» selbst, je nach Einstufung der Anlage.";
+fn return_info() -> &'static str {
+    tr(
+        "Was du im Durchschnitt über viele Jahre realistisch erwartest, weder vorsichtig noch optimistisch: dein Base Case. Den schlechteren und den besseren Fall (Bear und Bull Case) rechnet die Übersicht unter «Szenarien» selbst, je nach Einstufung der Anlage.",
+        "What you realistically expect on average over many years, neither careful nor optimistic: your base case. The overview calculates the worse and the better case (bear and bull case) itself under “Scenarios”, depending on the type of investment.",
+    )
+}
 
-const CONTRIBUTION_DAY_INFO: &str = "Der Tag im Monat, an dem deine Einzahlung ankommt, 1 bis 31. Ab diesem Tag zählt sie \
+fn contribution_day_info() -> &'static str {
+    tr(
+        "Der Tag im Monat, an dem deine Einzahlung ankommt, 1 bis 31. Ab diesem Tag zählt sie \
     im laufenden Monat als einbezahlt und nicht als Gewinn; dein «Stand heute» sollte sie dann enthalten. Leer: Der laufende \
-    Monat zählt erst, wenn er vorbei ist.";
+    Monat zählt erst, wenn er vorbei ist.",
+        "The day of the month on which your payment arrives, 1 to 31. From this day on it counts as paid in for the current month and not as a gain; your “Balance today” should then include it. Empty: the current month only counts once it is over.",
+    )
+}
 
 /// One asset of the plan, for the inputs that read and change it.
 #[derive(Clone, Copy)]
@@ -637,7 +686,7 @@ fn editing_state(
 /// «Bearbeiten», and «Fertig» while the fields show. An invalid field keeps them open, so it is never hidden.
 #[component]
 fn EditButton(#[prop(into)] about: Signal<String>, editing: RwSignal<bool>, invalid: Memo<bool>) -> impl IntoView {
-    let label = move || if editing.get() { "Fertig" } else { "Bearbeiten" };
+    let label = move || if editing.get() { tr("Fertig", "Done") } else { tr("Bearbeiten", "Edit") };
     view! {
         <button type="button" class="button edit-button"
             aria-label=move || format!("{}: {}", about.get(), label())
@@ -656,10 +705,14 @@ fn asset_line(asset: &Asset, fixed: bool, working: bool) -> String {
         parts.push(asset.category.label().to_owned());
     }
     if working && asset.monthly_contribution.is_finite() && asset.monthly_contribution != 0.0 {
-        let day = asset.contribution_day.filter(|d| d.is_finite()).map(|d| format!(" am {d}.")).unwrap_or_default();
-        parts.push(format!("{} pro Monat{day}", format_chf(asset.monthly_contribution)));
+        let day = asset
+            .contribution_day
+            .filter(|d| d.is_finite())
+            .map(|d| trf!(" am {d}.", " on day {d}"))
+            .unwrap_or_default();
+        parts.push(trf!("{} pro Monat{day}", "{} per month{day}", format_chf(asset.monthly_contribution)));
     }
-    parts.push(format!("Rendite {}", rate_text(asset.expected_return)));
+    parts.push(trf!("Rendite {}", "Return {}", rate_text(asset.expected_return)));
     parts.join(" · ")
 }
 
@@ -672,10 +725,10 @@ fn AssetRow(editor: PlanDraft, id: String) -> impl IntoView {
     let (editing, invalid) = editing_state(editor, false, move |path| asset.is_detail(path));
     let name = Signal::derive(move || {
         if fixed {
-            return EMERGENCY_FUND_NAME.to_owned();
+            return shown_name(EMERGENCY_FUND_NAME).to_owned();
         }
         let name = asset.with(|a| a.name.trim().to_owned()).unwrap_or_default();
-        if name.is_empty() { "Anlage ohne Name".to_owned() } else { name }
+        if name.is_empty() { tr("Anlage ohne Name", "Investment without a name").to_owned() } else { name }
     });
     let working = Memo::new(move |_| editor.draft.with(|p| !p.assumptions.is_retired()));
     view! {
@@ -685,16 +738,16 @@ fn AssetRow(editor: PlanDraft, id: String) -> impl IntoView {
                     <h4>
                         {move || name.get()}
                         {fixed.then(|| view! {
-                            <Info about=EMERGENCY_FUND_NAME>
-                                "Dein Polster für Unvorhergesehenes, zum Beispiel auf einem Sparkonto. Es bleibt auch im Alter stehen: Die "
-                                "Rente rechnet ohne den Notgroschen und andere Liquidität. Hast du keinen, lass den Stand auf 0. Weiteres Geld "
-                                "auf Konten erfasst du als eigene Anlage mit der Kategorie «Liquidität»."
+                            <Info about=shown_name(EMERGENCY_FUND_NAME)>
+                                {tr("Dein Polster für Unvorhergesehenes, zum Beispiel auf einem Sparkonto. Es bleibt auch im Alter stehen: Die ", "Your cushion for the unexpected, for example in a savings account. It stays untouched in old age, too: the ")}
+                                {tr("Rente rechnet ohne den Notgroschen und andere Liquidität. Hast du keinen, lass den Stand auf 0. Weiteres Geld ", "pension is calculated without the emergency fund and other cash. If you have none, leave the balance at 0. You enter other money ")}
+                                {tr("auf Konten erfasst du als eigene Anlage mit der Kategorie «Liquidität».", "in accounts as an investment of its own with the category “Cash”.")}
                             </Info>
                         })}
                     </h4>
                     <p>{move || asset.with(|a| asset_line(a, fixed, working.get()))}</p>
                 </div>
-                <NumberField label="Stand heute" unit="CHF" value=asset.read(|a| Some(a.balance))
+                <NumberField label=tr("Stand heute", "Balance today") unit="CHF" value=asset.read(|a| Some(a.balance))
                     error=asset.error("balance") path=asset.path("balance")
                     on_change=asset.write(|a, v| a.balance = v.unwrap_or(f64::NAN)) />
                 <EditButton about=name editing invalid />
@@ -714,7 +767,7 @@ fn AssetDetails(asset: AssetHandle, fixed: bool, working: Memo<bool>) -> impl In
     let saving = move || {
         working.get().then(|| {
             view! {
-                <NumberField label="Sparen / Monat" unit="CHF" value=asset.read(|a| Some(a.monthly_contribution))
+                <NumberField label=tr("Sparen / Monat", "Savings / month") unit="CHF" value=asset.read(|a| Some(a.monthly_contribution))
                     error=asset.error("monthlyContribution") path=asset.path("monthlyContribution")
                     on_change=asset.write(|a, v| a.monthly_contribution = v.unwrap_or(f64::NAN)) />
             }
@@ -726,15 +779,15 @@ fn AssetDetails(asset: AssetHandle, fixed: bool, working: Memo<bool>) -> impl In
     });
     let contribution_day = move || {
         (working.get() && has_savings.get()).then(|| view! {
-            <NumberField label="Einzahlungstag" optional=true placeholder="z. B. 25" info=CONTRIBUTION_DAY_INFO
+            <NumberField label=tr("Einzahlungstag", "Day of payment") optional=true placeholder=tr("z. B. 25", "e.g. 25") info=contribution_day_info()
                 value=asset.read(|a| a.contribution_day) error=asset.error("contributionDay") path=asset.path("contributionDay")
                 on_change=asset.write(|a, v| a.contribution_day = v) />
         })
     };
     let price = move || {
         working.get().then(|| view! {
-            <NumberField label="Kurs (optional)" unit="CHF" optional=true
-                    info="Preis pro Stück, z. B. für Bitcoin. Die Auswertung zeigt dann den Kurs bei der Pensionierung."
+            <NumberField label=tr("Kurs (optional)", "Price (optional)") unit="CHF" optional=true
+                    info=tr("Preis pro Stück, z. B. für Bitcoin. Die Auswertung zeigt dann den Kurs bei der Pensionierung.", "Price per unit, e.g. for Bitcoin. The results then show the price at retirement.")
                     value=asset.read(|a| a.unit_price) error=asset.error("unitPrice") path=asset.path("unitPrice")
                     on_change=asset.write(|a, v| a.unit_price = v) />
         })
@@ -742,7 +795,7 @@ fn AssetDetails(asset: AssetHandle, fixed: bool, working: Memo<bool>) -> impl In
     let identity = move || {
         view! {
             <label class="field" class:field--invalid=move || asset.error("name").get().is_some()>
-                <span class="field__label">"Name"</span>
+                <span class="field__label">{tr("Name", "Name")}</span>
                 <input
                     data-path=move || asset.path("name").get()
                     prop:value=move || asset.with(|a| a.name.clone()).unwrap_or_default()
@@ -753,7 +806,7 @@ fn AssetDetails(asset: AssetHandle, fixed: bool, working: Memo<bool>) -> impl In
                 />
             </label>
             <label class="field">
-                <span class="field__label">"Kategorie"</span>
+                <span class="field__label">{tr("Kategorie", "Category")}</span>
                 <select data-path=move || asset.path("category").get() on:change=move |ev| {
                     if let Some(c) = AssetCategory::from_key(&event_target_value(&ev)) {
                         asset.update(|a| a.category = c);
@@ -778,7 +831,7 @@ fn AssetDetails(asset: AssetHandle, fixed: bool, working: Memo<bool>) -> impl In
             {(!fixed).then(identity)}
             {saving}
             {contribution_day}
-            <NumberField label="Rendite p.a." percent=true info=RETURN_INFO value=asset.read(|a| Some(a.expected_return))
+            <NumberField label=tr("Rendite p.a.", "Return per year") percent=true info=return_info() value=asset.read(|a| Some(a.expected_return))
                 error=asset.error("expectedReturn") path=asset.path("expectedReturn")
                 on_change=asset.write(|a, v| a.expected_return = v.unwrap_or(f64::NAN)) />
             {(!fixed).then(|| view! {
@@ -788,7 +841,7 @@ fn AssetDetails(asset: AssetHandle, fixed: bool, working: Memo<bool>) -> impl In
                     on_change=move |chosen| asset.update(|a| a.risk = chosen) />
                 {price}
                 <button type="button" class="button button--ghost button--danger asset-row__remove" on:click=remove>
-                    "Anlage entfernen"
+                    {tr("Anlage entfernen", "Remove investment")}
                 </button>
             })}
         </div>
@@ -819,18 +872,18 @@ fn AssetsSection(editor: PlanDraft) -> impl IntoView {
             />
             {move || draft.with(|p| p.pillar3a_excess().filter(|_| !p.assumptions.is_retired()).map(|excess| view! {
                 <p class="form-note" role="status">
-                    "In die Säule 3a sind " {format_amount(p.pillar3a_yearly_contribution())} " pro Jahr geplant, "
+                    {tr("In die Säule 3a sind ", "You plan to pay ")} {format_amount(p.pillar3a_yearly_contribution())} {tr(" pro Jahr geplant, ", " per year into the pillar 3a, ")}
                     {format_amount(excess)}
                     {if p.assumptions.without_pension_fund {
-                        " mehr als dein Maximum ohne Pensionskasse von "
+                        tr(" mehr als dein Maximum ohne Pensionskasse von ", "more than your maximum without a pension fund of ")
                     } else {
-                        " mehr als das Maximum mit Pensionskasse von "
+                        tr(" mehr als das Maximum mit Pensionskasse von ", "more than the maximum with a pension fund of ")
                     }}
                     {format_amount(p.pillar3a_max_yearly())}
-                    ". Mehr lässt sich nicht einzahlen: Senke die Sparrate oder spare den Rest frei an."
+                    {tr(". Mehr lässt sich nicht einzahlen: Senke die Sparrate oder spare den Rest frei an.", ". You cannot pay in more: lower the savings or invest the rest freely.")}
                 </p>
             }))}
-            <button type="button" class="button" on:click=add>"+ Anlage hinzufügen"</button>
+            <button type="button" class="button" on:click=add>{tr("+ Anlage hinzufügen", "+ Add investment")}</button>
         </div>
     }
 }
@@ -838,29 +891,35 @@ fn AssetsSection(editor: PlanDraft) -> impl IntoView {
 /// The question before removing an asset, saying how many recorded years go with it.
 fn remove_asset_question(plan: &FinancialPlan, id: &str) -> String {
     let name = plan.assets.iter().find(|a| a.id == id).map(|a| a.name.trim()).unwrap_or_default();
-    let name = if name.is_empty() { "Diese Anlage" } else { name };
+    let name = if name.is_empty() { tr("Diese Anlage", "This investment") } else { name };
     let years = plan
         .history
         .iter()
         .filter(|s| [&s.balances, &s.contributions].iter().any(|m| m.get(id).is_some_and(|v| *v != 0.0)))
         .count();
     match years {
-        0 => format!("«{name}» entfernen?"),
-        1 => format!("«{name}» entfernen? Auch die Werte in der Historie (1 Jahr) werden gelöscht."),
-        n => format!("«{name}» entfernen? Auch die Werte in der Historie ({n} Jahre) werden gelöscht."),
+        0 => trf!("«{name}» entfernen?", "Remove “{name}”?"),
+        1 => trf!(
+            "«{name}» entfernen? Auch die Werte in der Historie (1 Jahr) werden gelöscht.",
+            "Remove “{name}”? The values in the history (1 year) will be deleted, too."
+        ),
+        n => trf!(
+            "«{name}» entfernen? Auch die Werte in der Historie ({n} Jahre) werden gelöscht.",
+            "Remove “{name}”? The values in the history ({n} years) will be deleted, too."
+        ),
     }
 }
 
 fn asset_ids(plan: &FinancialPlan) -> Vec<(String, String)> {
-    plan.assets.iter().map(|a| (a.id.clone(), a.name.clone())).collect()
+    plan.assets.iter().map(|a| (a.id.clone(), shown_name(&a.name).to_owned())).collect()
 }
 
 /// What was paid in during a year; negative amounts were taken out.
 fn contribution_text(amount: f64) -> String {
     if amount < 0.0 {
-        format!("{} entnommen", format_chf(-amount))
+        trf!("{} entnommen", "{} withdrawn", format_chf(-amount))
     } else {
-        format!("{} eingezahlt", format_chf(amount))
+        trf!("{} eingezahlt", "{} paid in", format_chf(amount))
     }
 }
 
@@ -873,9 +932,13 @@ fn HistoryCell(editor: PlanDraft, year: i32, asset_id: String, editing: RwSignal
         let asset_id = asset_id.clone();
         move || {
             draft.with(|p| {
-                let name =
-                    p.assets.iter().find(|a| a.id == asset_id).map(|a| a.name.trim().to_owned()).unwrap_or_default();
-                if name.is_empty() { "Anlage ohne Name".to_owned() } else { name }
+                let name = p
+                    .assets
+                    .iter()
+                    .find(|a| a.id == asset_id)
+                    .map(|a| shown_name(a.name.trim()).to_owned())
+                    .unwrap_or_default();
+                if name.is_empty() { tr("Anlage ohne Name", "Investment without a name").to_owned() } else { name }
             })
         }
     };
@@ -921,9 +984,9 @@ fn HistoryCell(editor: PlanDraft, year: i32, asset_id: String, editing: RwSignal
         let id_contribution = asset_id.clone();
         view! {
             <div class="history-cell">
-                <NumberField label="Stand Ende Jahr" unit="CHF" value=balance error=field_error("balances") path=field_path("balances")
+                <NumberField label=tr("Stand Ende Jahr", "Balance at end of year") unit="CHF" value=balance error=field_error("balances") path=field_path("balances")
                     on_change={move |v: Option<f64>| draft.update(|p| set_snapshot_balance(p, year, &id_balance, v.unwrap_or(f64::NAN)))} />
-                <NumberField label="Eingezahlt" unit="CHF" value=contribution error=field_error("contributions") path=field_path("contributions")
+                <NumberField label=tr("Eingezahlt", "Paid in") unit="CHF" value=contribution error=field_error("contributions") path=field_path("contributions")
                     on_change={move |v: Option<f64>| draft.update(|p| set_snapshot_contribution(p, year, &id_contribution, v.unwrap_or(f64::NAN)))} />
             </div>
         }
@@ -944,7 +1007,10 @@ fn HistoryRow(editor: PlanDraft, year: i32) -> impl IntoView {
         index.get().is_some_and(|index| path.starts_with(&format!("history.{index}.")))
     });
     let remove = move |_| {
-        if confirm(&format!("Die Werte von {year} aus der Historie löschen?")) {
+        if confirm(&trf!(
+            "Die Werte von {year} aus der Historie löschen?",
+            "Delete the values of {year} from the history?"
+        )) {
             draft.update(|p| remove_snapshot(p, year));
         }
     };
@@ -959,7 +1025,7 @@ fn HistoryRow(editor: PlanDraft, year: i32) -> impl IntoView {
             <td class="history-table__actions">
                 <div class="history-actions">
                     <Show when=move || editing.get()>
-                        <button type="button" class="button button--ghost button--danger" on:click=remove>"Entfernen"</button>
+                        <button type="button" class="button button--ghost button--danger" on:click=remove>{tr("Entfernen", "Remove")}</button>
                     </Show>
                     <EditButton about=year.to_string() editing invalid />
                 </div>
@@ -990,14 +1056,14 @@ fn HistorySection(editor: PlanDraft) -> impl IntoView {
             // The years ascend: an earlier one appears right below its button, the closed one above the other.
             <div class="button-row history-add">
                 <button type="button" class="button" on:click=add>
-                    "+ Jahr " {past_year} " hinzufügen"
+                    {tr("+ Jahr ", "+ Add year ")} {past_year} {tr(" hinzufügen", "")}
                 </button>
             </div>
             <div class="table-scroll">
                 <table class="table history-table">
                     <thead>
                         <tr>
-                            <th>"Jahr"</th>
+                            <th>{tr("Jahr", "Year")}</th>
                             <For each=assets key=|a| a.clone() children=|(_, name)| view! { <th>{name}</th> } />
                             <th></th>
                         </tr>
@@ -1013,7 +1079,7 @@ fn HistorySection(editor: PlanDraft) -> impl IntoView {
             </div>
             <div class="button-row history-close">
                 <button type="button" class="button" on:click=move |_| editor.closing_year.set(true)>
-                    "Jahr " {current_year} " abschliessen …"
+                    {tr("Jahr ", "Close the year ")} {current_year} {tr(" abschliessen …", " …")}
                 </button>
             </div>
         </div>
@@ -1025,7 +1091,7 @@ fn HistorySection(editor: PlanDraft) -> impl IntoView {
 pub fn PlanForm(editor: PlanDraft) -> impl IntoView {
     view! {
         <section class="card">
-            <h2>"Anlagen"</h2>
+            <h2>{tr("Anlagen", "Investments")}</h2>
             <AssetsSection editor />
         </section>
         <section class="card">
@@ -1040,11 +1106,11 @@ pub fn HistoryCard(editor: PlanDraft) -> impl IntoView {
     view! {
         <section class="card">
             <h2>
-                "Historie"
-                <Info about="Historie">
-                    "Tatsächliche Werte vergangener Jahre: Stand am Jahresende und im Jahr eingezahlter Betrag (Entnahmen "
-                    "negativ). Daraus ergibt sich die erzielte Rendite. «Jahr abschliessen» fragt die Stände am 31.12. und "
-                    "die Einzahlungen ab und wechselt ins Folgejahr."
+                {tr("Historie", "History")}
+                <Info about=tr("Historie", "History")>
+                    {tr("Tatsächliche Werte vergangener Jahre: Stand am Jahresende und im Jahr eingezahlter Betrag (Entnahmen ", "Actual values of past years: the balance at the end of the year and the amount paid in during the year (withdrawals ")}
+                    {tr("negativ). Daraus ergibt sich die erzielte Rendite. «Jahr abschliessen» fragt die Stände am 31.12. und ", "as negative amounts). They give the actual return. “Close the year” asks for the balances on 31.12. and ")}
+                    {tr("die Einzahlungen ab und wechselt ins Folgejahr.", "the payments in and moves on to the next year.")}
                 </Info>
             </h2>
             <HistorySection editor />

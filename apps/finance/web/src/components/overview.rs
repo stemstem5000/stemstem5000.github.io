@@ -2,12 +2,15 @@
 //! projection table and returns.
 
 use finanzapp_core::capital_tax::PayoutTax;
+use finanzapp_core::shown_name;
 use finanzapp_core::summary::AssetSummary;
 use finanzapp_core::{
     Asset, CheckKind, CheckResult, Performance, PerformanceSummary, PlanSummary, Projection, RowKind, YearGrowth,
     YearResult,
 };
 use leptos::prelude::*;
+use spaces_core::lang::tr;
+use spaces_core::trf;
 
 use super::info::Info;
 use super::modal::Modal;
@@ -31,7 +34,7 @@ pub fn coverage_bar(state: f64, own: f64, required: f64) -> impl IntoView {
                 {(gap > 0.0).then(|| view! { <span class="coverage__part coverage__part--gap" style:width=pct(gap)></span> })}
             </div>
             <span class="coverage__marker" class:coverage__marker--end=marker_at_end style:left=pct(required)>
-                <span class="coverage__marker-label">"Bedarf"</span>
+                <span class="coverage__marker-label">{tr("Bedarf", "Needed")}</span>
             </span>
         </div>
     }
@@ -39,7 +42,7 @@ pub fn coverage_bar(state: f64, own: f64, required: f64) -> impl IntoView {
 
 /// A part as a share of the need, like the headline's «gedeckt»: the parts add up to it.
 pub fn need_share(part: f64, need: f64) -> impl IntoView {
-    view! { <span class="pension__share">{format!(" · {:.0}% des Bedarfs", (part / need * 100.0).floor())}</span> }
+    view! { <span class="pension__share">{trf!(" · {:.0}% des Bedarfs", " · {:.0}% of what you need", (part / need * 100.0).floor())}</span> }
 }
 
 /// What the tax takes when the pillar 3a is drawn, and what drawing it over some years would save.
@@ -47,16 +50,16 @@ pub fn payout_tax_line(tax: Option<PayoutTax>, retired: bool) -> Option<impl Int
     tax.filter(|t| t.tax >= 0.5).map(|t| {
         view! {
             <p class="muted pension__detail">
-                {if retired { "Deine Säule 3a: Beim Bezug von " } else { "Säule 3a: Beim Bezug von " }} {format_chf(t.capital)}
-                {(t.years > 1).then(|| format!(" über {} Jahre", t.years))}
-                " gehen rund " <strong>{format_chf(t.tax)}</strong> " Steuern weg (" {format_percent((t.tax / t.capital * 1000.0).round() / 1000.0)}
-                "). Das ist schon abgezogen."
-                <Info about="Steuer beim Bezug der Säule 3a">
-                    "Die Säule 3a wird beim Auszahlen einmal besteuert, getrennt vom Einkommen und tiefer. Je mehr du im selben Jahr "
-                    "beziehst, desto höher ist der Satz. Mit mehreren 3a-Konten kannst du jedes Jahr eines beziehen. "
-                    "Kanton und Anzahl Jahre wählst du unter «Plan». Die App rechnet mit den Steuern 2026 im Hauptort des Kantons, "
-                    "für Alleinstehende ohne Kirchensteuer; ohne Kanton mit dem Durchschnitt aller Kantone. Bei Ehepaaren zählen die "
-                    "Bezüge beider im selben Jahr meist zusammen, ebenso Kapital aus der Pensionskasse. Quelle: Steuerrechner des Bundes."
+                {if retired { tr("Deine Säule 3a: Beim Bezug von ", "Your pillar 3a: when you draw ") } else { tr("Säule 3a: Beim Bezug von ", "Pillar 3a: when you draw ") }} {format_chf(t.capital)}
+                {(t.years > 1).then(|| trf!(" über {} Jahre", " over {} years", t.years))}
+                {tr(" gehen rund ", ", about ")} <strong>{format_chf(t.tax)}</strong> {tr(" Steuern weg (", " goes to taxes (")} {format_percent((t.tax / t.capital * 1000.0).round() / 1000.0)}
+                {tr("). Das ist schon abgezogen.", "). This is already deducted.")}
+                <Info about=tr("Steuer beim Bezug der Säule 3a", "Tax on drawing the pillar 3a")>
+                    {tr("Die Säule 3a wird beim Auszahlen einmal besteuert, getrennt vom Einkommen und tiefer. Je mehr du im selben Jahr ", "The pillar 3a is taxed once when it is paid out, separately from your income and at a lower rate. The more you draw in the same ")}
+                    {tr("beziehst, desto höher ist der Satz. Mit mehreren 3a-Konten kannst du jedes Jahr eines beziehen. ", "year, the higher the rate. With several 3a accounts you can draw one each year. ")}
+                    {tr("Kanton und Anzahl Jahre wählst du unter «Plan». Die App rechnet mit den Steuern 2026 im Hauptort des Kantons, ", "You choose the canton and the number of years under “Plan”. The app uses the taxes of 2026 in the capital of the canton, ")}
+                    {tr("für Alleinstehende ohne Kirchensteuer; ohne Kanton mit dem Durchschnitt aller Kantone. Bei Ehepaaren zählen die ", "for single people without church tax; without a canton it uses the average of all cantons. For married couples, what both ")}
+                    {tr("Bezüge beider im selben Jahr meist zusammen, ebenso Kapital aus der Pensionskasse. Quelle: Steuerrechner des Bundes.", "draw in the same year usually counts together, and so does capital from the pension fund. Source: tax calculator of the Swiss Confederation.")}
                 </Info>
             </p>
         }
@@ -70,11 +73,11 @@ pub fn PensionStatus(summary: PlanSummary, retirement_year: i32, target_replacem
     let p = summary.pension;
     if p.required_monthly <= 0.0 {
         return view! {
-            <section class="card pension" aria-label="Vorsorge">
-                <h2 class="pension__title">"Noch keine Aussage zur Vorsorge"</h2>
+            <section class="card pension" aria-label=tr("Vorsorge", "Retirement")>
+                <h2 class="pension__title">{tr("Noch keine Aussage zur Vorsorge", "Nothing to say about retirement yet")}</h2>
                 <p class="pension__sub">
-                    "Trag unter «Plan» deinen Nettolohn ein. Daraus ergibt sich, wie viel du im Alter brauchst, "
-                    "und ob AHV, Pensionskasse und dein Vermögen dafür reichen."
+                    {tr("Trag unter «Plan» deinen Nettolohn ein. Daraus ergibt sich, wie viel du im Alter brauchst, ", "Enter your net salary under “Plan”. It shows how much you will need in old age ")}
+                    {tr("und ob AHV, Pensionskasse und dein Vermögen dafür reichen.", "and whether AHV, pension fund and your wealth are enough for it.")}
                 </p>
             </section>
         }
@@ -85,49 +88,65 @@ pub fn PensionStatus(summary: PlanSummary, retirement_year: i32, target_replacem
     let pension_fund_year = pensions.pension_fund_from;
     let (fund_monthly, fund_estimated) = (pensions.pension_fund_monthly, pensions.pension_fund_estimated);
     let pension_detail = view! {
-        <Info about="AHV + PK">
-            "AHV " {format_chf(pensions.ahv_monthly)} {pensions.ahv_estimated.then_some(" (geschätzt)")}
-            ", 13-mal im Jahr · Pensionskasse " {format_chf(pensions.pension_fund_monthly)}
-            {pensions.pension_fund_estimated.then_some(" (geschätzt)")} ", 12-mal im Jahr"
-            {(pensions.pension_fund_at_retirement.round() != pensions.pension_fund_monthly.round()).then(|| format!(
-                " ({} in Franken von {pension_fund_year})", format_chf(pensions.pension_fund_at_retirement)))}
-            ". Alle Beträge in der Kaufkraft von heute."
-            {pensions.any_estimated().then_some(" Genauere Werte kannst du unter «Plan» eintragen.")}
+        <Info about=tr("AHV + PK", "AHV + PK")>
+            {tr("AHV ", "AHV (state pension) ")} {format_chf(pensions.ahv_monthly)} {pensions.ahv_estimated.then_some(tr(" (geschätzt)", " (estimated)"))}
+            {tr(", 13-mal im Jahr · Pensionskasse ", ", 13 times a year · PK (Pensionskasse, your pension fund) ")} {format_chf(pensions.pension_fund_monthly)}
+            {pensions.pension_fund_estimated.then_some(tr(" (geschätzt)", " (estimated)"))} {tr(", 12-mal im Jahr", ", 12 times a year")}
+            {(pensions.pension_fund_at_retirement.round() != pensions.pension_fund_monthly.round()).then(|| trf!(
+                " ({} in Franken von {pension_fund_year})", " ({} in francs of {pension_fund_year})", format_chf(pensions.pension_fund_at_retirement)))}
+            {tr(". Alle Beträge in der Kaufkraft von heute.", ". All amounts in today's purchasing power.")}
+            {pensions.any_estimated().then_some(tr(" Genauere Werte kannst du unter «Plan» eintragen.", " You can enter more exact values under “Plan”."))}
         </Info>
     };
     // If the wealth does not last until all pensions are paid, the figures are those of the years before.
     let short_until = p.bridge.as_ref().filter(|b| !b.is_enough).map(|b| b.until_year);
     let fund_waits = pension_fund_year > retirement_year;
     let (state, own, state_label) = match short_until {
-        Some(_) if fund_waits => (0.0, p.total_monthly, "AHV + PK "),
+        Some(_) if fund_waits => (0.0, p.total_monthly, tr("AHV + PK ", "AHV + PK ")),
         Some(_) => {
             let fund = fund_monthly.min(p.total_monthly);
-            (fund, p.total_monthly - fund, if fund_estimated { "PK (geschätzt) " } else { "PK " })
+            (
+                fund,
+                p.total_monthly - fund,
+                if fund_estimated { tr("PK (geschätzt) ", "PK (estimated) ") } else { tr("PK ", "PK ") },
+            )
         }
-        None => (p.state_monthly, p.own_monthly, if estimated { "AHV + PK (geschätzt) " } else { "AHV + PK " }),
+        None => (
+            p.state_monthly,
+            p.own_monthly,
+            if estimated {
+                tr("AHV + PK (geschätzt) ", "AHV + PK (estimated) ")
+            } else {
+                tr("AHV + PK ", "AHV + PK ")
+            },
+        ),
     };
     // Until all pensions are paid the wealth has to make up for them.
-    let missing = if fund_waits { "fehlen dir AHV und zuerst auch die PK" } else { "fehlt dir die AHV" };
+    let missing = if fund_waits {
+        tr("fehlen dir AHV und zuerst auch die PK", "you have no AHV yet and at first no PK either")
+    } else {
+        tr("fehlt dir die AHV", "you have no AHV yet")
+    };
     let bridge = p.bridge.clone().map(|b| {
-        let years = if b.years == 1 { "1 Jahr".to_owned() } else { format!("{} Jahre", b.years) };
+        let years = if b.years == 1 { tr("1 Jahr", "1 year").to_owned() } else { trf!("{} Jahre", "{} years", b.years) };
         view! {
             <p class="muted pension__detail">
                 {if b.is_enough {
                     view! {
-                        "Bis " {b.until_year} " " {missing} ". Für diese " {years} " sind " <strong>{format_chf(b.capital)}</strong>
-                        " deines Vermögens reserviert."
+                        {tr("Bis ", "Until ")} {b.until_year} " " {missing} {tr(". Für diese ", ". For these ")} {years} {tr(" sind ", ", ")} <strong>{format_chf(b.capital)}</strong>
+                        {tr(" deines Vermögens reserviert.", " of your wealth is set aside.")}
                     }.into_any()
                 } else {
                     view! {
-                        "Bis " {b.until_year} " " {missing} ". Um diese " {years} " zu überbrücken, bräuchtest du "
-                        <strong>{format_chf(b.capital)}</strong> ", so viel hast du dann nicht. Die Zahlen oben gelten für diese Zeit, danach ist es mehr."
+                        {tr("Bis ", "Until ")} {b.until_year} " " {missing} {tr(". Um diese ", ". To cover these ")} {years} {tr(" zu überbrücken, bräuchtest du ", " you would need ")}
+                        <strong>{format_chf(b.capital)}</strong> {tr(", so viel hast du dann nicht. Die Zahlen oben gelten für diese Zeit, danach ist es mehr.", ", which you will not have by then. The figures above are for this time; after that it is more.")}
                     }.into_any()
                 }}
-                <Info about="Pensionierung vor 65">
-                    "Die AHV rechnet die App ab 65 ohne Kürzung. Du könntest sie ab 63 beziehen, dann ist sie lebenslang tiefer. "
-                    "Die Pensionskasse zahlt ab 58, hörst du noch früher auf, ab 60. Bis dahin ersetzt dein Vermögen die Renten; "
-                    "dieses Geld rechnet die App vorsichtig ohne Rendite. Nicht eingerechnet: Bis 65 zahlst du weiter AHV-Beiträge, "
-                    "auch ohne Lohn."
+                <Info about=tr("Pensionierung vor 65", "Retiring before 65")>
+                    {tr("Die AHV rechnet die App ab 65 ohne Kürzung. Du könntest sie ab 63 beziehen, dann ist sie lebenslang tiefer. ", "The app calculates the AHV from 65 without a reduction. You could draw it from 63, but then it is lower for life. ")}
+                    {tr("Die Pensionskasse zahlt ab 58, hörst du noch früher auf, ab 60. Bis dahin ersetzt dein Vermögen die Renten; ", "The pension fund pays from 58, or from 60 if you stop even earlier. Until then your wealth replaces the pensions; ")}
+                    {tr("dieses Geld rechnet die App vorsichtig ohne Rendite. Nicht eingerechnet: Bis 65 zahlst du weiter AHV-Beiträge, ", "to be careful, the app calculates this money without any return. Not included: until 65 you keep paying AHV contributions, ")}
+                    {tr("auch ohne Lohn.", "even without a salary.")}
                 </Info>
             </p>
         }
@@ -135,62 +154,62 @@ pub fn PensionStatus(summary: PlanSummary, retirement_year: i32, target_replacem
     let closed = p.gap_closed;
     let difference = p.surplus_monthly.abs();
     let headline = if closed {
-        "Vorsorgelücke geschlossen".to_owned()
+        tr("Vorsorgelücke geschlossen", "Pension gap closed").to_owned()
     } else {
-        format!("Vorsorgelücke: es fehlen {} pro Monat", format_chf(difference))
+        trf!("Vorsorgelücke: es fehlen {} pro Monat", "Pension gap: {} per month is missing", format_chf(difference))
     };
     let next = if closed {
         view! {
             <p class="pension__next">
-                "Reserve: " <strong>{format_chf(difference)} " pro Monat"</strong> " mehr als nötig."
+                {tr("Reserve: ", "Reserve: ")} <strong>{format_chf(difference)} {tr(" pro Monat", " per month")}</strong> {tr(" mehr als nötig.", " more than needed.")}
             </p>
         }
         .into_any()
     } else {
         view! {
             <div class="pension__next">
-                <p><strong>"So liesse sich die Lücke schliessen"</strong></p>
+                <p><strong>{tr("So liesse sich die Lücke schliessen", "How to close the gap")}</strong></p>
                 <ul>
                     {p.extra_monthly_saving.map(|extra| view! {
                         <li>
-                            <strong>{format!("+{} pro Monat", format_chf(extra))}</strong>
-                            " zusätzlich sparen, ab nächstem Jahr bis zur Pensionierung (bei "
-                            {format_percent(p.saving_return)} " Rendite p.a.)"
+                            <strong>{trf!("+{} pro Monat", "+{} per month", format_chf(extra))}</strong>
+                            {tr(" zusätzlich sparen, ab nächstem Jahr bis zur Pensionierung (bei ", " in extra savings, from next year until retirement (at ")}
+                            {format_percent(p.saving_return)} {tr(" Rendite p.a.)", " return per year)")}
                         </li>
                     })}
                     <li>
-                        "oder " <strong>{format_chf(p.missing_capital_real)}</strong>
-                        " mehr Vermögen bei der Pensionierung (heutige Kaufkraft)"
+                        {tr("oder ", "or ")} <strong>{format_chf(p.missing_capital_real)}</strong>
+                        {tr(" mehr Vermögen bei der Pensionierung (heutige Kaufkraft)", " more wealth at retirement (today's purchasing power)")}
                     </li>
-                    <li class="muted">"oder später in Pension gehen, mehr Rendite annehmen oder den Bedarf senken (unter «Plan»)"</li>
+                    <li class="muted">{tr("oder später in Pension gehen, mehr Rendite annehmen oder den Bedarf senken (unter «Plan»)", "or retire later, assume a higher return or lower what you need (under “Plan”)")}</li>
                 </ul>
             </div>
         }
         .into_any()
     };
     view! {
-        <section class=if closed { "card pension pension--good" } else { "card pension pension--gap" } aria-label="Vorsorge">
+        <section class=if closed { "card pension pension--good" } else { "card pension pension--gap" } aria-label=tr("Vorsorge", "Retirement")>
             <div class="pension__head">
                 <span class="pension__icon" aria-hidden="true">{if closed { "✓" } else { "!" }}</span>
                 <div class="pension__text">
                     <h2 class="pension__title">{headline}</h2>
                     <p class="pension__sub">
-                        "Ab " {retirement_year} " voraussichtlich " <strong>{format_chf(p.total_monthly)}</strong>
-                        " pro Monat, Bedarf " {format_chf(p.required_monthly)} " (" {format_percent(target_replacement_rate)}
-                        " des Nettolohns). In heutiger Kaufkraft."
+                        {tr("Ab ", "From ")} {retirement_year} {tr(" voraussichtlich ", ", you will probably have ")} <strong>{format_chf(p.total_monthly)}</strong>
+                        {tr(" pro Monat, Bedarf ", " per month; you need ")} {format_chf(p.required_monthly)} " (" {format_percent(target_replacement_rate)}
+                        {tr(" des Nettolohns). In heutiger Kaufkraft.", " of your net salary). In today's purchasing power.")}
                     </p>
                 </div>
                 <p class="pension__coverage">
                     <span class="pension__coverage-value">{format!("{:.0}%", (p.coverage * 100.0).floor())}</span>
-                    <span class="pension__coverage-label">"gedeckt"</span>
+                    <span class="pension__coverage-label">{tr("gedeckt", "covered")}</span>
                 </p>
             </div>
             {coverage_bar(state, own, p.required_monthly)}
             <ul class="legend pension__legend">
                 <li><span class="legend__swatch coverage__part--state"></span>{state_label}<strong>{format_chf(state)}</strong>{need_share(state, p.required_monthly)}{pension_detail}</li>
-                <li><span class="legend__swatch coverage__part--own"></span>"aus eigenem Vermögen " <strong>{format_chf(own)}</strong>{need_share(own, p.required_monthly)}</li>
+                <li><span class="legend__swatch coverage__part--own"></span>{tr("aus eigenem Vermögen ", "from your own wealth ")} <strong>{format_chf(own)}</strong>{need_share(own, p.required_monthly)}</li>
                 {(!closed).then(|| view! {
-                    <li><span class="legend__swatch coverage__part--gap"></span>"Lücke " <strong>{format_chf(difference)}</strong></li>
+                    <li><span class="legend__swatch coverage__part--gap"></span>{tr("Lücke ", "Gap ")} <strong>{format_chf(difference)}</strong></li>
                 })}
             </ul>
             {bridge}
@@ -209,16 +228,17 @@ pub fn PensionBadge(#[prop(into)] summary: Signal<PlanSummary>) -> impl IntoView
         if p.required_monthly <= 0.0 {
             return view! {
                 <p class="pension-badge" role="status">
-                    <span>"Trag deinen Nettolohn ein, dann zeigt sich, ob die Vorsorge reicht."</span>
+                    <span>{tr("Trag deinen Nettolohn ein, dann zeigt sich, ob die Vorsorge reicht.", "Enter your net salary to see whether you will have enough for retirement.")}</span>
                 </p>
             }
             .into_any();
         }
-        let coverage = format!("{:.0}% des Bedarfs gedeckt", (p.coverage * 100.0).floor());
+        let coverage =
+            trf!("{:.0}% des Bedarfs gedeckt", "{:.0}% of what you need is covered", (p.coverage * 100.0).floor());
         let text = if p.gap_closed {
-            format!("Vorsorgelücke geschlossen · {coverage}")
+            trf!("Vorsorgelücke geschlossen · {coverage}", "Pension gap closed · {coverage}")
         } else {
-            format!("Lücke {} pro Monat · {coverage}", format_chf(-p.surplus_monthly))
+            trf!("Lücke {} pro Monat · {coverage}", "Gap {} per month · {coverage}", format_chf(-p.surplus_monthly))
         };
         view! {
             <p class=if p.gap_closed { "pension-badge pension-badge--good" } else { "pension-badge pension-badge--gap" } role="status">
@@ -246,36 +266,36 @@ fn kpi_figure(label: String, value: f64, detail: String) -> impl IntoView {
 pub fn KpiTiles(summary: PlanSummary, retirement_year: i32) -> impl IntoView {
     let PlanSummary { wealth, savings, pension, .. } = summary;
     view! {
-        <section class="kpis kpis--pairs" aria-label="Kennzahlen">
+        <section class="kpis kpis--pairs" aria-label=tr("Kennzahlen", "Key figures")>
             <article class="card kpi kpi--pair">
                 {kpi_figure(
-                    "Vermögen heute".to_owned(),
+                    tr("Vermögen heute", "Wealth today").to_owned(),
                     wealth.current,
-                    format!("davon {} frei verfügbar (ohne 3a)", format_percent(wealth.available_share)),
+                    trf!("davon {} frei verfügbar (ohne 3a)", "of which {} freely available (without 3a)", format_percent(wealth.available_share)),
                 )}
                 {kpi_figure(
-                    format!("Bei Pensionierung {retirement_year}"),
+                    trf!("Bei Pensionierung {retirement_year}", "At retirement {retirement_year}"),
                     wealth.at_retirement_real,
-                    format!("in heutiger Kaufkraft · nominal {}", format_chf(wealth.at_retirement_nominal)),
+                    trf!("in heutiger Kaufkraft · nominal {}", "in today's purchasing power · nominal {}", format_chf(wealth.at_retirement_nominal)),
                 )}
             </article>
             <article class="card kpi kpi--pair">
                 {kpi_figure(
-                    "Nettolohn pro Monat".to_owned(),
+                    tr("Nettolohn pro Monat", "Net salary per month").to_owned(),
                     savings.monthly_net_salary,
-                    format!("{} Monatslöhne · {} pro Jahr", savings.salary_payments, format_chf(savings.annual_net_salary)),
+                    trf!("{} Monatslöhne · {} pro Jahr", "{} monthly salaries · {} per year", savings.salary_payments, format_chf(savings.annual_net_salary)),
                 )}
                 {kpi_figure(
-                    format!("Rente pro Monat ab {retirement_year}"),
+                    trf!("Rente pro Monat ab {retirement_year}", "Pension per month from {retirement_year}"),
                     pension.total_monthly,
-                    format!("{} pro Jahr, in heutiger Kaufkraft", format_chf(pension.total_annual)),
+                    trf!("{} pro Jahr, in heutiger Kaufkraft", "{} per year, in today's purchasing power", format_chf(pension.total_annual)),
                 )}
             </article>
             <article class="card kpi">
                 {kpi_figure(
-                    "Sparrate pro Monat".to_owned(),
+                    tr("Sparrate pro Monat", "Savings per month").to_owned(),
                     savings.monthly,
-                    format!("{} pro Jahr · {} des Nettolohns", format_chf(savings.annual), format_percent(savings.rate)),
+                    trf!("{} pro Jahr · {} des Nettolohns", "{} per year · {} of net salary", format_chf(savings.annual), format_percent(savings.rate)),
                 )}
             </article>
         </section>
@@ -312,7 +332,7 @@ pub fn AssetsCard(active: RwSignal<usize>, table: impl Fn(usize) -> AnyView + 's
     view! {
         <section class="card">
             <div class="chart-head">
-                <h2>"Anlagen" <Info about="Anlagen">"Beträge in CHF. Darunter der Anteil am Total, wie im Balken."</Info></h2>
+                <h2>{tr("Anlagen", "Investments")} <Info about=tr("Anlagen", "Investments")>{tr("Beträge in CHF. Darunter der Anteil am Total, wie im Balken.", "Amounts in CHF. Below them the share of the total, as in the bar.")}</Info></h2>
                 <CaseName active />
             </div>
             <CaseSlides active slide=table />
@@ -323,8 +343,8 @@ pub fn AssetsCard(active: RwSignal<usize>, table: impl Fn(usize) -> AnyView + 's
 /// The assets in one line each. On a phone what is saved and the price move below the name.
 #[component]
 pub fn AssetSummaryTable(summary: PlanSummary, retirement_year: i32, assets: Vec<Asset>) -> impl IntoView {
-    let end_label = format!("Ende {}", retirement_year - 1);
-    let price_label = format!("Kurs {retirement_year}");
+    let end_label = trf!("Ende {}", "End of {}", retirement_year - 1);
+    let price_label = trf!("Kurs {retirement_year}", "Price {retirement_year}");
     let PlanSummary { wealth, savings, assets: rows, .. } = summary;
     let has_prices = rows.iter().any(|a| a.unit_price_at_retirement.is_some());
     let category_of = |id: &str| assets.iter().find(|a| a.id == id).map(|a| a.category.label()).unwrap_or_default();
@@ -334,7 +354,7 @@ pub fn AssetSummaryTable(summary: PlanSummary, retirement_year: i32, assets: Vec
     let bars = (wealth.current > 0.0).then(|| {
         view! {
             <div class="mixes">
-                {mix_bar("Heute".to_owned(), mix(|a| a.share_of_current_wealth))}
+                {mix_bar(tr("Heute", "Today").to_owned(), mix(|a| a.share_of_current_wealth))}
                 {mix_bar(end_label.clone(), mix(|a| a.share_at_retirement))}
             </div>
         }
@@ -345,9 +365,9 @@ pub fn AssetSummaryTable(summary: PlanSummary, retirement_year: i32, assets: Vec
                 <table class="table asset-table">
                     <thead>
                         <tr>
-                            <th>"Anlage"</th>
-                            <th class="num asset-table__wide">"Sparen / Monat"</th>
-                            <th class="num">"Heute"</th>
+                            <th>{tr("Anlage", "Investment")}</th>
+                            <th class="num asset-table__wide">{tr("Sparen / Monat", "Savings / month")}</th>
+                            <th class="num">{tr("Heute", "Today")}</th>
                             <th class="num">{end_label}</th>
                             {has_prices.then(|| view! { <th class="num asset-table__wide">{price_label.clone()}</th> })}
                         </tr>
@@ -365,13 +385,13 @@ pub fn AssetSummaryTable(summary: PlanSummary, retirement_year: i32, assets: Vec
                                             <span class="asset-name">
                                                 <span class="legend__swatch" style:background=color></span>
                                                 <span>
-                                                    {a.name.clone()}
+                                                    {shown_name(&a.name).to_owned()}
                                                     {(a.name != category).then(|| view! {
                                                         <span class="cell-detail asset-table__wide">{category}</span>
                                                     })}
                                                     {(monthly > 0.0).then(|| view! {
                                                         <span class="cell-detail asset-table__narrow">
-                                                            "+" {format_amount(monthly)} " / Monat"
+                                                            "+" {format_amount(monthly)} {tr(" / Monat", " / month")}
                                                         </span>
                                                     })}
                                                     {a.unit_price_at_retirement.map(|price| view! {
@@ -401,8 +421,8 @@ pub fn AssetSummaryTable(summary: PlanSummary, retirement_year: i32, assets: Vec
                     <tfoot>
                         <tr>
                             <td>
-                                "Total"
-                                <span class="cell-detail asset-table__narrow">"+" {format_amount(savings.monthly)} " / Monat"</span>
+                                {tr("Total", "Total")}
+                                <span class="cell-detail asset-table__narrow">"+" {format_amount(savings.monthly)} {tr(" / Monat", " / month")}</span>
                             </td>
                             <td class="num asset-table__wide">{format_amount(savings.monthly)}</td>
                             <td class="num">{format_amount(wealth.current)}</td>
@@ -464,14 +484,14 @@ pub fn ChecksPanel(
         let closing = year_over.map(|year| {
             view! {
                 <section class="card stack" role="status">
-                    <h2>"Das Jahr " {year} {if year == today().year { " endet heute" } else { " ist vorbei" }}</h2>
+                    <h2>{tr("Das Jahr ", "The year ")} {year} {if year == today().year { tr(" endet heute", " ends today") } else { tr(" ist vorbei", " is over") }}</h2>
                     <p class="muted">
-                        "Schliesse es ab: Du trägst die Stände am 31.12." {year} " ein, danach rechnet der Plan ab "
-                        {year + 1} " weiter. Hast du die Zahlen noch nicht, hat es Zeit."
+                        {tr("Schliesse es ab: Du trägst die Stände am 31.12.", "Close it: you enter the balances on 31.12.")} {year} {tr(" ein, danach rechnet der Plan ab ", ", and then the plan continues from ")}
+                        {year + 1} {tr(" weiter. Hast du die Zahlen noch nicht, hat es Zeit.", ". If you do not have the figures yet, it can wait.")}
                     </p>
                     <div>
                         <button type="button" class="button button--primary" on:click=move |_| on_close_year.run(())>
-                            "Jahr " {year} " abschliessen …"
+                            {tr("Jahr ", "Close the year ")} {year} {tr(" abschliessen …", " …")}
                         </button>
                     </div>
                 </section>
@@ -479,10 +499,10 @@ pub fn ChecksPanel(
         });
         let problems = (!issues.is_empty() || !failed.is_empty()).then(|| view! {
             <section class="card checks-notice" role="status">
-                <h2>"Bitte prüfen"</h2>
+                <h2>{tr("Bitte prüfen", "Please check")}</h2>
                 {(!issues.is_empty()).then(|| view! {
                     <p class="muted checks-notice__note">
-                        "Solange eine Eingabe ungültig ist, wird nichts gespeichert, und die Zahlen zeigen den letzten gültigen Stand."
+                        {tr("Solange eine Eingabe ungültig ist, wird nichts gespeichert, und die Zahlen zeigen den letzten gültigen Stand.", "As long as an entry is not valid, nothing is saved, and the figures show the last valid state.")}
                     </p>
                 })}
                 <ul class="checks">
@@ -533,14 +553,14 @@ pub fn AllFigures(
     let open = RwSignal::new(false);
     let content = StoredValue::new(content);
     view! {
-        <button type="button" class="button all-figures" on:click=move |_| open.set(true)>"Alle Zahlen"</button>
+        <button type="button" class="button all-figures" on:click=move |_| open.set(true)>{tr("Alle Zahlen", "All figures")}</button>
         <Show when=move || open.get()>
-            <Modal label="Alle Zahlen" on_close=move |()| open.set(false)>
+            <Modal label=tr("Alle Zahlen", "All figures") on_close=move |()| open.set(false)>
                 <div class="close-year figures stack">
-                    <h2>"Alle Zahlen"</h2>
+                    <h2>{tr("Alle Zahlen", "All figures")}</h2>
                     {content.with_value(ViewFn::run)}
                     <div class="modal__actions">
-                        <button type="button" class="button button--primary" on:click=move |_| open.set(false)>"Schliessen"</button>
+                        <button type="button" class="button button--primary" on:click=move |_| open.set(false)>{tr("Schliessen", "Close")}</button>
                     </div>
                 </div>
             </Modal>
@@ -560,19 +580,19 @@ pub fn ProjectionTable(
     let names = assets.clone();
     view! {
                 <p class="muted">
-    "Beträge in CHF, Vermögen jeweils Ende Jahr. Sparen und Rendite ergeben zusammen, wie stark es sich im Jahr verändert hat; "
-    "eine Rendite unter null ist ein Verlust. «Ziel» ist der Anteil am Vermögen bei der Pensionierung, den du auch ohne "
-    "weitere Einzahlungen erreichst. Im ersten Jahr fehlt das Vorjahr zum Vergleich."
+    {tr("Beträge in CHF, Vermögen jeweils Ende Jahr. Sparen und Rendite ergeben zusammen, wie stark es sich im Jahr verändert hat; ", "Amounts in CHF, wealth at the end of each year. Savings and return together show how much it changed during the year; ")}
+    {tr("eine Rendite unter null ist ein Verlust. «Ziel» ist der Anteil am Vermögen bei der Pensionierung, den du auch ohne ", "a return below zero is a loss. “Goal” is the share of the wealth at retirement that you reach even without ")}
+    {tr("weitere Einzahlungen erreichst. Im ersten Jahr fehlt das Vorjahr zum Vergleich.", "paying in any more. In the first year there is no previous year to compare with.")}
     </p>
                 <div class="table-scroll">
                     <table class="table projection-table">
                         <thead>
                             <tr>
-                                <th class="sticky-col">"Jahr"</th>
-                                <th class="num">"Vermögen"</th>
-                                <th class="num">"Sparen"</th>
-                                <th class="num">"Rendite"</th>
-                                <th class="num">"Ziel"</th>
+                                <th class="sticky-col">{tr("Jahr", "Year")}</th>
+                                <th class="num">{tr("Vermögen", "Wealth")}</th>
+                                <th class="num">{tr("Sparen", "Savings")}</th>
+                                <th class="num">{tr("Rendite", "Return")}</th>
+                                <th class="num">{tr("Ziel", "Goal")}</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -601,14 +621,14 @@ pub fn ProjectionTable(
                     </table>
                 </div>
                 {(!assets.is_empty()).then(|| view! {
-                <h3>"Pro Anlage"</h3>
-                <p class="muted">"Ohne den Notgroschen. Im Vermögen oben ist er enthalten."</p>
+                <h3>{tr("Pro Anlage", "Per investment")}</h3>
+                <p class="muted">{tr("Ohne den Notgroschen. Im Vermögen oben ist er enthalten.", "Without the emergency fund. It is included in the wealth above.")}</p>
                     <div class="table-scroll">
                         <table class="table projection-table">
                             <thead>
                                 <tr>
-                                    <th class="sticky-col">"Jahr"</th>
-                                    {names.into_iter().map(|a| view! { <th class="num">{a.name}</th> }).collect_view()}
+                                    <th class="sticky-col">{tr("Jahr", "Year")}</th>
+                                    {names.into_iter().map(|a| view! { <th class="num">{shown_name(&a.name).to_owned()}</th> }).collect_view()}
                                 </tr>
                             </thead>
                             <tbody>
@@ -653,13 +673,13 @@ fn summary_row(name: String, summary: &PerformanceSummary, expected: Option<f64>
             <td class="num">
                 <span class="strong">{format_rate(summary.average_rate)}</span>
                 {expected.map(|e| view! {
-                    <span class="cell-detail asset-table__narrow">"Annahme " {format_percent(e)}</span>
+                    <span class="cell-detail asset-table__narrow">{tr("Annahme ", "Assumed ")} {format_percent(e)}</span>
                 })}
             </td>
             <td class="num asset-table__wide">{expected.map(format_percent).unwrap_or_default()}</td>
             <td class="num" class:negative=summary.total_gain < 0.0>
                 {format_signed_amount(summary.total_gain)}
-                <span class="cell-detail asset-table__narrow">"eingezahlt " {format_amount(summary.total_contributions)}</span>
+                <span class="cell-detail asset-table__narrow">{tr("eingezahlt ", "paid in ")} {format_amount(summary.total_contributions)}</span>
             </td>
             <td class="num asset-table__wide">{format_amount(summary.total_contributions)}</td>
         </tr>
@@ -689,14 +709,15 @@ pub fn ReturnsView(performance: Performance) -> impl IntoView {
     let Performance { evaluated_years, running_year, assets, total } = performance;
     // Framed green or red by the gain over all years.
     let (gained, lost) = (total.total_gain > 0.0, total.total_gain < 0.0);
-    let year_label =
-        move |year: i32| if Some(year) == running_year { format!("{year} bisher") } else { year.to_string() };
+    let year_label = move |year: i32| {
+        if Some(year) == running_year { trf!("{year} bisher", "{year} so far") } else { year.to_string() }
+    };
     let body = if evaluated_years.is_empty() {
         view! {
             <p class="banner">
-                "Für die Rendite braucht es den Stand am Ende des letzten Jahres oder zwei aufeinanderfolgende Jahre in der Historie: "
-                "der Endstand des Vorjahres ist der Anfangsstand. Erfasse sie unten in der Historie "
-                "mit Stand und eingezahltem Betrag."
+                {tr("Für die Rendite braucht es den Stand am Ende des letzten Jahres oder zwei aufeinanderfolgende Jahre in der Historie: ", "To calculate the return, the app needs the balance at the end of last year or two years in a row in the history: ")}
+                {tr("der Endstand des Vorjahres ist der Anfangsstand. Erfasse sie unten in der Historie ", "the final balance of the previous year is the starting balance. Enter them in the history below, ")}
+                {tr("mit Stand und eingezahltem Betrag.", "with the balance and the amount paid in.")}
             </p>
         }
         .into_any()
@@ -725,41 +746,41 @@ pub fn ReturnsView(performance: Performance) -> impl IntoView {
                 let held = |r: &&YearResult| r.rate.is_some() || r.gain != 0.0;
                 let results = assets
                     .iter()
-                    .filter_map(|a| Some((a.name.clone(), a.summary.years.get(i).filter(held)?)))
+                    .filter_map(|a| Some((shown_name(&a.name).to_owned(), a.summary.years.get(i).filter(held)?)))
                     .collect();
                 year_block(year_label(*year), total.years.get(i), results)
             })
             .collect_view();
         view! {
-            <h3>"Pro Jahr"</h3>
+            <h3>{tr("Pro Jahr", "Per year")}</h3>
             <ul class="year-returns">{year_blocks}</ul>
             <div class="table-scroll returns-wide">
                 <table class="table returns-table">
                     <thead>
                         <tr>
-                            <th>"Jahr"</th>
-                            {assets.iter().map(|a| view! { <th class="num">{a.name.clone()}</th> }).collect_view()}
-                            <th class="num">"Total"</th>
+                            <th>{tr("Jahr", "Year")}</th>
+                            {assets.iter().map(|a| view! { <th class="num">{shown_name(&a.name).to_owned()}</th> }).collect_view()}
+                            <th class="num">{tr("Total", "Total")}</th>
                         </tr>
                     </thead>
                     <tbody>{year_rows}</tbody>
                 </table>
             </div>
-            <h3>"Zusammenfassung " {range}</h3>
+            <h3>{tr("Zusammenfassung ", "Summary ")} {range}</h3>
             <div class="table-scroll">
                 <table class="table asset-table">
                     <thead>
                         <tr>
-                            <th>"Anlage"</th>
-                            <th class="num">"Ø Rendite p.a."</th>
-                            <th class="num asset-table__wide">"Annahme"</th>
-                            <th class="num">"Gewinn"</th>
-                            <th class="num asset-table__wide">"Eingezahlt"</th>
+                            <th>{tr("Anlage", "Investment")}</th>
+                            <th class="num">{tr("Ø Rendite p.a.", "Ø return per year")}</th>
+                            <th class="num asset-table__wide">{tr("Annahme", "Assumed")}</th>
+                            <th class="num">{tr("Gewinn", "Gain")}</th>
+                            <th class="num asset-table__wide">{tr("Eingezahlt", "Paid in")}</th>
                         </tr>
                     </thead>
                     <tbody>
-                        {assets.iter().map(|a| summary_row(a.name.clone(), &a.summary, Some(a.expected_return))).collect_view()}
-                        {summary_row("Total".to_owned(), &total, None)}
+                        {assets.iter().map(|a| summary_row(shown_name(&a.name).to_owned(), &a.summary, Some(a.expected_return))).collect_view()}
+                        {summary_row(tr("Total", "Total").to_owned(), &total, None)}
                     </tbody>
                 </table>
             </div>
@@ -769,13 +790,13 @@ pub fn ReturnsView(performance: Performance) -> impl IntoView {
 
     view! {
         <section class="card" class:card--gain=gained class:card--loss=lost>
-            <h2>"Rendite" <Info about="Rendite">
-                "Erzielte Rendite aus der Historie, Beträge in CHF: Gewinn = Endstand − Anfangsstand − Einzahlungen, geteilt durch "
-                "Anfangsstand plus etwa die halben Einzahlungen (sie fliessen übers Jahr verteilt; mit Einzahlungstag genauer "
-                "gewichtet). Der Durchschnitt verkettet die "
-                "Jahresrenditen und ist damit unabhängig von der Höhe der Einzahlungen. Das laufende Jahr zählt mit den heutigen "
-                "Ständen aus «Plan» und den geplanten Sparraten bis jetzt (diesen Monat ab dem Einzahlungstag); in den Durchschnitt kommt es erst, wenn es "
-                "abgeschlossen ist. Der Rahmen ist grün bei Gewinn über alle Jahre und rot bei Verlust."
+            <h2>{tr("Rendite", "Return")} <Info about=tr("Rendite", "Return")>
+                {tr("Erzielte Rendite aus der Historie, Beträge in CHF: Gewinn = Endstand − Anfangsstand − Einzahlungen, geteilt durch ", "Actual return from the history, amounts in CHF: gain = final balance − starting balance − payments in, divided by ")}
+                {tr("Anfangsstand plus etwa die halben Einzahlungen (sie fliessen übers Jahr verteilt; mit Einzahlungstag genauer ", "the starting balance plus about half of the payments in (they are spread over the year; with a day of payment they are weighted more ")}
+                {tr("gewichtet). Der Durchschnitt verkettet die ", "exactly). The average links the ")}
+                {tr("Jahresrenditen und ist damit unabhängig von der Höhe der Einzahlungen. Das laufende Jahr zählt mit den heutigen ", "returns of the years, so it does not depend on how much you paid in. The current year counts with today's ")}
+                {tr("Ständen aus «Plan» und den geplanten Sparraten bis jetzt (diesen Monat ab dem Einzahlungstag); in den Durchschnitt kommt es erst, wenn es ", "balances from “Plan” and the planned savings so far (this month from the day of payment on); it only becomes part of the average once it ")}
+                {tr("abgeschlossen ist. Der Rahmen ist grün bei Gewinn über alle Jahre und rot bei Verlust.", "is closed. The frame is green for a gain over all years and red for a loss.")}
             </Info></h2>
             {body}
         </section>

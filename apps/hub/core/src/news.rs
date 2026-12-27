@@ -21,6 +21,15 @@ pub fn news() -> Vec<News> {
     let mut news = vec![
         News {
             date: "2026-12-27",
+            app: "Finanzen",
+            title: tr("Finanzen auf Englisch", "Finances in English"),
+            text: tr(
+                "Auch Finanzen gibt es jetzt auf Deutsch und Englisch. Begriffe wie AHV und PK bleiben und sind kurz erklärt.",
+                "Finances is now available in German and English, too. Terms such as AHV and PK stay and are briefly explained.",
+            ),
+        },
+        News {
+            date: "2026-12-27",
             app: "Home und Budget",
             title: tr("Jetzt auch auf Englisch", "Now also in English"),
             text: tr(

@@ -16,7 +16,11 @@ pub(crate) fn start_language(app: &SpaceApp) {
     let wanted = chosen.unwrap_or_else(|| Lang::of_browser(&window().navigator().language().unwrap_or_default()));
     set_lang(if app.english.is_some() { wanted } else { Lang::German });
     // For screen readers and hyphenation, and for the note about a new version (update.js).
-    if let Some(root) = window().document().and_then(|d| d.document_element()) {
+    let Some(document) = window().document() else { return };
+    if lang() == Lang::English && document.title() == app.title {
+        document.set_title(app.title());
+    }
+    if let Some(root) = document.document_element() {
         let _ = root.set_attribute("lang", if lang() == Lang::German { "de-CH" } else { "en" });
     }
 }

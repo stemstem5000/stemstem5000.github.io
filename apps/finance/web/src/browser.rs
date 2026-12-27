@@ -77,7 +77,8 @@ thread_local! {
     static SIGNED_AMOUNT: Function = Intl::NumberFormat::new(&locales(), &options(&[
         ("maximumFractionDigits", 0.into()), ("signDisplay", "exceptZero".into()),
     ])).format();
-    static COMPACT: Function = Intl::NumberFormat::new(&locales(), &options(&[
+    // «Mio.» or “M”; the numbers themselves are Swiss in both languages.
+    static COMPACT: Function = Intl::NumberFormat::new(&Array::of1(&spaces_core::lang::tr("de-CH", "en-CH").into()), &options(&[
         ("notation", "compact".into()), ("maximumFractionDigits", 1.into()),
     ])).format();
     static PERCENT: Function = Intl::NumberFormat::new(&locales(), &options(&[

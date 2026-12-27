@@ -25,7 +25,8 @@ pub mod yearly_limits;
 pub use checks::{CheckKind, CheckResult, run_checks, run_drawdown_checks};
 pub use drawdown::{Drawdown, DrawdownRow, OLDEST_AGE, Trend, YearFlows, draw_down, need_monthly, withdrawal_monthly};
 pub use emergency_fund::{
-    EMERGENCY_FUND_ID, EMERGENCY_FUND_NAME, emergency_fund_id, emergency_fund_return, is_blank, with_emergency_fund,
+    EMERGENCY_FUND_ID, EMERGENCY_FUND_NAME, emergency_fund_id, emergency_fund_return, is_blank, shown_name,
+    with_emergency_fund,
 };
 pub use pensions::Pensions;
 pub use plan::*;
@@ -89,7 +90,7 @@ fn evaluate_retired(plan: &FinancialPlan, drawdown: Drawdown, as_of: CalendarDat
 }
 
 use spaces_core::app::{DATA_REPO, OWNER};
-use spaces_core::{SpaceApp, Words};
+use spaces_core::{English, SpaceApp, Words};
 
 /// How this app keeps its shared spaces (crate spaces).
 pub const SPACE_APP: SpaceApp = SpaceApp {
@@ -109,7 +110,19 @@ pub const SPACE_APP: SpaceApp = SpaceApp {
         a_new_space: "einen neuen Finanzplan",
         a_space: "einem Finanzplan",
     },
-    english: None,
+    english: Some(English {
+        title: "Finances",
+        words: Words {
+            space: "financial plan",
+            spaces: "financial plans",
+            of_space: "of the financial plan",
+            content: "the financial plan",
+            example: "Anna",
+            this_space: "This financial plan",
+            a_new_space: "a new financial plan",
+            a_space: "a financial plan",
+        },
+    }),
 };
 
 /// A plan is about one person: their username as a name, «anna» as «Anna».
