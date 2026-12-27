@@ -311,7 +311,7 @@ fn Home() -> impl IntoView {
             </nav>
             // Until they are translated, too.
             {(lang() == Lang::English).then(|| view! {
-                <p class="muted apps-note">"Finances, Cooking, Baking and Shopping are still in German. English will follow."</p>
+                <p class="apps-note">"Finances, Cooking, Baking and Shopping are still in German. English will follow."</p>
             })}
             <nav class="more" aria-label=tr("Neuigkeiten, Feedback und Infos", "News, feedback and information")>
                 <a class="more__item" href=news::HASH>

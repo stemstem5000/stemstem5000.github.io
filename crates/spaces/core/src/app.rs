@@ -64,9 +64,13 @@ impl SpaceApp {
         self.english.as_ref().filter(|_| lang() == Lang::English)
     }
 
-    /// Its name in the current language.
+    /// Its name in the current language, as in the menu; also for an app that is not
+    /// translated itself, when another one names it.
     pub fn title(&self) -> &'static str {
-        self.in_english().map_or(self.title, |e| e.title)
+        match self.in_english() {
+            Some(english) => english.title,
+            None => ALL_APPS.iter().find(|a| a.title == self.title).map_or(self.title, |a| a.title()),
+        }
     }
 
     pub fn words(&self) -> Words {

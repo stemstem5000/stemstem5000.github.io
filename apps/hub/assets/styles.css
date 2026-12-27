@@ -377,3 +377,6 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 .access-form { align-self: stretch; }
 .access-form input { width: 100%; }
 .access-form textarea { width: 100%; font: inherit; color: var(--text-primary); background: var(--page); border: 1px solid var(--axis, var(--border)); border-radius: 8px; padding: 6px 8px; resize: vertical; }
+
+/* Which apps are not in English yet. */
+.apps-note { margin: 0; text-align: center; font-size: 0.85rem; color: var(--text-secondary); }
