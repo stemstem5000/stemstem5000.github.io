@@ -130,22 +130,10 @@ pub const TOPICS: &[Topic] = &[
         blocks: &[
             text(
                 "Online und Ende-zu-Ende verschlüsselt",
-                "Deine Daten liegen online bei GitHub, Ende-zu-Ende verschlüsselt: Dein Gerät verschlüsselt sie, bevor \
-                 sie es verlassen, und erst deine Geräte und die der Leute, mit denen du teilst, entschlüsseln sie \
-                 wieder. Dazwischen kann sie niemand lesen, auch GitHub und der Admin nicht.",
-            ),
-            text(
-                "Was andere sehen",
-                "In den Apps sehen andere nur, was du mit ihnen teilst. Rezepte, die du veröffentlichst, und Feedback, \
-                 das du nicht privat meldest, sehen alle mit einem Zugang, samt dem Namen dazu.",
-            ),
-            text(
-                "Wer Namen sieht",
-                "Wie deine Budgets, Pläne, Rezeptbücher und Listen heissen, sehen nur du und die Leute, mit denen du sie \
-                 teilst. Auch der Admin sieht die Namen nicht, nur dass es etwas gibt und welches Konto wann zuletzt \
-                 gespeichert hat. Veröffentlichst du ein Rezept, steht der Name des Rezeptbuchs oder Plans dabei. \
-                 Benutzernamen sind nicht verschlüsselt: Der Admin sieht sie in seinem Bereich, andere mit einem Zugang nur, \
-                 wenn sie damit direkt auf das Daten-Repository zugreifen. Wähl also einen Benutzernamen, der nichts verrät.",
+                "Deine Daten liegen online bei GitHub. Alles, was du in den Apps einträgst, ist verschlüsselt, ausser \
+                 Rezepte, die du veröffentlichst. Lesen können es nur du und die Leute, mit denen du teilst, auch GitHub \
+                 und der Admin nicht. Nicht verschlüsselt sind dein Benutzername, wann du etwas speicherst und Feedback, \
+                 das du nicht privat meldest.",
             ),
             text(
                 "Budget und Finanzen: auch nur auf deinem Gerät",
