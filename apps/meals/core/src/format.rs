@@ -1,7 +1,9 @@
 //! Dates and durations as the app shows them.
 
 use crate::dates::weekday_index;
-use crate::labels::WEEKDAY_SHORT;
+use crate::labels::weekday_short;
+use spaces_core::lang::tr;
+use spaces_core::trf;
 
 fn parts(date: &str) -> (String, u32, u32) {
     let number = |r: std::ops::Range<usize>| date.get(r).and_then(|t| t.parse::<u32>().ok()).unwrap_or(0);
@@ -11,7 +13,7 @@ fn parts(date: &str) -> (String, u32, u32) {
 /// «Fr 18.12.»
 pub fn format_day(date: &str) -> String {
     let (_, m, d) = parts(date);
-    format!("{} {d}.{m}.", WEEKDAY_SHORT[weekday_index(date)])
+    format!("{} {d}.{m}.", weekday_short(weekday_index(date)))
 }
 
 /// «18.12.2026»
@@ -28,10 +30,10 @@ fn round(value: f64) -> i64 {
 /// «heute», «vor 3 Tagen», «vor 5 Wochen»
 pub fn format_ago(days: i64) -> String {
     match days {
-        ..=0 => "heute".to_owned(),
-        1 => "gestern".to_owned(),
-        2..21 => format!("vor {days} Tagen"),
-        21..75 => format!("vor {} Wochen", round(days as f64 / 7.0)),
-        _ => format!("vor {} Monaten", round(days as f64 / 30.0)),
+        ..=0 => tr("heute", "today").to_owned(),
+        1 => tr("gestern", "yesterday").to_owned(),
+        2..21 => trf!("vor {days} Tagen", "{days} days ago"),
+        21..75 => trf!("vor {} Wochen", "{} weeks ago", round(days as f64 / 7.0)),
+        _ => trf!("vor {} Monaten", "{} months ago", round(days as f64 / 30.0)),
     }
 }

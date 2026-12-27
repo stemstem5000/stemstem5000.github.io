@@ -1,5 +1,7 @@
 //! Validation of user input. Every list passes through here before it is saved.
 
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use std::collections::HashSet;
 
 use serde::de::DeserializeOwned;
@@ -39,14 +41,14 @@ impl Issues {
         if trimmed.is_empty() {
             self.add(path, empty);
         } else if js_length(trimmed) > max {
-            self.add(path, format!("Höchstens {max} Zeichen"));
+            self.add(path, trf!("Höchstens {max} Zeichen", "At most {max} characters"));
         }
         trimmed.to_owned()
     }
 
     pub(crate) fn max_length(&mut self, path: String, value: &str, max: usize) {
         if js_length(value) > max {
-            self.add(path, format!("Höchstens {max} Zeichen"));
+            self.add(path, trf!("Höchstens {max} Zeichen", "At most {max} characters"));
         }
     }
 }
@@ -85,7 +87,10 @@ pub(crate) fn deserialize<T: DeserializeOwned>(value: Value, prefix: &str) -> Re
                 Segment::Unknown => None,
             })
             .collect();
-        ValidationIssue::new(join(prefix, &segments.join(".")), format!("Ungültiger Wert ({})", error.inner()))
+        ValidationIssue::new(
+            join(prefix, &segments.join(".")),
+            trf!("Ungültiger Wert ({})", "Invalid value ({})", error.inner()),
+        )
     })
 }
 
@@ -100,20 +105,20 @@ pub(crate) fn check_list(list: &ShoppingList, prefix: &str, issues: &mut Issues)
         ("shops", list.shops.len(), MAX_SHOPS),
     ] {
         if length > max {
-            issues.add(join(prefix, field), format!("Höchstens {max} Einträge"));
+            issues.add(join(prefix, field), trf!("Höchstens {max} Einträge", "At most {max} entries"));
         }
     }
     let mut ids = HashSet::new();
     for (i, item) in list.items.iter_mut().enumerate() {
         let path = |field: &str| join(prefix, &format!("items.{i}.{field}"));
-        item.id = issues.text(path("id"), &item.id, "ID fehlt", 64);
+        item.id = issues.text(path("id"), &item.id, tr("ID fehlt", "ID missing"), 64);
         if !ids.insert(item.id.clone()) {
-            issues.add(path("id"), format!("Doppelte ID \"{}\"", item.id));
+            issues.add(path("id"), trf!("Doppelte ID \"{}\"", "Duplicate ID \"{}\"", item.id));
         }
-        item.name = issues.text(path("name"), &item.name, "Name fehlt", MAX_NAME_LENGTH);
+        item.name = issues.text(path("name"), &item.name, tr("Name fehlt", "Name missing"), MAX_NAME_LENGTH);
         issues.max_length(path("unit"), &item.unit, MAX_UNIT_LENGTH);
         if item.amount.is_some_and(|a| !a.is_finite() || a <= 0.0) {
-            issues.add(path("amount"), "Menge ungültig");
+            issues.add(path("amount"), tr("Menge ungültig", "Invalid amount"));
         }
         issues.max_length(path("note"), &item.note, MAX_NOTE_LENGTH);
         if let Some(origin) = &item.origin {
@@ -124,7 +129,7 @@ pub(crate) fn check_list(list: &ShoppingList, prefix: &str, issues: &mut Issues)
     let mut keys = HashSet::new();
     for (i, article) in list.articles.iter_mut().enumerate() {
         let path = join(prefix, &format!("articles.{i}.name"));
-        article.name = issues.text(path, &article.name, "Name fehlt", MAX_NAME_LENGTH);
+        article.name = issues.text(path, &article.name, tr("Name fehlt", "Name missing"), MAX_NAME_LENGTH);
         // Only for reminders: what is wrong is left out, not an error.
         article.dates.retain(|d| is_iso_date(d));
         article.dates.sort();
@@ -140,20 +145,21 @@ pub(crate) fn check_list(list: &ShoppingList, prefix: &str, issues: &mut Issues)
     let mut ids = HashSet::new();
     for (i, department) in list.departments.iter_mut().enumerate() {
         let path = |field: &str| join(prefix, &format!("departments.{i}.{field}"));
-        department.id = issues.text(path("id"), &department.id, "ID fehlt", 64);
+        department.id = issues.text(path("id"), &department.id, tr("ID fehlt", "ID missing"), 64);
         if !ids.insert(department.id.clone()) {
-            issues.add(path("id"), format!("Doppelte ID \"{}\"", department.id));
+            issues.add(path("id"), trf!("Doppelte ID \"{}\"", "Duplicate ID \"{}\"", department.id));
         }
-        department.name = issues.text(path("name"), &department.name, "Name fehlt", MAX_NAME_LENGTH);
+        department.name =
+            issues.text(path("name"), &department.name, tr("Name fehlt", "Name missing"), MAX_NAME_LENGTH);
     }
     let mut shop_ids = HashSet::new();
     for (i, shop) in list.shops.iter_mut().enumerate() {
         let path = |field: &str| join(prefix, &format!("shops.{i}.{field}"));
-        shop.id = issues.text(path("id"), &shop.id, "ID fehlt", 64);
+        shop.id = issues.text(path("id"), &shop.id, tr("ID fehlt", "ID missing"), 64);
         if !shop_ids.insert(shop.id.clone()) {
-            issues.add(path("id"), format!("Doppelte ID \"{}\"", shop.id));
+            issues.add(path("id"), trf!("Doppelte ID \"{}\"", "Duplicate ID \"{}\"", shop.id));
         }
-        shop.name = issues.text(path("name"), &shop.name, "Name fehlt", MAX_NAME_LENGTH);
+        shop.name = issues.text(path("name"), &shop.name, tr("Name fehlt", "Name missing"), MAX_NAME_LENGTH);
         // Somebody may have removed a department meanwhile.
         let mut seen = HashSet::new();
         shop.order.retain(|id| ids.contains(id) && seen.insert(id.clone()));
@@ -163,7 +169,10 @@ pub(crate) fn check_list(list: &ShoppingList, prefix: &str, issues: &mut Issues)
         article.shop = article.shop.take().filter(|id| shop_ids.contains(id));
     }
     if !ids.contains(OTHER) {
-        issues.add(join(prefix, "departments"), "Die Abteilung für alles Übrige fehlt");
+        issues.add(
+            join(prefix, "departments"),
+            tr("Die Abteilung für alles Übrige fehlt", "The department for everything else is missing"),
+        );
     }
     list
 }

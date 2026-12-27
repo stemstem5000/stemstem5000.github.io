@@ -8,6 +8,8 @@ use mahlzeiten_core::recipe_text::{
     IngredientKind, PreparationBlock, TextPart, ingredient_lines, linked_text, preparation_blocks,
 };
 use mahlzeiten_core::{CATEGORIES, Category, Meal, MealPlan, MealStatus};
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use wasm_bindgen::JsCast;
 
 pub use recipe_web::page_photos::CloseButton;
@@ -17,11 +19,12 @@ use recipe_web::photos::{PhotoContext, PhotoState, photo_state};
 /// «zuletzt vor 3 Tagen · geplant Fr 18.12.»
 pub fn status_text(status: Option<&MealStatus>) -> String {
     let Some(status) = status else { return String::new() };
-    let mut parts = vec![
-        status.days_since.map_or_else(|| "noch nie gegessen".to_owned(), |d| format!("zuletzt {}", format_ago(d))),
-    ];
+    let mut parts = vec![status.days_since.map_or_else(
+        || tr("noch nie gegessen", "never eaten yet").to_owned(),
+        |d| trf!("zuletzt {}", "last {}", format_ago(d)),
+    )];
     if let Some(next) = &status.next_planned {
-        parts.push(format!("geplant {}", format_day(next)));
+        parts.push(trf!("geplant {}", "planned {}", format_day(next)));
     }
     parts.join(" · ")
 }
@@ -34,9 +37,9 @@ pub fn is_due(status: Option<&MealStatus>) -> bool {
 pub fn slot_names(plan: &MealPlan, meal: &Meal) -> String {
     let slots = plan.settings.slots.iter();
     let names: Vec<&str> = if meal.slot_ids.is_empty() {
-        slots.map(|s| s.name.as_str()).collect()
+        slots.map(|s| s.shown_name()).collect()
     } else {
-        slots.filter(|s| meal.slot_ids.contains(&s.id)).map(|s| s.name.as_str()).collect()
+        slots.filter(|s| meal.slot_ids.contains(&s.id)).map(|s| s.shown_name()).collect()
     };
     names.join(", ")
 }
@@ -60,8 +63,8 @@ pub fn CategoryChips(used: Memo<Vec<Category>>, filter: RwSignal<Option<Category
             CATEGORIES.into_iter().filter(|c| used.contains(c) || filter.get() == Some(*c)).collect();
         (shown.len() > 1 || filter.get().is_some()).then(|| {
             view! {
-                <div class="chips" role="group" aria-label="Kategorie">
-                    {chip(None, "Alle".to_owned())}
+                <div class="chips" role="group" aria-label=tr("Kategorie", "Category")>
+                    {chip(None, tr("Alle", "All").to_owned())}
                     {shown.into_iter().map(|c| chip(Some(c), format!("{} {}", c.emoji(), c.label()))).collect_view()}
                 </div>
             }
@@ -73,9 +76,9 @@ pub fn CategoryChips(used: Memo<Vec<Category>>, filter: RwSignal<Option<Category
 pub fn nothing_found(query: &str) -> String {
     let query = query.trim();
     if query.is_empty() {
-        "Kein Rezept in dieser Auswahl.".to_owned()
+        tr("Kein Rezept in dieser Auswahl.", "No recipe in this selection.").to_owned()
     } else {
-        format!("Kein Rezept passt zu «{query}».")
+        trf!("Kein Rezept passt zu «{query}».", "No recipe matches “{query}”.")
     }
 }
 
@@ -169,7 +172,11 @@ pub fn MealPhoto(
 
 /// The start of the recipe for a card; if it only exists as photos, a hint at them.
 pub fn excerpt_or_photos(excerpt: String, has_photos: bool) -> String {
-    if excerpt.is_empty() && has_photos { "📷 Rezept als Foto".to_owned() } else { excerpt }
+    if excerpt.is_empty() && has_photos {
+        tr("📷 Rezept als Foto", "📷 Recipe as photo").to_owned()
+    } else {
+        excerpt
+    }
 }
 
 /// Plain text with web addresses as links; nothing else is interpreted.
@@ -236,18 +243,18 @@ pub fn RecipeView(
             .collect_view();
         view! {
             <section class="recipe-section">
-                <h3>"Zutaten"</h3>
+                <h3>{tr("Zutaten", "Ingredients")}</h3>
                 {has_ingredients.then(|| view! { <ul class="ingredients">{items}</ul> })}
-                <PagePhotos ids=ingredient_photos label="Zutaten" />
+                <PagePhotos ids=ingredient_photos label=tr("Zutaten", "Ingredients") />
             </section>
         }
     });
     let preparation = (has_recipe || !recipe_photos.is_empty()).then(|| {
         view! {
             <section class="recipe-section">
-                <h3>"Zubereitung"</h3>
+                <h3>{tr("Zubereitung", "Preparation")}</h3>
                 {has_recipe.then(|| view! { <div class="recipe">{preparation_view(&recipe)}</div> })}
-                <PagePhotos ids=recipe_photos label="Zubereitung" />
+                <PagePhotos ids=recipe_photos label=tr("Zubereitung", "Preparation") />
             </section>
         }
     });
@@ -257,7 +264,13 @@ pub fn RecipeView(
 /// The star that makes a recipe a favourite.
 #[component]
 pub fn FavoriteButton(#[prop(into)] on: Signal<bool>, #[prop(into)] on_toggle: Callback<()>) -> impl IntoView {
-    let label = move || if on.get() { "Aus den Favoriten entfernen" } else { "Zu den Favoriten" };
+    let label = move || {
+        if on.get() {
+            tr("Aus den Favoriten entfernen", "Remove from favourites")
+        } else {
+            tr("Zu den Favoriten", "Add to favourites")
+        }
+    };
     // Pops only when tapped, not when a favourite is shown.
     let tapped = RwSignal::new(false);
     view! {

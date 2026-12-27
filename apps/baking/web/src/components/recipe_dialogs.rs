@@ -6,6 +6,8 @@ use backen_core::{CATEGORIES, Category, Recipe, parse_tags, remove_recipe, updat
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use recipes::shopping_link::ToShopping;
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use spaces_web::components::date_field::SwissDateInput;
 use spaces_web::components::handover::use_handover;
 use take_over::send::ToListButton;
@@ -56,7 +58,10 @@ pub fn RecipeDetail(
         recipe.get().map(|r| {
             let note = (!r.note.trim().is_empty())
                 .then(|| view! { <p class="recipe-note"><LinkedText text=r.note.clone() /></p> });
-            let empty = "Noch kein Rezept. Unter «Bearbeiten» kannst du Zutaten und Zubereitung erfassen.";
+            let empty = tr(
+                "Noch kein Rezept. Unter «Bearbeiten» kannst du Zutaten und Zubereitung erfassen.",
+                "No recipe yet. Under “Edit” you can enter ingredients and preparation.",
+            );
             view! { <RecipeView ingredients=r.ingredients.clone() recipe=r.recipe.clone()
             ingredient_photos=r.ingredient_photos.clone() recipe_photos=r.recipe_photos.clone() empty /> {note} }
         })
@@ -71,7 +76,7 @@ pub fn RecipeDetail(
             has_ingredients.get().then(|| {
                 let (space, id) = (handover.space_id.get_value(), id.clone());
                 let what = ToShopping::Recipe { app: "baking".into(), space, id };
-                view! { <ToListButton what handover label="Auf die Einkaufsliste" /> }
+                view! { <ToListButton what handover label=tr("Auf die Einkaufsliste", "To the shopping list") /> }
             })
         }
     };
@@ -90,7 +95,7 @@ pub fn RecipeDetail(
     view! {
         <Modal label on_close>
             <RecipePhoto of=photo class="meal-detail__photo" />
-            <CloseButton label="Schliessen" on_close />
+            <CloseButton label=tr("Schliessen", "Close") on_close />
             <div class="meal-detail">
                 <div class="meal-detail__head">
                     <h2>{name}</h2>
@@ -99,7 +104,7 @@ pub fn RecipeDetail(
                 <p class="meal-detail__meta">{meta}</p>
                 <p class="meal-detail__status">{status_line}</p>
                 <div class="button-row">
-                    <button type="button" class="button button--primary" on:click=move |_| on_edit.run(())>"Bearbeiten"</button>
+                    <button type="button" class="button button--primary" on:click=move |_| on_edit.run(())>{tr("Bearbeiten", "Edit")}</button>
                     {to_list}
                 </div>
                 {body}
@@ -107,7 +112,7 @@ pub fn RecipeDetail(
                 <PublishPanel recipe />
                 <div class="modal__actions">
                     <button type="button" class="button" disabled=baked_today on:click=baked>
-                        {move || if baked_today() { "Heute gebacken ✓" } else { "Heute gebacken" }}
+                        {move || if baked_today() { tr("Heute gebacken ✓", "Baked today ✓") } else { tr("Heute gebacken", "Baked today") }}
                     </button>
                 </div>
             </div>
@@ -122,8 +127,8 @@ fn TagsField(id: String, initial: Vec<String>) -> impl IntoView {
     let text = RwSignal::new(initial.join(", "));
     view! {
         <label class="field">
-            <span class="field__label">"Stichworte (mit Komma getrennt)"</span>
-            <input placeholder="z. B. Weihnachten, glutenfrei" prop:value=move || text.get()
+            <span class="field__label">{tr("Stichworte (mit Komma getrennt)", "Tags (separated by commas)")}</span>
+            <input placeholder=tr("z. B. Weihnachten, glutenfrei", "e.g. Christmas, gluten-free") prop:value=move || text.get()
                 on:input=move |ev| text.set(event_target_value(&ev))
                 on:blur=move |_| {
                     let tags = parse_tags(&text.get_untracked());
@@ -174,19 +179,19 @@ fn PhotoField(id: String, recipe: Memo<Option<Recipe>>) -> impl IntoView {
     let photo = Signal::derive(move || recipe.get());
     view! {
         <div class="field field--wide photo-field">
-            <span class="field__label">"Foto"</span>
+            <span class="field__label">{tr("Foto", "Photo")}</span>
             <div class="photo-field__row">
                 <RecipePhoto of=photo class="photo-field__preview" />
                 <div class="button-row">
                     <label class="button" class:button--disabled=move || busy.get()>
-                        {move || if busy.get() { "Wird gespeichert …" } else if has_photo() { "Anderes Foto …" } else { "Foto wählen …" }}
+                        {move || if busy.get() { tr("Wird gespeichert …", "Saving …") } else if has_photo() { tr("Anderes Foto …", "Another photo …") } else { tr("Foto wählen …", "Choose photo …") }}
                         <input type="file" accept="image/*" class="visually-hidden" disabled=move || busy.get() on:change=choose />
                     </label>
                     <Show when=move || has_photo() && !busy.get()>
                         <button type="button" class="button button--ghost" on:click={
                             let set_photo = set_photo.clone();
                             move |_| set_photo(None)
-                        }>"Foto entfernen"</button>
+                        }>{tr("Foto entfernen", "Remove photo")}</button>
                     </Show>
                 </div>
             </div>
@@ -228,9 +233,10 @@ pub fn RecipeEditor(
         let id = id.clone();
         move |_| {
             let Some(r) = recipe.get_untracked() else { return };
-            let mut message = format!("«{}» entfernen?", r.name.trim());
+            let mut message = trf!("«{}» entfernen?", "Remove “{}”?", r.name.trim());
             if r.published.is_some() {
-                message.push_str(" Es wird auch nicht mehr veröffentlicht.");
+                message
+                    .push_str(tr(" Es wird auch nicht mehr veröffentlicht.", " It will also no longer be published."));
             }
             if !confirm(&message) {
                 return;
@@ -241,7 +247,10 @@ pub fn RecipeEditor(
                     && let Some(api) = api
                     && let Err(error) = api.withdraw(r.clone()).await
                 {
-                    alert(&format!("Das Rezept konnte nicht zurückgezogen werden, es bleibt deshalb: {error}"));
+                    alert(&trf!(
+                        "Das Rezept konnte nicht zurückgezogen werden, es bleibt deshalb: {error}",
+                        "The recipe could not be withdrawn, so it stays: {error}"
+                    ));
                     return;
                 }
                 on_removed.run(());
@@ -316,7 +325,7 @@ pub fn RecipeEditor(
     let own_fields = (!imported).then(|| {
         view! {
                 <label class="field field--wide" class:field--invalid=move || name_error().is_some()>
-                    <span class="field__label">"Name"</span>
+                    <span class="field__label">{tr("Name", "Name")}</span>
                     <input maxlength="100" prop:value=text(|r| r.name.clone())
                         aria-invalid=move || name_error().is_some().to_string()
                         on:input=move |ev| { let v = event_target_value(&ev); up_name(Box::new(move |r| r.name = v)); } />
@@ -325,22 +334,22 @@ pub fn RecipeEditor(
                 <PhotoField id=id.clone() recipe />
 
                 <label class="field">
-                    <span class="field__label">"Kategorie"</span>
+                    <span class="field__label">{tr("Kategorie", "Category")}</span>
                     <select on:change=move |ev| {
                         if let Some(c) = Category::from_key(&event_target_value(&ev)) { up_category(Box::new(move |r| r.category = c)); }
                     }>{category_options}</select>
                 </label>
                 <TagsField id=id.clone() initial=initial.tags.clone() />
 
-                {text_field("Menge / Form", "yields", "z. B. Springform Ø 26 cm, ca. 40 Stück", |r| r.yields.clone(), |r, v| r.yields = v)}
-                {text_field("Backen", "oven", "z. B. 180 °C Umluft, 35–40 Min.", |r| r.oven.clone(), |r, v| r.oven = v)}
+                {text_field(tr("Menge / Form", "Amount / tin"), "yields", tr("z. B. Springform Ø 26 cm, ca. 40 Stück", "e.g. springform tin Ø 26 cm, about 40 pieces"), |r| r.yields.clone(), |r, v| r.yields = v)}
+                {text_field(tr("Backen", "Baking"), "oven", tr("z. B. 180 °C Umluft, 35–40 Min.", "e.g. 180 °C fan, 35–40 min"), |r| r.oven.clone(), |r, v| r.oven = v)}
 
                 <div class="recipe-field">
-                {area("Zutaten (eine pro Zeile)", "ingredients", "250 g Butter\n200 g Zucker\n4 Eier\n\nFür die Glasur:\n…",
+                {area(tr("Zutaten (eine pro Zeile)", "Ingredients (one per line)"), "ingredients", tr("250 g Butter\n200 g Zucker\n4 Eier\n\nFür die Glasur:\n…", "250 g butter\n200 g sugar\n4 eggs\n\nFor the icing:\n…"),
                     (MAX_INGREDIENTS_LENGTH, 12), |r| r.ingredients.clone(), |r, v| r.ingredients = v)}
                 <PagePhotosField photos=photos(|r| r.ingredient_photos.clone()) on_change=set_ingredient_photos /></div>
                 <div class="recipe-field">
-                {area("Zubereitung", "recipe", "Teig:\n1. …\n2. …", (MAX_RECIPE_LENGTH, 12), |r| r.recipe.clone(), |r, v| r.recipe = v)}
+                {area(tr("Zubereitung", "Preparation"), "recipe", tr("Teig:\n1. …\n2. …", "Dough:\n1. …\n2. …"), (MAX_RECIPE_LENGTH, 12), |r| r.recipe.clone(), |r, v| r.recipe = v)}
                 <PagePhotosField photos=photos(|r| r.recipe_photos.clone()) on_change=set_recipe_photos /></div>
         }
     });
@@ -349,28 +358,28 @@ pub fn RecipeEditor(
     let set_last_day = move |day: Option<String>| up_last(Box::new(move |r| r.last_baked = day));
 
     view! {
-        <Modal label=format!("{} bearbeiten", initial.name) on_close=on_done>
-            <CloseButton label="Fertig" plain=true on_close=on_done />
+        <Modal label=trf!("{} bearbeiten", "Edit {}", initial.name) on_close=on_done>
+            <CloseButton label=tr("Fertig", "Done") plain=true on_close=on_done />
             <div class="meal-detail meal-editor">
                 <div class="meal-detail__head">
-                    <h2>{if imported { format!("{}: eure Angaben", initial.name) } else { "Rezept bearbeiten".to_owned() }}</h2>
+                    <h2>{if imported { trf!("{}: eure Angaben", "{}: your details", initial.name) } else { tr("Rezept bearbeiten", "Edit recipe").to_owned() }}</h2>
                 </div>
 
                 {imported.then(|| view! { <div class="field--wide"><SourceNote recipe /></div> })}
                 {own_fields}
 
                 <div class="field--wide">
-                    {note_area("Notiz (z. B. Link zum Originalrezept, Tipps)", "note", "", (MAX_NOTE_LENGTH, 3), |r| r.note.clone(), |r, v| r.note = v)}
+                    {note_area(tr("Notiz (z. B. Link zum Originalrezept, Tipps)", "Note (e.g. link to the original recipe, tips)"), "note", "", (MAX_NOTE_LENGTH, 3), |r| r.note.clone(), |r, v| r.note = v)}
                 </div>
 
                 <label class="field">
-                    <span class="field__label">"Zuletzt gebacken"</span>
+                    <span class="field__label">{tr("Zuletzt gebacken", "Last baked")}</span>
                     <SwissDateInput value=last_day on_change=set_last_day />
                 </label>
 
                 <div class="modal__actions field--wide">
-                    <button type="button" class="button button--primary" on:click=move |_| on_done.run(())>"Fertig"</button>
-                    <button type="button" class="button button--ghost button--danger" on:click=remove>"Rezept entfernen"</button>
+                    <button type="button" class="button button--primary" on:click=move |_| on_done.run(())>{tr("Fertig", "Done")}</button>
+                    <button type="button" class="button button--ghost button--danger" on:click=remove>{tr("Rezept entfernen", "Remove recipe")}</button>
                 </div>
             </div>
         </Modal>

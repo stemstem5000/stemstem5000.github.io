@@ -23,7 +23,7 @@ pub use spaces_core::dates::{self, IsoDate};
 pub use validation::{ValidationIssue, ValidationResult, validate_book, validate_book_value};
 
 use spaces_core::app::{DATA_REPO, OWNER};
-use spaces_core::{SpaceApp, Words};
+use spaces_core::{English, SpaceApp, Words};
 
 /// How this app keeps its shared spaces (crate spaces).
 pub const SPACE_APP: SpaceApp = SpaceApp {
@@ -43,5 +43,17 @@ pub const SPACE_APP: SpaceApp = SpaceApp {
         a_new_space: "ein neues Rezeptbuch",
         a_space: "einem Rezeptbuch",
     },
-    english: None,
+    english: Some(English {
+        title: "Baking",
+        words: Words {
+            space: "recipe book",
+            spaces: "recipe books",
+            of_space: "of the recipe book",
+            content: "the recipes",
+            example: "Family recipes",
+            this_space: "This recipe book",
+            a_new_space: "a new recipe book",
+            a_space: "a recipe book",
+        },
+    }),
 };

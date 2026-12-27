@@ -2,6 +2,8 @@
 //! inputs and the recipes. The mode adds its status bar and the content of the
 //! tab «Versionen» of a file. No plan: baking is not every day.
 
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use std::time::Duration;
 
 use backen_core::storage::document::export_book;
@@ -24,7 +26,9 @@ enum Tab {
     Versions,
 }
 
-const TABS: [(Tab, &str); 1] = [(Tab::Recipes, "Rezepte")];
+fn tabs() -> [(Tab, &'static str); 1] {
+    [(Tab::Recipes, tr("Rezepte", "Recipes"))]
+}
 
 /// Turns «recipes.3.name» into «Rezepte › Zopf › Name» so issues can be found.
 fn describe_issue(book: &RecipeBook, issue: &ValidationIssue) -> String {
@@ -38,9 +42,10 @@ fn describe_issue(book: &RecipeBook, issue: &ValidationIssue) -> String {
                 .get(position)
                 .map(|r| r.name.clone())
                 .filter(|n| !n.trim().is_empty())
-                .unwrap_or_else(|| format!("Rezept {}", position + 1));
-            let field = field.map(|f| format!(" › {}", if f == "name" { "Name" } else { f })).unwrap_or_default();
-            format!("Rezepte › {name}{field}: {}", issue.message)
+                .unwrap_or_else(|| trf!("Rezept {}", "Recipe {}", position + 1));
+            let field =
+                field.map(|f| format!(" › {}", if f == "name" { tr("Name", "Name") } else { f })).unwrap_or_default();
+            trf!("Rezepte › {name}{field}: {}", "Recipes › {name}{field}: {}", issue.message)
         }
         _ => issue.message.clone(),
     }
@@ -107,7 +112,8 @@ pub fn BookEditor(
     provide_context(ctx);
     provide_context::<PhotoContext>(StoredValue::new_local(photos));
     let tab = RwSignal::new(Tab::Recipes);
-    let tabs: Vec<_> = TABS.into_iter().chain(versions.is_some().then_some((Tab::Versions, "Versionen"))).collect();
+    let tabs: Vec<_> =
+        tabs().into_iter().chain(versions.is_some().then_some((Tab::Versions, tr("Versionen", "Versions")))).collect();
     let issues = move || ctx.issues();
 
     // The marker slides to the chosen tab; a new tab fades in.
@@ -125,7 +131,7 @@ pub fn BookEditor(
                     {if switcher {
                         view! { <AppMenu on_start=on_close /> }.into_any()
                     } else {
-                        view! { <AppMenu title on_start=on_close start_label="Schliessen, zur Startseite" spaces=false /> }.into_any()
+                        view! { <AppMenu title on_start=on_close start_label=tr("Schliessen, zur Startseite", "Close, to the start page") spaces=false /> }.into_any()
                     }}
                     {match status {
                         Some(status) => view! { <span class="header__status">{status.run()}</span> }.into_any(),

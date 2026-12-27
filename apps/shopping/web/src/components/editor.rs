@@ -5,6 +5,8 @@
 use einkaufen_core::storage::document::export_list;
 use einkaufen_core::{ShoppingList, ValidationIssue};
 use leptos::prelude::*;
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use spaces_web::components::app_menu::AppMenu;
 use spaces_web::components::start::AccountLink;
 use spaces_web::tabs::{slide_marker, tab_face};
@@ -22,7 +24,9 @@ enum Tab {
     Versions,
 }
 
-const TABS: [(Tab, &str); 2] = [(Tab::List, "Liste"), (Tab::Departments, "Läden")];
+fn tabs() -> [(Tab, &'static str); 2] {
+    [(Tab::List, tr("Liste", "List")), (Tab::Departments, tr("Läden", "Shops"))]
+}
 
 /// Turns «departments.3.name» into «Läden › 4. Abteilung» so issues can be found.
 fn describe_issue(issue: &ValidationIssue) -> String {
@@ -30,9 +34,11 @@ fn describe_issue(issue: &ValidationIssue) -> String {
     let (section, index) = (parts.next(), parts.next());
     let position: usize = index.and_then(|i| i.parse().ok()).unwrap_or(0);
     match section {
-        Some("departments") => format!("Läden › {}. Abteilung: {}", position + 1, issue.message),
-        Some("shops") => format!("Läden › {}. Laden: {}", position + 1, issue.message),
-        Some("items") => format!("Liste › {}. Artikel: {}", position + 1, issue.message),
+        Some("departments") => {
+            trf!("Läden › {}. Abteilung: {}", "Shops › department {}: {}", position + 1, issue.message)
+        }
+        Some("shops") => trf!("Läden › {}. Laden: {}", "Shops › shop {}: {}", position + 1, issue.message),
+        Some("items") => trf!("Liste › {}. Artikel: {}", "List › item {}: {}", position + 1, issue.message),
         _ => issue.message.clone(),
     }
 }
@@ -74,7 +80,8 @@ pub fn ListEditor(
 ) -> impl IntoView {
     provide_context(ctx);
     let tab = RwSignal::new(Tab::List);
-    let tabs: Vec<_> = TABS.into_iter().chain(versions.is_some().then_some((Tab::Versions, "Versionen"))).collect();
+    let tabs: Vec<_> =
+        tabs().into_iter().chain(versions.is_some().then_some((Tab::Versions, tr("Versionen", "Versions")))).collect();
     let issues = move || ctx.issues();
 
     // The marker slides to the chosen tab; a new tab fades in.
@@ -93,7 +100,7 @@ pub fn ListEditor(
                     {if switcher {
                         view! { <AppMenu on_start=on_close /> }.into_any()
                     } else {
-                        view! { <AppMenu title on_start=on_close start_label="Schliessen, zur Startseite" spaces=false /> }.into_any()
+                        view! { <AppMenu title on_start=on_close start_label=tr("Schliessen, zur Startseite", "Close, to the start page") spaces=false /> }.into_any()
                     }}
                     {match status {
                         Some(status) => view! { <span class="header__status">{status.run()}</span> }.into_any(),

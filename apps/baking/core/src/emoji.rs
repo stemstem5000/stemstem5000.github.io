@@ -5,18 +5,22 @@ use crate::model::Recipe;
 
 const RULES: &[(&[&str], &str)] = &[
     (&["gipfeli", "croissant"], "🥐"),
-    (&["brezel", "bretzel", "laugen"], "🥨"),
-    (&["zopf", "baguette", "pariser"], "🥖"),
+    (&["brezel", "bretzel", "pretzel", "laugen"], "🥨"),
+    (&["zopf", "plait", "baguette", "pariser"], "🥖"),
     (&["pizza", "focaccia", "flammkuchen"], "🍕"),
-    (&["wähe", "waehe", "quiche", "tarte", "pie"], "🥧"),
+    (&["cheesecake"], "🍰"),
+    (&["wähe", "waehe", "quiche", "tart", "pie"], "🥧"),
     (&["muffin", "cupcake", "küchlein"], "🧁"),
-    (&["donut", "berliner", "krapfen", "fasnacht"], "🍩"),
-    (&["waffel"], "🧇"),
+    (&["donut", "doughnut", "berliner", "krapfen", "fasnacht"], "🍩"),
+    (&["waffel", "waffle"], "🧇"),
     (&["pancake", "pfannkuchen", "crêpe", "crepe"], "🥞"),
     (
         &[
             "guetzli",
             "cookie",
+            "biscuit",
+            "cinnamon star",
+            "macaroon",
             "keks",
             "mailänderli",
             "brunsli",
@@ -30,13 +34,13 @@ const RULES: &[(&[&str], &str)] = &[
         ],
         "🍪",
     ),
-    (&["torte", "geburtstag"], "🎂"),
-    (&["brot", "bürli", "brötchen", "semmel", "sauerteig"], "🍞"),
-    (&["schoko", "schoggi", "brownie"], "🍫"),
-    (&["apfel", "äpfel"], "🍎"),
-    (&["zitron"], "🍋"),
-    (&["erdbeer"], "🍓"),
-    (&["kuchen", "cake", "cheesecake"], "🍰"),
+    (&["torte", "geburtstag", "birthday"], "🎂"),
+    (&["brot", "bread", "sourdough", "rolls", "bürli", "brötchen", "semmel", "sauerteig"], "🍞"),
+    (&["schoko", "chocolate", "schoggi", "brownie"], "🍫"),
+    (&["apfel", "äpfel", "apple"], "🍎"),
+    (&["zitron", "lemon"], "🍋"),
+    (&["erdbeer", "strawberr"], "🍓"),
+    (&["kuchen", "cake"], "🍰"),
 ];
 
 /// The symbol: guessed from the name, else that of the category.

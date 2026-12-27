@@ -3,6 +3,7 @@
 //! without photo. Only a category chosen by hand is stored.
 
 use serde::{Deserialize, Serialize};
+use spaces_core::lang::tr;
 
 use crate::dish_emoji::dish_emoji;
 use crate::model::{Meal, SharedRecipe};
@@ -60,17 +61,17 @@ impl Category {
 
     pub fn label(self) -> &'static str {
         match self {
-            Category::Pasta => "Pasta & Nudeln",
-            Category::Rice => "Reis & Curry",
-            Category::Meat => "Fleisch & Poulet",
-            Category::Fish => "Fisch & Meeresfrüchte",
-            Category::Veggie => "Gemüse & Eier",
-            Category::Soup => "Suppen & Eintöpfe",
-            Category::Salad => "Salate & Bowls",
-            Category::Cheese => "Käse & Kartoffeln",
-            Category::Handheld => "Pizza, Burger & Co.",
-            Category::Sweet => "Süsses",
-            Category::Other => "Anderes",
+            Category::Pasta => tr("Pasta & Nudeln", "Pasta & noodles"),
+            Category::Rice => tr("Reis & Curry", "Rice & curry"),
+            Category::Meat => tr("Fleisch & Poulet", "Meat & chicken"),
+            Category::Fish => tr("Fisch & Meeresfrüchte", "Fish & seafood"),
+            Category::Veggie => tr("Gemüse & Eier", "Vegetables & eggs"),
+            Category::Soup => tr("Suppen & Eintöpfe", "Soups & stews"),
+            Category::Salad => tr("Salate & Bowls", "Salads & bowls"),
+            Category::Cheese => tr("Käse & Kartoffeln", "Cheese & potatoes"),
+            Category::Handheld => tr("Pizza, Burger & Co.", "Pizza, burgers & co."),
+            Category::Sweet => tr("Süsses", "Sweet"),
+            Category::Other => tr("Anderes", "Other"),
         }
     }
 

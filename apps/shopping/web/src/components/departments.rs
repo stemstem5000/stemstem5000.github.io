@@ -6,6 +6,8 @@ use einkaufen_core::{
     short_day, suggested_shops,
 };
 use leptos::prelude::*;
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use spaces_web::components::reorder::DragHandle;
 use spaces_web::components::sheet::sheet;
 
@@ -19,7 +21,7 @@ fn DepartmentRow(id: String, order: Memo<Vec<String>>) -> impl IntoView {
     let id = StoredValue::new(id);
     let name = Memo::new(move |_| {
         ctx.list
-            .with(|l| l.departments.iter().find(|d| id.with_value(|id| d.id == *id)).map(|d| d.name.clone()))
+            .with(|l| l.departments.iter().find(|d| id.with_value(|id| d.id == *id)).map(|d| d.shown_name().to_owned()))
             .unwrap_or_default()
     });
     let place = Signal::derive(move || {
@@ -32,11 +34,11 @@ fn DepartmentRow(id: String, order: Memo<Vec<String>>) -> impl IntoView {
     let removable = id.with_value(|id| id != OTHER);
     view! {
         <li class="department-row" data-sortable="">
-            <input aria-label="Name der Abteilung" maxlength="100" prop:value=move || name.get()
+            <input aria-label=tr("Name der Abteilung", "Name of the department") maxlength="100" prop:value=move || name.get()
                 on:input=move |ev| ctx.edit(|list| id.with_value(|id| rename_department(list, id, &event_target_value(&ev)))) />
             <DragHandle name place on_move=step />
             <button type="button" class="button button--icon button--ghost button--danger" class:department-row__fixed=!removable
-                aria-label=move || format!("{} entfernen", name.get()) disabled=!removable
+                aria-label=move || trf!("{} entfernen", "Remove {}", name.get()) disabled=!removable
                 on:click=move |_| ctx.edit(|list| id.with_value(|id| remove_department(list, id)))>"✕"</button>
         </li>
     }
@@ -54,7 +56,7 @@ fn KnownArticles() -> impl IntoView {
         names
             .into_iter()
             .map(|name| {
-                let label = format!("{name} vergessen");
+                let label = trf!("{name} vergessen", "Forget {name}");
                 let shown = name.clone();
                 view! {
                     <li class="known__item">
@@ -68,17 +70,17 @@ fn KnownArticles() -> impl IntoView {
     };
     view! {
         <section class="card">
-            <h2>"Gemerkte Artikel"</h2>
-            <p class="muted">"Was ihr gekauft oder in eine andere Abteilung verschoben habt. Daraus kommen die Vorschläge beim Eintippen."</p>
+            <h2>{tr("Gemerkte Artikel", "Remembered items")}</h2>
+            <p class="muted">{tr("Was ihr gekauft oder in eine andere Abteilung verschoben habt. Daraus kommen die Vorschläge beim Eintippen.", "What you bought or moved to another department. The suggestions while typing come from here.")}</p>
             // Soon a long list, so it has a window of its own.
             <button type="button" class="button" disabled=move || count.get() == 0 on:click=move |_| open.set(true)>
                 {move || match count.get() {
-                    0 => "Noch keine".to_owned(),
-                    1 => "1 Artikel ansehen".to_owned(),
-                    n => format!("{n} Artikel ansehen"),
+                    0 => tr("Noch keine", "None yet").to_owned(),
+                    1 => tr("1 Artikel ansehen", "Show 1 item").to_owned(),
+                    n => trf!("{n} Artikel ansehen", "Show {n} items"),
                 }}
             </button>
-            {sheet(open, "Gemerkte Artikel", move || view! { <ul class="known">{rows}</ul> })}
+            {sheet(open, tr("Gemerkte Artikel", "Remembered items"), move || view! { <ul class="known">{rows}</ul> })}
         </section>
     }
 }
@@ -93,9 +95,12 @@ fn Regulars() -> impl IntoView {
             .get()
             .into_iter()
             .map(|regular| {
-                let label = format!("Nicht mehr an {} erinnern", regular.name);
-                let last =
-                    regular.last.as_deref().map(|day| format!(", zuletzt {}", short_day(day))).unwrap_or_default();
+                let label = trf!("Nicht mehr an {} erinnern", "Stop reminding me of {}", regular.name);
+                let last = regular
+                    .last
+                    .as_deref()
+                    .map(|day| trf!(", zuletzt {}", ", last {}", short_day(day)))
+                    .unwrap_or_default();
                 let detail = format!("{}{last}", rhythm_text(regular.days));
                 let name = regular.name.clone();
                 view! {
@@ -110,12 +115,12 @@ fn Regulars() -> impl IntoView {
     };
     view! {
         <section class="card">
-            <h2>"Regelmässig"</h2>
+            <h2>{tr("Regelmässig", "Regularly")}</h2>
             <p class="muted">
-                "Was ihr dreimal in ähnlichem Abstand gekauft habt, steht hier von selbst. Ist es wohl bald leer, schlägt "
-                "die Liste es vor. Wie oft, kannst du beim Artikel unter «⋯» auch selbst einstellen."
+                {tr("Was ihr dreimal in ähnlichem Abstand gekauft habt, steht hier von selbst. Ist es wohl bald leer, schlägt ", "What you bought three times at similar intervals appears here by itself. When it is probably running out, ")}
+                {tr("die Liste es vor. Wie oft, kannst du beim Artikel unter «⋯» auch selbst einstellen.", "the list suggests it. You can also set how often yourself, under “⋯” next to the item.")}
             </p>
-            {move || found.with(Vec::is_empty).then(|| view! { <p class="muted">"Noch nichts."</p> })}
+            {move || found.with(Vec::is_empty).then(|| view! { <p class="muted">{tr("Noch nichts.", "Nothing yet.")}</p> })}
             <ul class="regulars">{rows}</ul>
         </section>
     }
@@ -133,17 +138,17 @@ fn ShopRow(id: String) -> impl IntoView {
     let is_general = move || ctx.list.with(|l| l.shops.iter().any(|s| id.with_value(|id| s.id == *id) && !s.special));
     view! {
         <li class="department-row shop-row">
-            <input aria-label="Name des Ladens" maxlength="100" prop:value=move || name.get()
+            <input aria-label=tr("Name des Ladens", "Name of the shop") maxlength="100" prop:value=move || name.get()
                 on:input=move |ev| ctx.edit(|list| id.with_value(|id| rename_shop(list, id, &event_target_value(&ev)))) />
             <button type="button" class="button button--icon button--ghost button--danger"
-                aria-label=move || format!("{} entfernen", name.get())
+                aria-label=move || trf!("{} entfernen", "Remove {}", name.get())
                 on:click=move |_| ctx.edit(|list| id.with_value(|id| remove_shop(list, id)))>"✕"</button>
             <label class="checkbox">
                 <input type="checkbox" prop:checked=is_general on:change=move |ev| {
                     let special = !event_target_checked(&ev);
                     ctx.edit(|list| id.with_value(|id| set_special(list, id, special)));
                 } />
-                "Supermarkt, hier gibt es alles"
+                {tr("Supermarkt, hier gibt es alles", "Supermarket, has everything")}
             </label>
         </li>
     }
@@ -173,22 +178,22 @@ fn Shops() -> impl IntoView {
                 </button>
             }
         });
-        view! { <div class="chips shop-suggestions" role="group" aria-label="Gängige Läden">{chips.collect_view()}</div> }
+        view! { <div class="chips shop-suggestions" role="group" aria-label=tr("Gängige Läden", "Common shops")>{chips.collect_view()}</div> }
     };
     view! {
         <section class="card">
-            <h2>"Läden"</h2>
+            <h2>{tr("Läden", "Shops")}</h2>
             <p class="muted">
-                "Wo ihr einkauft, zum Beispiel Migros, Apotheke und Bäckerei. Was nicht aus dem Supermarkt kommt, steht auf "
-                "der Liste bei seinem Laden. Den Laden wählst du beim Artikel unter «⋯»."
+                {tr("Wo ihr einkauft, zum Beispiel Migros, Apotheke und Bäckerei. Was nicht aus dem Supermarkt kommt, steht auf ", "Where you shop, for example Migros, pharmacy and bakery. What is not from the supermarket is on ")}
+                {tr("der Liste bei seinem Laden. Den Laden wählst du beim Artikel unter «⋯».", "the list under its shop. You choose the shop under “⋯” next to the item.")}
             </p>
             <ul class="department-rows">
                 <For each=move || ids.get() key=|id| id.clone() children=|id| view! { <ShopRow id /> } />
             </ul>
             <form class="add__row" on:submit=add>
-                <input aria-label="Neuer Laden" placeholder="Neuer Laden, z. B. Apotheke" maxlength="100"
+                <input aria-label=tr("Neuer Laden", "New shop") placeholder=tr("Neuer Laden, z. B. Apotheke", "New shop, e.g. pharmacy") maxlength="100"
                     prop:value=move || new_name.get() on:input=move |ev| new_name.set(event_target_value(&ev)) />
-                <button type="submit" class="button" disabled=move || new_name.with(|n| n.trim().is_empty())>"Hinzufügen"</button>
+                <button type="submit" class="button" disabled=move || new_name.with(|n| n.trim().is_empty())>{tr("Hinzufügen", "Add")}</button>
             </form>
             {suggestions}
         </section>
@@ -214,7 +219,7 @@ fn Staples() -> impl IntoView {
             .get()
             .into_iter()
             .map(|name| {
-                let label = format!("{name} nicht mehr immer im Haus");
+                let label = trf!("{name} nicht mehr immer im Haus", "{name} no longer always at home");
                 let shown = name.clone();
                 view! {
                     <li class="known__item">
@@ -228,13 +233,13 @@ fn Staples() -> impl IntoView {
     };
     view! {
         <section class="card">
-            <h2>"Immer im Haus"</h2>
-            <p class="muted">"Ist beim Übernehmen aus Rezepten schon abgewählt."</p>
+            <h2>{tr("Immer im Haus", "Always at home")}</h2>
+            <p class="muted">{tr("Ist beim Übernehmen aus Rezepten schon abgewählt.", "Already unticked when you add ingredients from recipes.")}</p>
             <ul class="known">{rows}</ul>
             <form class="add__row" on:submit=add>
-                <input aria-label="Immer im Haus" placeholder="Z. B. Zucker" maxlength="100"
+                <input aria-label=tr("Immer im Haus", "Always at home") placeholder=tr("Z. B. Zucker", "E.g. sugar") maxlength="100"
                     prop:value=move || new_name.get() on:input=move |ev| new_name.set(event_target_value(&ev)) />
-                <button type="submit" class="button" disabled=move || new_name.with(|n| n.trim().is_empty())>"Hinzufügen"</button>
+                <button type="submit" class="button" disabled=move || new_name.with(|n| n.trim().is_empty())>{tr("Hinzufügen", "Add")}</button>
             </form>
         </section>
     }
@@ -262,16 +267,16 @@ pub fn Departments() -> impl IntoView {
         <div class="stack shopping">
             <Shops />
             <section class="card">
-                <h2>"Abteilungen"</h2>
-                <p class="muted">"In der Reihenfolge, in der ihr durch den Supermarkt geht. In welche Abteilung ein Artikel gehört, änderst du auf der Liste unter «⋯»."</p>
-                <ShopChoice all="Üblich" with_special=false />
+                <h2>{tr("Abteilungen", "Departments")}</h2>
+                <p class="muted">{tr("In der Reihenfolge, in der ihr durch den Supermarkt geht. In welche Abteilung ein Artikel gehört, änderst du auf der Liste unter «⋯».", "In the order you walk through the supermarket. You change which department an item belongs to on the list, under “⋯”.")}</p>
+                <ShopChoice all=tr("Üblich", "Usual") with_special=false />
                 <ul class="department-rows">
                     <For each=move || ids.get() key=|id| id.clone() children=move |id| view! { <DepartmentRow id order=ids /> } />
                 </ul>
                 <form class="add__row" on:submit=add>
-                    <input aria-label="Neue Abteilung" placeholder="Neue Abteilung" maxlength="100"
+                    <input aria-label=tr("Neue Abteilung", "New department") placeholder=tr("Neue Abteilung", "New department") maxlength="100"
                         prop:value=move || new_name.get() on:input=move |ev| new_name.set(event_target_value(&ev)) />
-                    <button type="submit" class="button" disabled=is_empty>"Hinzufügen"</button>
+                    <button type="submit" class="button" disabled=is_empty>{tr("Hinzufügen", "Add")}</button>
                 </form>
             </section>
             <Regulars />

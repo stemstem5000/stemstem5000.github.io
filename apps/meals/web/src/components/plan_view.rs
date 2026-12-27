@@ -9,6 +9,8 @@ use mahlzeiten_core::{
     set_entry, suggest_plan, swap_entries, toggle_pinned,
 };
 use recipes::shopping_link::ToShopping;
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use spaces_web::components::handover::use_handover;
 use spaces_web::components::info::Info;
 use spaces_web::tabs::slide_marker;
@@ -56,8 +58,8 @@ impl Moves {
     fn reroll(self, ctx: PlanCtx, slot: SlotRef) {
         let seed = random_seed();
         match ctx.plan.with_untracked(|p| reroll_slot(p, &slot, seed)) {
-            None => self.notice.set(Some(format!(
-                "Für {} passt gerade kein anderes Gericht (Aufwand, Abstand oder Mahlzeit). Wähle direkt eines aus der Liste.",
+            None => self.notice.set(Some(trf!(
+                "Für {} passt gerade kein anderes Gericht (Aufwand, Abstand oder Mahlzeit). Wähle direkt eines aus der Liste.", "No other dish fits {} at the moment (effort, interval or meal). Choose one directly from the list.",
                 format_day(&slot.date)
             ))),
             Some(next) => {
@@ -101,8 +103,9 @@ fn SlotCell(date: IsoDate, slot_id: String, moves: Moves) -> impl IntoView {
     let slot_name = {
         let slot_id = slot_id.clone();
         Memo::new(move |_| {
-            ctx.plan
-                .with(|p| p.settings.slots.iter().find(|s| s.id == slot_id).map_or("?".to_owned(), |s| s.name.clone()))
+            ctx.plan.with(|p| {
+                p.settings.slots.iter().find(|s| s.id == slot_id).map_or("?".to_owned(), |s| s.shown_name().to_owned())
+            })
         })
     };
     let is_source = {
@@ -189,8 +192,8 @@ fn SlotCell(date: IsoDate, slot_id: String, moves: Moves) -> impl IntoView {
                 };
                 let label = format!(
                     "{}{}",
-                    if name.is_empty() { "(ohne Name)" } else { &name },
-                    if active { "" } else { " (pausiert)" }
+                    if name.is_empty() { tr("(ohne Name)", "(no name)") } else { &name },
+                    if active { "" } else { tr(" (pausiert)", " (paused)") }
                 );
                 view! { <option value=option_value selected=selected>{label}</option> }
             })
@@ -198,7 +201,7 @@ fn SlotCell(date: IsoDate, slot_id: String, moves: Moves) -> impl IntoView {
     };
     let aria = {
         let date = date.clone();
-        move || format!("{} am {}", slot_name.get(), format_day(&date))
+        move || trf!("{} am {}", "{} on {}", slot_name.get(), format_day(&date))
     };
 
     view! {
@@ -218,20 +221,20 @@ fn SlotCell(date: IsoDate, slot_id: String, moves: Moves) -> impl IntoView {
                         view! {
                             <button type="button" class="icon-button" class:icon-button--on=pinned
                                 aria-pressed=pinned.to_string()
-                                title=if pinned { "Fixiert – Lösen" } else { "Fixieren (bleibt bei neuem Vorschlag)" }
-                                aria-label=if pinned { "Lösen" } else { "Fixieren" } on:click=pin.clone()>
+                                title=if pinned { tr("Fixiert – Lösen", "Pinned – unpin") } else { tr("Fixieren (bleibt bei neuem Vorschlag)", "Pin (stays with a new suggestion)") }
+                                aria-label=if pinned { tr("Lösen", "Unpin") } else { tr("Fixieren", "Pin") } on:click=pin.clone()>
                                 "📌"
                             </button>
                         }
                     })}
                     <Show when=move || !is_past.get()>
-                        <button type="button" class="icon-button" title="Anderes Gericht vorschlagen"
-                            aria-label="Anderes Gericht vorschlagen" on:click=reroll.clone()>
+                        <button type="button" class="icon-button" title=tr("Anderes Gericht vorschlagen", "Suggest another dish")
+                            aria-label=tr("Anderes Gericht vorschlagen", "Suggest another dish") on:click=reroll.clone()>
                             "🎲"
                         </button>
                     </Show>
                     <button type="button" class="icon-button drag-handle" class:icon-button--on=move || is_source.get()
-                        draggable="true" title="Verschieben: ziehen oder antippen und Ziel wählen" aria-label="Verschieben"
+                        draggable="true" title=tr("Verschieben: ziehen oder antippen und Ziel wählen", "Move: drag, or tap and choose where to") aria-label=tr("Verschieben", "Move")
                         on:click=start_move on:dragstart=drag_start>
                         "⇄"
                     </button>
@@ -246,15 +249,15 @@ fn SlotCell(date: IsoDate, slot_id: String, moves: Moves) -> impl IntoView {
                     {move || if is_target.get() {
                         view! {
                             <button type="button" class="button button--primary cell__drop" on:click=swap_here.clone()>
-                                "Hierhin tauschen"
+                                {tr("Hierhin tauschen", "Swap here")}
                             </button>
                         }.into_any()
                     } else {
                         view! {
                             <select class="cell__select" aria-label=aria.clone() on:change=choose.clone()>
-                                <option value="" selected=move || value.with(String::is_empty)>"– leer –"</option>
-                                <optgroup label="Gerichte">{options}</optgroup>
-                                <optgroup label="Anderes">
+                                <option value="" selected=move || value.with(String::is_empty)>{tr("– leer –", "– empty –")}</option>
+                                <optgroup label=tr("Gerichte", "Dishes")>{options}</optgroup>
+                                <optgroup label=tr("Anderes", "Other")>
                                     <option value="out" selected=move || value.with(|v| v == "out")>{EntryKind::Out.label()}</option>
                                     <option value="leftovers" selected=move || value.with(|v| v == "leftovers")>{EntryKind::Leftovers.label()}</option>
                                 </optgroup>
@@ -263,11 +266,11 @@ fn SlotCell(date: IsoDate, slot_id: String, moves: Moves) -> impl IntoView {
                     }}
                     <span class="cell__meta">
                         <Show when=move || state() == "suggested">
-                            <span class="tag tag--suggested">"Vorschlag"</span>
+                            <span class="tag tag--suggested">{tr("Vorschlag", "Suggestion")}</span>
                         </Show>
                         {move || meal.get().map(|m| view! { <span>{m.effort.label()}</span> })}
                         <Show when=too_much_effort>
-                            <span class="cell__warn">"aufwändiger als vorgesehen"</span>
+                            <span class="cell__warn">{tr("aufwändiger als vorgesehen", "more elaborate than intended")}</span>
                         </Show>
                     </span>
                 </div>
@@ -299,9 +302,9 @@ fn DayRow(date: IsoDate, show_week: bool, moves: Moves) -> impl IntoView {
         move || {
             ctx.today.with(|today| {
                 if date == *today {
-                    Some("Heute")
+                    Some(tr("Heute", "Today"))
                 } else if date == add_days(today, 1) {
-                    Some("Morgen")
+                    Some(tr("Morgen", "Tomorrow"))
                 } else {
                     None
                 }
@@ -314,7 +317,7 @@ fn DayRow(date: IsoDate, show_week: bool, moves: Moves) -> impl IntoView {
     };
     let cells_date = date.clone();
     view! {
-        {show_week.then(|| view! { <li class="week-divider" aria-hidden="true">"KW " {iso_week(&date)}</li> })}
+        {show_week.then(|| view! { <li class="week-divider" aria-hidden="true">{tr("KW ", "Week ")} {iso_week(&date)}</li> })}
         <li class="day" class:day--today=is_today>
             <div class="day__label">
                 <span class="day__date">{format_day(&date)}</span>
@@ -322,7 +325,7 @@ fn DayRow(date: IsoDate, show_week: bool, moves: Moves) -> impl IntoView {
             </div>
             <div class="day__slots">
                 <Show when=move || slot_ids.with(Vec::is_empty)>
-                    <span class="muted day__none">"nichts geplant"</span>
+                    <span class="muted day__none">{tr("nichts geplant", "nothing planned")}</span>
                 </Show>
                 <For each=move || slot_ids.get() key=|id| id.clone() let:slot_id>
                     <SlotCell date=cells_date.clone() slot_id moves />
@@ -397,14 +400,14 @@ pub fn PlanView(#[prop(into)] on_go_to_meals: Callback<()>) -> impl IntoView {
     let has_active_meals = move || ctx.plan.with(|p| p.meals.iter().any(|m| m.can_be_suggested()));
     let summary = move || {
         let open = match open_slots() {
-            0 => "Alle Plätze belegt".to_owned(),
-            1 => "1 offener Platz".to_owned(),
-            n => format!("{n} offene Plätze"),
+            0 => tr("Alle Plätze belegt", "All places filled").to_owned(),
+            1 => tr("1 offener Platz", "1 open place").to_owned(),
+            n => trf!("{n} offene Plätze", "{n} open places"),
         };
         let suggested = match suggestions() {
             0 => String::new(),
-            1 => " · 1 Vorschlag".to_owned(),
-            n => format!(" · {n} Vorschläge"),
+            1 => tr(" · 1 Vorschlag", " · 1 suggestion").to_owned(),
+            n => trf!(" · {n} Vorschläge", " · {n} suggestions"),
         };
         format!("{open}{suggested}")
     };
@@ -418,7 +421,7 @@ pub fn PlanView(#[prop(into)] on_go_to_meals: Callback<()>) -> impl IntoView {
         let handover = use_handover()?;
         is_planned.get().then(|| {
             let what = ToShopping::Planned { space: handover.space_id.get_value() };
-            view! { <ToListButton what handover label="Alles auf die Einkaufsliste" /> }
+            view! { <ToListButton what handover label=tr("Alles auf die Einkaufsliste", "Everything to the shopping list") /> }
         })
     };
     let suggest = move |_| {
@@ -430,9 +433,9 @@ pub fn PlanView(#[prop(into)] on_go_to_meals: Callback<()>) -> impl IntoView {
     view! {
         <section class="card plan-head">
             <div class="plan-head__text">
-                <h2>"Plan " {move || format_day(&ctx.today.get())} " – " {move || format_day(&end())}
-                    <Info about="Plan">
-                        "📌 Fixiertes bleibt bei einem neuen Vorschlag. Mit ⇄ verschiebst du: ziehen oder antippen."
+                <h2>{tr("Plan ", "Plan ")} {move || format_day(&ctx.today.get())} " – " {move || format_day(&end())}
+                    <Info about=tr("Plan", "Plan")>
+                        {tr("📌 Fixiertes bleibt bei einem neuen Vorschlag. Mit ⇄ verschiebst du: ziehen oder antippen.", "📌 Pinned dishes stay with a new suggestion. ⇄ moves a dish: drag or tap.")}
                     </Info>
                 </h2>
                 <p class="muted">{summary}</p>
@@ -440,13 +443,13 @@ pub fn PlanView(#[prop(into)] on_go_to_meals: Callback<()>) -> impl IntoView {
             {move || if has_active_meals() {
                 view! {
                     <button type="button" class="button button--primary" on:click=suggest>
-                        {move || if suggestions() > 0 { "Neu vorschlagen" } else { "Plan vorschlagen" }}
+                        {move || if suggestions() > 0 { tr("Neu vorschlagen", "Suggest again") } else { tr("Plan vorschlagen", "Suggest a plan") }}
                     </button>
                 }.into_any()
             } else {
                 view! {
                     <button type="button" class="button button--primary" on:click=move |_| on_go_to_meals.run(())>
-                        "Gerichte erfassen"
+                        {tr("Gerichte erfassen", "Enter dishes")}
                     </button>
                 }.into_any()
             }}
@@ -462,14 +465,14 @@ pub fn PlanView(#[prop(into)] on_go_to_meals: Callback<()>) -> impl IntoView {
 
         {move || moves.moving.get().map(|slot| view! {
             <p class="banner" role="status">
-                {format_day(&slot.date)} " wählen: Tippe auf «Hierhin tauschen» beim Ziel. "
-                <button type="button" class="link-button" on:click=move |_| moves.moving.set(None)>"Abbrechen"</button>
+                {format_day(&slot.date)} {tr(" wählen: Tippe auf «Hierhin tauschen» beim Ziel. ", ": tap “Swap here” where it should go. ")}
+                <button type="button" class="link-button" on:click=move |_| moves.moving.set(None)>{tr("Abbrechen", "Cancel")}</button>
             </p>
         })}
 
         <section class="card">
-            <div class="tabs tabs--compact plan-days" role="tablist" aria-label="Tage" node_ref=days_row>
-                {[(false, "Ab heute"), (true, "Frühere Tage")].into_iter().map(|(past, label)| view! {
+            <div class="tabs tabs--compact plan-days" role="tablist" aria-label=tr("Tage", "Days") node_ref=days_row>
+                {[(false, tr("Ab heute", "From today")), (true, tr("Frühere Tage", "Earlier days"))].into_iter().map(|(past, label)| view! {
                     <button type="button" role="tab" aria-selected=move || (show_past.get() == past).to_string()
                         class="tab" class:tab--active=move || show_past.get() == past on:click=move |_| show_past.set(past)>
                         {label}
@@ -479,8 +482,8 @@ pub fn PlanView(#[prop(into)] on_go_to_meals: Callback<()>) -> impl IntoView {
             {move || if show_past.get() {
                 view! {
                     <p class="muted">
-                        "Was an vergangenen Tagen im Plan steht, gilt als gegessen und bestimmt, wann ein Gericht wieder dran ist. "
-                        "Wurde etwas anderes gekocht, hier korrigieren."
+                        {tr("Was an vergangenen Tagen im Plan steht, gilt als gegessen und bestimmt, wann ein Gericht wieder dran ist. ", "What is in the plan on past days counts as eaten and decides when a dish is due again. ")}
+                        {tr("Wurde etwas anderes gekocht, hier korrigieren.", "If something else was cooked, correct it here.")}
                     </p>
                     <DayList dates=past_dates moves />
                 }.into_any()

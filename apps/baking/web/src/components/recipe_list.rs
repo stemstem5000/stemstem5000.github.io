@@ -1,6 +1,8 @@
 //! The recipes as cards with photo and the start of the recipe; reading and
 //! changing happens in a dialog. Filter by category and text; the favourites have their own tab.
 
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use std::collections::HashSet;
 
 use backen_core::recipe_text::card_excerpt;
@@ -79,8 +81,8 @@ pub fn FilterChips(used: Memo<Vec<Category>>, filter: RwSignal<Filter>) -> impl 
             CATEGORIES.into_iter().filter(|c| used.contains(c) || current == Filter::Category(*c)).collect();
         (categories.len() > 1 || current != Filter::All).then(|| {
             view! {
-                <div class="chips" role="group" aria-label="Kategorie">
-                    {chip(Filter::All, "Alle".to_owned())}
+                <div class="chips" role="group" aria-label=tr("Kategorie", "Category")>
+                    {chip(Filter::All, tr("Alle", "All").to_owned())}
                     {categories.into_iter().map(|c| chip(Filter::Category(c), format!("{} {}", c.emoji(), c.label()))).collect_view()}
                 </div>
             }
@@ -92,9 +94,9 @@ pub fn FilterChips(used: Memo<Vec<Category>>, filter: RwSignal<Filter>) -> impl 
 pub fn nothing_found(query: &str) -> String {
     let query = query.trim();
     if query.is_empty() {
-        "Kein Rezept in dieser Auswahl.".to_owned()
+        tr("Kein Rezept in dieser Auswahl.", "No recipe in this selection.").to_owned()
     } else {
-        format!("Kein Rezept passt zu «{query}».")
+        trf!("Kein Rezept passt zu «{query}».", "No recipe matches “{query}”.")
     }
 }
 
@@ -121,19 +123,21 @@ fn RecipeCard(id: String, invalid: Memo<HashSet<String>>, #[prop(into)] on_open:
         });
         let yields = r.yields.trim().to_owned();
         let oven = r.oven.trim().to_owned();
-        let author =
-            r.source.as_ref().map(|s| api.map_or_else(|| "von anderen".to_owned(), |a| a.author_of(&s.space_id)));
+        let author = r
+            .source
+            .as_ref()
+            .map(|s| api.map_or_else(|| tr("von anderen", "from others").to_owned(), |a| a.author_of(&s.space_id)));
         Some(view! {
-            <span class="meal-card__name">{if r.name.trim().is_empty() { "Ohne Namen".to_owned() } else { r.name.clone() }}</span>
+            <span class="meal-card__name">{if r.name.trim().is_empty() { tr("Ohne Namen", "No name").to_owned() } else { r.name.clone() }}</span>
             <span class="meal-card__meta">
-                <span title="Kategorie">{r.category.label()}</span>
-                {(!yields.is_empty()).then(|| view! { <span title="Menge / Form">"◯ " {yields}</span> })}
-                {(!oven.is_empty()).then(|| view! { <span title="Backen">"🔥 " {oven}</span> })}
-                {author.map(|a| view! { <span title="Rezept aus">"📖 " {a}</span> })}
+                <span title=tr("Kategorie", "Category")>{r.category.label()}</span>
+                {(!yields.is_empty()).then(|| view! { <span title=tr("Menge / Form", "Amount / tin")>"◯ " {yields}</span> })}
+                {(!oven.is_empty()).then(|| view! { <span title=tr("Backen", "Baking")>"🔥 " {oven}</span> })}
+                {author.map(|a| view! { <span title=tr("Rezept aus", "Recipe from")>"📖 " {a}</span> })}
             </span>
             {tags}
             {if excerpt.is_empty() {
-                view! { <span class="meal-card__recipe meal-card__recipe--empty">"Noch kein Rezept"</span> }.into_any()
+                view! { <span class="meal-card__recipe meal-card__recipe--empty">{tr("Noch kein Rezept", "No recipe yet")}</span> }.into_any()
             } else {
                 view! { <span class="meal-card__recipe">{excerpt}</span> }.into_any()
             }}
@@ -146,10 +150,10 @@ fn RecipeCard(id: String, invalid: Memo<HashSet<String>>, #[prop(into)] on_open:
                 on:click=move |_| on_open.run(())>
                 <RecipePhoto of=photo class="meal-card__photo">
                     <span class="meal-card__badges">
-                        <Show when=favorite><span class="badge badge--favorite" title="Favorit">"★"</span></Show>
-                        <Show when=move || is_invalid.get()><span class="badge badge--invalid">"Eingabe prüfen"</span></Show>
+                        <Show when=favorite><span class="badge badge--favorite" title=tr("Favorit", "Favourite")>"★"</span></Show>
+                        <Show when=move || is_invalid.get()><span class="badge badge--invalid">{tr("Eingabe prüfen", "Check entry")}</span></Show>
                         <Show when=move || recipe.with(|r| r.as_ref().is_some_and(|r| r.published.is_some()))>
-                            <span class="badge">"öffentlich"</span>
+                            <span class="badge">{tr("öffentlich", "public")}</span>
                         </Show>
                     </span>
                 </RecipePhoto>
@@ -287,30 +291,30 @@ pub fn RecipeList() -> impl IntoView {
             <div class="meal-toolbar">
                 <Show when=move || shown.get() != View::Favorites>
                     <form class="add-meal" on:submit=add>
-                        <input placeholder="Neues Rezept, z. B. Schoggikuchen" maxlength="100" aria-label="Neues Rezept"
+                        <input placeholder=tr("Neues Rezept, z. B. Schoggikuchen", "New recipe, e.g. chocolate cake") maxlength="100" aria-label=tr("Neues Rezept", "New recipe")
                             prop:value=move || new_name.get() on:input=move |ev| new_name.set(event_target_value(&ev)) />
-                        <select aria-label="Kategorie" on:change=move |ev| {
+                        <select aria-label=tr("Kategorie", "Category") on:change=move |ev| {
                             if let Some(c) = Category::from_key(&event_target_value(&ev)) { new_category.set(c); }
                         }>{category_options}</select>
                         <button type="submit" class="button button--primary" disabled=move || new_name.with(|n| n.trim().is_empty())>
-                            "Hinzufügen"
+                            {tr("Hinzufügen", "Add")}
                         </button>
                     </form>
                 </Show>
                 <Show when=move || { count() > 1 }>
                     <div class="meal-toolbar__filters">
-                        <input type="search" placeholder="Suchen" aria-label="Rezepte suchen"
+                        <input type="search" placeholder=tr("Suchen", "Search") aria-label=tr("Rezepte suchen", "Search recipes")
                             prop:value=move || query.get() on:input=move |ev| query.set(event_target_value(&ev)) />
-                        <select aria-label="Sortieren" on:change=move |ev| order.set(match event_target_value(&ev).as_str() {
+                        <select aria-label=tr("Sortieren", "Sort") on:change=move |ev| order.set(match event_target_value(&ev).as_str() {
                             "added" => Order::Added,
                             "baked" => Order::Baked,
                             "category" => Order::Category,
                             _ => Order::Name,
                         })>
-                            <option value="name" selected=move || order.get() == Order::Name>"nach Name"</option>
-                            <option value="category" selected=move || order.get() == Order::Category>"nach Kategorie"</option>
-                            <option value="added" selected=move || order.get() == Order::Added>"wie erfasst"</option>
-                            <option value="baked" selected=move || order.get() == Order::Baked>"zuletzt gebacken"</option>
+                            <option value="name" selected=move || order.get() == Order::Name>{tr("nach Name", "by name")}</option>
+                            <option value="category" selected=move || order.get() == Order::Category>{tr("nach Kategorie", "by category")}</option>
+                            <option value="added" selected=move || order.get() == Order::Added>{tr("wie erfasst", "as entered")}</option>
+                            <option value="baked" selected=move || order.get() == Order::Baked>{tr("zuletzt gebacken", "last baked")}</option>
                         </select>
                         <CardSizeButton />
                     </div>
@@ -318,9 +322,9 @@ pub fn RecipeList() -> impl IntoView {
             </div>
             <FilterChips used=used_categories filter />
             {move || if count() == 0 && shown.get() == View::Favorites {
-                view! { <p class="empty">"Noch keine Favoriten. Öffne ein Rezept unter «Veröffentlicht» oder «Eigene» und tippe auf den Stern ☆."</p> }.into_any()
+                view! { <p class="empty">{tr("Noch keine Favoriten. Öffne ein Rezept unter «Veröffentlicht» oder «Eigene» und tippe auf den Stern ☆.", "No favourites yet. Open a recipe under “Published” or “Own” and tap the star ☆.")}</p> }.into_any()
             } else if count() == 0 {
-                view! { <p class="empty">"Noch keine Rezepte. Erfasst oben eure Lieblingsrezepte – vom Zopf bis zur Geburtstagstorte."</p> }.into_any()
+                view! { <p class="empty">{tr("Noch keine Rezepte. Erfasst oben eure Lieblingsrezepte – vom Zopf bis zur Geburtstagstorte.", "No recipes yet. Enter your favourite recipes above – from bread to birthday cake.")}</p> }.into_any()
             } else if sorted_ids.with(Vec::is_empty) {
                 view! { <p class="empty">{nothing_found(&query.get_untracked())}</p> }.into_any()
             } else {
@@ -338,19 +342,26 @@ pub fn RecipeList() -> impl IntoView {
         }
     };
     let intro = move || match shown.get() {
-        View::Public => {
-            "Was andere veröffentlicht haben. Tippe auf ein Rezept, um es zu lesen, zu kopieren oder mit dem Stern zu den Favoriten zu nehmen. Ändern kann ein Rezept nur das Rezeptbuch, aus dem es stammt."
-        }
-        View::Own => "Eure Backrezepte. Tippe auf ein Rezept, um es zu lesen oder zu bearbeiten.",
-        View::Favorites => "Was ihr am liebsten backt, eigene Rezepte und solche von anderen.",
+        View::Public => tr(
+            "Was andere veröffentlicht haben. Tippe auf ein Rezept, um es zu lesen, zu kopieren oder mit dem Stern zu den Favoriten zu nehmen. Ändern kann ein Rezept nur das Rezeptbuch, aus dem es stammt.",
+            "What others have published. Tap a recipe to read it, copy it or add it to your favourites with the star. Only the recipe book a recipe comes from can change it.",
+        ),
+        View::Own => tr(
+            "Eure Backrezepte. Tippe auf ein Rezept, um es zu lesen oder zu bearbeiten.",
+            "Your baking recipes. Tap a recipe to read or edit it.",
+        ),
+        View::Favorites => tr(
+            "Was ihr am liebsten backt, eigene Rezepte und solche von anderen.",
+            "What you like to bake most, your own recipes and those of others.",
+        ),
     };
 
     view! {
         <section class="card">
             <div class="card__head">
-                <h2>"Rezepte" <Info about="Rezepte">{intro}</Info></h2>
-                <div class="tabs tabs--compact" role="tablist" aria-label="Rezepte" node_ref=view_row>
-                    {[(View::Public, "Veröffentlicht"), (View::Own, "Eigene"), (View::Favorites, "★ Favoriten")]
+                <h2>{tr("Rezepte", "Recipes")} <Info about=tr("Rezepte", "Recipes")>{intro}</Info></h2>
+                <div class="tabs tabs--compact" role="tablist" aria-label=tr("Rezepte", "Recipes") node_ref=view_row>
+                    {[(View::Public, tr("Veröffentlicht", "Published")), (View::Own, tr("Eigene", "Own")), (View::Favorites, tr("★ Favoriten", "★ Favourites"))]
                         .into_iter()
                         .filter(|(v, _)| *v != View::Public || api.is_some())
                         .map(|(v, label)| view! {

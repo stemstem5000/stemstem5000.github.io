@@ -4,6 +4,10 @@
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
+use spaces_core::lang::tr;
+
+use crate::catalog_english::ENGLISH;
+
 /// Per department the articles, separated by commas; other spellings of the
 /// same article (mostly singular and plural) after a `|`.
 const ARTICLES: &[(&str, &str)] = &[
@@ -64,6 +68,8 @@ pub const STAPLES: [&str; 6] = ["Salz", "Pfeffer", "Öl", "Olivenöl", "Rapsöl"
 
 struct Entry {
     name: &'static str,
+    /// None if English has no word of its own for it.
+    english: Option<&'static str>,
     department: &'static str,
 }
 
@@ -71,12 +77,20 @@ struct Catalog {
     entries: Vec<Entry>,
     /// Every spelling in lower case, with its position in `entries`.
     spellings: HashMap<String, usize>,
+    /// The English ones, kept apart: they never are the end of a compound («Erdbeer» is no beer).
+    english: HashMap<String, usize>,
+}
+
+impl Catalog {
+    fn find(&self, spelling: &str) -> Option<&Entry> {
+        self.spellings.get(spelling).or_else(|| self.english.get(spelling)).map(|index| &self.entries[*index])
+    }
 }
 
 fn catalog() -> &'static Catalog {
     static CATALOG: OnceLock<Catalog> = OnceLock::new();
     CATALOG.get_or_init(|| {
-        let mut catalog = Catalog { entries: vec![], spellings: HashMap::new() };
+        let mut catalog = Catalog { entries: vec![], spellings: HashMap::new(), english: HashMap::new() };
         for (department, articles) in ARTICLES {
             for article in articles.split(',') {
                 let index = catalog.entries.len();
@@ -85,7 +99,17 @@ fn catalog() -> &'static Catalog {
                 for spelling in std::iter::once(name).chain(spellings) {
                     catalog.spellings.insert(spelling.to_lowercase(), index);
                 }
-                catalog.entries.push(Entry { name, department });
+                catalog.entries.push(Entry { name, english: None, department });
+            }
+        }
+        for (german, english) in
+            ENGLISH.iter().flat_map(|line| line.split(',')).filter_map(|a| a.trim().split_once('='))
+        {
+            let Some(&index) = catalog.spellings.get(&german.to_lowercase()) else { continue };
+            let mut spellings = english.split('|').filter(|name| *name != "-");
+            catalog.entries[index].english = spellings.clone().next();
+            for spelling in spellings.by_ref() {
+                catalog.english.entry(spelling.to_lowercase()).or_insert(index);
             }
         }
         catalog
@@ -97,30 +121,35 @@ fn clean(name: &str) -> String {
 }
 
 /// What makes two names the same article: case and white space do not matter,
-/// and neither do the spellings of the catalog («Zwiebel», «Zwiebeln»).
+/// and neither do the spellings of the catalog («Zwiebel», «Zwiebeln», "onion").
 pub fn article_key(name: &str) -> String {
     let name = clean(name);
-    match catalog().spellings.get(&name) {
-        Some(index) => catalog().entries[*index].name.to_lowercase(),
+    match catalog().find(&name) {
+        Some(entry) => entry.name.to_lowercase(),
         None => name,
     }
 }
 
 /// Whether the catalog has exactly this name, in any of its spellings.
 pub fn is_known(name: &str) -> bool {
-    catalog().spellings.contains_key(&clean(name))
+    catalog().find(&clean(name)).is_some()
 }
 
-/// The names of all known articles.
+/// The names of all known articles, in the language of the app.
 pub fn names() -> impl Iterator<Item = &'static str> {
-    catalog().entries.iter().map(|e| e.name)
+    catalog().entries.iter().filter_map(|e| tr(Some(e.name), e.english))
+}
+
+/// The name of a known article in the language of the app.
+pub fn shown_name(name: &'static str) -> &'static str {
+    catalog().find(&clean(name)).and_then(|e| tr(Some(e.name), e.english)).unwrap_or(name)
 }
 
 /// The department of an article: known as such, by one of its words («Bio Milch»),
 /// or by the end of a compound («Vollkornbrot», «Himbeerjoghurt»).
 pub fn department_of(name: &str) -> Option<&'static str> {
     let catalog = catalog();
-    let by_spelling = |text: &str| catalog.spellings.get(text).map(|i| catalog.entries[*i].department);
+    let by_spelling = |text: &str| catalog.find(text).map(|entry| entry.department);
     let name = clean(name);
     if let Some(department) = by_spelling(&name) {
         return Some(department);

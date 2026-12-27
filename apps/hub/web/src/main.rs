@@ -17,7 +17,7 @@ mod tickets;
 
 use hub_core::apps;
 use leptos::prelude::*;
-use spaces_core::lang::{Lang, lang, tr};
+use spaces_core::lang::tr;
 use spaces_core::links::{SpaceRequest, parse_access, parse_request};
 use spaces_web::SpaceApp;
 use spaces_web::account::{note_app, signed_in_user};
@@ -309,10 +309,6 @@ fn Home() -> impl IntoView {
                     })
                     .collect_view()}
             </nav>
-            // Until they are translated, too.
-            {(lang() == Lang::English).then(|| view! {
-                <p class="apps-note">"Cooking, Baking and Shopping are still in German. English will follow."</p>
-            })}
             <nav class="more" aria-label=tr("Neuigkeiten, Feedback und Infos", "News, feedback and information")>
                 <a class="more__item" href=news::HASH>
                     <span class="more__icon">{news::icon()}</span>

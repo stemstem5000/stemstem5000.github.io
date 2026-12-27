@@ -27,7 +27,7 @@ pub use suggest::{
 pub use validation::{ValidationIssue, ValidationResult, validate_meal_plan, validate_meal_plan_value};
 
 use spaces_core::app::{DATA_REPO, OWNER};
-use spaces_core::{SpaceApp, Words};
+use spaces_core::{English, SpaceApp, Words};
 
 /// How this app keeps its shared spaces (crate spaces).
 pub const SPACE_APP: SpaceApp = SpaceApp {
@@ -47,5 +47,17 @@ pub const SPACE_APP: SpaceApp = SpaceApp {
         a_new_space: "einen neuen Haushalt",
         a_space: "einem Haushalt",
     },
-    english: None,
+    english: Some(English {
+        title: "Cooking",
+        words: Words {
+            space: "household",
+            spaces: "households",
+            of_space: "of the household",
+            content: "the plan",
+            example: "Anna and Ben",
+            this_space: "This household",
+            a_new_space: "a new household",
+            a_space: "a household",
+        },
+    }),
 };

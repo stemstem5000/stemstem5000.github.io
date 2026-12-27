@@ -18,7 +18,14 @@ fn is_ingredients_heading(line: &str) -> bool {
 fn is_preparation_heading(line: &str) -> bool {
     matches!(
         heading(line).as_str(),
-        "zubereitung" | "anleitung" | "so geht's" | "so gehts" | "preparation" | "instructions" | "method"
+        "zubereitung"
+            | "anleitung"
+            | "so geht's"
+            | "so gehts"
+            | "preparation"
+            | "instructions"
+            | "method"
+            | "directions"
     )
 }
 

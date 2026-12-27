@@ -1,6 +1,7 @@
 //! Everything for one online list: the list, sharing and this device.
 //! Saving, versions and invitations come from `spaces-web`.
 
+use spaces_core::lang::tr;
 use std::time::Duration;
 
 use einkaufen_core::ShoppingList;
@@ -23,9 +24,12 @@ const POLL_INTERVAL: Duration = Duration::from_secs(10);
 fn BackupCopy(#[prop(into)] name: Signal<String>, list: RwSignal<ShoppingList>) -> impl IntoView {
     let download = move |_| list.with_untracked(|list| download_list_copy(&name.get_untracked(), list));
     option_row(
-        "Sicherungskopie",
-        "Lädt die Liste als unverschlüsselte JSON-Datei herunter. Öffnen kannst du sie auf der Startseite der App.",
-        view! { <button type="button" class="button" on:click=download>"Kopie herunterladen"</button> },
+        tr("Sicherungskopie", "Backup copy"),
+        tr(
+            "Lädt die Liste als unverschlüsselte JSON-Datei herunter. Öffnen kannst du sie auf der Startseite der App.",
+            "Downloads the list as an unencrypted JSON file. You can open it on the start page of the app.",
+        ),
+        view! { <button type="button" class="button" on:click=download>{tr("Kopie herunterladen", "Download copy")}</button> },
     )
 }
 
@@ -63,11 +67,11 @@ pub fn SharedWorkspace(
     });
     let title = Signal::derive(move || editor.name.get());
     view! {
-        <ListEditor title mode_label="Online" switcher=true ctx
-            invalid_note="Gespeichert wird erst, wenn alle Eingaben gültig sind:" on_close=on_home
+        <ListEditor title mode_label=tr("Online", "Online") switcher=true ctx
+            invalid_note=tr("Gespeichert wird erst, wenn alle Eingaben gültig sind:", "It is only saved when all entries are valid:") on_close=on_home
             bar=move || view! {
                 {sync_notices(editor)}
-                {invite_card::<_, MealPlan>(editor, &mahlzeiten_core::SPACE_APP, "Wer kauft mit ein?", "Kochen")}
+                {invite_card::<_, MealPlan>(editor, &mahlzeiten_core::SPACE_APP, tr("Wer kauft mit ein?", "Who shops with you?"), tr("Kochen", "Cooking"))}
             } status=move || sync_status(editor) />
     }
 }

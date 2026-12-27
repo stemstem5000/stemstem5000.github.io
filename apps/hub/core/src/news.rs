@@ -21,6 +21,15 @@ pub fn news() -> Vec<News> {
     let mut news = vec![
         News {
             date: "2026-12-27",
+            app: "Kochen und Backen und Einkaufen",
+            title: tr("Alle Apps auf Englisch", "All apps in English"),
+            text: tr(
+                "Kochen, Backen und Einkaufen gibt es jetzt auch auf Englisch. Einkaufen versteht Zutaten in beiden Sprachen: «Zwiebeln» und «onions» sind derselbe Artikel.",
+                "Cooking, Baking and Shopping are now available in English, too. Shopping understands ingredients in both languages: “Zwiebeln” and “onions” are the same item.",
+            ),
+        },
+        News {
+            date: "2026-12-27",
             app: "Finanzen",
             title: tr("Finanzen auf Englisch", "Finances in English"),
             text: tr(

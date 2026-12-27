@@ -2,6 +2,8 @@
 //! inputs and the tabs for plan, meals and settings. The mode adds its status
 //! bar and the content of the tab «Versionen» of a file.
 
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use std::time::Duration;
 
 use leptos::prelude::*;
@@ -28,7 +30,13 @@ enum Tab {
     Versions,
 }
 
-const TABS: [(Tab, &str); 3] = [(Tab::Meals, "Gerichte"), (Tab::Plan, "Plan"), (Tab::Settings, "Vorgaben")];
+fn tabs() -> [(Tab, &'static str); 3] {
+    [
+        (Tab::Meals, tr("Gerichte", "Dishes")),
+        (Tab::Plan, tr("Plan", "Plan")),
+        (Tab::Settings, tr("Vorgaben", "Preferences")),
+    ]
+}
 
 /// Turns «meals.3.name» into «Gerichte › Lasagne › Name» so issues can be found.
 fn describe_issue(plan: &MealPlan, issue: &ValidationIssue) -> String {
@@ -42,12 +50,13 @@ fn describe_issue(plan: &MealPlan, issue: &ValidationIssue) -> String {
                 .get(position)
                 .map(|m| m.name.clone())
                 .filter(|n| !n.is_empty())
-                .unwrap_or_else(|| format!("Gericht {}", position + 1));
-            let field = field.map(|f| format!(" › {}", if f == "name" { "Name" } else { f })).unwrap_or_default();
-            format!("Gerichte › {name}{field}: {}", issue.message)
+                .unwrap_or_else(|| trf!("Gericht {}", "Dish {}", position + 1));
+            let field =
+                field.map(|f| format!(" › {}", if f == "name" { tr("Name", "Name") } else { f })).unwrap_or_default();
+            trf!("Gerichte › {name}{field}: {}", "Dishes › {name}{field}: {}", issue.message)
         }
-        Some("settings") => format!("Vorgaben: {}", issue.message),
-        Some("entries") => format!("Plan: {}", issue.message),
+        Some("settings") => trf!("Vorgaben: {}", "Preferences: {}", issue.message),
+        Some("entries") => trf!("Plan: {}", "Plan: {}", issue.message),
         _ => issue.message.clone(),
     }
 }
@@ -119,7 +128,8 @@ pub fn PlanEditor(
         own_first.set_value(true);
         tab.set(Tab::Meals);
     };
-    let tabs: Vec<_> = TABS.into_iter().chain(versions.is_some().then_some((Tab::Versions, "Versionen"))).collect();
+    let tabs: Vec<_> =
+        tabs().into_iter().chain(versions.is_some().then_some((Tab::Versions, tr("Versionen", "Versions")))).collect();
     let issues = move || ctx.issues();
 
     // The marker slides to the chosen tab; a new tab fades in.
@@ -142,7 +152,7 @@ pub fn PlanEditor(
                     {if switcher {
                         view! { <AppMenu on_start=on_close /> }.into_any()
                     } else {
-                        view! { <AppMenu title on_start=on_close start_label="Schliessen, zur Startseite" spaces=false /> }.into_any()
+                        view! { <AppMenu title on_start=on_close start_label=tr("Schliessen, zur Startseite", "Close, to the start page") spaces=false /> }.into_any()
                     }}
                     // The save indicator says enough about the mode; without it, the label does.
                     {match status {

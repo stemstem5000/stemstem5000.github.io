@@ -16,6 +16,7 @@ mod working_copy;
 use leptos::prelude::*;
 use mahlzeiten_core::storage::plan_document::{create_document, file_name_for};
 use mahlzeiten_core::{MealPlan, create_empty_plan};
+use spaces_core::lang::tr;
 use spaces_web::components::account_pages::AppShell;
 use spaces_web::components::app_menu::AppMenu;
 use spaces_web::components::gate::Starter;
@@ -59,7 +60,7 @@ fn initial_view(spaces: Spaces) -> View {
 
 /// A new, not yet saved local document.
 fn new_session(name: &str, plan: MealPlan) -> Session {
-    let document = create_document(name, plan, "Neuer Plan", &now_iso());
+    let document = create_document(name, plan, tr("Neuer Plan", "New plan"), &now_iso());
     let file_name = file_name_for(&document.name);
     Session { document, target: None, file_name, saved_to_file: false, draft: None }
 }

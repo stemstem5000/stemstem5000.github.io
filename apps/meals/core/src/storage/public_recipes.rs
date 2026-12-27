@@ -12,6 +12,7 @@
 //! Published recipes and their photos are not encrypted: every household in
 //! the repository is meant to read them.
 
+use spaces_core::lang::tr;
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
@@ -32,15 +33,19 @@ use spaces_core::Space as Household;
 /// A published recipe that is damaged or not signed by the household it claims.
 fn invalid_recipe() -> Error {
     Error::InvalidContent(
-        "Das veröffentlichte Rezept ist beschädigt oder nicht vom angegebenen Haushalt signiert.".into(),
+        tr(
+            "Das veröffentlichte Rezept ist beschädigt oder nicht vom angegebenen Haushalt signiert.",
+            "The published recipe is damaged or not signed by the household it names.",
+        )
+        .into(),
     )
 }
 
 /// Another key than the household's own counts for it.
 pub fn key_taken() -> Error {
     Error::Other(
-        "Für euren Haushalt ist schon ein anderer Signaturschlüssel eingetragen. Deshalb könnt ihr nichts \
-         veröffentlichen. Wende dich an den Admin."
+        tr("Für euren Haushalt ist schon ein anderer Signaturschlüssel eingetragen. Deshalb könnt ihr nichts \
+         veröffentlichen. Wende dich an den Admin.", "Another signing key is already registered for your household. That is why you cannot publish anything. Please contact the admin.")
             .into(),
     )
 }

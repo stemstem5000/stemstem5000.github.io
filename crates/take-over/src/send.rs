@@ -6,6 +6,8 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use recipes::shopping_link::ToShopping;
 use spaces_core::Error;
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use spaces_web::account::{change_space_of, read_spaces_of};
 use spaces_web::browser::{load_setting, store_setting};
 use spaces_web::components::handover::Handover;
@@ -50,7 +52,9 @@ async fn prepare(handover: Handover, what: &ToShopping) -> Step {
     for list in lists {
         match list.content {
             Ok(content) => targets.push(Target { id: list.id, name: list.name, list: content }),
-            Err(error) => problem = Some(format!("«{}» lässt sich nicht lesen: {error}", list.name)),
+            Err(error) => {
+                problem = Some(trf!("«{}» lässt sich nicht lesen: {error}", "“{}” cannot be read: {error}", list.name))
+            }
         }
     }
     if targets.is_empty() {
@@ -98,8 +102,13 @@ fn Choose(dishes: Vec<Dish>, targets: Vec<Target>, step: RwSignal<Step>) -> impl
                     step.try_set(Step::Done { count: taken.count(), id, name });
                 }
                 Err(Error::Offline) => {
-                    error
-                        .try_set(Some("Keine Verbindung: Es wurde nichts eingetragen. Versuch es noch einmal.".into()));
+                    error.try_set(Some(
+                        tr(
+                            "Keine Verbindung: Es wurde nichts eingetragen. Versuch es noch einmal.",
+                            "No connection: nothing was added. Please try again.",
+                        )
+                        .into(),
+                    ));
                 }
                 Err(e) => {
                     error.try_set(Some(e.to_string()));
@@ -111,7 +120,7 @@ fn Choose(dishes: Vec<Dish>, targets: Vec<Target>, step: RwSignal<Step>) -> impl
         let list = targets.with_value(|t| t[chosen.get()].list.clone());
         let open: Vec<Dish> = dishes.iter().filter(|d| !list.is_taken(d)).cloned().collect();
         if open.is_empty() {
-            view! { <p class="take__body" role="status">"Alles Geplante ist schon auf dieser Liste."</p> }.into_any()
+            view! { <p class="take__body" role="status">{tr("Alles Geplante ist schon auf dieser Liste.", "Everything planned is already on this list.")}</p> }.into_any()
         } else {
             view! { <Check dishes=open list=Signal::stored(list) busy on_take=take /> }.into_any()
         }
@@ -119,7 +128,7 @@ fn Choose(dishes: Vec<Dish>, targets: Vec<Target>, step: RwSignal<Step>) -> impl
     view! {
         {several.then(|| view! {
             <label class="field take__list">
-                <span class="field__label">"Liste"</span>
+                <span class="field__label">{tr("Liste", "List")}</span>
                 <select disabled=move || busy.get()
                     on:change=move |ev| { error.set(None); chosen.set(event_target_value(&ev).parse().unwrap_or(0)); }>
                     {options}
@@ -141,34 +150,34 @@ fn SendDialog(what: ToShopping, handover: Handover, #[prop(into)] on_close: Call
         step.try_set(next);
     });
     let close = move || {
-        view! { <button type="button" class="button button--primary" on:click=move |_| on_close.run(())>"Fertig"</button> }
+        view! { <button type="button" class="button button--primary" on:click=move |_| on_close.run(())>{tr("Fertig", "Done")}</button> }
     };
     let content = move || {
         match step.get() {
-        Step::Loading => view! { <p class="take__body muted" role="status">"Liste und Zutaten werden gelesen …"</p> }.into_any(),
+        Step::Loading => view! { <p class="take__body muted" role="status">{tr("Liste und Zutaten werden gelesen …", "Reading the list and ingredients …")}</p> }.into_any(),
         Step::Failed(text) => {
             view! { <div class="take__body"><p class="banner banner--error" role="alert">{text}</p></div> }.into_any()
         }
         Step::NoList => view! {
             <p class="take__body" role="status">
-                "Du hast noch keine Einkaufsliste online. Leg zuerst in der App Einkaufen eine an, dann geht es hier weiter."
+                {tr("Du hast noch keine Einkaufsliste online. Leg zuerst in der App Einkaufen eine an, dann geht es hier weiter.", "You do not have a shopping list online yet. First create one in the Shopping app, then continue here.")}
             </p>
             <div class="take__foot">
                 {close}
-                {(!is_alone()).then(|| view! { <a class="button" href="/shopping/">"Zu Einkaufen"</a> })}
+                {(!is_alone()).then(|| view! { <a class="button" href="/shopping/">{tr("Zu Einkaufen", "To Shopping")}</a> })}
             </div>
         }
         .into_any(),
         Step::Choose { dishes, targets } => view! { <Choose dishes targets step /> }.into_any(),
         Step::Done { count, id, name } => {
-            let text = if count == 1 { "1 Artikel ist".to_owned() } else { format!("{count} Artikel sind") };
+            let text = if count == 1 { tr("1 Artikel ist", "1 item is").to_owned() } else { trf!("{count} Artikel sind", "{count} items are") };
             view! {
-                <p class="take__body" role="status">{text} " jetzt auf «" {name} "»."</p>
+                <p class="take__body" role="status">{text} {tr(" jetzt auf «", " now on “")} {name} {tr("».", "”.")}</p>
                 <div class="take__foot">
                     {close}
                     // Installed on its own, an app does not lead to another one.
                     {(!is_alone()).then(|| view! {
-                        <a class="button" href="/shopping/" on:click=move |_| activate_space_of(&SPACE_APP, &id)>"Liste öffnen"</a>
+                        <a class="button" href="/shopping/" on:click=move |_| activate_space_of(&SPACE_APP, &id)>{tr("Liste öffnen", "Open list")}</a>
                     })}
                 </div>
             }
@@ -177,10 +186,10 @@ fn SendDialog(what: ToShopping, handover: Handover, #[prop(into)] on_close: Call
     }
     };
     view! {
-        <Modal label="Auf die Einkaufsliste" on_close>
-            <CloseButton label="Schliessen" on_close />
+        <Modal label=tr("Auf die Einkaufsliste", "To the shopping list") on_close>
+            <CloseButton label=tr("Schliessen", "Close") on_close />
             <div class="take">
-                <h2>"Auf die Einkaufsliste"</h2>
+                <h2>{tr("Auf die Einkaufsliste", "To the shopping list")}</h2>
                 {content}
             </div>
         </Modal>

@@ -6,6 +6,7 @@ use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use spaces_core::crypto::{Crypto, decrypt_text, encrypt_text};
 use spaces_core::encoding::hex;
+use spaces_core::lang::tr;
 use spaces_core::{DataStore, Error, is_hex_id};
 
 /// How many photos the ingredients and the preparation of a recipe may have each.
@@ -26,7 +27,9 @@ pub fn is_photo_data_url(value: &str) -> bool {
 }
 
 fn invalid_photo() -> Error {
-    Error::InvalidContent("Das Foto ist beschädigt oder kein Bild.".into())
+    Error::InvalidContent(
+        tr("Das Foto ist beschädigt oder kein Bild.", "The photo is damaged or not a picture.").into(),
+    )
 }
 
 const FORMAT_VERSION: u32 = 1;

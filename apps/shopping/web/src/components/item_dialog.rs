@@ -5,6 +5,8 @@ use einkaufen_core::{
     set_staple,
 };
 use leptos::prelude::*;
+use spaces_core::lang::tr;
+use spaces_core::trf;
 
 use super::parts::{CloseButton, Modal};
 use crate::list_ctx::use_list;
@@ -34,11 +36,11 @@ pub fn ItemDialog(group: Group, #[prop(into)] on_close: Callback<()>) -> impl In
         });
         let current = every.get().unwrap_or(set);
         let by_itself = match found {
-            Some(days) => format!("Von selbst: {}", rhythm_text(days)),
-            None => "Von selbst erkennen".to_owned(),
+            Some(days) => trf!("Von selbst: {}", "By itself: {}", rhythm_text(days)),
+            None => tr("Von selbst erkennen", "Work it out by itself").to_owned(),
         };
         let fixed = RHYTHMS.iter().map(|days| (Some(*days), rhythm_text(i64::from(*days))));
-        [(None, by_itself), (Some(NEVER), "Nicht erinnern".to_owned())]
+        [(None, by_itself), (Some(NEVER), tr("Nicht erinnern", "Do not remind").to_owned())]
             .into_iter()
             .chain(fixed)
             .map(|(value, text)| {
@@ -55,7 +57,7 @@ pub fn ItemDialog(group: Group, #[prop(into)] on_close: Callback<()>) -> impl In
             let remembered = || ctx.list.with(|list| name.with(|n| list.shop_of(n).map(|s| s.id.clone())));
             let current = shop.get().unwrap_or_else(remembered);
             let shops = shops.iter().map(|s| (Some(s.id.clone()), s.name.clone()));
-            std::iter::once((None, "Egal, wo".to_owned()))
+            std::iter::once((None, tr("Egal, wo", "Anywhere").to_owned()))
                 .chain(shops)
                 .map(|(id, text)| {
                     let selected = id == current;
@@ -65,11 +67,11 @@ pub fn ItemDialog(group: Group, #[prop(into)] on_close: Callback<()>) -> impl In
         };
         view! {
             <label class="field">
-                <span class="field__label">"Laden"</span>
+                <span class="field__label">{tr("Laden", "Shop")}</span>
                 <select on:change=move |ev| shop.set(Some(Some(event_target_value(&ev)).filter(|id| !id.is_empty())))>
                     {options}
                 </select>
-                <span class="field__hint">"Die Liste merkt sich den Laden für das nächste Mal."</span>
+                <span class="field__hint">{tr("Die Liste merkt sich den Laden für das nächste Mal.", "The list remembers the shop for next time.")}</span>
             </label>
         }
     });
@@ -120,53 +122,53 @@ pub fn ItemDialog(group: Group, #[prop(into)] on_close: Callback<()>) -> impl In
         let current = department();
         departments
             .iter()
-            .map(|d| view! { <option value=d.id.clone() selected=d.id == current>{d.name.clone()}</option> })
+            .map(|d| view! { <option value=d.id.clone() selected=d.id == current>{d.shown_name().to_owned()}</option> })
             .collect_view()
     };
     view! {
-        <Modal label="Artikel bearbeiten" on_close>
-            <CloseButton label="Schliessen" on_close />
+        <Modal label=tr("Artikel bearbeiten", "Edit item") on_close>
+            <CloseButton label=tr("Schliessen", "Close") on_close />
             <form class="item-form" on:submit=save>
-                <h2>"Artikel bearbeiten"</h2>
+                <h2>{tr("Artikel bearbeiten", "Edit item")}</h2>
                 <label class="field field--text">
-                    <span class="field__label">"Artikel"</span>
+                    <span class="field__label">{tr("Artikel", "Item")}</span>
                     <input maxlength="100" autocomplete="off" prop:value=move || name.get()
                         on:input=move |ev| name.set(event_target_value(&ev)) />
                 </label>
                 <label class="field field--text">
-                    <span class="field__label">"Menge"</span>
-                    <input maxlength="40" autocomplete="off" placeholder="z. B. 2 l, 500 g oder ein paar" prop:value=move || quantity.get()
+                    <span class="field__label">{tr("Menge", "Amount")}</span>
+                    <input maxlength="40" autocomplete="off" placeholder=tr("z. B. 2 l, 500 g oder ein paar", "e.g. 2 l, 500 g or a few") prop:value=move || quantity.get()
                         on:input=move |ev| quantity.set(event_target_value(&ev)) />
                 </label>
                 <label class="field field--text">
-                    <span class="field__label">"Kommentar"</span>
-                    <input maxlength="200" autocomplete="off" placeholder="z. B. die grosse Packung" prop:value=move || note.get()
+                    <span class="field__label">{tr("Kommentar", "Comment")}</span>
+                    <input maxlength="200" autocomplete="off" placeholder=tr("z. B. die grosse Packung", "e.g. the big pack") prop:value=move || note.get()
                         on:input=move |ev| note.set(event_target_value(&ev)) />
                 </label>
                 {shop_field}
                 <label class="field">
-                    <span class="field__label">"Abteilung"</span>
+                    <span class="field__label">{tr("Abteilung", "Department")}</span>
                     <select on:change=move |ev| chosen.set(Some(event_target_value(&ev)))>{options}</select>
-                    <span class="field__hint">"Die Liste merkt sich die Abteilung für das nächste Mal."</span>
+                    <span class="field__hint">{tr("Die Liste merkt sich die Abteilung für das nächste Mal.", "The list remembers the department for next time.")}</span>
                 </label>
                 <label class="field">
-                    <span class="field__label">"Wie oft gekauft"</span>
+                    <span class="field__label">{tr("Wie oft gekauft", "How often bought")}</span>
                     <select on:change=move |ev| every.set(Some(event_target_value(&ev).parse().ok()))>{rhythms}</select>
-                    <span class="field__hint">"Ist es wohl bald leer, schlägt die Liste es vor."</span>
+                    <span class="field__hint">{tr("Ist es wohl bald leer, schlägt die Liste es vor.", "When it is probably running out, the list suggests it.")}</span>
                 </label>
                 <label class="checkbox">
                     <input type="checkbox" prop:checked=is_staple on:change=move |ev| staple.set(Some(event_target_checked(&ev))) />
-                    "Immer im Haus (aus Rezepten nicht übernehmen)"
+                    {tr("Immer im Haus (aus Rezepten nicht übernehmen)", "Always at home (do not add from recipes)")}
                 </label>
                 {has_origins.then(|| view! {
                     <div class="field">
-                        <span class="field__label">"Für"</span>
+                        <span class="field__label">{tr("Für", "For")}</span>
                         <ul class="origins">{origins}</ul>
                     </div>
                 })}
                 <div class="modal__actions">
-                    <button type="submit" class="button button--primary" disabled=move || !has_name()>"Fertig"</button>
-                    <button type="button" class="button button--ghost button--danger" on:click=remove>"Von der Liste nehmen"</button>
+                    <button type="submit" class="button button--primary" disabled=move || !has_name()>{tr("Fertig", "Done")}</button>
+                    <button type="button" class="button button--ghost button--danger" on:click=remove>{tr("Von der Liste nehmen", "Take off the list")}</button>
                 </div>
             </form>
         </Modal>

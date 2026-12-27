@@ -4,8 +4,10 @@
 use backen_core::Recipe;
 use backen_core::RecipeBook;
 use mahlzeiten_core::dates::weekday_index;
+use mahlzeiten_core::labels::weekday_short;
 use mahlzeiten_core::{EntryKind, Meal, MealPlan};
 use recipes::recipe_text::{IngredientKind, ingredient_lines};
+use spaces_core::lang::tr;
 
 use crate::model::{Origin, Taken};
 
@@ -44,9 +46,9 @@ impl Dish {
     pub fn hint(&self) -> Option<&'static str> {
         match (self.has_ingredients(), self.has_photos) {
             (true, false) => None,
-            (true, true) => Some("Ein Teil der Zutaten nur als Foto"),
-            (false, true) => Some("Zutaten nur als Foto"),
-            (false, false) => Some("Ohne Zutaten"),
+            (true, true) => Some(tr("Ein Teil der Zutaten nur als Foto", "Some of the ingredients only as a photo")),
+            (false, true) => Some(tr("Zutaten nur als Foto", "Ingredients only as a photo")),
+            (false, false) => Some(tr("Ohne Zutaten", "No ingredients")),
         }
     }
 }
@@ -119,7 +121,8 @@ pub fn planned_dishes(plan: &MealPlan, plan_id: &str, today: &str) -> Vec<Dish> 
         .filter_map(|e| {
             let meal = plan.meal(e.meal_id.as_deref()?)?;
             let slot = slot_at(&e.slot_id);
-            let slot_name = slot.filter(|_| slots.len() > 1).map(|i| slots[i].name.clone()).unwrap_or_default();
+            let slot_name =
+                slot.filter(|_| slots.len() > 1).map(|i| slots[i].shown_name().to_owned()).unwrap_or_default();
             let entry = Taken {
                 plan: plan_id.to_owned(),
                 date: e.date.clone(),
@@ -136,10 +139,9 @@ pub fn planned_dishes(plan: &MealPlan, plan_id: &str, today: &str) -> Vec<Dish> 
 
 /// «Mi 30.12.»
 pub fn short_day(date: &str) -> String {
-    const DAYS: [&str; 7] = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
     let mut parts = date.split('-').skip(1).map(|p| p.trim_start_matches('0'));
     match (parts.next(), parts.next()) {
-        (Some(month), Some(day)) => format!("{} {day}.{month}.", DAYS[weekday_index(date)]),
+        (Some(month), Some(day)) => format!("{} {day}.{month}.", weekday_short(weekday_index(date))),
         _ => String::new(),
     }
 }

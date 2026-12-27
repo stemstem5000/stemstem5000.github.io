@@ -15,6 +15,7 @@ use einkaufen_core::storage::document::{create_document, file_name_for};
 use einkaufen_core::{ShoppingList, create_empty_list};
 use leptos::prelude::*;
 use recipes::shopping_link::ToShopping;
+use spaces_core::lang::tr;
 use spaces_web::components::account_pages::AppShell;
 use spaces_web::components::app_menu::AppMenu;
 use spaces_web::components::gate::Starter;
@@ -70,7 +71,7 @@ fn initial_view(spaces: Spaces, waiting: Waiting) -> View {
 
 /// A new, not yet saved local document.
 fn new_session(name: &str, list: ShoppingList) -> Session {
-    let document = create_document(name, list, "Neue Liste", &now_iso());
+    let document = create_document(name, list, tr("Neue Liste", "New list"), &now_iso());
     let file_name = file_name_for(&document.name);
     Session { document, target: None, file_name, saved_to_file: false, draft: None }
 }
@@ -112,7 +113,7 @@ fn App() -> impl IntoView {
     let start_screen = move || {
         view! {
             {move || waiting.0.with(|w| matches!(w, Some(Take::Sent(_)))).then(|| view! {
-                <p class="banner sent-note" role="status">"Öffne oder erstelle eine Liste, dann kommen die Zutaten."</p>
+                <p class="banner sent-note" role="status">{tr("Öffne oder erstelle eine Liste, dann kommen die Zutaten.", "Open or create a list, then the ingredients follow.")}</p>
             })}
             <StartScreen
                 working_copy=working_copy::load_working_copy()

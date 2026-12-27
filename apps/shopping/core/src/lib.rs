@@ -3,6 +3,7 @@
 //! Rust and tested with `cargo test`.
 
 pub mod catalog;
+mod catalog_english;
 pub mod dishes;
 pub mod edits;
 pub mod ingredients;
@@ -26,7 +27,7 @@ pub use validation::{ValidationIssue, ValidationResult, validate_list, validate_
 pub use view::*;
 
 use spaces_core::app::{DATA_REPO, OWNER};
-use spaces_core::{SpaceApp, Words};
+use spaces_core::{English, SpaceApp, Words};
 
 /// How this app keeps its shared spaces (crate spaces).
 pub const SPACE_APP: SpaceApp = SpaceApp {
@@ -46,5 +47,17 @@ pub const SPACE_APP: SpaceApp = SpaceApp {
         a_new_space: "eine neue Liste",
         a_space: "einer Liste",
     },
-    english: None,
+    english: Some(English {
+        title: "Shopping",
+        words: Words {
+            space: "list",
+            spaces: "lists",
+            of_space: "of the list",
+            content: "the list",
+            example: "Weekly shopping",
+            this_space: "This list",
+            a_new_space: "a new list",
+            a_space: "a list",
+        },
+    }),
 };

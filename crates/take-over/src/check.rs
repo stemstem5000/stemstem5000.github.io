@@ -1,6 +1,8 @@
 //! The last step before ingredients go on the list: how much of each dish, and
 //! what is in the house already.
 
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use std::collections::HashSet;
 
 use einkaufen_core::{Dish, Need, ShoppingList, needs, short_day, take_over};
@@ -9,7 +11,9 @@ use leptos::prelude::*;
 use crate::parts::{local_today, random_id};
 
 /// How often a dish is cooked; 0 leaves it out, so it can be taken over later.
-const FACTORS: [(f64, &str); 5] = [(0.0, "weglassen"), (0.5, "½×"), (1.0, "1×"), (1.5, "1½×"), (2.0, "2×")];
+fn factor_choices() -> [(f64, &'static str); 5] {
+    [(0.0, tr("weglassen", "leave out")), (0.5, "½×"), (1.0, "1×"), (1.5, "1½×"), (2.0, "2×")]
+}
 
 /// What was chosen for the list.
 #[derive(Clone)]
@@ -70,12 +74,12 @@ pub fn Check(
             .iter()
             .enumerate()
             .map(|(i, dish)| {
-                let options = FACTORS
+                let options = factor_choices()
                     .into_iter()
                     .map(|(factor, label)| view! { <option value=factor.to_string() selected=factor == 1.0>{label}</option> })
                     .collect_view();
                 let when = dish.planned.as_ref().map(|p| short_day(&p.entry.date));
-                let hint = [when, dish.hint().map(|h| format!("{h}: bitte selbst eintippen"))]
+                let hint = [when, dish.hint().map(|h| trf!("{h}: bitte selbst eintippen", "{h}: please type them in yourself"))]
                     .into_iter()
                     .flatten()
                     .collect::<Vec<_>>()
@@ -87,7 +91,7 @@ pub fn Check(
                             {(!hint.is_empty()).then(|| view! { <span class="pick__hint">{hint}</span> })}
                         </span>
                         {dish.has_ingredients().then(|| view! {
-                            <select aria-label=format!("Menge für {}", dish.name) on:change=move |ev| {
+                            <select aria-label=trf!("Menge für {}", "Amount for {}", dish.name) on:change=move |ev| {
                                 let factor = event_target_value(&ev).parse().unwrap_or(1.0);
                                 factors.update(|f| f[i] = factor);
                             }>{options}</select>
@@ -111,7 +115,7 @@ pub fn Check(
                     }
                 }
                 if need.on_list {
-                    lines.push("steht schon auf der Liste".to_owned());
+                    lines.push(tr("steht schon auf der Liste", "already on the list").to_owned());
                 }
                 let key = need.key.clone();
                 view! {
@@ -140,15 +144,15 @@ pub fn Check(
             <section><ul class="picks">{dish_rows}</ul></section>
             {move || has_others().then(|| view! {
                 <section>
-                    <h3>"Zutaten"</h3>
-                    <p class="muted">"Nimm weg, was noch da ist."</p>
+                    <h3>{tr("Zutaten", "Ingredients")}</h3>
+                    <p class="muted">{tr("Nimm weg, was noch da ist.", "Untick what you still have.")}</p>
                     <ul class="picks">{move || rows(false)}</ul>
                 </section>
             })}
             {move || has_staples().then(|| view! {
                 <section>
-                    <h3>"Immer im Haus"</h3>
-                    <p class="muted">"Kommt nur auf die Liste, wenn du es ankreuzt."</p>
+                    <h3>{tr("Immer im Haus", "Always at home")}</h3>
+                    <p class="muted">{tr("Kommt nur auf die Liste, wenn du es ankreuzt.", "Only goes on the list if you tick it.")}</p>
                     <ul class="picks">{move || rows(true)}</ul>
                 </section>
             })}
@@ -156,13 +160,13 @@ pub fn Check(
         <div class="take__foot">
             <button type="button" class="button button--primary" disabled=move || busy.get() || count() == 0 on:click=take>
                 {move || match count() {
-                    _ if busy.get() => "Wird eingetragen …".to_owned(),
-                    1 => "1 Artikel auf die Liste".to_owned(),
-                    n => format!("{n} Artikel auf die Liste"),
+                    _ if busy.get() => tr("Wird eingetragen …", "Adding …").to_owned(),
+                    1 => tr("1 Artikel auf die Liste", "Add 1 item to the list").to_owned(),
+                    n => trf!("{n} Artikel auf die Liste", "Add {n} items to the list"),
                 }}
             </button>
             {on_back.map(|back| view! {
-                <button type="button" class="button button--ghost" on:click=move |_| back.run(())>"Zurück"</button>
+                <button type="button" class="button button--ghost" on:click=move |_| back.run(())>{tr("Zurück", "Back")}</button>
             })}
         </div>
     }

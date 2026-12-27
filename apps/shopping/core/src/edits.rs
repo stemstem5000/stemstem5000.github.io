@@ -1,5 +1,7 @@
 //! Edit operations on a shopping list.
 
+use spaces_core::lang::tr;
+
 use crate::catalog::article_key;
 use crate::model::{Article, Department, Item, OTHER, Shop, ShoppingList};
 use crate::quantity::{parse_entry, parse_quantity};
@@ -203,25 +205,29 @@ const SUPERMARKETS: [&str; 16] = [
 ];
 
 /// Common shops, to add with one tap.
-const COMMON_SHOPS: [&str; 12] = [
-    "Migros",
-    "Coop",
-    "Apotheke",
-    "Bäckerei",
-    "Metzgerei",
-    "Drogerie",
-    "Baumarkt",
-    "Getränkemarkt",
-    "Käserei",
-    "Wochenmarkt",
-    "Gärtnerei",
-    "Tierhandlung",
+const COMMON_SHOPS: [(&str, &str); 12] = [
+    ("Migros", "Migros"),
+    ("Coop", "Coop"),
+    ("Apotheke", "Pharmacy"),
+    ("Bäckerei", "Bakery"),
+    ("Metzgerei", "Butcher"),
+    ("Drogerie", "Drugstore"),
+    ("Baumarkt", "DIY store"),
+    ("Getränkemarkt", "Drinks store"),
+    ("Käserei", "Cheese shop"),
+    ("Wochenmarkt", "Market"),
+    ("Gärtnerei", "Garden centre"),
+    ("Tierhandlung", "Pet shop"),
 ];
 
 /// The common shops the list does not have yet; «Coop Bahnhof» is a Coop.
 pub fn suggested_shops(list: &ShoppingList) -> Vec<&'static str> {
     let has = |name: &str| list.shops.iter().any(|s| s.name.to_lowercase().starts_with(&name.to_lowercase()));
-    COMMON_SHOPS.into_iter().filter(|name| !has(name)).collect()
+    COMMON_SHOPS
+        .into_iter()
+        .filter(|(german, english)| !has(german) && !has(english))
+        .map(|(german, english)| tr(german, english))
+        .collect()
 }
 
 fn is_supermarket(name: &str) -> bool {

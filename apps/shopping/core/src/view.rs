@@ -67,7 +67,12 @@ impl ShoppingList {
     pub fn is_staple(&self, name: &str) -> bool {
         let words: Vec<&str> = name.split_whitespace().collect();
         let plain = match words.split_last() {
-            Some((last, before)) if before.iter().all(|w| w.starts_with(char::is_lowercase)) => last,
+            // English nouns are small too: "tuna in oil" is no oil.
+            Some((last, before))
+                if last.starts_with(char::is_uppercase) && before.iter().all(|w| w.starts_with(char::is_lowercase)) =>
+            {
+                last
+            }
             _ => name,
         };
         let chosen = |name: &str| self.article(name).and_then(|a| a.staple);
@@ -81,7 +86,7 @@ impl ShoppingList {
     pub fn staples(&self) -> Vec<String> {
         let chosen = self.articles.iter().filter(|a| a.staple == Some(true)).map(|a| a.name.clone());
         let mut names: Vec<String> =
-            catalog::STAPLES.iter().filter(|s| self.is_staple(s)).map(|s| (*s).to_owned()).collect();
+            catalog::STAPLES.iter().filter(|s| self.is_staple(s)).map(|s| catalog::shown_name(s).to_owned()).collect();
         for name in chosen {
             if !names.iter().any(|n| article_key(n) == article_key(&name)) {
                 names.push(name);

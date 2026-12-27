@@ -11,6 +11,7 @@
 //! Published recipes and their photos are not encrypted: everyone with access
 //! to the repository is meant to read them.
 
+use spaces_core::lang::tr;
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
@@ -30,15 +31,19 @@ use crate::validation::{MAX_NAME_LENGTH, MAX_PAGE_PHOTOS, MAX_RECIPE_LENGTH, MAX
 /// A published recipe that is damaged or not signed by the book it claims.
 fn invalid_recipe() -> Error {
     Error::InvalidContent(
-        "Das veröffentlichte Rezept ist beschädigt oder nicht vom angegebenen Rezeptbuch signiert.".into(),
+        tr(
+            "Das veröffentlichte Rezept ist beschädigt oder nicht vom angegebenen Rezeptbuch signiert.",
+            "The published recipe is damaged or not signed by the recipe book it names.",
+        )
+        .into(),
     )
 }
 
 /// Another key than the book's own counts for it.
 pub fn key_taken() -> Error {
     Error::Other(
-        "Für euer Rezeptbuch ist schon ein anderer Signaturschlüssel eingetragen. Deshalb könnt ihr nichts \
-         veröffentlichen. Wende dich an den Admin."
+        tr("Für euer Rezeptbuch ist schon ein anderer Signaturschlüssel eingetragen. Deshalb könnt ihr nichts \
+         veröffentlichen. Wende dich an den Admin.", "Another signing key is already registered for your recipe book. That is why you cannot publish anything. Please contact the admin.")
             .into(),
     )
 }

@@ -2,6 +2,7 @@
 //! and where each storage mode keeps them. The same for Kochen and Backen, which
 //! say once at start how their photo files are named ([`configure`]). Components only see a [`PhotoSource`].
 
+use spaces_core::lang::tr;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -40,7 +41,13 @@ pub async fn shrink_page(file: &web_sys::File) -> Result<String, String> {
 }
 
 async fn shrink(file: &web_sys::File, max_side: f64, max_length: usize) -> Result<String, String> {
-    let unreadable = || "Das Bild konnte nicht gelesen werden. Versuche ein JPEG oder PNG.".to_owned();
+    let unreadable = || {
+        tr(
+            "Das Bild konnte nicht gelesen werden. Versuche ein JPEG oder PNG.",
+            "The picture could not be read. Try a JPEG or PNG.",
+        )
+        .to_owned()
+    };
     let promise = window().create_image_bitmap_with_blob(file).map_err(|_| unreadable())?;
     let bitmap: ImageBitmap = JsFuture::from(promise).await.map_err(|_| unreadable())?.unchecked_into();
     let result = draw(&bitmap, max_side, max_length);
@@ -49,7 +56,9 @@ async fn shrink(file: &web_sys::File, max_side: f64, max_length: usize) -> Resul
 }
 
 fn draw(bitmap: &ImageBitmap, max_side: f64, max_length: usize) -> Result<String, String> {
-    let unsupported = |_| "Bilder werden in diesem Browser nicht unterstützt.".to_owned();
+    let unsupported = |_| {
+        tr("Bilder werden in diesem Browser nicht unterstützt.", "This browser does not support pictures.").to_owned()
+    };
     let (width, height) = (f64::from(bitmap.width()), f64::from(bitmap.height()));
     let (mut side, mut quality) = (max_side, 0.82_f64);
     loop {

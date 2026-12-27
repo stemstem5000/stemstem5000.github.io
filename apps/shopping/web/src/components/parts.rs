@@ -1,6 +1,7 @@
 //! Small building blocks: a dialog and its close button, and choosing the shop.
 
 use leptos::prelude::*;
+use spaces_core::lang::tr;
 pub use take_over::parts::{CloseButton, Modal};
 
 use crate::list_ctx::use_list;
@@ -33,8 +34,8 @@ pub fn ShopChoice(
         let shops = shops.get();
         (!shops.is_empty()).then(|| {
             view! {
-                <div class="chips shop-choice" role="group" aria-label="Laden">
-                    <span class="chips__label">"Laden"</span>
+                <div class="chips shop-choice" role="group" aria-label=tr("Laden", "Shop")>
+                    <span class="chips__label">{tr("Laden", "Shop")}</span>
                     {chip(None, all.to_owned())}
                     {shops.into_iter().map(|s| chip(Some(s.id), s.name)).collect_view()}
                 </div>

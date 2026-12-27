@@ -1,4 +1,6 @@
 //! Dates and durations as the app shows them.
+use spaces_core::lang::tr;
+use spaces_core::trf;
 
 /// «18.12.2026»
 pub fn format_date(date: &str) -> String {
@@ -14,11 +16,11 @@ fn round(value: f64) -> i64 {
 /// «heute», «vor 3 Tagen», «vor 5 Wochen», «vor 2 Jahren»
 pub fn format_ago(days: i64) -> String {
     match days {
-        ..=0 => "heute".to_owned(),
-        1 => "gestern".to_owned(),
-        2..21 => format!("vor {days} Tagen"),
-        21..75 => format!("vor {} Wochen", round(days as f64 / 7.0)),
-        75..548 => format!("vor {} Monaten", round(days as f64 / 30.0)),
-        _ => format!("vor {} Jahren", round(days as f64 / 365.0)),
+        ..=0 => tr("heute", "today").to_owned(),
+        1 => tr("gestern", "yesterday").to_owned(),
+        2..21 => trf!("vor {days} Tagen", "{days} days ago"),
+        21..75 => trf!("vor {} Wochen", "{} weeks ago", round(days as f64 / 7.0)),
+        75..548 => trf!("vor {} Monaten", "{} months ago", round(days as f64 / 30.0)),
+        _ => trf!("vor {} Jahren", "{} years ago", round(days as f64 / 365.0)),
     }
 }

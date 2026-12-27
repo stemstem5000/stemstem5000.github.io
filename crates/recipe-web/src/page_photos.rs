@@ -5,6 +5,8 @@ use leptos::html;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use recipes::photos::MAX_PAGE_PHOTOS;
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use wasm_bindgen::JsCast;
 
 use crate::photos::{PhotoContext, PhotoState, photo_state, remember_photo, shrink_page};
@@ -16,16 +18,16 @@ fn PagePhoto(id: String, label: &'static str) -> impl IntoView {
     let open = RwSignal::new(false);
     let state = Memo::new(move |_| photo_state(&id, source.get_value()).get());
     let content = move || match state.get() {
-        PhotoState::Ready(url) => view! { <img src=url alt=format!("Foto: {label}") /> }.into_any(),
-        PhotoState::Loading => "Lade Foto …".into_any(),
-        _ => "Foto nicht gefunden".into_any(),
+        PhotoState::Ready(url) => view! { <img src=url alt=trf!("Foto: {label}", "Photo: {label}") /> }.into_any(),
+        PhotoState::Loading => tr("Lade Foto …", "Loading photo …").into_any(),
+        _ => tr("Foto nicht gefunden", "Photo not found").into_any(),
     };
     let viewer = move || match (open.get(), state.get()) {
         (true, PhotoState::Ready(url)) => Some(view! { <PhotoViewer url label on_close=move || open.set(false) /> }),
         _ => None,
     };
     view! {
-        <button type="button" class="page-photo" aria-label=format!("Foto gross zeigen: {label}")
+        <button type="button" class="page-photo" aria-label=trf!("Foto gross zeigen: {label}", "Enlarge photo: {label}")
             on:click=move |_| open.set(true)>{content}</button>
         {viewer}
     }
@@ -59,12 +61,12 @@ fn PhotoViewer(url: String, label: &'static str, #[prop(into)] on_close: Callbac
         });
     };
     view! {
-        <dialog node_ref=dialog class="photo-viewer" tabindex="-1" aria-label=format!("Foto: {label}")
+        <dialog node_ref=dialog class="photo-viewer" tabindex="-1" aria-label=trf!("Foto: {label}", "Photo: {label}")
             on:cancel=move |ev: web_sys::Event| { ev.prevent_default(); on_close.run(()); }>
             <div node_ref=scroll class="photo-viewer__scroll" class:photo-viewer__scroll--zoomed=move || zoomed.get()>
-                <img src=url alt=format!("Foto: {label}") on:click=toggle />
+                <img src=url alt=trf!("Foto: {label}", "Photo: {label}") on:click=toggle />
             </div>
-            <CloseButton label="Foto schliessen" on_close />
+            <CloseButton label=tr("Foto schliessen", "Close photo") on_close />
         </dialog>
     }
 }
@@ -113,7 +115,12 @@ pub fn PagePhotosField(
             return;
         }
         let free = MAX_PAGE_PHOTOS.saturating_sub(photos.with_untracked(Vec::len));
-        error.set((files.len() > free).then(|| format!("Höchstens {MAX_PAGE_PHOTOS} Fotos; die übrigen fehlen.")));
+        error.set((files.len() > free).then(|| {
+            trf!(
+                "Höchstens {MAX_PAGE_PHOTOS} Fotos; die übrigen fehlen.",
+                "At most {MAX_PAGE_PHOTOS} photos; the others are missing."
+            )
+        }));
         files.truncate(free);
         let (source, add) = (source.get_value(), add.clone());
         busy.set(true);
@@ -144,8 +151,8 @@ pub fn PagePhotosField(
         let shown = id.clone();
         view! {
             <div class="page-thumb">
-                <PagePhoto id=shown label="Rezept" />
-                <button type="button" class="page-thumb__remove" aria-label="Foto entfernen" title="Foto entfernen"
+                <PagePhoto id=shown label=tr("Rezept", "Recipe") />
+                <button type="button" class="page-thumb__remove" aria-label=tr("Foto entfernen", "Remove photo") title=tr("Foto entfernen", "Remove photo")
                     on:click=move |_| on_change(PhotoChange::Remove(id.clone()))>"✕"</button>
             </div>
         }
@@ -155,7 +162,7 @@ pub fn PagePhotosField(
             <For each=move || photos.get() key=|id| id.clone() children=thumb />
             <Show when=move || { count() < MAX_PAGE_PHOTOS }>
                 <label class="button" class:button--disabled=move || busy.get()>
-                    {move || if busy.get() { "Wird gespeichert …" } else if count() == 0 { "📷 Foto statt Text …" } else { "📷 Weiteres Foto …" }}
+                    {move || if busy.get() { tr("Wird gespeichert …", "Saving …") } else if count() == 0 { tr("📷 Foto statt Text …", "📷 Photo instead of text …") } else { tr("📷 Weiteres Foto …", "📷 Another photo …") }}
                     <input type="file" accept="image/*" multiple class="visually-hidden" disabled=move || busy.get() on:change=choose.clone() />
                 </label>
             </Show>

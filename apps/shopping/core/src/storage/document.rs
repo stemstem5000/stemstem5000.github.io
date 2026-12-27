@@ -4,6 +4,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use spaces_core::dates::is_iso_datetime;
+use spaces_core::lang::tr;
+use spaces_core::trf;
 
 use super::Error;
 use crate::model::ShoppingList;
@@ -50,12 +52,16 @@ pub fn create_document(name: &str, list: ShoppingList, note: &str, now: &str) ->
 
 /// Reads file content into a document. Everything is validated; inconsistent files are rejected as a whole.
 pub fn parse_document(content: &str) -> Result<ListDocument, Error> {
-    let raw: Value = serde_json::from_str(content).map_err(|_| invalid("", "Keine gültige JSON-Datei"))?;
+    let raw: Value = serde_json::from_str(content)
+        .map_err(|_| invalid("", tr("Keine gültige JSON-Datei", "Not a valid JSON file")))?;
     if raw.get("format").and_then(Value::as_str) != Some(FILE_FORMAT) {
-        return Err(invalid("format", "Keine Datei der Einkaufsliste"));
+        return Err(invalid("format", tr("Keine Datei der Einkaufsliste", "Not a file of the shopping list")));
     }
     if raw.get("formatVersion").and_then(Value::as_f64) != Some(f64::from(FORMAT_VERSION)) {
-        return Err(invalid("formatVersion", "Nicht unterstützte Version des Dateiformats"));
+        return Err(invalid(
+            "formatVersion",
+            tr("Nicht unterstützte Version des Dateiformats", "Unsupported version of the file format"),
+        ));
     }
     let document: ListDocument = deserialize(raw, "").map_err(|issue| Error::InvalidDocument(vec![issue]))?;
     validate_document(document)
@@ -63,25 +69,25 @@ pub fn parse_document(content: &str) -> Result<ListDocument, Error> {
 
 fn validate_document(mut document: ListDocument) -> Result<ListDocument, Error> {
     let mut issues = Issues::default();
-    document.name = issues.text("name".into(), &document.name, "Name fehlt", 100);
+    document.name = issues.text("name".into(), &document.name, tr("Name fehlt", "Name missing"), 100);
     if document.revisions.is_empty() {
-        issues.add("revisions", "Mindestens eine Version erwartet");
+        issues.add("revisions", tr("Mindestens eine Version erwartet", "At least one version expected"));
     }
     let mut previous: Option<u64> = None;
     for (index, revision) in document.revisions.iter_mut().enumerate() {
         let at = |field: &str| format!("revisions.{index}.{field}");
         if revision.version < 1 {
-            issues.add(at("version"), "Muss positiv sein");
+            issues.add(at("version"), tr("Muss positiv sein", "Must be positive"));
         }
         if let Some(p) = previous.filter(|p| revision.version <= *p) {
-            issues.add(at("version"), format!("Muss grösser als {p} sein"));
+            issues.add(at("version"), trf!("Muss grösser als {p} sein", "Must be greater than {p}"));
         }
         previous = Some(revision.version);
         if !is_iso_datetime(&revision.saved_at) {
-            issues.add(at("savedAt"), "Ungültiger Zeitpunkt");
+            issues.add(at("savedAt"), tr("Ungültiger Zeitpunkt", "Invalid time"));
         }
         if js_length(&revision.note) > 200 {
-            issues.add(at("note"), "Höchstens 200 Zeichen");
+            issues.add(at("note"), tr("Höchstens 200 Zeichen", "At most 200 characters"));
         }
         revision.list = check_list(&revision.list, &at("list"), &mut issues);
     }
@@ -120,9 +126,14 @@ pub fn append_revision(
 /// Restores an older version by appending it as the newest one; nothing is lost.
 pub fn restore_revision(document: &ListDocument, version: u64, now: &str) -> Result<ListDocument, Error> {
     let Some(revision) = document.revisions.iter().find(|r| r.version == version) else {
-        return Err(Error::Other(format!("Version {version} existiert nicht")));
+        return Err(Error::Other(trf!("Version {version} existiert nicht", "Version {version} does not exist")));
     };
-    append_revision(document, &revision.list.clone(), &format!("Wiederhergestellt aus Version {version}"), now)
+    append_revision(
+        document,
+        &revision.list.clone(),
+        &trf!("Wiederhergestellt aus Version {version}", "Restored from version {version}"),
+        now,
+    )
 }
 
 pub fn file_name_for(name: &str) -> String {
@@ -160,7 +171,7 @@ pub fn read_list_file(content: &str, file_name: &str, now: &str) -> Result<Opene
             raw.get("name").and_then(Value::as_str).filter(|n| !n.trim().is_empty()).map(str::to_owned).unwrap_or_else(
                 || file_name.strip_suffix(".json").or(file_name.strip_suffix(".JSON")).unwrap_or(file_name).to_owned(),
             );
-        let document = create_document(&name, list, "Aus Kopie übernommen", now);
+        let document = create_document(&name, list, tr("Aus Kopie übernommen", "Taken from a copy"), now);
         return Ok(OpenedList::Copy(document));
     }
     parse_document(content).map(OpenedList::Document)

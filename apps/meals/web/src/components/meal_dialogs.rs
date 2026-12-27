@@ -9,6 +9,8 @@ use mahlzeiten_core::{
     CATEGORIES, Category, Effort, Frequency, Meal, MealStatus, guess_category, parse_tags, remove_meal, update_meal,
 };
 use recipes::shopping_link::ToShopping;
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use spaces_web::components::date_field::SwissDateInput;
 use spaces_web::components::handover::use_handover;
 use spaces_web::components::info::Info;
@@ -59,8 +61,8 @@ pub fn MealDetail(
             <span>"↻ " {m.frequency.short()}</span>
             <span>"⏱ " {m.effort.short()}</span>
             {slots.map(|s| view! { <span>"🍽 " {s}</span> })}
-            {(!m.active).then(|| view! { <span class="tag">"pausiert"</span> })}
-            {(m.active && is_due(status.as_ref())).then(|| view! { <span class="tag tag--due">"fällig"</span> })}
+            {(!m.active).then(|| view! { <span class="tag">{tr("pausiert", "paused")}</span> })}
+            {(m.active && is_due(status.as_ref())).then(|| view! { <span class="tag tag--due">{tr("fällig", "due")}</span> })}
             {tags}
         })
     };
@@ -68,16 +70,19 @@ pub fn MealDetail(
         let status = status.get();
         let mut text = status_text(status.as_ref());
         if let Some(s) = status.filter(|s| s.times_eaten > 0) {
-            text.push_str(&format!(" · {}× im Plan", s.times_eaten));
+            text.push_str(&trf!(" · {}× im Plan", " · {}× in the plan", s.times_eaten));
         }
         text
     };
     let recipe = move || {
         meal.get().map(|m| {
             let empty = if m.source.is_some() {
-                "Ohne Rezepttext."
+                tr("Ohne Rezepttext.", "No recipe text.")
             } else {
-                "Noch kein Rezept. Unter «Bearbeiten» kannst du Zutaten und Zubereitung erfassen."
+                tr(
+                    "Noch kein Rezept. Unter «Bearbeiten» kannst du Zutaten und Zubereitung erfassen.",
+                    "No recipe yet. Under “Edit” you can enter ingredients and preparation.",
+                )
             };
             let note = (!m.note.trim().is_empty())
                 .then(|| view! { <p class="recipe-note"><LinkedText text=m.note.clone() /></p> });
@@ -96,17 +101,21 @@ pub fn MealDetail(
         has_ingredients.get().then(|| {
             let (space, id) = (handover.space_id.get_value(), meal_id.clone());
             let what = ToShopping::Recipe { app: "meals".into(), space, id };
-            view! { <ToListButton what handover label="Auf die Einkaufsliste" /> }
+            view! { <ToListButton what handover label=tr("Auf die Einkaufsliste", "To the shopping list") /> }
         })
     };
     let edit_label = move || {
-        if meal.with(|m| m.as_ref().is_some_and(|m| m.source.is_some())) { "Planung anpassen" } else { "Bearbeiten" }
+        if meal.with(|m| m.as_ref().is_some_and(|m| m.source.is_some())) {
+            tr("Planung anpassen", "Adjust planning")
+        } else {
+            tr("Bearbeiten", "Edit")
+        }
     };
 
     view! {
         <Modal label on_close>
             <MealPhoto of=photo class="meal-detail__photo" />
-            <CloseButton label="Schliessen" on_close />
+            <CloseButton label=tr("Schliessen", "Close") on_close />
             <div class="meal-detail">
                 <div class="meal-detail__head">
                     <h2>{field(|m| m.name.clone())}</h2>
@@ -133,15 +142,15 @@ fn TagsField(id: String, initial: Vec<String>) -> impl IntoView {
     let text = RwSignal::new(initial.join(", "));
     view! {
         <label class="field">
-            <span class="field__label">"Stichworte (mit Komma getrennt)"</span>
-            <input placeholder="z. B. vegetarisch, Fisch" prop:value=move || text.get()
+            <span class="field__label">{tr("Stichworte (mit Komma getrennt)", "Tags (separated by commas)")}</span>
+            <input placeholder=tr("z. B. vegetarisch, Fisch", "e.g. vegetarian, fish") prop:value=move || text.get()
                 on:input=move |ev| text.set(event_target_value(&ev))
                 on:blur=move |_| {
                     let tags = parse_tags(&text.get_untracked());
                     text.set(tags.join(", "));
                     ctx.edit(|p| update_meal(p, &id, |m| m.tags = tags));
                 } />
-            <span class="field__hint">"An Nachbartagen werden möglichst keine Gerichte mit gleichem Stichwort vorgeschlagen."</span>
+            <span class="field__hint">{tr("An Nachbartagen werden möglichst keine Gerichte mit gleichem Stichwort vorgeschlagen.", "Where possible, dishes with the same tag are not suggested on neighbouring days.")}</span>
         </label>
     }
 }
@@ -190,19 +199,19 @@ fn PhotoField(id: String, meal: Memo<Option<Meal>>) -> impl IntoView {
     });
     view! {
         <div class="field field--wide photo-field">
-            <span class="field__label">"Foto"</span>
+            <span class="field__label">{tr("Foto", "Photo")}</span>
             <div class="photo-field__row">
                 <MealPhoto of=photo class="photo-field__preview" />
                 <div class="button-row">
                     <label class="button" class:button--disabled=move || busy.get()>
-                        {move || if busy.get() { "Wird gespeichert …" } else if has_photo() { "Anderes Foto …" } else { "Foto wählen …" }}
+                        {move || if busy.get() { tr("Wird gespeichert …", "Saving …") } else if has_photo() { tr("Anderes Foto …", "Another photo …") } else { tr("Foto wählen …", "Choose photo …") }}
                         <input type="file" accept="image/*" class="visually-hidden" disabled=move || busy.get() on:change=choose />
                     </label>
                     <Show when=move || has_photo() && !busy.get()>
                         <button type="button" class="button button--ghost" on:click={
                             let set_photo = set_photo.clone();
                             move |_| set_photo(None)
-                        }>"Foto entfernen"</button>
+                        }>{tr("Foto entfernen", "Remove photo")}</button>
                     </Show>
                 </div>
             </div>
@@ -252,16 +261,18 @@ pub fn MealEditor(
                 p.entries.iter().filter(|e| e.meal_id.as_deref() == Some(meal.id.as_str())).count()
             });
             let mut message = if uses > 0 {
-                format!(
+                trf!(
                     "«{}» entfernen? Es steht {uses}× im Plan (auch im Verlauf); diese Einträge werden ebenfalls entfernt. \
                      Tipp: «Im Vorschlag» ausschalten behält den Verlauf.",
+                    "Remove “{}”? It is in the plan {uses}× (also in the past); these entries are removed too. Tip: switching off “Suggested” keeps the past.",
                     meal.name
                 )
             } else {
-                format!("«{}» entfernen?", meal.name)
+                trf!("«{}» entfernen?", "Remove “{}”?", meal.name)
             };
             if meal.published.is_some() {
-                message.push_str(" Es wird auch nicht mehr veröffentlicht.");
+                message
+                    .push_str(tr(" Es wird auch nicht mehr veröffentlicht.", " It will also no longer be published."));
             }
             if !confirm(&message) {
                 return;
@@ -272,8 +283,9 @@ pub fn MealEditor(
                     && let Some(api) = api
                     && let Err(error) = api.withdraw(meal.clone()).await
                 {
-                    alert(&format!(
-                        "Das Rezept konnte nicht zurückgezogen werden, das Gericht bleibt deshalb: {error}"
+                    alert(&trf!(
+                        "Das Rezept konnte nicht zurückgezogen werden, das Gericht bleibt deshalb: {error}",
+                        "The recipe could not be withdrawn, so the dish stays: {error}"
                     ));
                     return;
                 }
@@ -304,7 +316,11 @@ pub fn MealEditor(
         }
     };
 
-    let title = if imported { format!("{}: Planung", initial.name) } else { "Gericht bearbeiten".to_owned() };
+    let title = if imported {
+        trf!("{}: Planung", "{}: planning", initial.name)
+    } else {
+        tr("Gericht bearbeiten", "Edit dish").to_owned()
+    };
     let name_error = error_at("name");
     let ingredients_error = error_at("ingredients");
     let recipe_error = error_at("recipe");
@@ -314,7 +330,7 @@ pub fn MealEditor(
         let up = update.clone();
         view! {
             <label class="field field--wide" class:field--invalid=move || name_error().is_some()>
-                <span class="field__label">"Name"</span>
+                <span class="field__label">{tr("Name", "Name")}</span>
                 <input maxlength="100" prop:value=text(|m| m.name.clone())
                     aria-invalid=move || name_error().is_some().to_string()
                     on:input=move |ev| { let v = event_target_value(&ev); up(Box::new(move |m| m.name = v)); } />
@@ -332,8 +348,8 @@ pub fn MealEditor(
         }).collect_view();
         view! {
             <label class="field">
-                <span class="field__label">"Aufwand" <Info about="Aufwand">"An welchen Tagen das passt, legst du unter «Vorgaben» fest."</Info></span>
-                <select aria-label="Aufwand" on:change=move |ev| {
+                <span class="field__label">{tr("Aufwand", "Effort")} <Info about=tr("Aufwand", "Effort")>{tr("An welchen Tagen das passt, legst du unter «Vorgaben» fest.", "You set which days this fits under “Preferences”.")}</Info></span>
+                <select aria-label=tr("Aufwand", "Effort") on:change=move |ev| {
                     if let Some(effort) = Effort::from_key(&event_target_value(&ev)) { up(Box::new(move |m| m.effort = effort)); }
                 }>{options}</select>
             </label>
@@ -349,12 +365,12 @@ pub fn MealEditor(
             .collect_view();
         view! {
             <label class="field">
-                <span class="field__label">"Kategorie" <Info about="Kategorie">"Automatisch richtet sich nach Name und Stichworten."</Info></span>
-                <select aria-label="Kategorie" on:change=move |ev| {
+                <span class="field__label">{tr("Kategorie", "Category")} <Info about=tr("Kategorie", "Category")>{tr("Automatisch richtet sich nach Name und Stichworten.", "Automatic goes by the name and tags.")}</Info></span>
+                <select aria-label=tr("Kategorie", "Category") on:change=move |ev| {
                     let category = Category::from_key(&event_target_value(&ev));
                     up(Box::new(move |m| m.category = category));
                 }>
-                    <option value="" selected=move || current().is_none()>"Automatisch: " {guessed}</option>
+                    <option value="" selected=move || current().is_none()>{tr("Automatisch: ", "Automatic: ")} {guessed}</option>
                     {options}
                 </select>
             </label>
@@ -368,17 +384,17 @@ pub fn MealEditor(
         let set_recipe_photos = move |change: PhotoChange| up4(Box::new(move |m| change.apply(&mut m.recipe_photos)));
         view! {
             <div class="recipe-field"><label class="field" class:field--invalid=move || ingredients_error().is_some()>
-                <span class="field__label">"Zutaten (eine pro Zeile)"</span>
+                <span class="field__label">{tr("Zutaten (eine pro Zeile)", "Ingredients (one per line)")}</span>
                 <textarea class="recipe-input" maxlength=MAX_INGREDIENTS_LENGTH.to_string() rows="12"
-                    placeholder="Für 4 Personen\n400 g Pasta\n1 Zwiebel\n\nFür die Sauce:\n…"
+                    placeholder=tr("Für 4 Personen\n400 g Pasta\n1 Zwiebel\n\nFür die Sauce:\n…", "For 4 people\n400 g pasta\n1 onion\n\nFor the sauce:\n…")
                     prop:value=text(|m| m.ingredients.clone())
                     on:input=move |ev| { let v = event_target_value(&ev); up1(Box::new(move |m| m.ingredients = v)); }></textarea>
                 {move || ingredients_error().map(|e| view! { <span class="field__error">{e}</span> })}
             </label>
             <PagePhotosField photos=photos(|m| m.ingredient_photos.clone()) on_change=set_ingredient_photos /></div>
             <div class="recipe-field"><label class="field" class:field--invalid=move || recipe_error().is_some()>
-                <span class="field__label">"Zubereitung"</span>
-                <textarea class="recipe-input" maxlength=MAX_RECIPE_LENGTH.to_string() rows="12" placeholder="Für die Sauce:\n1. …\n2. …"
+                <span class="field__label">{tr("Zubereitung", "Preparation")}</span>
+                <textarea class="recipe-input" maxlength=MAX_RECIPE_LENGTH.to_string() rows="12" placeholder=tr("Für die Sauce:\n1. …\n2. …", "For the sauce:\n1. …\n2. …")
                     prop:value=text(|m| m.recipe.clone())
                     on:input=move |ev| { let v = event_target_value(&ev); up2(Box::new(move |m| m.recipe = v)); }></textarea>
                 {move || recipe_error().map(|e| view! { <span class="field__error">{e}</span> })}
@@ -407,13 +423,13 @@ pub fn MealEditor(
                 view! {
                     <label class="checkbox">
                         <input type="checkbox" prop:checked=checked on:change=move |ev| toggle(slot_id.clone(), event_target_checked(&ev)) />
-                        {slot.name}
+                        {slot.shown_name().to_owned()}
                     </label>
                 }
             }).collect_view();
             view! {
                 <fieldset class="field checkbox-group field--wide">
-                    <legend class="field__label">"Passt zu"</legend>
+                    <legend class="field__label">{tr("Passt zu", "Fits")}</legend>
                     {boxes}
                 </fieldset>
             }
@@ -425,8 +441,8 @@ pub fn MealEditor(
     let set_last_day = move |day: Option<String>| up_last(Box::new(move |m| m.last_cooked = day));
 
     view! {
-        <Modal label=format!("{} bearbeiten", initial.name) on_close=on_done>
-            <CloseButton label="Fertig" plain=true on_close=on_done />
+        <Modal label=trf!("{} bearbeiten", "Edit {}", initial.name) on_close=on_done>
+            <CloseButton label=tr("Fertig", "Done") plain=true on_close=on_done />
             <div class="meal-detail meal-editor">
                 <div class="meal-detail__head">
                     <h2>{title}</h2>
@@ -436,7 +452,7 @@ pub fn MealEditor(
                 {own_fields}
 
                 <label class="field">
-                    <span class="field__label">"Wie oft"</span>
+                    <span class="field__label">{tr("Wie oft", "How often")}</span>
                     <select on:change=move |ev| {
                         if let Some(f) = Frequency::from_key(&event_target_value(&ev)) { up_freq(Box::new(move |m| m.frequency = f)); }
                     }>{frequency_options}</select>
@@ -448,7 +464,7 @@ pub fn MealEditor(
                 {recipe_fields}
 
                 <label class="field field--wide" class:field--invalid=move || note_error().is_some()>
-                    <span class="field__label">"Notiz (z. B. Link zum Originalrezept)"</span>
+                    <span class="field__label">{tr("Notiz (z. B. Link zum Originalrezept)", "Note (e.g. link to the original recipe)")}</span>
                     <textarea maxlength=MAX_NOTE_LENGTH.to_string() rows="2" prop:value=text(|m| m.note.clone())
                         on:input=move |ev| { let v = event_target_value(&ev); up_note(Box::new(move |m| m.note = v)); }></textarea>
                     {move || note_error().map(|e| view! { <span class="field__error">{e}</span> })}
@@ -456,8 +472,8 @@ pub fn MealEditor(
 
                 <label class="field">
                     <span class="field__label">
-                        "Zuletzt gekocht (vor dem Plan)"
-                        <Info about="Zuletzt gekocht">"Damit der erste Vorschlag weiss, was länger her ist. Danach zählt der Plan."</Info>
+                        {tr("Zuletzt gekocht (vor dem Plan)", "Last cooked (before the plan)")}
+                        <Info about=tr("Zuletzt gekocht", "Last cooked")>{tr("Damit der erste Vorschlag weiss, was länger her ist. Danach zählt der Plan.", "So the first suggestion knows what was longer ago. After that, the plan counts.")}</Info>
                     </span>
                     <SwissDateInput value=last_day on_change=set_last_day />
                 </label>
@@ -467,14 +483,14 @@ pub fn MealEditor(
                     <label class="checkbox">
                         <input type="checkbox" prop:checked=move || meal.with(|m| m.as_ref().is_some_and(|m| m.active))
                             on:change=move |ev| { let on = event_target_checked(&ev); up_active(Box::new(move |m| m.active = on)); } />
-                        "Im Vorschlag (ausschalten pausiert das Gericht, z. B. ausserhalb der Saison)"
+                        {tr("Im Vorschlag (ausschalten pausiert das Gericht, z. B. ausserhalb der Saison)", "Suggested (switch off to pause the dish, e.g. out of season)")}
                     </label>
-                    {move || status.get().filter(|s| s.times_eaten > 0).map(|s| view! { <span class="muted">{s.times_eaten} "× im Verlauf"</span> })}
+                    {move || status.get().filter(|s| s.times_eaten > 0).map(|s| view! { <span class="muted">{s.times_eaten} {tr("× im Verlauf", "× in the past")}</span> })}
                 </div>
 
                 <div class="modal__actions field--wide">
-                    <button type="button" class="button button--primary" on:click=move |_| on_done.run(())>"Fertig"</button>
-                    <button type="button" class="button button--ghost button--danger" on:click=remove>"Gericht entfernen"</button>
+                    <button type="button" class="button button--primary" on:click=move |_| on_done.run(())>{tr("Fertig", "Done")}</button>
+                    <button type="button" class="button button--ghost button--danger" on:click=remove>{tr("Gericht entfernen", "Remove dish")}</button>
                 </div>
             </div>
         </Modal>

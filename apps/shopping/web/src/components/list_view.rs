@@ -7,6 +7,8 @@ use einkaufen_core::{
 };
 use leptos::html;
 use leptos::prelude::*;
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use spaces_web::account::signed_in_user;
 
 use super::item_dialog::ItemDialog;
@@ -54,13 +56,15 @@ fn AddForm() -> impl IntoView {
         // What belongs to another shop is not in sight.
         let elsewhere = ctx.list.with_untracked(|list| {
             let names = entry_names(&text).into_iter().filter(|n| !list.is_sold_in(n, shop.as_deref()));
-            names.filter_map(|n| Some(format!("«{n}» steht bei «{}».", list.shop_of(&n)?.name))).collect::<Vec<_>>()
+            names
+                .filter_map(|n| Some(trf!("«{n}» steht bei «{}».", "“{n}” is under “{}”.", list.shop_of(&n)?.name)))
+                .collect::<Vec<_>>()
         });
         notice.set(if !elsewhere.is_empty() {
             Some(elsewhere.join(" "))
         } else if !already.is_empty() {
-            let verb = if already.len() == 1 { "steht" } else { "stehen" };
-            Some(format!("«{}» {verb} schon auf der Liste.", already.join("», «")))
+            let verb = if already.len() == 1 { tr("steht", "is") } else { tr("stehen", "are") };
+            Some(trf!("«{}» {verb} schon auf der Liste.", "“{}” {verb} already on the list.", already.join("», «")))
         } else {
             None
         });
@@ -105,8 +109,8 @@ fn AddForm() -> impl IntoView {
                 })
                 .collect_view();
             view! {
-                <div class="chips" aria-label=if often { "Oft gekauft" } else { "Vorschläge" } role="group">
-                    {often.then(|| view! { <span class="chips__label">"Oft gekauft"</span> })}
+                <div class="chips" aria-label=if often { tr("Oft gekauft", "Often bought") } else { tr("Vorschläge", "Suggestions") } role="group">
+                    {often.then(|| view! { <span class="chips__label">{tr("Oft gekauft", "Often bought")}</span> })}
                     {chips}
                 </div>
             }
@@ -129,15 +133,15 @@ fn AddForm() -> impl IntoView {
                     view! {
                         <span class="due">
                             <button type="button" class="due__add" on:click=move |_| add(to_add.clone())>"+ " {label}</button>
-                            <button type="button" class="known__forget" title="Hat noch" aria-label=format!("{name}: hat noch")
+                            <button type="button" class="known__forget" title=tr("Hat noch", "Still have some") aria-label=trf!("{name}: hat noch", "{name}: still have some")
                                 on:click=move |_| ctx.edit(|list| still_enough(list, &enough, &local_today()))>"✕"</button>
                         </span>
                     }
                 })
                 .collect_view();
             view! {
-                <div class="chips" aria-label="Wohl bald leer" role="group">
-                    <span class="chips__label">"Wohl bald leer"</span>
+                <div class="chips" aria-label=tr("Wohl bald leer", "Probably running out") role="group">
+                    <span class="chips__label">{tr("Wohl bald leer", "Probably running out")}</span>
                     {chips}
                 </div>
             }
@@ -146,11 +150,11 @@ fn AddForm() -> impl IntoView {
     view! {
         <section class="card add">
             <form class="add__row" on:submit=submit>
-                <input node_ref=input aria-label="Was fehlt?" placeholder="Was fehlt? Z. B. 2 l Milch, Brot" maxlength="500"
+                <input node_ref=input aria-label=tr("Was fehlt?", "What do you need?") placeholder=tr("Was fehlt? Z. B. 2 l Milch, Brot", "What do you need? E.g. 2 l milk, bread") maxlength="500"
                     autocomplete="off" enterkeyhint="done"
                     prop:value=move || typed.get() on:input=move |ev| typed.set(event_target_value(&ev)) />
                 <button type="submit" class="button button--primary" disabled=move || typed.with(|t| t.trim().is_empty())>
-                    "Hinzufügen"
+                    {tr("Hinzufügen", "Add")}
                 </button>
             </form>
             {due}
@@ -165,7 +169,7 @@ fn Row(group: Group, on_edit: Callback<Group>) -> impl IntoView {
     let ctx = use_list();
     let done = group.done;
     let key = group.key.clone();
-    let edit_label = format!("{} bearbeiten", group.name);
+    let edit_label = trf!("{} bearbeiten", "Edit {}", group.name);
     let (name, quantity) = (group.name.clone(), group.quantity.clone());
     let note = (!group.note.is_empty()).then(|| view! { <span class="item__note">{group.note.clone()}</span> });
     let mut dishes: Vec<String> = vec![];
@@ -215,25 +219,25 @@ pub fn ListView() -> impl IntoView {
             // Kochen and Backen are read with the account.
             {signed_in_user().is_some().then(|| view! {
                 <button type="button" class="button take-open" on:click=move |_| waiting.0.set(Some(Take::Choose))>
-                    "Aus Kochen und Backen übernehmen"
+                    {tr("Aus Kochen und Backen übernehmen", "Add from Cooking and Baking")}
                 </button>
             })}
-            <ShopChoice all="Alles" with_special=true />
+            <ShopChoice all=tr("Alles", "All") with_special=true />
             {move || {
                 let open = open.get();
                 if open.is_empty() {
                     let text = if elsewhere.get() > 0 {
-                        "Hier braucht ihr nichts."
+                        tr("Hier braucht ihr nichts.", "You need nothing here.")
                     } else if cart.with(Vec::is_empty) {
-                        "Die Liste ist leer."
+                        tr("Die Liste ist leer.", "The list is empty.")
                     } else {
-                        "Alles im Wagen."
+                        tr("Alles im Wagen.", "Everything is in the trolley.")
                     };
                     view! { <p class="empty">{text}</p> }.into_any()
                 } else {
                     open.into_iter().map(|(department, groups)| view! {
                         <section class="card department">
-                            <h2>{department.name}</h2>
+                            <h2>{department.shown_name().to_owned()}</h2>
                             {rows(groups)}
                         </section>
                     }).collect_view().into_any()
@@ -242,8 +246,8 @@ pub fn ListView() -> impl IntoView {
             {move || (elsewhere.get() > 0).then(|| view! {
                 <button type="button" class="button button--ghost" on:click=move |_| ctx.choose_shop(None)>
                     {move || match elsewhere.get() {
-                        1 => "1 Artikel für andere Läden".to_owned(),
-                        n => format!("{n} Artikel für andere Läden"),
+                        1 => tr("1 Artikel für andere Läden", "1 item for other shops").to_owned(),
+                        n => trf!("{n} Artikel für andere Läden", "{n} items for other shops"),
                     }}
                 </button>
             })}
@@ -252,8 +256,8 @@ pub fn ListView() -> impl IntoView {
                 (!cart.is_empty()).then(|| view! {
                     <section class="card department department--cart">
                         <div class="card__head">
-                            <h2>{format!("Im Wagen ({})", cart.len())}</h2>
-                            <button type="button" class="button" on:click=move |_| ctx.finish_shopping()>"Einkauf fertig"</button>
+                            <h2>{trf!("Im Wagen ({})", "In the trolley ({})", cart.len())}</h2>
+                            <button type="button" class="button" on:click=move |_| ctx.finish_shopping()>{tr("Einkauf fertig", "Finish shopping")}</button>
                         </div>
                         {rows(cart)}
                     </section>

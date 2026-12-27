@@ -8,6 +8,8 @@ use backen_core::recipe_text::{
 use backen_core::{Recipe, dates::days_between};
 use leptos::html;
 use leptos::prelude::*;
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use wasm_bindgen::JsCast;
 
 pub use recipe_web::page_photos::CloseButton;
@@ -17,7 +19,7 @@ use recipe_web::photos::{PhotoContext, PhotoState, photo_state};
 /// «zuletzt gebacken vor 3 Wochen», or nothing if never.
 pub fn baked_text(recipe: &Recipe, today: &str) -> Option<String> {
     let last = recipe.last_baked.as_deref()?;
-    Some(format!("zuletzt gebacken {}", format_ago(days_between(last, today))))
+    Some(trf!("zuletzt gebacken {}", "last baked {}", format_ago(days_between(last, today))))
 }
 
 /// A modal dialog: Escape or a click beside it closes it.
@@ -85,7 +87,11 @@ pub fn RecipePhoto(
 
 /// The start of the recipe for a card; if it only exists as photos, a hint at them.
 pub fn excerpt_or_photos(excerpt: String, has_photos: bool) -> String {
-    if excerpt.is_empty() && has_photos { "📷 Rezept als Foto".to_owned() } else { excerpt }
+    if excerpt.is_empty() && has_photos {
+        tr("📷 Rezept als Foto", "📷 Recipe as photo").to_owned()
+    } else {
+        excerpt
+    }
 }
 
 /// Plain text with web addresses as links; nothing else is interpreted.
@@ -152,18 +158,18 @@ pub fn RecipeView(
             .collect_view();
         view! {
             <section class="recipe-section">
-                <h3>"Zutaten"</h3>
+                <h3>{tr("Zutaten", "Ingredients")}</h3>
                 {has_ingredients.then(|| view! { <ul class="ingredients">{items}</ul> })}
-                <PagePhotos ids=ingredient_photos label="Zutaten" />
+                <PagePhotos ids=ingredient_photos label=tr("Zutaten", "Ingredients") />
             </section>
         }
     });
     let preparation = (has_recipe || !recipe_photos.is_empty()).then(|| {
         view! {
             <section class="recipe-section">
-                <h3>"Zubereitung"</h3>
+                <h3>{tr("Zubereitung", "Preparation")}</h3>
                 {has_recipe.then(|| view! { <div class="recipe">{preparation_view(&recipe)}</div> })}
-                <PagePhotos ids=recipe_photos label="Zubereitung" />
+                <PagePhotos ids=recipe_photos label=tr("Zubereitung", "Preparation") />
             </section>
         }
     });
@@ -173,7 +179,13 @@ pub fn RecipeView(
 /// The star that makes a recipe a favourite.
 #[component]
 pub fn FavoriteButton(#[prop(into)] on: Signal<bool>, #[prop(into)] on_toggle: Callback<()>) -> impl IntoView {
-    let label = move || if on.get() { "Aus den Favoriten entfernen" } else { "Zu den Favoriten" };
+    let label = move || {
+        if on.get() {
+            tr("Aus den Favoriten entfernen", "Remove from favourites")
+        } else {
+            tr("Zu den Favoriten", "Add to favourites")
+        }
+    };
     // Pops only when tapped, not when a favourite is shown.
     let tapped = RwSignal::new(false);
     view! {

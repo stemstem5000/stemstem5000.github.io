@@ -1,6 +1,7 @@
 //! The recipes all books with a public key published, as the online mode
 //! shows them, and publishing the book's own recipes.
 
+use spaces_core::lang::tr;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -281,7 +282,10 @@ impl PublicRecipes {
                 let signed = &listed.public.author;
                 PublicEntry {
                     author: if signed.is_empty() {
-                        labels.get(id).cloned().unwrap_or_else(|| "einem anderen Rezeptbuch".into())
+                        labels
+                            .get(id)
+                            .cloned()
+                            .unwrap_or_else(|| tr("einem anderen Rezeptbuch", "another recipe book").into())
                     } else {
                         signed.clone()
                     },
@@ -330,7 +334,7 @@ impl PublicRecipes {
         });
         signed
             .or_else(|| self.labels.with(|l| l.get(space_id).cloned()))
-            .unwrap_or_else(|| "einem anderen Rezeptbuch".into())
+            .unwrap_or_else(|| tr("einem anderen Rezeptbuch", "another recipe book").into())
     }
 
     pub fn is_ready(&self) -> bool {
@@ -355,17 +359,24 @@ impl PublicRecipes {
     /// Publishes the meal or a new version of it; returns what to remember in the meal.
     pub async fn publish(self, meal: Recipe) -> Result<Publication, String> {
         if meal.source.is_some() {
-            return Err("Ein übernommenes Rezept kann nicht veröffentlicht werden.".into());
+            return Err(tr(
+                "Ein übernommenes Rezept kann nicht veröffentlicht werden.",
+                "A recipe taken from others cannot be published.",
+            )
+            .into());
         }
         let store = self.store.get_value();
         let space = self.space.get_value();
         let key = self.sign_key().await?;
         let source = self.photos.get_value();
         let load = async |id: &String| {
-            source
-                .load(id)
-                .await?
-                .ok_or_else(|| "Ein Foto des Rezepts konnte nicht geladen werden. Versuche es nochmals.".to_owned())
+            source.load(id).await?.ok_or_else(|| {
+                tr(
+                    "Ein Foto des Rezepts konnte nicht geladen werden. Versuche es nochmals.",
+                    "A photo of the recipe could not be loaded. Please try again.",
+                )
+                .to_owned()
+            })
         };
         let mut photos = RecipePhotos::default();
         if let Some(id) = &meal.photo_id {
@@ -463,7 +474,14 @@ impl PublicRecipes {
             });
         };
         if !self.book.is_valid_untracked() || meal.name.trim().is_empty() {
-            fail(&meal, "Veröffentlicht wird erst, wenn alle Eingaben gültig sind.".into());
+            fail(
+                &meal,
+                tr(
+                    "Veröffentlicht wird erst, wenn alle Eingaben gültig sind.",
+                    "It is only published when all entries are valid.",
+                )
+                .into(),
+            );
             return;
         }
         self.busy.set(Some(meal.id.clone()));

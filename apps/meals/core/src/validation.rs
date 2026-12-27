@@ -1,6 +1,8 @@
 //! Validation of user input. Every plan passes through here before it is
 //! saved, so suggestions and history always rest on consistent data.
 
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use std::collections::HashSet;
 
 use serde::de::DeserializeOwned;
@@ -35,19 +37,19 @@ impl Issues {
         if trimmed.is_empty() {
             self.add(path, empty);
         } else if js_length(trimmed) > max {
-            self.add(path, format!("Höchstens {max} Zeichen"));
+            self.add(path, trf!("Höchstens {max} Zeichen", "At most {max} characters"));
         }
         trimmed.to_owned()
     }
 
     pub(crate) fn max_length(&mut self, path: String, value: &str, max: usize) {
         if js_length(value) > max {
-            self.add(path, format!("Höchstens {max} Zeichen"));
+            self.add(path, trf!("Höchstens {max} Zeichen", "At most {max} characters"));
         }
     }
 
     fn id(&mut self, path: String, value: &str) -> String {
-        self.text(path, value, "ID fehlt", 64)
+        self.text(path, value, tr("ID fehlt", "ID missing"), 64)
     }
 }
 
@@ -105,7 +107,10 @@ pub(crate) fn deserialize<T: DeserializeOwned>(value: Value, prefix: &str) -> Re
                 Segment::Unknown => None,
             })
             .collect();
-        ValidationIssue::new(join(prefix, &segments.join(".")), format!("Ungültiger Wert ({})", error.inner()))
+        ValidationIssue::new(
+            join(prefix, &segments.join(".")),
+            trf!("Ungültiger Wert ({})", "Invalid value ({})", error.inner()),
+        )
     })
 }
 
@@ -117,55 +122,56 @@ pub(crate) fn check_plan(plan: &MealPlan, prefix: &str, issues: &mut Issues) -> 
     for (i, meal) in plan.meals.iter_mut().enumerate() {
         let path = |field: &str| at(format!("meals.{i}.{field}"));
         meal.id = issues.id(path("id"), &meal.id);
-        meal.name = issues.text(path("name"), &meal.name, "Name fehlt", 100);
+        meal.name = issues.text(path("name"), &meal.name, tr("Name fehlt", "Name missing"), 100);
         if meal.tags.len() > 20 {
-            issues.add(path("tags"), "Höchstens 20 Stichworte");
+            issues.add(path("tags"), tr("Höchstens 20 Stichworte", "At most 20 tags"));
         }
         for (t, tag) in meal.tags.iter_mut().enumerate() {
-            *tag = issues.text(path(&format!("tags.{t}")), tag, "Stichwort fehlt", 30);
+            *tag = issues.text(path(&format!("tags.{t}")), tag, tr("Stichwort fehlt", "Tag is missing"), 30);
         }
         for (s, slot_id) in meal.slot_ids.iter_mut().enumerate() {
             *slot_id = issues.id(path(&format!("slotIds.{s}")), slot_id);
         }
         if meal.last_cooked.as_deref().is_some_and(|d| !is_iso_date(d)) {
-            issues.add(path("lastCooked"), "Datum ungültig");
+            issues.add(path("lastCooked"), tr("Datum ungültig", "Invalid date"));
         }
         issues.max_length(path("note"), &meal.note, MAX_NOTE_LENGTH);
         issues.max_length(path("ingredients"), &meal.ingredients, MAX_INGREDIENTS_LENGTH);
         issues.max_length(path("recipe"), &meal.recipe, MAX_RECIPE_LENGTH);
         if meal.photo_id.as_deref().is_some_and(|id| !is_hex_id(id)) {
-            issues.add(path("photoId"), "Foto-ID ungültig");
+            issues.add(path("photoId"), tr("Foto-ID ungültig", "Invalid photo ID"));
         }
         for (field, photos) in [("ingredientPhotos", &meal.ingredient_photos), ("recipePhotos", &meal.recipe_photos)] {
             if photos.len() > MAX_PAGE_PHOTOS {
-                issues.add(path(field), format!("Höchstens {MAX_PAGE_PHOTOS} Fotos"));
+                issues.add(path(field), trf!("Höchstens {MAX_PAGE_PHOTOS} Fotos", "At most {MAX_PAGE_PHOTOS} photos"));
             }
             if photos.iter().any(|id| !is_hex_id(id)) {
-                issues.add(path(field), "Foto-ID ungültig");
+                issues.add(path(field), tr("Foto-ID ungültig", "Invalid photo ID"));
             }
         }
         if let Some(source) = &meal.source
             && (!is_hex_id(&source.household_id) || !is_hex_id(&source.recipe_id) || source.version < 1)
         {
-            issues.add(path("source"), "Herkunft ungültig");
+            issues.add(path("source"), tr("Herkunft ungültig", "Invalid origin"));
         }
         if let Some(published) = &meal.published
             && (!is_hex_id(&published.recipe_id) || published.photo_id.as_deref().is_some_and(|id| !is_hex_id(id)))
         {
-            issues.add(path("published"), "Veröffentlichung ungültig");
+            issues.add(path("published"), tr("Veröffentlichung ungültig", "Invalid publication"));
         }
     }
 
     let settings = &mut plan.settings;
     if settings.slots.is_empty() {
-        issues.add(at("settings.slots".into()), "Mindestens eine Mahlzeit pro Tag");
+        issues.add(at("settings.slots".into()), tr("Mindestens eine Mahlzeit pro Tag", "At least one meal per day"));
     }
     for (i, slot) in settings.slots.iter_mut().enumerate() {
         slot.id = issues.id(at(format!("settings.slots.{i}.id")), &slot.id);
-        slot.name = issues.text(at(format!("settings.slots.{i}.name")), &slot.name, "Name fehlt", 100);
+        slot.name =
+            issues.text(at(format!("settings.slots.{i}.name")), &slot.name, tr("Name fehlt", "Name missing"), 100);
     }
     if settings.week.len() != 7 {
-        issues.add(at("settings.week".into()), "Sieben Wochentage erwartet");
+        issues.add(at("settings.week".into()), tr("Sieben Wochentage erwartet", "Seven weekdays expected"));
     }
     for (day, rules) in settings.week.iter_mut().enumerate() {
         for (r, rule) in rules.iter_mut().enumerate() {
@@ -174,20 +180,26 @@ pub(crate) fn check_plan(plan: &MealPlan, prefix: &str, issues: &mut Issues) -> 
     }
     let horizon = settings.horizon_days;
     if horizon < 1 {
-        issues.add(at("settings.horizonDays".into()), "Mindestens 1 Tag");
+        issues.add(at("settings.horizonDays".into()), tr("Mindestens 1 Tag", "At least 1 day"));
     } else if horizon > MAX_HORIZON_DAYS {
-        issues.add(at("settings.horizonDays".into()), format!("Höchstens {MAX_HORIZON_DAYS} Tage"));
+        issues.add(
+            at("settings.horizonDays".into()),
+            trf!("Höchstens {MAX_HORIZON_DAYS} Tage", "At most {MAX_HORIZON_DAYS} days"),
+        );
     }
     let repeat = settings.min_repeat_days;
     if repeat < 0 {
-        issues.add(at("settings.minRepeatDays".into()), "Darf nicht negativ sein");
+        issues.add(at("settings.minRepeatDays".into()), tr("Darf nicht negativ sein", "Cannot be negative"));
     } else if repeat > MAX_REPEAT_DAYS {
-        issues.add(at("settings.minRepeatDays".into()), format!("Höchstens {MAX_REPEAT_DAYS} Tage"));
+        issues.add(
+            at("settings.minRepeatDays".into()),
+            trf!("Höchstens {MAX_REPEAT_DAYS} Tage", "At most {MAX_REPEAT_DAYS} days"),
+        );
     }
 
     for (i, entry) in plan.entries.iter_mut().enumerate() {
         if !is_iso_date(&entry.date) {
-            issues.add(at(format!("entries.{i}.date")), "Datum ungültig");
+            issues.add(at(format!("entries.{i}.date")), tr("Datum ungültig", "Invalid date"));
         }
         entry.slot_id = issues.id(at(format!("entries.{i}.slotId")), &entry.slot_id);
         if let Some(meal_id) = &mut entry.meal_id {
@@ -203,7 +215,7 @@ fn check_references(plan: &MealPlan, at: &impl Fn(String) -> String, issues: &mu
     let mut ids = HashSet::new();
     let mut unique = |value: &str, path: String, issues: &mut Issues| {
         if !ids.insert(value.to_owned()) {
-            issues.add(path, format!("Doppelte ID \"{value}\""));
+            issues.add(path, trf!("Doppelte ID \"{value}\"", "Duplicate ID \"{value}\""));
         }
     };
     for (i, meal) in plan.meals.iter().enumerate() {
@@ -219,7 +231,7 @@ fn check_references(plan: &MealPlan, at: &impl Fn(String) -> String, issues: &mu
     for (i, meal) in plan.meals.iter().enumerate() {
         for (s, slot_id) in meal.slot_ids.iter().enumerate() {
             if !slot_ids.contains(slot_id.as_str()) {
-                issues.add(at(format!("meals.{i}.slotIds.{s}")), "Unbekannte Mahlzeit");
+                issues.add(at(format!("meals.{i}.slotIds.{s}")), tr("Unbekannte Mahlzeit", "Unknown meal"));
             }
         }
     }
@@ -228,10 +240,10 @@ fn check_references(plan: &MealPlan, at: &impl Fn(String) -> String, issues: &mu
         for (r, rule) in rules.iter().enumerate() {
             let path = at(format!("settings.week.{day}.{r}.slotId"));
             if !slot_ids.contains(rule.slot_id.as_str()) {
-                issues.add(path.clone(), "Unbekannte Mahlzeit");
+                issues.add(path.clone(), tr("Unbekannte Mahlzeit", "Unknown meal"));
             }
             if !seen.insert(rule.slot_id.as_str()) {
-                issues.add(path, "Doppelt");
+                issues.add(path, tr("Doppelt", "Duplicate"));
             }
         }
     }
@@ -239,17 +251,17 @@ fn check_references(plan: &MealPlan, at: &impl Fn(String) -> String, issues: &mu
     for (i, entry) in plan.entries.iter().enumerate() {
         let path = at(format!("entries.{i}"));
         if !slot_ids.contains(entry.slot_id.as_str()) {
-            issues.add(format!("{path}.slotId"), "Unbekannte Mahlzeit");
+            issues.add(format!("{path}.slotId"), tr("Unbekannte Mahlzeit", "Unknown meal"));
         }
         let known_meal = entry.meal_id.as_deref().is_some_and(|id| meal_ids.contains(id));
         if entry.kind == EntryKind::Meal && !known_meal {
-            issues.add(format!("{path}.mealId"), "Unbekanntes Gericht");
+            issues.add(format!("{path}.mealId"), tr("Unbekanntes Gericht", "Unknown dish"));
         }
         if entry.kind != EntryKind::Meal && entry.meal_id.is_some() {
-            issues.add(format!("{path}.mealId"), "Nur bei einem Gericht erlaubt");
+            issues.add(format!("{path}.mealId"), tr("Nur bei einem Gericht erlaubt", "Only allowed for a dish"));
         }
         if !keys.insert(format!("{}|{}", entry.date, entry.slot_id)) {
-            issues.add(path, format!("Doppelter Eintrag am {}", entry.date));
+            issues.add(path, trf!("Doppelter Eintrag am {}", "Duplicate entry on {}", entry.date));
         }
     }
 }

@@ -3,6 +3,7 @@
 
 use backen_core::{RecipeBook, SharedRecipe, apply_recipe_updates};
 use leptos::prelude::*;
+use spaces_core::lang::tr;
 use spaces_web::components::gate::Opened;
 use spaces_web::components::handover::provide_handover;
 use spaces_web::components::workspace::{offer_space_settings, option_row, sync_notices, sync_status};
@@ -17,9 +18,12 @@ fn BackupCopy(label: String, book: RwSignal<RecipeBook>, photos: PhotoSource) ->
     let photos = StoredValue::new_local(photos);
     let download = move |_| download_book_copy(label.clone(), book.get_untracked(), photos.get_value());
     option_row(
-        "Sicherungskopie",
-        "Lädt alle Rezepte als unverschlüsselte JSON-Datei herunter. Öffnen kannst du sie auf der Startseite der App.",
-        view! { <button type="button" class="button" on:click=download>"Kopie herunterladen"</button> },
+        tr("Sicherungskopie", "Backup copy"),
+        tr(
+            "Lädt alle Rezepte als unverschlüsselte JSON-Datei herunter. Öffnen kannst du sie auf der Startseite der App.",
+            "Downloads all recipes as an unencrypted JSON file. You can open it on the start page of the app.",
+        ),
+        view! { <button type="button" class="button" on:click=download>{tr("Kopie herunterladen", "Download copy")}</button> },
     )
 }
 
@@ -59,8 +63,8 @@ pub fn SharedWorkspace(
     });
     let title = Signal::derive(move || editor.name.get());
     view! {
-        <BookEditor title mode_label="Online" switcher=true ctx photos
-            invalid_note="Gespeichert wird erst, wenn alle Eingaben gültig sind:" on_close=on_home
+        <BookEditor title mode_label=tr("Online", "Online") switcher=true ctx photos
+            invalid_note=tr("Gespeichert wird erst, wenn alle Eingaben gültig sind:", "It is only saved when all entries are valid:") on_close=on_home
             bar=move || sync_notices(editor) status=move || sync_status(editor) />
     }
 }

@@ -2,6 +2,8 @@
 //! bought or set by hand, and what is probably running out by now.
 
 use mahlzeiten_core::dates::{add_days, days_between};
+use spaces_core::lang::tr;
+use spaces_core::trf;
 
 use crate::edits::article_mut;
 use crate::model::{Article, ShoppingList};
@@ -110,10 +112,12 @@ pub fn set_rhythm(list: &mut ShoppingList, name: &str, every: Option<u32>) {
 
 /// «alle 2 Wochen»
 pub fn rhythm_text(days: i64) -> String {
-    let every = |n: i64, one: &str, many: &str| if n <= 1 { one.to_owned() } else { format!("alle {n} {many}") };
+    let every = |n: i64, one: &str, many: &str| {
+        if n <= 1 { one.to_owned() } else { trf!("alle {n} {many}", "every {n} {many}") }
+    };
     match days {
-        ..=5 => every(days, "jeden Tag", "Tage"),
-        6..=25 => every((days + 3) / 7, "jede Woche", "Wochen"),
-        _ => every((days + 15) / 30, "jeden Monat", "Monate"),
+        ..=5 => every(days, tr("jeden Tag", "every day"), tr("Tage", "Days")),
+        6..=25 => every((days + 3) / 7, tr("jede Woche", "every week"), tr("Wochen", "weeks")),
+        _ => every((days + 15) / 30, tr("jeden Monat", "every month"), tr("Monate", "months")),
     }
 }

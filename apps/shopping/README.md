@@ -9,7 +9,7 @@ A shopping list for the household, sorted by the departments of the shop.
 - **Two ways to keep a list**: *online*, encrypted in the private repository `app-data` (folder `shopping/`), alone or shared; or as a *file on this device*,
   without an account. Access, account and invitations are the same as in the other apps ([`crates/spaces`](../../crates/spaces)).
 - **Typing**: «2 l Milch», «Milch 2 l», «500g Mehl, Brot, 6 Eier» (several with commas). Suggestions appear while typing: first what is bought often, then from
-  the built-in catalogue (in German).
+  the built-in catalogue (in German and English).
 - **Adding up**: the same article is one line («Zwiebel» and «Zwiebeln», too). Only g/kg and ml/cl/dl/l are converted, anything else is shown side by side
   («2 EL + 1 dl»).
 - **Ingredients from Kochen and Backen**: «Aus Kochen und Backen übernehmen» shows what is planned and the names of all dishes and recipes; one button takes

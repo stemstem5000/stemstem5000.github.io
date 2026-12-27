@@ -3,6 +3,8 @@
 //! deselect what is in the house. Recipes are read in their own app, here are
 //! only their names.
 
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use std::collections::BTreeMap;
 
 use einkaufen_core::{Dish, short_day};
@@ -47,7 +49,7 @@ fn dish_key(source: usize, dish: &Dish) -> String {
 
 #[component]
 fn DishRow(dish: Dish, taken: bool, chosen: RwSignal<BTreeMap<String, Dish>>, key: String) -> impl IntoView {
-    let hint = if taken { Some("schon übernommen") } else { dish.hint() };
+    let hint = if taken { Some(tr("schon übernommen", "already added")) } else { dish.hint() };
     let when = dish.planned.as_ref().map(|p| {
         let day = short_day(&p.entry.date);
         if p.slot_name.is_empty() { day } else { format!("{day}, {}", p.slot_name) }
@@ -99,9 +101,9 @@ fn Choose(
                     ctx.list.with_untracked(|l| source.planned.iter().filter(|d| !l.is_taken(d)).cloned().collect());
                 let count = open.len();
                 let label = match count {
-                    0 => "Alles schon übernommen".to_owned(),
-                    1 => "Alles Geplante (1 Gericht)".to_owned(),
-                    n => format!("Alles Geplante ({n} Gerichte)"),
+                    0 => tr("Alles schon übernommen", "Everything already added").to_owned(),
+                    1 => tr("Alles Geplante (1 Gericht)", "Everything planned (1 dish)").to_owned(),
+                    n => trf!("Alles Geplante ({n} Gerichte)", "Everything planned ({n} dishes)"),
                 };
                 let rows = source
                     .planned
@@ -111,7 +113,7 @@ fn Choose(
                         view! { <DishRow dish=dish.clone() taken chosen key=dish_key(i, dish) /> }
                     })
                     .collect_view();
-                let title = source.title.replacen("Kochen", "Geplant", 1);
+                let title = source.title.replacen(tr("Kochen", "Cooking"), tr("Geplant", "Planned"), 1);
                 view! {
                     <section>
                         <h3>{title}</h3>
@@ -137,7 +139,7 @@ fn Choose(
                         .map(|dish| view! { <DishRow dish=dish.clone() taken=false chosen key=dish_key(i, dish) /> })
                         .collect();
                     (!rows.is_empty()).then(|| {
-                        view! { <section><h3>{format!("Alle aus {}", source.title)}</h3><ul class="picks">{rows}</ul></section> }
+                        view! { <section><h3>{trf!("Alle aus {}", "All from {}", source.title)}</h3><ul class="picks">{rows}</ul></section> }
                     })
                 })
                 .collect_view()
@@ -149,17 +151,17 @@ fn Choose(
     view! {
         <div class="take__body">
             {sources.with_value(|s| s.problems.iter().map(|p| view! { <p class="banner banner--error">{p.clone()}</p> }).collect_view())}
-            {nothing_there.then(|| view! { <p class="muted">"In Kochen und Backen sind noch keine Gerichte oder Rezepte."</p> })}
+            {nothing_there.then(|| view! { <p class="muted">{tr("In Kochen und Backen sind noch keine Gerichte oder Rezepte.", "There are no dishes or recipes in Cooking and Baking yet.")}</p> })}
             {planned}
             {(!nothing_there).then(|| view! {
-                <input type="search" aria-label="Rezept suchen" placeholder="Rezept suchen" prop:value=move || search.get()
+                <input type="search" aria-label=tr("Rezept suchen", "Search recipe") placeholder=tr("Rezept suchen", "Search recipe") prop:value=move || search.get()
                     on:input=move |ev| search.set(event_target_value(&ev)) />
             })}
             {all}
         </div>
         <div class="take__foot">
             <button type="button" class="button button--primary" disabled=move || count() == 0 on:click=next>
-                {move || match count() { 0 => "Weiter".to_owned(), n => format!("Weiter ({n} ausgewählt)") }}
+                {move || match count() { 0 => tr("Weiter", "Next").to_owned(), n => trf!("Weiter ({n} ausgewählt)", "Next ({n} selected)") }}
             </button>
         </div>
     }
@@ -189,7 +191,10 @@ pub fn TakeDialog(take: Take, #[prop(into)] on_close: Callback<()>) -> impl Into
                 Ok(dishes) => {
                     let open = ctx.list.try_with_untracked(|l| dishes.into_iter().filter(|d| !l.is_taken(d)).collect());
                     match open {
-                        Some(open) if Vec::is_empty(&open) => Step::Nothing("Alles Geplante ist schon übernommen."),
+                        Some(open) if Vec::is_empty(&open) => Step::Nothing(tr(
+                            "Alles Geplante ist schon übernommen.",
+                            "Everything planned is already added.",
+                        )),
                         Some(open) => Step::Check(open),
                         None => return,
                     }
@@ -203,9 +208,10 @@ pub fn TakeDialog(take: Take, #[prop(into)] on_close: Callback<()>) -> impl Into
         on_close.run(());
     };
     let back = choosing.then(|| Callback::new(move |()| step.set(Step::Choose(sources.get_value()))));
-    let content = move || match step.get() {
+    let content = move || {
+        match step.get() {
         Step::Loading => {
-            view! { <p class="take__body muted" role="status">"Kochen und Backen werden gelesen …"</p> }.into_any()
+            view! { <p class="take__body muted" role="status">{tr("Kochen und Backen werden gelesen …", "Reading Cooking and Baking …")}</p> }.into_any()
         }
         Step::Failed(text) => {
             view! { <div class="take__body"><p class="banner banner--error" role="alert">{text}</p></div> }.into_any()
@@ -215,12 +221,13 @@ pub fn TakeDialog(take: Take, #[prop(into)] on_close: Callback<()>) -> impl Into
             view! { <Choose sources chosen on_next=move |dishes| step.set(Step::Check(dishes)) /> }.into_any()
         }
         Step::Check(dishes) => view! { <Check dishes list=ctx.list on_back=back on_take=take_all /> }.into_any(),
+    }
     };
     view! {
-        <Modal label="Zutaten übernehmen" on_close>
-            <CloseButton label="Schliessen" on_close />
+        <Modal label=tr("Zutaten übernehmen", "Add ingredients") on_close>
+            <CloseButton label=tr("Schliessen", "Close") on_close />
             <div class="take">
-                <h2>"Zutaten übernehmen"</h2>
+                <h2>{tr("Zutaten übernehmen", "Add ingredients")}</h2>
                 {content}
             </div>
         </Modal>

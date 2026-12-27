@@ -2,44 +2,64 @@
 //! adding them up. Only what is certain is read; everything else stays text.
 
 use serde::Serialize;
+use spaces_core::lang::tr;
 
-/// Singular, plural and other ways to write it (lower case).
-const UNITS: &[(&str, &str, &[&str])] = &[
-    ("g", "g", &["gramm", "gr"]),
-    ("kg", "kg", &["kilo", "kilogramm"]),
-    ("ml", "ml", &["milliliter"]),
-    ("cl", "cl", &["zentiliter"]),
-    ("dl", "dl", &["deziliter"]),
-    ("l", "l", &["liter", "lt"]),
-    ("EL", "EL", &["esslöffel"]),
-    ("TL", "TL", &["teelöffel", "kl"]),
-    ("Pack", "Pack", &["packung", "packungen", "päckli", "päckchen", "pkg", "pck", "pk"]),
-    ("Stück", "Stück", &["stk", "stücke"]),
-    ("Dose", "Dosen", &["büchse", "büchsen"]),
-    ("Flasche", "Flaschen", &["fl"]),
-    ("Glas", "Gläser", &[]),
-    ("Becher", "Becher", &[]),
-    ("Beutel", "Beutel", &[]),
-    ("Bund", "Bund", &["bd"]),
-    ("Tafel", "Tafeln", &[]),
-    ("Netz", "Netze", &[]),
-    ("Sack", "Säcke", &[]),
-    ("Tube", "Tuben", &[]),
-    ("Kiste", "Kisten", &["harass"]),
-    ("Karton", "Kartons", &[]),
-    ("Rolle", "Rollen", &[]),
-    ("Scheibe", "Scheiben", &["tranche", "tranchen"]),
-    ("Zehe", "Zehen", &[]),
-    ("Prise", "Prisen", &[]),
-    ("Msp", "Msp", &["messerspitze", "messerspitzen"]),
-    ("Schuss", "Schuss", &[]),
-    ("Spritzer", "Spritzer", &[]),
-    ("Handvoll", "Handvoll", &[]),
-    ("Tasse", "Tassen", &[]),
-    ("Zweig", "Zweige", &["zweiglein"]),
-    ("Blatt", "Blätter", &[]),
-    ("Stange", "Stangen", &[]),
-    ("Würfel", "Würfel", &[]),
+/// Stored with its German name, also by those who use the app in English.
+struct Unit {
+    /// Singular and plural.
+    german: [&'static str; 2],
+    english: [&'static str; 2],
+    /// Other ways to write it, in either language (lower case).
+    others: &'static [&'static str],
+}
+
+const fn unit(german: [&'static str; 2], english: [&'static str; 2], others: &'static [&'static str]) -> Unit {
+    Unit { german, english, others }
+}
+
+const UNITS: &[Unit] = &[
+    unit(["g", "g"], ["g", "g"], &["gramm", "gr", "gram", "grams"]),
+    unit(["kg", "kg"], ["kg", "kg"], &["kilo", "kilogramm", "kilos", "kilogram", "kilograms"]),
+    unit(["ml", "ml"], ["ml", "ml"], &["milliliter", "milliliters", "millilitre", "millilitres"]),
+    unit(["cl", "cl"], ["cl", "cl"], &["zentiliter", "centilitre", "centilitres", "centiliters"]),
+    unit(["dl", "dl"], ["dl", "dl"], &["deziliter", "decilitre", "decilitres", "deciliters"]),
+    unit(["l", "l"], ["l", "l"], &["liter", "lt", "litre", "litres", "liters"]),
+    unit(["EL", "EL"], ["tbsp", "tbsp"], &["esslöffel", "tbsps", "tbs", "tablespoon", "tablespoons"]),
+    unit(["TL", "TL"], ["tsp", "tsp"], &["teelöffel", "kl", "tsps", "teaspoon", "teaspoons"]),
+    unit(
+        ["Pack", "Pack"],
+        ["pack", "packs"],
+        &["packung", "packungen", "päckli", "päckchen", "pkg", "pck", "pk", "packet", "packets", "package", "packages"],
+    ),
+    unit(["Stück", "Stück"], ["piece", "pieces"], &["stk", "stücke", "pc", "pcs"]),
+    unit(["Dose", "Dosen"], ["can", "cans"], &["büchse", "büchsen", "tin", "tins"]),
+    unit(["Flasche", "Flaschen"], ["bottle", "bottles"], &["fl"]),
+    unit(["Glas", "Gläser"], ["jar", "jars"], &["glass", "glasses"]),
+    unit(["Becher", "Becher"], ["tub", "tubs"], &["pot", "pots"]),
+    unit(["Beutel", "Beutel"], ["bag", "bags"], &["sachet", "sachets"]),
+    unit(["Bund", "Bund"], ["bunch", "bunches"], &["bd"]),
+    unit(["Tafel", "Tafeln"], ["bar", "bars"], &[]),
+    unit(["Netz", "Netze"], ["net", "nets"], &[]),
+    unit(["Sack", "Säcke"], ["sack", "sacks"], &[]),
+    unit(["Tube", "Tuben"], ["tube", "tubes"], &[]),
+    unit(["Kiste", "Kisten"], ["crate", "crates"], &["harass"]),
+    unit(["Karton", "Kartons"], ["carton", "cartons"], &["box", "boxes"]),
+    unit(["Rolle", "Rollen"], ["roll", "rolls"], &[]),
+    unit(["Scheibe", "Scheiben"], ["slice", "slices"], &["tranche", "tranchen"]),
+    unit(["Zehe", "Zehen"], ["clove", "cloves"], &[]),
+    unit(["Prise", "Prisen"], ["pinch", "pinches"], &[]),
+    unit(["Msp", "Msp"], ["knife tip", "knife tips"], &["messerspitze", "messerspitzen"]),
+    unit(["Schuss", "Schuss"], ["dash", "dashes"], &["splash", "splashes"]),
+    unit(["Spritzer", "Spritzer"], ["squeeze", "squeezes"], &[]),
+    unit(["Handvoll", "Handvoll"], ["handful", "handfuls"], &[]),
+    unit(["Tasse", "Tassen"], ["cup", "cups"], &[]),
+    unit(["Zweig", "Zweige"], ["sprig", "sprigs"], &["zweiglein"]),
+    unit(["Blatt", "Blätter"], ["leaf", "leaves"], &[]),
+    unit(["Stange", "Stangen"], ["stick", "sticks"], &["stalk", "stalks"]),
+    unit(["Würfel", "Würfel"], ["cube", "cubes"], &[]),
+    // Only in English recipes.
+    unit(["oz", "oz"], ["oz", "oz"], &["ounce", "ounces"]),
+    unit(["lb", "lb"], ["lb", "lb"], &["lbs", "pound", "pounds"]),
 ];
 
 /// Units that can be converted: their base unit and how much of it one is.
@@ -47,6 +67,8 @@ fn base_of(unit: &str) -> Option<(&'static str, f64)> {
     match unit {
         "g" => Some(("g", 1.0)),
         "kg" => Some(("g", 1000.0)),
+        "oz" => Some(("g", 28.35)),
+        "lb" => Some(("g", 453.6)),
         "ml" => Some(("ml", 1.0)),
         "cl" => Some(("ml", 10.0)),
         "dl" => Some(("ml", 100.0)),
@@ -61,10 +83,11 @@ pub(crate) fn known_unit(word: &str) -> Option<&'static str> {
     let word = word.trim_end_matches('.').to_lowercase();
     UNITS
         .iter()
-        .find(|(one, many, others)| {
-            one.to_lowercase() == word || many.to_lowercase() == word || others.contains(&word.as_str())
+        .find(|u| {
+            u.german.iter().chain(&u.english).any(|name| name.to_lowercase() == word)
+                || u.others.contains(&word.as_str())
         })
-        .map(|(one, ..)| *one)
+        .map(|u| u.german[0])
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -129,6 +152,8 @@ fn leading_quantity(text: &str) -> Option<(Quantity, &str)> {
         return Some((Quantity { amount: Some(amount), unit: String::new() }, after));
     }
     if let Some(unit) = known_unit(word) {
+        // "2 cans of tomatoes"
+        let after = after.strip_prefix("of ").unwrap_or(after).trim_start();
         return Some((Quantity { amount: Some(amount), unit: unit.into() }, after));
     }
     let clear = spaced && !rest.starts_with(['%', '-', '–', '/', '+', '.', ',']);
@@ -179,10 +204,10 @@ fn format_number(value: f64) -> String {
 pub fn format_quantity(quantity: &Quantity) -> String {
     let Some(amount) = quantity.amount else { return quantity.unit.clone() };
     let number = format_number(amount);
-    let unit = match UNITS.iter().find(|(one, ..)| *one == quantity.unit) {
-        Some((_, many, _)) if amount > 1.0 => many,
-        _ => quantity.unit.as_str(),
-    };
+    let unit = UNITS.iter().find(|u| u.german[0] == quantity.unit).map_or(quantity.unit.as_str(), |u| {
+        let [one, many] = tr(u.german, u.english);
+        if amount > 1.0 { many } else { one }
+    });
     if unit.is_empty() { number } else { format!("{number} {unit}") }
 }
 

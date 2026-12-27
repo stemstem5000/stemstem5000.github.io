@@ -4,6 +4,8 @@ use einkaufen_core::{Dish, all_meals, all_recipes, planned_dishes, published_mea
 use mahlzeiten_core::MealPlan;
 use recipes::shopping_link::ToShopping;
 use spaces_core::Error;
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use spaces_web::account::{ForeignSpace, read_spaces_of};
 use spaces_web::device::load_own_access;
 use spaces_web::store::open_data_store_of;
@@ -26,7 +28,7 @@ pub struct Sources {
 
 fn problem(app: &str, name: &str, error: &Error) -> String {
     let name = if name.is_empty() { app.to_owned() } else { format!("{app} («{name}»)") };
-    format!("{name} lässt sich nicht lesen: {error}")
+    trf!("{name} lässt sich nicht lesen: {error}", "{name} cannot be read: {error}")
 }
 
 fn collect<D>(
@@ -50,7 +52,9 @@ fn collect<D>(
 
 /// Reads a recipe somebody published. It is not encrypted, but signed.
 async fn load_published(app: &str, space: &str, id: &str) -> Result<Option<Dish>, Error> {
-    let token = load_own_access().ok_or_else(|| Error::Other("Dafür musst du angemeldet sein.".into()))?;
+    let token = load_own_access().ok_or_else(|| {
+        Error::Other(tr("Dafür musst du angemeldet sein.", "You need to be signed in for this.").into())
+    })?;
     if app == "meals" {
         let store = open_data_store_of(&mahlzeiten_core::SPACE_APP, &token);
         let found = mahlzeiten_core::storage::public_recipes::read_recipe(&*store, &WebCrypto, space, id).await?;
@@ -79,11 +83,13 @@ pub async fn load(sent: Option<&ToShopping>, today: &str) -> Result<Sources, Err
     };
     if app.is_none_or(|a| a == "meals") {
         let spaces = read_spaces_of::<MealPlan>(&mahlzeiten_core::SPACE_APP, only).await?;
-        collect("Kochen", spaces, &mut found, |id, plan| (planned_dishes(plan, id, today), all_meals(plan)));
+        collect(tr("Kochen", "Cooking"), spaces, &mut found, |id, plan| {
+            (planned_dishes(plan, id, today), all_meals(plan))
+        });
     }
     if app.is_none_or(|a| a == "baking") {
         let spaces = read_spaces_of::<backen_core::RecipeBook>(&backen_core::SPACE_APP, only).await?;
-        collect("Backen", spaces, &mut found, |_, book| (vec![], all_recipes(book)));
+        collect(tr("Backen", "Baking"), spaces, &mut found, |_, book| (vec![], all_recipes(book)));
     }
     Ok(found)
 }
@@ -91,19 +97,28 @@ pub async fn load(sent: Option<&ToShopping>, today: &str) -> Result<Sources, Err
 /// What was sent, picked out of what was read; the error says why there is none.
 pub fn pick(found: Sources, sent: &ToShopping) -> Result<Vec<Dish>, String> {
     if found.list.is_empty() {
-        let missing = || "Das Rezept ist in deinem Konto nicht zu finden.".to_owned();
+        let missing = || {
+            tr("Das Rezept ist in deinem Konto nicht zu finden.", "The recipe cannot be found in your account.")
+                .to_owned()
+        };
         return Err(found.problems.into_iter().next().unwrap_or_else(missing));
     }
     match sent {
         ToShopping::Planned { .. } => {
             let planned: Vec<Dish> = found.list.into_iter().flat_map(|s| s.planned).collect();
-            if planned.is_empty() { Err("Ab heute ist nichts geplant.".into()) } else { Ok(planned) }
+            if planned.is_empty() {
+                Err(tr("Ab heute ist nichts geplant.", "Nothing is planned from today on.").into())
+            } else {
+                Ok(planned)
+            }
         }
         ToShopping::Recipe { id, .. } | ToShopping::Published { id, .. } => {
             match found.list.into_iter().flat_map(|s| s.all).find(|d| d.id == *id) {
                 Some(dish) if dish.has_ingredients() => Ok(vec![dish]),
-                Some(_) => Err("Das Rezept hat keine Zutaten als Text.".into()),
-                None => Err("Das Rezept gibt es nicht mehr.".into()),
+                Some(_) => {
+                    Err(tr("Das Rezept hat keine Zutaten als Text.", "The recipe has no ingredients as text.").into())
+                }
+                None => Err(tr("Das Rezept gibt es nicht mehr.", "The recipe no longer exists.").into()),
             }
         }
     }
@@ -112,7 +127,11 @@ pub fn pick(found: Sources, sent: &ToShopping) -> Result<Vec<Dish>, String> {
 /// What to say when reading failed.
 pub fn load_problem(error: &Error) -> String {
     match error {
-        Error::Offline => "Dafür braucht es eine Verbindung. Versuch es später noch einmal.".into(),
+        Error::Offline => tr(
+            "Dafür braucht es eine Verbindung. Versuch es später noch einmal.",
+            "This needs a connection. Please try again later.",
+        )
+        .into(),
         error => error.to_string(),
     }
 }

@@ -1,5 +1,6 @@
 //! The repertoire as cards with photo and the start of the recipe; reading and changing happens in a dialog.
 
+use spaces_core::lang::tr;
 use std::collections::{HashMap, HashSet};
 
 use leptos::prelude::*;
@@ -80,23 +81,25 @@ fn MealCard(
     let body = move || {
         let m = meal.get()?;
         let excerpt = excerpt_or_photos(card_excerpt(&m.ingredients, &m.recipe), m.has_page_photos());
-        let author =
-            m.source.as_ref().map(|s| api.map_or_else(|| "von anderen".to_owned(), |a| a.author_of(&s.household_id)));
+        let author = m
+            .source
+            .as_ref()
+            .map(|s| api.map_or_else(|| tr("von anderen", "from others").to_owned(), |a| a.author_of(&s.household_id)));
         let tags = (!m.tags.is_empty()).then(|| {
             let tags = m.tags.iter().map(|t| view! { <span class="tag">{t.clone()}</span> }).collect_view();
             view! { <span class="meal-card__tags">{tags}</span> }
         });
         Some(view! {
-            <span class="meal-card__name">{if m.name.is_empty() { "Ohne Namen".to_owned() } else { m.name.clone() }}</span>
+            <span class="meal-card__name">{if m.name.is_empty() { tr("Ohne Namen", "No name").to_owned() } else { m.name.clone() }}</span>
             <span class="meal-card__meta">
-                <span title="Kategorie">{m.shown_category().label()}</span>
-                <span title="Wie oft">"↻ " {m.frequency.short()}</span>
-                <span title="Aufwand">"⏱ " {m.effort.short()}</span>
-                {author.map(|a| view! { <span title="Rezept von">"👤 " {a}</span> })}
+                <span title=tr("Kategorie", "Category")>{m.shown_category().label()}</span>
+                <span title=tr("Wie oft", "How often")>"↻ " {m.frequency.short()}</span>
+                <span title=tr("Aufwand", "Effort")>"⏱ " {m.effort.short()}</span>
+                {author.map(|a| view! { <span title=tr("Rezept von", "Recipe from")>"👤 " {a}</span> })}
             </span>
             {tags}
             {if excerpt.is_empty() {
-                view! { <span class="meal-card__recipe meal-card__recipe--empty">"Noch kein Rezept"</span> }.into_any()
+                view! { <span class="meal-card__recipe meal-card__recipe--empty">{tr("Noch kein Rezept", "No recipe yet")}</span> }.into_any()
             } else {
                 view! { <span class="meal-card__recipe">{excerpt}</span> }.into_any()
             }}
@@ -110,11 +113,11 @@ fn MealCard(
                 class:meal-card--invalid=is_invalid on:click=move |_| on_open.run(())>
                 <MealPhoto of=photo class="meal-card__photo">
                     <span class="meal-card__badges">
-                        <Show when=flag(Meal::is_favorite)><span class="badge badge--favorite" title="Favorit">"★"</span></Show>
-                        <Show when=paused><span class="badge">"pausiert"</span></Show>
-                        <Show when=due><span class="badge badge--due">"fällig"</span></Show>
-                        <Show when=is_invalid><span class="badge badge--invalid">"Eingabe prüfen"</span></Show>
-                        <Show when=flag(|m| m.published.is_some())><span class="badge">"öffentlich"</span></Show>
+                        <Show when=flag(Meal::is_favorite)><span class="badge badge--favorite" title=tr("Favorit", "Favourite")>"★"</span></Show>
+                        <Show when=paused><span class="badge">{tr("pausiert", "paused")}</span></Show>
+                        <Show when=due><span class="badge badge--due">{tr("fällig", "due")}</span></Show>
+                        <Show when=is_invalid><span class="badge badge--invalid">{tr("Eingabe prüfen", "Check entry")}</span></Show>
+                        <Show when=flag(|m| m.published.is_some())><span class="badge">{tr("öffentlich", "public")}</span></Show>
                     </span>
                 </MealPhoto>
                 <span class="meal-card__body">
@@ -228,27 +231,27 @@ pub fn MealList(
             <div class="meal-toolbar">
                 <Show when=move || shown.get() != View::Favorites>
                     <form class="add-meal" on:submit=add>
-                        <input placeholder="Neues Gericht, z. B. Gemüsesuppe" maxlength="100" aria-label="Neues Gericht"
+                        <input placeholder=tr("Neues Gericht, z. B. Gemüsesuppe", "New dish, e.g. vegetable soup") maxlength="100" aria-label=tr("Neues Gericht", "New dish")
                             prop:value=move || new_name.get() on:input=move |ev| new_name.set(event_target_value(&ev)) />
                         <button type="submit" class="button button--primary" disabled=move || new_name.with(|n| n.trim().is_empty())>
-                            "Hinzufügen"
+                            {tr("Hinzufügen", "Add")}
                         </button>
                     </form>
                 </Show>
                 <Show when=move || { meal_count() > 1 }>
                     <div class="meal-toolbar__filters">
-                        <input type="search" placeholder="Suchen" aria-label="Gerichte suchen"
+                        <input type="search" placeholder=tr("Suchen", "Search") aria-label=tr("Gerichte suchen", "Search dishes")
                             prop:value=move || query.get() on:input=move |ev| query.set(event_target_value(&ev)) />
-                        <select aria-label="Sortieren" on:change=move |ev| order.set(match event_target_value(&ev).as_str() {
+                        <select aria-label=tr("Sortieren", "Sort") on:change=move |ev| order.set(match event_target_value(&ev).as_str() {
                             "due" => Order::Due,
                             "name" => Order::Name,
                             "category" => Order::Category,
                             _ => Order::List,
                         })>
-                            <option value="list" selected=move || order.get() == Order::List>"wie erfasst"</option>
-                            <option value="due" selected=move || order.get() == Order::Due>"am längsten her"</option>
-                            <option value="name" selected=move || order.get() == Order::Name>"nach Name"</option>
-                            <option value="category" selected=move || order.get() == Order::Category>"nach Kategorie"</option>
+                            <option value="list" selected=move || order.get() == Order::List>{tr("wie erfasst", "as entered")}</option>
+                            <option value="due" selected=move || order.get() == Order::Due>{tr("am längsten her", "longest ago")}</option>
+                            <option value="name" selected=move || order.get() == Order::Name>{tr("nach Name", "by name")}</option>
+                            <option value="category" selected=move || order.get() == Order::Category>{tr("nach Kategorie", "by category")}</option>
                         </select>
                         <CardSizeButton />
                     </div>
@@ -256,9 +259,9 @@ pub fn MealList(
             </div>
             <CategoryChips used=used_categories filter />
             {move || if meal_count() == 0 && shown.get() == View::Favorites {
-                view! { <p class="empty">"Noch keine Favoriten. Öffne ein Rezept unter «Veröffentlicht» oder «Eigene» und tippe auf den Stern ☆."</p> }.into_any()
+                view! { <p class="empty">{tr("Noch keine Favoriten. Öffne ein Rezept unter «Veröffentlicht» oder «Eigene» und tippe auf den Stern ☆.", "No favourites yet. Open a recipe under “Published” or “Own” and tap the star ☆.")}</p> }.into_any()
             } else if meal_count() == 0 {
-                view! { <p class="empty">"Noch keine Gerichte. Erfasst oben, was ihr regelmässig oder ab und zu kocht."</p> }.into_any()
+                view! { <p class="empty">{tr("Noch keine Gerichte. Erfasst oben, was ihr regelmässig oder ab und zu kocht.", "No dishes yet. Enter above what you cook regularly or now and then.")}</p> }.into_any()
             } else if sorted_ids.with(Vec::is_empty) {
                 view! { <p class="empty">{nothing_found(&query.get_untracked())}</p> }.into_any()
             } else {
@@ -309,21 +312,26 @@ pub fn MealList(
     };
 
     let intro = move || match shown.get() {
-        View::Public => {
-            "Was andere Haushalte veröffentlicht haben. Tippe auf ein Rezept, um es zu lesen, zu kopieren oder mit dem Stern zu den Favoriten zu nehmen. Ändern kann ein Rezept nur der Haushalt, der es veröffentlicht hat."
-        }
-        View::Own => "Euer Repertoire. Tippe auf ein Gericht, um das Rezept zu lesen oder es zu bearbeiten.",
-        View::Favorites => {
-            "Was ihr am liebsten kocht, eigene Gerichte und solche von anderen. Der Plan schlägt sie vor."
-        }
+        View::Public => tr(
+            "Was andere Haushalte veröffentlicht haben. Tippe auf ein Rezept, um es zu lesen, zu kopieren oder mit dem Stern zu den Favoriten zu nehmen. Ändern kann ein Rezept nur der Haushalt, der es veröffentlicht hat.",
+            "What other households have published. Tap a recipe to read it, copy it or add it to your favourites with the star. Only the household that published a recipe can change it.",
+        ),
+        View::Own => tr(
+            "Euer Repertoire. Tippe auf ein Gericht, um das Rezept zu lesen oder es zu bearbeiten.",
+            "Your repertoire. Tap a dish to read the recipe or edit it.",
+        ),
+        View::Favorites => tr(
+            "Was ihr am liebsten kocht, eigene Gerichte und solche von anderen. Der Plan schlägt sie vor.",
+            "What you like to cook most, your own dishes and those of others. The plan suggests them.",
+        ),
     };
 
     view! {
         <section class="card">
             <div class="card__head">
-                <h2>"Gerichte" <Info about="Gerichte">{intro}</Info></h2>
-                <div class="tabs tabs--compact" role="tablist" aria-label="Rezepte" node_ref=view_row>
-                    {[(View::Public, "Veröffentlicht"), (View::Own, "Eigene"), (View::Favorites, "★ Favoriten")]
+                <h2>{tr("Gerichte", "Dishes")} <Info about=tr("Gerichte", "Dishes")>{intro}</Info></h2>
+                <div class="tabs tabs--compact" role="tablist" aria-label=tr("Rezepte", "Recipes") node_ref=view_row>
+                    {[(View::Public, tr("Veröffentlicht", "Published")), (View::Own, tr("Eigene", "Own")), (View::Favorites, tr("★ Favoriten", "★ Favourites"))]
                         .into_iter()
                         .filter(|(v, _)| *v != View::Public || api.is_some())
                         .map(|(v, label)| view! {

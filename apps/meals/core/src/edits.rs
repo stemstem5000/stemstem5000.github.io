@@ -1,5 +1,6 @@
 //! Edit operations on a meal plan. Each takes the plan and returns the changed one.
 
+use spaces_core::lang::tr;
 use std::collections::HashMap;
 
 use spaces_core::ids::new_id;
@@ -128,7 +129,7 @@ pub fn set_min_repeat_days(plan: &mut MealPlan, days: i64) {
 
 /// Adds a slot; it is not planned on any weekday until switched on.
 pub fn add_slot(plan: &mut MealPlan) {
-    let slot = Slot { id: new_id("slot"), name: "Neue Mahlzeit".into() };
+    let slot = Slot { id: new_id("slot"), name: tr("Neue Mahlzeit", "New meal").into() };
     plan.settings.slots.push(slot);
 }
 

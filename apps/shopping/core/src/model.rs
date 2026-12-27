@@ -1,6 +1,7 @@
 //! What a shopping list consists of.
 
 use serde::{Deserialize, Serialize};
+use spaces_core::lang::tr;
 
 /// The department for everything without another one. It always exists.
 pub const OTHER: &str = "other";
@@ -101,6 +102,16 @@ pub struct Department {
     pub name: String,
 }
 
+impl Department {
+    /// The name for the page: one nobody changed is in the language of whoever looks at it.
+    pub fn shown_name(&self) -> &str {
+        let unchanged = |(id, german, english): &&(&str, &str, &str)| {
+            *id == self.id && (*german == self.name || *english == self.name)
+        };
+        DEFAULT_DEPARTMENTS.iter().find(unchanged).map_or(&self.name, |(_, german, english)| tr(german, english))
+    }
+}
+
 /// Where something is bought. A supermarket has everything, in its own order
 /// of the departments; a pharmacy or bakery only the articles assigned to it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -129,17 +140,18 @@ pub struct ShoppingList {
     pub taken: Vec<Taken>,
 }
 
-/// The departments a new list starts with; [`crate::catalog`] knows them by their id.
-pub const DEFAULT_DEPARTMENTS: [(&str, &str); 9] = [
-    ("produce", "Früchte & Gemüse"),
-    ("bread", "Brot"),
-    ("dairy", "Milch, Käse & Eier"),
-    ("meat", "Fleisch & Fisch"),
-    ("pantry", "Vorrat"),
-    ("frozen", "Tiefkühler"),
-    ("drinks", "Getränke"),
-    ("household", "Haushalt"),
-    (OTHER, "Sonstiges"),
+/// The departments a new list starts with (id, German and English name);
+/// [`crate::catalog`] knows them by their id. The German name is stored.
+pub const DEFAULT_DEPARTMENTS: [(&str, &str, &str); 9] = [
+    ("produce", "Früchte & Gemüse", "Fruit & vegetables"),
+    ("bread", "Brot", "Bread"),
+    ("dairy", "Milch, Käse & Eier", "Milk, cheese & eggs"),
+    ("meat", "Fleisch & Fisch", "Meat & fish"),
+    ("pantry", "Vorrat", "Pantry"),
+    ("frozen", "Tiefkühler", "Frozen"),
+    ("drinks", "Getränke", "Drinks"),
+    ("household", "Haushalt", "Household"),
+    (OTHER, "Sonstiges", "Other"),
 ];
 
 pub fn create_empty_list() -> ShoppingList {
@@ -148,7 +160,7 @@ pub fn create_empty_list() -> ShoppingList {
         articles: vec![],
         departments: DEFAULT_DEPARTMENTS
             .iter()
-            .map(|(id, name)| Department { id: (*id).into(), name: (*name).into() })
+            .map(|(id, name, _)| Department { id: (*id).into(), name: (*name).into() })
             .collect(),
         shops: vec![],
         taken: vec![],

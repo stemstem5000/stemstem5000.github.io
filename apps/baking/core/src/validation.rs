@@ -1,5 +1,7 @@
 //! Validation of user input. Every book passes through here before it is saved.
 
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use std::collections::HashSet;
 
 use serde::de::DeserializeOwned;
@@ -35,14 +37,14 @@ impl Issues {
         if trimmed.is_empty() {
             self.add(path, empty);
         } else if js_length(trimmed) > max {
-            self.add(path, format!("Höchstens {max} Zeichen"));
+            self.add(path, trf!("Höchstens {max} Zeichen", "At most {max} characters"));
         }
         trimmed.to_owned()
     }
 
     pub(crate) fn max_length(&mut self, path: String, value: &str, max: usize) {
         if js_length(value) > max {
-            self.add(path, format!("Höchstens {max} Zeichen"));
+            self.add(path, trf!("Höchstens {max} Zeichen", "At most {max} characters"));
         }
     }
 }
@@ -81,7 +83,10 @@ pub(crate) fn deserialize<T: DeserializeOwned>(value: Value, prefix: &str) -> Re
                 Segment::Unknown => None,
             })
             .collect();
-        ValidationIssue::new(join(prefix, &segments.join(".")), format!("Ungültiger Wert ({})", error.inner()))
+        ValidationIssue::new(
+            join(prefix, &segments.join(".")),
+            trf!("Ungültiger Wert ({})", "Invalid value ({})", error.inner()),
+        )
     })
 }
 
@@ -89,21 +94,21 @@ pub(crate) fn deserialize<T: DeserializeOwned>(value: Value, prefix: &str) -> Re
 pub(crate) fn check_book(book: &RecipeBook, prefix: &str, issues: &mut Issues) -> RecipeBook {
     let mut book = book.clone();
     if book.recipes.len() > MAX_RECIPES {
-        issues.add(join(prefix, "recipes"), format!("Höchstens {MAX_RECIPES} Rezepte"));
+        issues.add(join(prefix, "recipes"), trf!("Höchstens {MAX_RECIPES} Rezepte", "At most {MAX_RECIPES} recipes"));
     }
     let mut ids = HashSet::new();
     for (i, recipe) in book.recipes.iter_mut().enumerate() {
         let path = |field: &str| join(prefix, &format!("recipes.{i}.{field}"));
-        recipe.id = issues.text(path("id"), &recipe.id, "ID fehlt", 64);
+        recipe.id = issues.text(path("id"), &recipe.id, tr("ID fehlt", "ID missing"), 64);
         if !ids.insert(recipe.id.clone()) {
-            issues.add(path("id"), format!("Doppelte ID \"{}\"", recipe.id));
+            issues.add(path("id"), trf!("Doppelte ID \"{}\"", "Duplicate ID \"{}\"", recipe.id));
         }
-        recipe.name = issues.text(path("name"), &recipe.name, "Name fehlt", MAX_NAME_LENGTH);
+        recipe.name = issues.text(path("name"), &recipe.name, tr("Name fehlt", "Name missing"), MAX_NAME_LENGTH);
         if recipe.tags.len() > 20 {
-            issues.add(path("tags"), "Höchstens 20 Stichworte");
+            issues.add(path("tags"), tr("Höchstens 20 Stichworte", "At most 20 tags"));
         }
         for (t, tag) in recipe.tags.iter_mut().enumerate() {
-            *tag = issues.text(path(&format!("tags.{t}")), tag, "Stichwort fehlt", 30);
+            *tag = issues.text(path(&format!("tags.{t}")), tag, tr("Stichwort fehlt", "Tag is missing"), 30);
         }
         issues.max_length(path("yields"), &recipe.yields, MAX_SHORT_LENGTH);
         issues.max_length(path("oven"), &recipe.oven, MAX_SHORT_LENGTH);
@@ -111,30 +116,30 @@ pub(crate) fn check_book(book: &RecipeBook, prefix: &str, issues: &mut Issues) -
         issues.max_length(path("recipe"), &recipe.recipe, MAX_RECIPE_LENGTH);
         issues.max_length(path("note"), &recipe.note, MAX_NOTE_LENGTH);
         if recipe.photo_id.as_deref().is_some_and(|id| !is_hex_id(id)) {
-            issues.add(path("photoId"), "Foto-ID ungültig");
+            issues.add(path("photoId"), tr("Foto-ID ungültig", "Invalid photo ID"));
         }
         for (field, photos) in
             [("ingredientPhotos", &recipe.ingredient_photos), ("recipePhotos", &recipe.recipe_photos)]
         {
             if photos.len() > MAX_PAGE_PHOTOS {
-                issues.add(path(field), format!("Höchstens {MAX_PAGE_PHOTOS} Fotos"));
+                issues.add(path(field), trf!("Höchstens {MAX_PAGE_PHOTOS} Fotos", "At most {MAX_PAGE_PHOTOS} photos"));
             }
             if photos.iter().any(|id| !is_hex_id(id)) {
-                issues.add(path(field), "Foto-ID ungültig");
+                issues.add(path(field), tr("Foto-ID ungültig", "Invalid photo ID"));
             }
         }
         if recipe.last_baked.as_deref().is_some_and(|d| !is_iso_date(d)) {
-            issues.add(path("lastBaked"), "Datum ungültig");
+            issues.add(path("lastBaked"), tr("Datum ungültig", "Invalid date"));
         }
         if let Some(source) = &recipe.source
             && (!is_hex_id(&source.space_id) || !is_hex_id(&source.recipe_id) || source.version < 1)
         {
-            issues.add(path("source"), "Herkunft ungültig");
+            issues.add(path("source"), tr("Herkunft ungültig", "Invalid origin"));
         }
         if let Some(published) = &recipe.published
             && (!is_hex_id(&published.recipe_id) || published.photo_id.as_deref().is_some_and(|id| !is_hex_id(id)))
         {
-            issues.add(path("published"), "Veröffentlichung ungültig");
+            issues.add(path("published"), tr("Veröffentlichung ungültig", "Invalid publication"));
         }
     }
     book

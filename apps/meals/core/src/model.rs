@@ -4,6 +4,7 @@
 //! Field names and order are those of the stored files (see tests/compat.rs).
 
 use serde::{Deserialize, Serialize};
+use spaces_core::lang::tr;
 
 use crate::category::Category;
 use crate::dates::IsoDate;
@@ -167,6 +168,17 @@ impl SharedRecipe {
 pub struct Slot {
     pub id: String,
     pub name: String,
+}
+
+impl Slot {
+    /// The name for the page: one nobody changed is in the language of whoever looks at it.
+    pub fn shown_name(&self) -> &str {
+        match self.name.as_str() {
+            "Mittag" => tr("Mittag", "Lunch"),
+            "Abend" => tr("Abend", "Dinner"),
+            name => name,
+        }
+    }
 }
 
 /// A slot that is planned on a weekday, with the most effort that fits on that day.

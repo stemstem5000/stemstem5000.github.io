@@ -7,6 +7,8 @@ use einkaufen_core::{ShoppingList, create_empty_list};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use spaces_core::AppMode;
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use spaces_web::components::app_menu::AppMenu;
 use spaces_web::components::gate::Starter;
 use spaces_web::components::start::{AccountCorner, online_cards};
@@ -21,16 +23,17 @@ use spaces_web::file_access::{OpenedFile, can_overwrite_files, pick_file_to_open
 
 fn describe_error(error: &Error) -> String {
     match error {
-        Error::InvalidDocument(issues) => format!(
+        Error::InvalidDocument(issues) => trf!(
             "Die Datei ist ungültig: {}",
+            "The file is invalid: {}",
             issues
                 .iter()
                 .take(3)
-                .map(|i| format!("{}: {}", if i.path.is_empty() { "Datei" } else { &i.path }, i.message))
+                .map(|i| format!("{}: {}", if i.path.is_empty() { tr("Datei", "File") } else { &i.path }, i.message))
                 .collect::<Vec<_>>()
                 .join("; ")
         ),
-        other => format!("Die Datei konnte nicht geöffnet werden: {other}"),
+        other => trf!("Die Datei konnte nicht geöffnet werden: {other}", "The file could not be opened: {other}"),
     }
 }
 
@@ -63,7 +66,11 @@ fn OpenFileCard(#[prop(into)] on_start: Callback<Session, ()>) -> impl IntoView 
     let handle = move |result: Result<Option<OpenedFile>, wasm_bindgen::JsValue>| match result {
         Ok(Some(opened)) => open(opened),
         Ok(None) => {}
-        Err(e) => error.set(Some(format!("Die Datei konnte nicht geöffnet werden: {}", describe_js_error(&e)))),
+        Err(e) => error.set(Some(trf!(
+            "Die Datei konnte nicht geöffnet werden: {}",
+            "The file could not be opened: {}",
+            describe_js_error(&e)
+        ))),
     };
     let pick = move |_| spawn_local(async move { handle(pick_file_to_open().await) });
     let chosen = move |ev: leptos::ev::Event| {
@@ -76,14 +83,14 @@ fn OpenFileCard(#[prop(into)] on_start: Callback<Session, ()>) -> impl IntoView 
     };
     view! {
         <section class="card start-card">
-            <h2>"Datei öffnen"</h2>
-            <p class="muted">"Eure Listen-Datei (JSON) oder eine heruntergeladene Kopie. Die Datei verlässt dein Gerät nicht."</p>
+            <h2>{tr("Datei öffnen", "Open file")}</h2>
+            <p class="muted">{tr("Eure Listen-Datei (JSON) oder eine heruntergeladene Kopie. Die Datei verlässt dein Gerät nicht.", "Your list file (JSON) or a downloaded copy. The file does not leave your device.")}</p>
             {if can_overwrite_files() {
-                view! { <button type="button" class="button button--primary" on:click=pick>"Datei wählen …"</button> }.into_any()
+                view! { <button type="button" class="button button--primary" on:click=pick>{tr("Datei wählen …", "Choose file …")}</button> }.into_any()
             } else {
                 view! {
                     <label class="button button--primary file-button">
-                        "Datei wählen …"
+                        {tr("Datei wählen …", "Choose file …")}
                         <input type="file" accept="application/json,.json" class="visually-hidden" on:change=chosen />
                     </label>
                 }
@@ -104,15 +111,15 @@ fn NewListCard(#[prop(into)] on_create: Callback<(String, ShoppingList)>) -> imp
     };
     view! {
         <form class="card start-card" on:submit=create>
-            <h2>"Neue Liste als Datei"</h2>
-            <p class="muted">"Beim ersten Speichern legst du die Datei an."</p>
+            <h2>{tr("Neue Liste als Datei", "New list as a file")}</h2>
+            <p class="muted">{tr("Beim ersten Speichern legst du die Datei an.", "You create the file when you save for the first time.")}</p>
             <label class="field">
-                <span class="field__label">"Name"</span>
-                <input placeholder="z. B. Wocheneinkauf" maxlength="100"
+                <span class="field__label">{tr("Name", "Name")}</span>
+                <input placeholder=tr("z. B. Wocheneinkauf", "e.g. weekly shopping") maxlength="100"
                     prop:value=move || name.get() on:input=move |ev| name.set(event_target_value(&ev)) />
             </label>
             <div class="button-row">
-                <button type="submit" class="button button--primary" disabled=move || !has_name()>"Liste anlegen"</button>
+                <button type="submit" class="button button--primary" disabled=move || !has_name()>{tr("Liste anlegen", "Create list")}</button>
             </div>
         </form>
     }
@@ -132,7 +139,12 @@ fn ResumeCard(
     let discard = {
         let name = name.clone();
         move |_| {
-            if unsaved && !confirm(&format!("Ungespeicherte Änderungen an «{name}» verwerfen?")) {
+            if unsaved
+                && !confirm(&trf!(
+                    "Ungespeicherte Änderungen an «{name}» verwerfen?",
+                    "Discard unsaved changes to “{name}”?"
+                ))
+            {
                 return;
             }
             clear_working_copy();
@@ -151,15 +163,15 @@ fn ResumeCard(
     };
     view! {
         <section class="card start-card start-card--resume">
-            <h2>"Weiterarbeiten"</h2>
+            <h2>{tr("Weiterarbeiten", "Continue working")}</h2>
             <p>
                 <strong>{name}</strong>
-                <span class="muted">" · Version " {latest.version} " vom " {format_date_time(&latest.saved_at)}</span>
+                <span class="muted">{tr(" · Version ", " · version ")} {latest.version} {tr(" vom ", " of ")} {format_date_time(&latest.saved_at)}</span>
             </p>
-            {unsaved.then(|| view! { <p class="banner">"Enthält Änderungen, die noch nicht in «" {file_name} "» gespeichert sind."</p> })}
+            {unsaved.then(|| view! { <p class="banner">{tr("Enthält Änderungen, die noch nicht in «", "Contains changes that are not yet saved in “")} {file_name} {tr("» gespeichert sind.", "”.")}</p> })}
             <div class="button-row">
-                <button type="button" class="button button--primary" on:click=resume>"Fortsetzen"</button>
-                <button type="button" class="button button--ghost" on:click=discard>"Verwerfen"</button>
+                <button type="button" class="button button--primary" on:click=resume>{tr("Fortsetzen", "Continue")}</button>
+                <button type="button" class="button button--ghost" on:click=discard>{tr("Verwerfen", "Discard")}</button>
             </div>
         </section>
     }
@@ -182,7 +194,7 @@ pub fn StartScreen(
         <main class="app">
             <header class="header">
                 <div class="header__title">
-                    <AppMenu title=Signal::stored("Einkaufen".to_owned()) />
+                    <AppMenu title=Signal::stored(tr("Einkaufen", "Shopping").to_owned()) />
                 </div>
                 <AccountCorner />
             </header>
@@ -191,10 +203,10 @@ pub fn StartScreen(
             <Show when=online>
                 <section class="mode">
                     <div class="mode__intro">
-                        <h2>"Online"</h2>
+                        <h2>{tr("Online", "Online")}</h2>
                         <p class="muted">
-                            "Eure Liste auf allen Geräten, für dich allein oder mit anderen geteilt, automatisch abgeglichen. "
-                            "Verschlüsselt auf deinem Gerät – ohne euren Schlüssel kann sie niemand lesen."
+                            {tr("Eure Liste auf allen Geräten, für dich allein oder mit anderen geteilt, automatisch abgeglichen. ", "Your list on all devices, just for you or shared with others, synced automatically. ")}
+                            {tr("Verschlüsselt auf deinem Gerät – ohne euren Schlüssel kann sie niemand lesen.", "Encrypted on your device – nobody can read them without your key.")}
                         </p>
                     </div>
                     <div class="start-grid">{online_cards(spaces, starter, on_open_shared)}</div>
@@ -203,12 +215,12 @@ pub fn StartScreen(
             // Also online: copies and files from before can always be opened.
             <section class="mode">
                 <div class="mode__intro">
-                    <h2>"Datei auf diesem Gerät"</h2>
+                    <h2>{tr("Datei auf diesem Gerät", "File on this device")}</h2>
                     <p class="muted">
                         {move || if online() {
-                            "Eine frühere Listen-Datei oder eine heruntergeladene Kopie öffnen. Sie bleibt auf diesem Gerät, getrennt von online."
+                            tr("Eine frühere Listen-Datei oder eine heruntergeladene Kopie öffnen. Sie bleibt auf diesem Gerät, getrennt von online.", "Open an earlier list file or a downloaded copy. It stays on this device, separate from online.")
                         } else {
-                            "Die Liste als JSON-Datei auf deinem Gerät, ohne Konto und ohne Server – du öffnest und speicherst die Datei selbst."
+                            tr("Die Liste als JSON-Datei auf deinem Gerät, ohne Konto und ohne Server – du öffnest und speicherst die Datei selbst.", "The list as a JSON file on your device, without an account or server – you open and save the file yourself.")
                         }}
                     </p>
                 </div>

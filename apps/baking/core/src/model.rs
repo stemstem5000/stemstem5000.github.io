@@ -2,6 +2,7 @@
 //! Fields are camelCase in JSON, like in the other apps.
 
 use serde::{Deserialize, Serialize};
+use spaces_core::lang::tr;
 
 use crate::dates::IsoDate;
 
@@ -47,13 +48,13 @@ impl Category {
 
     pub fn label(self) -> &'static str {
         match self {
-            Category::Cake => "Kuchen",
-            Category::Torte => "Torten",
-            Category::Cookies => "Guetzli & Kleingebäck",
-            Category::Bread => "Brot & Zopf",
-            Category::Savory => "Salzig",
-            Category::Dessert => "Desserts",
-            Category::Other => "Anderes",
+            Category::Cake => tr("Kuchen", "Cakes"),
+            Category::Torte => tr("Torten", "Layer cakes"),
+            Category::Cookies => tr("Guetzli & Kleingebäck", "Biscuits & small bakes"),
+            Category::Bread => tr("Brot & Zopf", "Bread & Zopf"),
+            Category::Savory => tr("Salzig", "Savoury"),
+            Category::Dessert => tr("Desserts", "Desserts"),
+            Category::Other => tr("Anderes", "Other"),
         }
     }
 
