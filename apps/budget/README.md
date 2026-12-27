@@ -3,11 +3,6 @@
 Die Budget-App in Rust: Monatsbudget mit Flussdiagramm,
 als WebAssembly direkt im Browser.
 
-Sie ersetzt die frühere TypeScript-Version (in der Git-Historie dieses Repositorys).
-Funktionen, Texte, Aussehen und Dateiformat sind gleich geblieben: Alte Dateien lassen sich öffnen.
-Ein Test prüft, dass eine Datei der TypeScript-App Byte für Byte gleich
-zurückgeschrieben wird.
-
 Ein Budget liegt auf zwei Arten:
 
 - **Online**: verschlüsselt im privaten Repository `stemstem5000/app-data` (Ordner `budget/`),
@@ -62,22 +57,10 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
 | Ordner | Inhalt |
 |---|---|
 | `core/` | Datenmodell, Validierung, Auswertung, Flussdiagramm-Daten, Geometrie von Sankey und Ring, Assistent, Dateiformat mit Versionen, Zusammenführen gleichzeitiger Änderungen (`merge.rs`) und das Budget als Inhalt eines gemeinsamen Bereichs (`shared.rs`). Reines Rust ohne Browser, getestet mit `cargo test`. |
-| `core/tests/` | Tests mit fiktiven Daten (aus den Vitest-Tests übernommen und ergänzt) |
+| `core/tests/` | Tests mit fiktiven Daten |
 | `web/` | Oberfläche mit [Leptos](https://leptos.dev) (CSR), Öffnen/Speichern von Dateien, Zwischenstand im Browser, gemeinsame Budgets über `spaces-web` |
 | `assets/` | Stylesheet, Icons, Manifest und `boot.js`, das das WebAssembly startet |
 | `index.html`, `Trunk.toml` | Einstieg für [Trunk](https://trunk-rs.github.io/trunk/), das die Website baut |
-
-Was aus der TypeScript-Version wohin kam:
-
-| TypeScript | Rust |
-|---|---|
-| zod | eigene Prüfung in `core/src/validation.rs`, serde für das JSON |
-| React | Leptos (feingranulare Signale statt Re-Render) |
-| Recharts `Sankey` | eigenes SVG, Layout wie Recharts in `core/src/sankey.rs` |
-| Recharts `PieChart` | eigenes SVG-Ringdiagramm (`core/src/donut.rs`) |
-| Vitest | `cargo test` |
-| `Intl.NumberFormat` | dasselbe, aus Rust über `js-sys` aufgerufen |
-| File System Access API | dieselbe, aus Rust über `js_sys::Reflect` aufgerufen |
 
 ## Entwickeln
 
@@ -101,19 +84,19 @@ Die gebaute App ist etwa 750 KB gross (rund 300 KB komprimiert).
 
 Die Seite enthält eine Content-Security-Policy. Sie verbietet Inline-Skripte,
 fremde Server (ausser der GitHub-API für gemeinsame Budgets) und Formulare.
-Gegenüber der TypeScript-Version gibt es zwei Unterschiede, die WebAssembly braucht:
+Zwei Ausnahmen braucht WebAssembly:
 
 - `script-src 'wasm-unsafe-eval'`: Damit darf der Browser das eigene WebAssembly
   kompilieren.
-- `connect-src 'self'` statt `'none'`: Damit darf die Seite die `.wasm`-Datei von der
+- `connect-src 'self'`: Damit darf die Seite die `.wasm`-Datei von der
   eigenen Adresse laden. Dazu kommt `https://api.github.com` für gemeinsame Budgets;
   andere Server bleiben verboten.
 
 Deshalb startet `assets/boot.js` die App, und Trunks Live-Reload ist aus: Beide
 würden sonst ein Inline-Skript brauchen.
 
-Der Zwischenstand im Browser ist unverschlüsselt und liegt unter demselben Schlüssel
-wie in der TypeScript-Version (`budget-app:working-copy`), damit er beim Wechsel erhalten bleibt. **Keine Budget-Dateien ins Repository committen.**
+Der Zwischenstand im Browser ist unverschlüsselt und liegt unter dem Schlüssel
+`budget-app:working-copy`. **Keine Budget-Dateien ins Repository committen.**
 
 ## Veröffentlichen (GitHub Pages)
 

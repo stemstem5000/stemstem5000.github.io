@@ -314,7 +314,7 @@ pub async fn sign_recipe<C: Crypto>(crypto: &C, key: &C::SignKey, recipe: &Publi
     Ok(format!("{}\n", serde_json::to_string_pretty(&file).expect("values serialize")))
 }
 
-/// The fields of a recipe file, checked like the TypeScript schema.
+/// The fields of a recipe file, checked.
 fn parse_recipe_file(text: &str) -> Option<(u64, PublicRecipe, Vec<u8>)> {
     let raw: Value = serde_json::from_str(text).ok()?;
     let string = |k: &str| raw.get(k).and_then(Value::as_str);

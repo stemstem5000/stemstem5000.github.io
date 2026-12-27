@@ -1,5 +1,5 @@
-//! Files made by the TypeScript app (see fixtures/generate.test.ts.txt) must be read
-//! by the Rust app, and what Rust writes must be byte for byte the same.
+//! Files stored in December 2026 (fixtures/, invented data) must stay readable, and what is
+//! written must be byte for byte the same: people have such files.
 
 mod common;
 
@@ -38,7 +38,7 @@ fn fixture_plan() -> MealPlan {
 }
 
 #[test]
-fn suggestions_are_the_same_as_in_the_typescript_app() {
+fn suggestions_stay_the_same() {
     assert_eq!(pretty(&suggest_plan(&test_plan(), MONDAY, 7)), fixture("suggest-test-7.json"));
     assert_eq!(pretty(&suggest_plan(&large_plan(), MONDAY, 1)), fixture("suggest-large-1.json"));
     assert_eq!(pretty(&suggest_plan(&create_example_plan(), MONDAY, 3)), fixture("suggest-example-3.json"));
@@ -74,7 +74,7 @@ fn household_files_open_and_are_written_the_same_way() {
         (fixture_plan(), 1, "2026-12-13T10:00:00.000Z")
     );
 
-    // The encrypted text is the same as the one TypeScript writes.
+    // The text inside the encryption stays the same, too.
     let context = format!("meal-plan-household:v1:{ID}");
     let plain = block_on(decrypt_text(&crypto, &key, &file.cipher.iv, &file.data, &context)).unwrap();
     let ours = block_on(encrypt_space(&crypto, &key, &file.kdf, ID, &content)).unwrap();

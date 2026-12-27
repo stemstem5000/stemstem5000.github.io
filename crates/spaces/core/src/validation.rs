@@ -14,7 +14,7 @@ impl ValidationIssue {
     }
 }
 
-/// Length as JavaScript counts it (UTF-16 code units), so limits match the TypeScript apps.
+/// Length as JavaScript counts it (UTF-16 code units), like the limits of the input fields.
 pub fn js_length(text: &str) -> usize {
     text.encode_utf16().count()
 }

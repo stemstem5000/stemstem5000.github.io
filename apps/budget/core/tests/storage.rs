@@ -7,8 +7,8 @@ use common::test_budget;
 const T0: &str = "2026-11-28T10:00:00.000Z";
 const T1: &str = "2026-11-28T11:00:00.000Z";
 
-/// A file as written by the TypeScript app (`JSON.stringify(doc, null, 2)` plus newline).
-const TYPESCRIPT_FILE: &str = r#"{
+/// A stored file: must stay readable and be written the same.
+const STORED_FILE: &str = r#"{
   "format": "budget-app",
   "formatVersion": 1,
   "name": "Mein Budget",
@@ -63,10 +63,10 @@ fn round_trips_through_json() {
 }
 
 #[test]
-fn writes_files_of_the_typescript_app_back_byte_for_byte() {
-    let doc = parse_document(TYPESCRIPT_FILE).unwrap();
+fn writes_stored_files_back_byte_for_byte() {
+    let doc = parse_document(STORED_FILE).unwrap();
     assert_eq!(doc.name, "Mein Budget");
-    assert_eq!(serialize_document(&doc), TYPESCRIPT_FILE);
+    assert_eq!(serialize_document(&doc), STORED_FILE);
 }
 
 #[test]

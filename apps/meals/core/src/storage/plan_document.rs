@@ -1,6 +1,6 @@
 //! The file format of the local mode: one JSON file per meal plan containing
 //! its versions. The file is the single source of truth; the website itself
-//! stores nothing on a server. Compatible with the TypeScript app.
+//! stores nothing on a server.
 
 use std::collections::BTreeSet;
 

@@ -2,7 +2,7 @@
 //! diagram are derived from a Budget and never stored (single source of truth).
 //! All amounts are CHF per month, except [`ReservedIncome`], which is per year.
 //!
-//! Field names and order match the JSON of the TypeScript app.
+//! Field names and order are those of the stored files (see tests/storage.rs).
 
 use serde::{Deserialize, Deserializer, Serialize};
 

@@ -333,7 +333,7 @@ input:disabled { opacity: 0.5; }
   .table th, .table td { padding: 6px 5px; }
 }
 
-/* SVG charts (drawn by the app itself instead of Recharts) */
+/* SVG charts (drawn by the app itself) */
 .flow svg { display: block; max-width: 100%; }
 .pie__svg { display: block; width: 100%; }
 .pie__slice { transition: opacity 0.15s; cursor: default; }

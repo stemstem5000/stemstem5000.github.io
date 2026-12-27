@@ -3,13 +3,6 @@
 Die Mahlzeiten-App in Rust: ein Essensplan aus eurem
 Repertoire, als WebAssembly direkt im Browser.
 
-Sie ersetzt die frühere TypeScript-Version (in der Git-Historie dieses Repositorys).
-Funktionen, Texte, Aussehen und Dateiformate sind gleich geblieben.
-Plan-Dateien, Kopien, Haushaltsdateien und veröffentlichte
-Rezepte sind dieselben: Beide Apps können dieselben Dateien und dasselbe
-Daten-Repository verwenden. Tests prüfen das mit Dateien, die die TypeScript-App
-erzeugt hat (`core/tests/compat.rs`).
-
 ## Was die App kann
 
 - **Zwei Arten, einen Plan zu führen**
@@ -51,17 +44,10 @@ erzeugt hat (`core/tests/compat.rs`).
 | Ordner | Inhalt |
 |---|---|
 | `core/` | Datenmodell, Validierung, Vorschläge, Bearbeitungen, Dateiformate, Fotos und veröffentlichte Rezepte. Reines Rust ohne Browser. Verschlüsselung, Haushaltsdateien, Zugang und Links kommen aus [`spaces-core`](../../crates/spaces). |
-| `core/tests/` | Tests aus den Vitest-Tests übernommen, dazu Kompatibilitätstests mit Dateien der TypeScript-App (`core/tests/fixtures/`, fiktive Daten) |
+| `core/tests/` | Tests, dazu gespeicherte Dateien, die lesbar bleiben müssen (`core/tests/compat.rs`, `core/tests/fixtures/`, fiktive Daten) |
 | `web/` | Oberfläche mit [Leptos](https://leptos.dev) (CSR). Entsperren, Speichern, Einladen, Umschalter und Admin kommen aus [`spaces-web`](../../crates/spaces); hier bleiben Plan, Gerichte, Fotos und Rezepte. |
 | `assets/` | Stylesheet, Icons, Manifest und `boot.js`, das das WebAssembly startet |
 | `index.html`, `Trunk.toml` | Einstieg für [Trunk](https://trunk-rs.github.io/trunk/), das die Website baut |
-
-| TypeScript | Rust |
-|---|---|
-| zod | eigene Prüfung in `core/src/validation.rs`, serde für das JSON |
-| React | Leptos |
-| Vitest | `cargo test` |
-| Web Crypto, IndexedDB, File System Access API | dieselben, über `web-sys` |
 
 ## Entwickeln
 
@@ -94,9 +80,8 @@ Die Content-Security-Policy verbietet Inline-Skripte, Formulare und fremde Serve
 ausser `https://api.github.com`. Für WebAssembly kommen `script-src 'wasm-unsafe-eval'`
 und `connect-src 'self'` dazu. Deshalb startet `assets/boot.js` die App.
 
-Daten im Browser liegen unter denselben Schlüsseln (`meal-plan-app:…`) und in denselben
-IndexedDB-Datenbanken (`meal-plan-app`, `meal-plan-photos`) wie in der TypeScript-Version:
-Angemeldete Geräte bleiben beim Wechsel angemeldet.
+Daten im Browser liegen unter den Schlüsseln `meal-plan-app:…` und in den IndexedDB-Datenbanken
+`meal-plan-app` und `meal-plan-photos`. Die Namen nicht ändern, sonst sind Geräte abgemeldet.
 
 **Keine Plan-Dateien, Tokens oder privaten Schlüssel ins Repository committen.**
 

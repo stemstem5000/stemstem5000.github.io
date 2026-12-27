@@ -1,4 +1,4 @@
-//! Ported from the Vitest storage tests (householdSync, photos, planDocument, publicRecipes, registry).
+//! Storage: spaces, photos, plan files and published recipes.
 
 mod common;
 

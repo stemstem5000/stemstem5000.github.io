@@ -1,6 +1,6 @@
 //! Geometry of the flow diagram (Sankey): positions of nodes and bands.
 //!
-//! The same layout the TypeScript app got from Recharts: columns by depth with
+//! The layout of Recharts: columns by depth with
 //! all end points (nodes without outflow) in the last column, node heights
 //! proportional to their value, and a few rounds of relaxation that move each
 //! node towards the nodes it is connected to, without changing the order

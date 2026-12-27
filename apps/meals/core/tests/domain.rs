@@ -1,5 +1,4 @@
-//! Dates, edits, validation, recipe text, suggestion, merging and the small helpers
-//! (ported from the Vitest tests of the TypeScript app).
+//! Dates, edits, validation, recipe text, suggestion, merging and the small helpers.
 
 mod common;
 
@@ -499,7 +498,7 @@ fn durations_read_naturally() {
 }
 
 #[test]
-fn plans_serialize_with_the_field_order_of_the_typescript_app() {
+fn plans_keep_the_field_order_of_stored_files() {
     let mut plan = create_empty_plan();
     add_meal(&mut plan, "Suppe");
     plan.meals[0].id = "meal-1".into();

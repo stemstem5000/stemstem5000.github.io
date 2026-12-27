@@ -1,8 +1,6 @@
 //! The file format: one JSON file per client (Mandant) containing the full
 //! revision history. The file is the single source of truth; the website
 //! itself stores nothing on a server.
-//!
-//! Files are compatible with the TypeScript version of the app.
 
 use std::fmt;
 

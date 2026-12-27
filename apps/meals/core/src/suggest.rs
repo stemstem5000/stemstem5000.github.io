@@ -70,7 +70,7 @@ pub fn meal_statuses(plan: &MealPlan, today: &str) -> HashMap<String, MealStatus
     plan.meals.iter().map(|m| (m.id.clone(), meal_status(plan, m, today))).collect()
 }
 
-/// Small, seedable random number generator (mulberry32, as in the TypeScript app).
+/// Small, seedable random number generator (mulberry32).
 pub struct Random(u32);
 
 impl Random {

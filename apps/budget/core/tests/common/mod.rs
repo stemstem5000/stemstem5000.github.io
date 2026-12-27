@@ -18,7 +18,7 @@ pub fn category(id: &str, name: &str, amount: f64, items: Vec<ExpenseItem>) -> C
     Category { id: id.to_owned(), name: name.to_owned(), amount, items }
 }
 
-/// Fixed, fictional budget for deterministic tests (same as the Vitest fixture).
+/// Fixed, fictional budget for deterministic tests.
 pub fn test_budget() -> Budget {
     Budget {
         incomes: vec![income("income-1", "Lohn", 5000.0)],

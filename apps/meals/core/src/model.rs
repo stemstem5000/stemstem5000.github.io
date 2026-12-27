@@ -1,8 +1,7 @@
 //! Core data model: everything the user enters. What is due, when a meal was
 //! last eaten and the suggestions are derived from it and never stored.
 //!
-//! Field order and names match the TypeScript app, so files written by either
-//! app read the same in the other.
+//! Field names and order are those of the stored files (see tests/compat.rs).
 
 use serde::{Deserialize, Serialize};
 

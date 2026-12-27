@@ -40,7 +40,7 @@ fn tags(list: &[&str]) -> Vec<String> {
 /// A Monday.
 pub const MONDAY: &str = "2026-12-14";
 
-/// Fixed, fictional repertoire for deterministic tests (as in the Vitest fixture).
+/// Fixed, fictional repertoire for deterministic tests.
 /// Default settings: slot-1 = Mittag, slot-2 = Abend.
 pub fn test_plan() -> MealPlan {
     MealPlan {

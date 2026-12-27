@@ -20,7 +20,7 @@ fn round_trips_through_the_file_format() {
 }
 
 #[test]
-fn writes_json_like_the_typescript_version() {
+fn the_json_of_stored_files_stays_the_same() {
     let text = serialize_document(&doc());
     assert!(text.ends_with("}\n"));
     assert!(text.starts_with("{\n  \"format\": \"finanzapp-plan\",\n  \"formatVersion\": 3,\n  \"name\": \"Anna\","));
@@ -213,10 +213,10 @@ fn plain_exports_with_an_emergency_fund_are_migrated_too() {
     assert_eq!(ids, vec!["etf", "notgroschen"]);
 }
 
-/// A file written by the TypeScript app (format 2) opens, is upgraded to format 3,
+/// A stored file of format 2 opens, is upgraded to format 3,
 /// and from then on is written back identically.
 #[test]
-fn files_of_the_typescript_app_open_and_round_trip_after_the_upgrade() {
+fn files_of_format_2_open_and_round_trip_after_the_upgrade() {
     let original = include_str!("fixtures/anna.json");
     let document = parse_document(original, "Anna.json", T2).unwrap();
     assert_eq!(document.format_version, 3);

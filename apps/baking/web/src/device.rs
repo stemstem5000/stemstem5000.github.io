@@ -4,7 +4,6 @@
 use std::collections::BTreeMap;
 
 use backen_core::storage::crypto::PublicJwk;
-use serde_json::Value;
 
 use crate::browser::{load_setting, store_setting};
 
@@ -24,21 +23,8 @@ pub fn store_public_list(json: &str) {
 
 // Signing keys of the books, as this device first saw them: a key file replaced later does not change them.
 
-/// Each pin is a JWK object, or its JSON text as the TypeScript app stored it.
 pub fn load_key_pins() -> BTreeMap<String, PublicJwk> {
-    let Some(pins) = load_setting(SIGNING_KEYS).and_then(|t| serde_json::from_str::<BTreeMap<String, Value>>(&t).ok())
-    else {
-        return BTreeMap::new();
-    };
-    pins.into_iter()
-        .filter_map(|(space, pin)| {
-            let jwk = match pin {
-                Value::String(text) => serde_json::from_str(&text).ok()?,
-                other => serde_json::from_value(other).ok()?,
-            };
-            Some((space, jwk))
-        })
-        .collect()
+    load_setting(SIGNING_KEYS).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
 }
 
 pub fn store_key_pin(space_id: &str, key: &PublicJwk) {

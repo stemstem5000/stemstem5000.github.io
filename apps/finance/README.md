@@ -3,8 +3,7 @@
 Die Finanzplan-App in Rust: Vermögensplanung und
 Pensionsprojektion für die Schweiz, als WebAssembly direkt im Browser.
 
-Sie ersetzt die frühere TypeScript-Version (in der Git-Historie dieses Repositorys).
-Dateien der TypeScript-App (Format 2) lassen sich öffnen und werden dabei auf Format 3
+Ältere Dateien (Format 1 und 2) lassen sich öffnen und werden dabei auf Format 3
 gehoben: Statt eines Prozentsatzes für AHV + PK zusammen stehen zwei Beträge pro Monat
 darin (`ahvMonthly`, `pensionFundMonthly`), ihre Summe ist der frühere Betrag.
 Ein Test prüft, dass so eine Datei danach unverändert zurückgeschrieben wird.
@@ -128,21 +127,10 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
 | Ordner | Inhalt |
 |---|---|
 | `core/` | Berechnungen, Validierung, Dateiformat mit Versionen und Migrationen, Geometrie des Diagramms. Reines Rust ohne Browser, getestet mit `cargo test`. |
-| `core/tests/` | Tests mit fiktiven Daten (aus den Vitest-Tests übernommen) |
+| `core/tests/` | Tests mit fiktiven Daten |
 | `web/` | Oberfläche mit [Leptos](https://leptos.dev) (CSR), Öffnen/Speichern von Dateien, Zwischenstand im Browser, Online-Pläne über `spaces-web` |
 | `assets/` | Stylesheet, Icons, Manifest und `boot.js`, das das WebAssembly startet |
 | `index.html`, `Trunk.toml` | Einstieg für [Trunk](https://trunk-rs.github.io/trunk/), das die Website baut |
-
-Was aus der TypeScript-Version wohin kam:
-
-| TypeScript | Rust |
-|---|---|
-| zod | eigene Prüfung in `core/src/validation.rs`, serde für das JSON |
-| React | Leptos (feingranulare Signale statt Re-Render) |
-| Recharts | eigenes SVG-Diagramm, Kurven wie `curveMonotoneX` (`core/src/chart.rs`) |
-| Vitest | `cargo test` |
-| `Intl.NumberFormat` | dasselbe, aus Rust über `js-sys` aufgerufen |
-| File System Access API | dieselbe, aus Rust über `js_sys::Reflect` aufgerufen |
 
 ## Entwickeln
 
@@ -166,20 +154,19 @@ herunter. Die gebaute App ist etwa 750 KB gross (rund 300 KB komprimiert).
 ## Sicherheit
 
 Die Seite enthält eine Content-Security-Policy. Sie verbietet Inline-Skripte,
-fremde Server und Formulare. Gegenüber der TypeScript-Version gibt es zwei
-Unterschiede, die WebAssembly braucht:
+fremde Server und Formulare. Zwei Ausnahmen braucht WebAssembly:
 
 - `script-src 'wasm-unsafe-eval'`: Damit darf der Browser das eigene WebAssembly
   kompilieren.
-- `connect-src 'self' https://api.github.com` statt `'none'`: Damit darf die Seite die
+- `connect-src 'self' https://api.github.com`: Damit darf die Seite die
   `.wasm`-Datei von der eigenen Adresse laden und Online-Pläne (verschlüsselt) mit
   GitHub abgleichen. Verbindungen zu anderen Servern bleiben verboten.
 
 Deshalb startet `assets/boot.js` die App, und Trunks Live-Reload ist aus: Beide
 würden sonst ein Inline-Skript brauchen.
 
-Der Zwischenstand im Browser ist unverschlüsselt und liegt unter demselben Schlüssel
-wie in der TypeScript-Version (`finanzapp:working-copy`), damit er beim Wechsel erhalten bleibt.
+Der Zwischenstand im Browser ist unverschlüsselt und liegt unter dem Schlüssel
+`finanzapp:working-copy`.
 
 ## Veröffentlichen (GitHub Pages)
 

@@ -114,7 +114,6 @@ fn builds_a_valid_budget_with_the_entered_amounts() {
     // Zero amounts are left out.
     let savings: Vec<&str> = budget.categories[1].items.iter().map(|i| i.name.as_str()).collect();
     assert_eq!(savings, ["Säule 3a", "Anlegen"]);
-    // Same ids as the TypeScript app.
     assert_eq!(budget.categories[0].items[0].id, "fixed-housing");
     let summary = summarize_budget(&budget);
     assert_eq!(summary.income, 6500.0);

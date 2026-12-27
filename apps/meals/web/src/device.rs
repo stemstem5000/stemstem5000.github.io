@@ -24,7 +24,7 @@ pub fn store_public_list(json: &str) {
 
 // Signing keys of the households, as this device first saw them: a key file replaced later does not change them.
 
-/// Each pin is a JWK object, or its JSON text as the TypeScript app stored it.
+/// Each pin is a JWK object, or its JSON text on devices that stored it before December 2026.
 pub fn load_key_pins() -> BTreeMap<String, PublicJwk> {
     let Some(pins) = load_setting(SIGNING_KEYS).and_then(|t| serde_json::from_str::<BTreeMap<String, Value>>(&t).ok())
     else {

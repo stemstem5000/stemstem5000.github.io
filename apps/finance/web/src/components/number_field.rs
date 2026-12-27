@@ -153,7 +153,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_like_the_typescript_field() {
+    fn parses_what_people_type() {
         assert_eq!(parse("7,5", true, false), Some(0.075));
         assert_eq!(parse(" 1200 ", false, false), Some(1200.0));
         assert!(parse("", false, false).unwrap().is_nan());

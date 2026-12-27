@@ -122,7 +122,7 @@ pub fn model_by_id(id: ModelId) -> &'static SplitModel {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WizardField {
-    /// Also part of the item id, e.g. `fixed-housing` (same as the TypeScript app).
+    /// Also part of the item id, e.g. `fixed-housing`.
     pub key: &'static str,
     pub label: &'static str,
     pub hint: &'static str,
