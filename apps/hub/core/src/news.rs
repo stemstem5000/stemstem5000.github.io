@@ -21,6 +21,15 @@ pub fn news() -> Vec<News> {
     let mut news = vec![
         News {
             date: "2026-12-27",
+            app: "Finanzen",
+            title: tr("Säule 3a: heute und bei der Pensionierung", "Pillar 3a: today and at retirement"),
+            text: tr(
+                "In der Übersicht steht beim Bezug der Säule 3a jetzt, wie viel der Betrag heute wert ist und wie viele Franken es im Jahr der Pensionierung sind.",
+                "For drawing the pillar 3a, the overview now shows what the amount is worth today and how many francs it is in the year you retire.",
+            ),
+        },
+        News {
+            date: "2026-12-27",
             app: "Kochen und Backen und Einkaufen",
             title: tr("Alle Apps auf Englisch", "All apps in English"),
             text: tr(

@@ -82,7 +82,7 @@ fn advice(d: &Drawdown) -> impl IntoView + use<> {
 pub fn DrawdownStatus(drawdown: Drawdown, wealth: f64) -> impl IntoView {
     let d = drawdown;
     let reserve = d.reserve(wealth);
-    let tax = payout_tax_line(d.payout_tax, true);
+    let tax = payout_tax_line(d.payout_tax, None);
     let need = d.need_monthly;
     if need <= 0.0 {
         return view! {

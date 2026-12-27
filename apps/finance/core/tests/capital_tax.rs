@@ -64,6 +64,13 @@ fn the_tax_lowers_the_income_from_the_wealth_but_not_the_wealth_shown() {
     let tax = summary.pension.payout_tax.unwrap();
     assert_close(tax.capital, 200_000.0, 4);
     assert_close(tax.tax, 11_141.0, 4);
+    // With inflation the page shows both: the money of that year and what it is worth today.
+    let mut dearer = plan.clone();
+    dearer.assumptions.inflation = 0.02;
+    let pension = evaluate_plan(&dearer, JANUARY).summary.pension;
+    let years = dearer.assumptions.retirement_year() - dearer.assumptions.current_year();
+    assert_close(pension.payout_tax.unwrap().capital * 1.02_f64.powi(years), pension.pillar3a_nominal, 4);
+    assert!(years > 0 && pension.pillar3a_nominal > pension.payout_tax.unwrap().capital);
     assert_close(summary.pension.own_monthly, (400_000.0 - 11_141.0) * 0.04 / 12.0, 4);
     assert_close(summary.wealth.at_retirement_real, 400_000.0, 4);
 

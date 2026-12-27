@@ -48,6 +48,8 @@ pub struct PensionSummary {
     pub required_monthly: f64,
     /// The tax on drawing the pillar 3a at retirement; `own_monthly` is what is left after it.
     pub payout_tax: Option<PayoutTax>,
+    /// The pillar 3a at retirement in the money of that year, as the projection shows it.
+    pub pillar3a_nominal: f64,
     /// With retirement before 65: what replaces the pensions until all are paid. If it is
     /// more than the wealth, `total_monthly` is less than the pensions, for the years until then.
     pub bridge: Option<Bridge>,
@@ -152,6 +154,7 @@ pub fn summarize_plan(plan: &FinancialPlan, projection: &Projection) -> PlanSumm
             state_monthly,
             total_annual: total_monthly * 12.0,
             payout_tax,
+            pillar3a_nominal,
             bridge: income.bridge(retirement_capital_real),
             pensions,
             total_monthly,

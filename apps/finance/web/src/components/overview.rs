@@ -45,12 +45,22 @@ pub fn need_share(part: f64, need: f64) -> impl IntoView {
     view! { <span class="pension__share">{trf!(" · {:.0}% des Bedarfs", " · {:.0}% of what you need", (part / need * 100.0).floor())}</span> }
 }
 
-/// What the tax takes when the pillar 3a is drawn, and what drawing it over some years would save.
-pub fn payout_tax_line(tax: Option<PayoutTax>, retired: bool) -> Option<impl IntoView> {
+/// What the tax takes when the pillar 3a is drawn, in today's money. Before retirement also what
+/// the pillar 3a will be then (the amount and the year), since the projection shows that.
+pub fn payout_tax_line(tax: Option<PayoutTax>, then: Option<(f64, i32)>) -> Option<impl IntoView> {
+    let retired = then.is_none();
     tax.filter(|t| t.tax >= 0.5).map(|t| {
+        // Without inflation both amounts are the same.
+        let then = then.filter(|(amount, _)| (amount - t.capital).abs() >= 1.0).map(|(amount, year)| {
+            trf!(
+                " in heutiger Kaufkraft ({} bei der Pensionierung {year})",
+                " in today's purchasing power ({} at retirement in {year})",
+                format_chf(amount)
+            )
+        });
         view! {
             <p class="muted pension__detail">
-                {if retired { tr("Deine Säule 3a: Beim Bezug von ", "Your pillar 3a: when you draw ") } else { tr("Säule 3a: Beim Bezug von ", "Pillar 3a: when you draw ") }} {format_chf(t.capital)}
+                {if retired { tr("Deine Säule 3a: Beim Bezug von ", "Your pillar 3a: when you draw ") } else { tr("Säule 3a: Beim Bezug von ", "Pillar 3a: when you draw ") }} {format_chf(t.capital)} {then}
                 {(t.years > 1).then(|| trf!(" über {} Jahre", " over {} years", t.years))}
                 {tr(" gehen rund ", ", about ")} <strong>{format_chf(t.tax)}</strong> {tr(" Steuern weg (", " goes to taxes (")} {format_percent((t.tax / t.capital * 1000.0).round() / 1000.0)}
                 {tr("). Das ist schon abgezogen.", "). This is already deducted.")}
@@ -213,7 +223,7 @@ pub fn PensionStatus(summary: PlanSummary, retirement_year: i32, target_replacem
                 })}
             </ul>
             {bridge}
-            {payout_tax_line(p.payout_tax, false)}
+            {payout_tax_line(p.payout_tax, Some((p.pillar3a_nominal, retirement_year)))}
             {next}
         </section>
     }
