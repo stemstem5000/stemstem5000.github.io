@@ -3,6 +3,7 @@
 
 use crate::drawdown::{Drawdown, Trend, draw_down_with};
 use crate::emergency_fund::emergency_fund_return;
+use crate::likelihood::{Likelihood, likelihood_with};
 use crate::plan::{Amounts, Asset, AssetCategory, CalendarDate, FinancialPlan, Risk};
 use crate::projection::{Projection, project_wealth_with};
 use crate::summary::{PlanSummary, summarize_plan};
@@ -333,6 +334,28 @@ pub fn run_scenario(plan: &FinancialPlan, scenario: Scenario, as_of: CalendarDat
 /// returns otherwise turn out as in `case`.
 pub fn run_event(plan: &FinancialPlan, case: Scenario, event: Scenario, as_of: CalendarDate) -> Outcome {
     run_scenario(&plan_under(plan, case), event, as_of)
+}
+
+/// How likely the money lasts in a (validated) plan with a single event, as in [`run_event`] or,
+/// in working life, [`run_shock`]; `event` is None for the case without one. `year` is when a
+/// loss comes in working life; in retirement it comes next year.
+pub fn chance_of_event(
+    plan: &FinancialPlan,
+    case: Scenario,
+    event: Option<Scenario>,
+    year: i32,
+    as_of: CalendarDate,
+) -> Option<Likelihood> {
+    let plan = plan_under(plan, case);
+    let Some(scenario) = event else { return likelihood_with(&plan, as_of, &|_, _| None) };
+    let plan = plan_under(&plan, scenario);
+    if plan.assumptions.is_retired() {
+        let next = plan.assumptions.current_year() + 1;
+        let loss = |asset: &Asset, year: i32| if year == next { Some(1.0 - scenario.loss(asset)?) } else { None };
+        return likelihood_with(&plan, as_of, &loss);
+    }
+    let shock = Shock { scenario, case, year };
+    likelihood_with(&plan, as_of, &|asset, year| shock.growth(asset, year))
 }
 
 /// Moving a part of what fluctuates to safety step by step before retirement: the same

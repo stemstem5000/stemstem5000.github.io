@@ -1,0 +1,210 @@
+//! «Wie sicher reicht dein Geld?»: the plan run through many good and bad courses of the
+//! markets, at the top of «Risiko», and in one line on the overview.
+
+use finanzapp_core::chart::monotone_path;
+use finanzapp_core::{FinancialPlan, Likelihood, PlanEvaluation, Range, Risk, Safety, likelihood};
+use leptos::prelude::*;
+use spaces_core::lang::tr;
+use spaces_core::trf;
+
+use super::info::Info;
+use super::yearly_charts::{Scale, YearFrame};
+use crate::browser::{format_chf, format_whole_percent, today};
+
+type Evaluated = (FinancialPlan, PlanEvaluation);
+
+/// The likelihood of the plan, calculated anew only when the plan changes.
+pub fn likelihood_of(evaluated: Signal<Evaluated>) -> Memo<Option<Likelihood>> {
+    Memo::new(move |_| evaluated.with(|(plan, _)| likelihood(plan, today())))
+}
+
+fn label(safety: Safety) -> &'static str {
+    match safety {
+        Safety::Safe => tr("Gut abgesichert", "Well covered"),
+        Safety::Tight => tr("Knapp", "Tight"),
+        Safety::Uncertain => tr("Unsicher", "Uncertain"),
+    }
+}
+
+fn class(safety: Safety) -> &'static str {
+    match safety {
+        Safety::Safe => "safety safety--safe",
+        Safety::Tight => "safety safety--tight",
+        Safety::Uncertain => "safety safety--uncertain",
+    }
+}
+
+fn badge(safety: Safety) -> impl IntoView {
+    let sign = if safety == Safety::Safe { "✓" } else { "!" };
+    view! { <span class=class(safety)><span aria-hidden="true">{sign}</span> {label(safety)}</span> }
+}
+
+/// «In etwa 8 von 10 Börsenverläufen reicht dein Geld bis 95.»
+fn sentence(likely: &Likelihood) -> String {
+    let age = likely.until_age;
+    match likely.of_ten() {
+        0 => trf!(
+            "In fast keinem Börsenverlauf reicht dein Geld bis {age}.",
+            "In almost no course of the markets does your money last until {age}."
+        ),
+        10 => trf!(
+            "In fast allen Börsenverläufen reicht dein Geld bis {age}.",
+            "In almost all courses of the markets your money lasts until {age}."
+        ),
+        n => trf!(
+            "In etwa {n} von 10 Börsenverläufen reicht dein Geld bis {age}.",
+            "In about {n} of 10 courses of the markets your money lasts until {age}."
+        ),
+    }
+}
+
+/// Amounts this uncertain are shown in thousands.
+fn format_rough(amount: f64) -> String {
+    format_chf((amount / 1000.0).round() * 1000.0)
+}
+
+fn range_bar(range: Range, age: i32) -> impl IntoView {
+    let place = move |amount: f64| format!("{:.2}%", (amount / range.high.max(1.0) * 100.0).clamp(0.0, 100.0));
+    let width = format!("{:.2}%", ((range.high - range.low) / range.high.max(1.0) * 100.0).clamp(0.0, 100.0));
+    view! {
+        <h3>{trf!("Vermögen mit {age}", "Wealth at {age}")}</h3>
+        <p class="likely__text">
+            {tr("In 8 von 10 Verläufen liegt es zwischen ", "In 8 of 10 courses it is between ")} <strong>{format_rough(range.low)}</strong>
+            {tr(" und ", " and ")} <strong>{format_rough(range.high)}</strong> {tr(", in heutiger Kaufkraft.", ", in today's purchasing power.")}
+        </p>
+        <div class="likely__range" aria-hidden="true">
+            <span style:left=place(range.low) style:width=width></span>
+            <i style:left=place(range.middle)></i>
+        </div>
+        <p class="muted likely__note">{trf!("Der Strich ist die Mitte: {}", "The line is the middle: {}", format_rough(range.middle))}</p>
+    }
+}
+
+fn age_chart(by_age: Vec<(i32, f64)>) -> impl IntoView {
+    let ages = by_age.iter().map(|(age, _)| *age).collect();
+    let values = StoredValue::new(by_age);
+    let draw = move |scale: Scale| {
+        let points: Vec<(f64, f64)> =
+            values.with_value(|v| v.iter().enumerate().map(|(i, (_, share))| (scale.x(i), scale.y(*share))).collect());
+        let line = monotone_path(&points, true);
+        let (first, last) = (points[0].0, points[points.len() - 1].0);
+        let area = format!("{line}L{last:.2},{0:.2}L{first:.2},{0:.2}Z", scale.y(0.0));
+        view! {
+            <path class="chart__goal-area" d=area></path>
+            <path class="chart__goal-line" d=line></path>
+        }
+        .into_any()
+    };
+    let tooltip = move |index: usize| {
+        let (age, share) = values.with_value(|v| v[index]);
+        view! {
+            <p class="chart__tooltip-title">{trf!("Mit {age}", "At {age}")}</p>
+            <p>{trf!("reicht es in {} der Verläufe", "it lasts in {} of the courses", format_whole_percent(share))}</p>
+        }
+        .into_any()
+    };
+    view! {
+        <h3>{tr("Wie lange es reicht", "How long it lasts")}</h3>
+        <p class="likely__text">{tr("Anteil der Verläufe, in denen das Geld in diesem Alter noch reicht.", "Share of the courses in which the money still lasts at this age.")}</p>
+        <YearFrame label=tr("Anteil der Verläufe, in denen das Geld reicht, nach Alter", "Share of the courses in which the money lasts, by age")
+            years=ages ticks=vec![0.0, 0.25, 0.5, 0.75, 1.0] format_tick=format_whole_percent slots=false draw tooltip />
+    }
+}
+
+/// What is needed and what would be careful: in retirement what is taken from the wealth, as
+/// it is entered there, in working life everything one lives on.
+fn amounts(likely: &Likelihood) -> impl IntoView + use<> {
+    let working = likely.at_retirement.is_some();
+    let amount = |monthly: f64| if working { monthly } else { (monthly - likely.pensions_monthly).max(0.0) };
+    let (need, careful) = (amount(likely.need_monthly), (amount(likely.careful_monthly) / 10.0).floor() * 10.0);
+    let (need_label, careful_label) = if working {
+        (tr("Dein Bedarf", "What you need"), tr("Vorsichtig wären", "Careful would be"))
+    } else {
+        (tr("Du entnimmst", "You withdraw"), tr("Vorsichtig wären", "Careful would be"))
+    };
+    let per_month = tr(" pro Monat", " per month");
+    view! {
+        <ul class="likely__amounts">
+            <li><span>{need_label}</span> <span>{format_chf(need)} {per_month}</span></li>
+            <li><span>{careful_label}</span> <strong>{format_chf(careful)} {per_month}</strong></li>
+        </ul>
+        <p class="muted likely__note">
+            {if working {
+                tr("Mit AHV und PK, in heutiger Kaufkraft. Der vorsichtige Betrag reicht in 85% der Verläufe.", "With AHV and PK, in today's purchasing power. The careful amount lasts in 85% of the courses.")
+            } else {
+                tr("Aus dem Vermögen, zusätzlich zu AHV und PK. Der vorsichtige Betrag reicht in 85% der Verläufe.", "From your wealth, on top of AHV and PK. The careful amount lasts in 85% of the courses.")
+            }}
+        </p>
+    }
+}
+
+fn explanation() -> impl IntoView {
+    let percent = |risk: Risk| format_whole_percent(risk.volatility());
+    view! {
+        <Info about=tr("Wie sicher reicht dein Geld?", "How safe is your money?")>
+            {tr("Die App spielt 2000 mögliche Börsenverläufe durch, mit guten und schlechten Jahren in zufälliger Reihenfolge. Das ist ", "The app runs through 2000 possible courses of the markets, with good and bad years in random order. This is ")}
+            {tr("strenger als «gedeckt» auf der Übersicht, wo jedes Jahr dieselbe Rendite kommt: Verluste kurz nach der Pensionierung schaden mehr, als der ", "stricter than “covered” on the overview, where every year brings the same return: losses soon after retirement hurt more than the ")}
+            {tr("Durchschnitt zeigt. Auch verliert die PK-Rente hier jedes Jahr etwas Kaufkraft, weil sie meist nicht angepasst wird. ", "average shows. Also, the PK pension loses some purchasing power every year here, as it is mostly not adjusted. ")}
+            {trf!(
+                "Angenommene Schwankung pro Jahr: Konto keine, gemischt {}, Aktien {}, einzelne Aktien {}, Krypto {}. ",
+                "Assumed ups and downs per year: account none, mixed {}, stocks {}, single stocks {}, crypto {}. ",
+                percent(Risk::Mixed), percent(Risk::Stocks), percent(Risk::SingleStocks), percent(Risk::Crypto)
+            )}
+            {tr("In einem schlechten Jahr fallen alle zusammen. Bei einzelnen Aktien und Krypto laufen die meisten Verläufe schlechter als deine Rendite und wenige viel besser. ", "In a bad year all of them fall together. With single stocks and crypto, most courses do worse than your return and a few much better. ")}
+            {tr("Der Notgroschen bleibt unangetastet. Das ist eine Modellrechnung, keine Vorhersage.", "The emergency fund stays untouched. This is a model calculation, not a prediction.")}
+        </Info>
+    }
+}
+
+/// The first card under «Risiko».
+#[component]
+pub fn LikelihoodCard(likely: Memo<Option<Likelihood>>) -> impl IntoView {
+    move || {
+        let Some(likely) = likely.get() else {
+            return view! {
+                <p class="banner">
+                    {tr("Hier siehst du, wie sicher dein Geld reicht. Dafür braucht es unter «Plan» deinen Lohn oder deine Entnahme und mindestens eine Anlage mit Betrag.", "Here you see how safely your money lasts. For that, enter your salary or your withdrawal and at least one investment with an amount under “Plan”.")}
+                </p>
+            }
+            .into_any();
+        };
+        let safety = likely.safety();
+        let filled = likely.of_ten();
+        let range = likely.at_retirement.zip(likely.retirement_age).map(|(range, age)| range_bar(range, age));
+        view! {
+            <section class="card">
+                <div class="card__head">
+                    <h2>{tr("Wie sicher reicht dein Geld?", "How safe is your money?")} {explanation()}</h2>
+                    {badge(safety)}
+                </div>
+                <p class="likely__sentence">{sentence(&likely)}</p>
+                <div class=format!("likely__dots {}", class(safety).trim_start_matches("safety ")) aria-hidden="true">
+                    {(0..10).map(|i| view! { <span class:likely__dot--lasts=i < filled></span> }).collect_view()}
+                </div>
+                {likely.age_assumed.then(|| view! {
+                    <p class="muted likely__note">{tr("Ohne Geburtsjahr rechnet die App damit, dass du mit 65 aufhörst. Du trägst es unter «Plan» ein.", "Without your year of birth the app assumes that you stop at 65. You enter it under “Plan”.")}</p>
+                })}
+                {amounts(&likely)}
+                {range}
+                {age_chart(likely.by_age.clone())}
+            </section>
+        }
+        .into_any()
+    }
+}
+
+/// The result in one line on the overview; leads to «Risiko».
+#[component]
+pub fn LikelihoodLine(likely: Memo<Option<Likelihood>>, #[prop(into)] on_open: Callback<()>) -> impl IntoView {
+    move || {
+        likely.get().map(|likely| {
+            view! {
+                <button type="button" class="card likely-line" on:click=move |_| on_open.run(())>
+                    {badge(likely.safety())}
+                    <span class="likely-line__text">{sentence(&likely)}</span>
+                    <span class="likely-line__more">{tr("Risiko ansehen", "See the risk")} <span aria-hidden="true">" ›"</span></span>
+                </button>
+            }
+        })
+    }
+}

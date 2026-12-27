@@ -34,6 +34,9 @@ fn tab_icon(label: &str) -> &'static str {
         "Plan" => {
             r#"<rect x="5" y="4.5" width="14" height="16.5" rx="2.5"/><path d="M9 4.5a1.5 1.5 0 0 1 1.5-1.5h3a1.5 1.5 0 0 1 1.5 1.5V6H9z"/><path d="M9 11h6M9 15.5h4"/>"#
         }
+        "Risiko" | "Risk" => {
+            r#"<path d="M12 3.5l7 2.6v5.2c0 4.4-2.9 7.5-7 9.2-4.1-1.7-7-4.8-7-9.2V6.1z"/><path d="M12 8.5v4M12 15.6v.1"/>"#
+        }
         "Rendite" | "Return" => {
             r#"<path d="M18 6L6 18"/><circle cx="7.5" cy="7.5" r="2.7"/><circle cx="16.5" cy="16.5" r="2.7"/>"#
         }

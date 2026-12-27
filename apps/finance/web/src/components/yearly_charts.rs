@@ -61,7 +61,7 @@ impl Scale {
         self.plot_width() / slots.max(1) as f64
     }
 
-    fn x(self, index: usize) -> f64 {
+    pub(super) fn x(self, index: usize) -> f64 {
         if self.slots {
             LEFT + self.slot() * (index as f64 + 0.5)
         } else if self.count > 1 {

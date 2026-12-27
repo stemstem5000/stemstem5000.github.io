@@ -4,7 +4,7 @@
 use finanzapp_core::scenarios::{HIGHER_INFLATION, RECOVERY_YEARS, SAFE_RETURN, WORLD_ETF_RETURN};
 use finanzapp_core::shown_name;
 use finanzapp_core::{
-    Asset, FinancialPlan, OLDEST_AGE, Outcome, PlanEvaluation, Risk, Scenario, Shift, Shock, Trend,
+    Asset, FinancialPlan, OLDEST_AGE, Outcome, PlanEvaluation, Risk, Scenario, Shift, Shock, Trend, chance_of_event,
     emergency_fund_return, run_event, run_scenario, run_shift, run_shock, shift_periods, shock_years,
 };
 use leptos::html::Div;
@@ -16,7 +16,7 @@ use spaces_web::tabs::slide_marker;
 use super::info::Info;
 use super::modal::Modal;
 use super::overview::StatusIcon;
-use crate::browser::{format_chf, format_percent, today};
+use crate::browser::{format_chf, format_percent, format_whole_percent, today};
 
 pub fn name(scenario: Scenario) -> &'static str {
     match scenario {
@@ -130,9 +130,50 @@ fn assumptions_table(assets: &[Asset]) -> impl IntoView + use<> {
     }
 }
 
+/// The share of the runs in which the money lasts, and what it is without the event.
+#[derive(Clone, Copy)]
+struct Chance {
+    share: f64,
+    usual: Option<f64>,
+}
+
+impl Chance {
+    fn of(
+        plan: &FinancialPlan,
+        case: Scenario,
+        event: Option<Scenario>,
+        year: i32,
+        usual: Option<f64>,
+    ) -> Option<Self> {
+        chance_of_event(plan, case, event, year, today()).map(|likely| Self { share: likely.lasts, usual })
+    }
+
+    fn text(self) -> String {
+        let share = format_whole_percent(self.share);
+        match self.usual.map(format_whole_percent) {
+            Some(usual) if usual == share => {
+                trf!("Geld reicht unverändert in {share} der Verläufe", "Money still lasts in {share} of the courses")
+            }
+            Some(usual) => {
+                trf!(
+                    "Geld reicht in {share} statt {usual} der Verläufe",
+                    "Money lasts in {share} instead of {usual} of the courses"
+                )
+            }
+            None => trf!("Geld reicht in {share} der Verläufe", "Money lasts in {share} of the courses"),
+        }
+    }
+}
+
 /// One line of the list: what happens, and how the plan ends. With `full`, the coverage a full
-/// bar stands for, a bar shows how much of the need is covered.
-fn scenario_row(title: &str, detail: String, outcome: Outcome, full: Option<f64>) -> impl IntoView + use<> {
+/// bar stands for, a bar shows how much of the need is covered; `chance` is how likely it lasts.
+fn scenario_row(
+    title: &str,
+    detail: String,
+    outcome: Outcome,
+    full: Option<f64>,
+    chance: Option<Chance>,
+) -> impl IntoView + use<> {
     let (text, amount) = result(outcome);
     let bar = match (outcome, full) {
         (Outcome::Working { coverage, .. }, Some(full)) => {
@@ -157,6 +198,7 @@ fn scenario_row(title: &str, detail: String, outcome: Outcome, full: Option<f64>
                 <strong>{text}</strong>
                 <span class="cell-detail">{amount}</span>
             </span>
+            {chance.map(|c| view! { <span class="scenario__chance">{c.text()}</span> })}
             {bar}
         </li>
     }
@@ -171,7 +213,8 @@ fn case_list(plan: &FinancialPlan) -> impl IntoView + use<> {
         .filter_map(|(_, o)| if let Outcome::Working { coverage, .. } = o { Some(*coverage) } else { None })
         .fold(1.0, f64::max)
         .min(2.0);
-    let rows = outcomes.map(|(s, outcome)| scenario_row(name(s), description(s), outcome, Some(full))).collect_view();
+    let rows =
+        outcomes.map(|(s, outcome)| scenario_row(name(s), description(s), outcome, Some(full), None)).collect_view();
     view! {
         <ul class="scenarios">{rows}</ul>
         {matches!(outcomes[0].1, Outcome::Working { .. }).then(|| view! {
@@ -203,9 +246,9 @@ fn event_case(active: usize) -> Scenario {
 }
 
 /// What the events are compared with: the same case without any of them.
-fn without_event(plan: &FinancialPlan, case: Scenario) -> impl IntoView + use<> {
+fn without_event(plan: &FinancialPlan, case: Scenario, usual: Option<Chance>) -> impl IntoView + use<> {
     let detail = trf!("nur der {}", "only the {}", name(case));
-    scenario_row(tr("Ohne Ereignis", "Without an event"), detail, run_scenario(plan, case, today()), None)
+    scenario_row(tr("Ohne Ereignis", "Without an event"), detail, run_scenario(plan, case, today()), None, usual)
 }
 
 /// The events in retirement: losses come in the next year.
@@ -213,11 +256,15 @@ fn events_retired(plan: &FinancialPlan, case: RwSignal<usize>) -> impl IntoView 
     let plan = plan.clone();
     move || {
         let case = event_case(case.get());
+        let usual = Chance::of(&plan, case, None, 0, None);
         let rows = Scenario::stress_tests(&plan)
             .into_iter()
-            .map(|s| scenario_row(name(s), description(s), run_event(&plan, case, s, today()), None))
+            .map(|s| {
+                let chance = Chance::of(&plan, case, Some(s), 0, usual.map(|c| c.share));
+                scenario_row(name(s), description(s), run_event(&plan, case, s, today()), None, chance)
+            })
             .collect_view();
-        view! { <ul class="scenarios">{without_event(&plan, case)} {rows}</ul> }
+        view! { <ul class="scenarios">{without_event(&plan, case, usual)} {rows}</ul> }
     }
 }
 
@@ -259,15 +306,24 @@ fn events_by_year(plan: &FinancialPlan, chosen: RwSignal<Option<i32>>, case: RwS
     let (losses, others): (Vec<_>, Vec<_>) = Scenario::stress_tests(plan)
         .into_iter()
         .partition(|s| matches!(s, Scenario::Crash | Scenario::CryptoWorthless));
+    // Does not depend on the year, so choosing one need not calculate it again.
+    let usual = {
+        let plan = plan.clone();
+        Memo::new(move |_| Chance::of(&plan, event_case(case.get()), None, last, None).map(|c| c.share))
+    };
     let steady = {
         let plan = plan.clone();
         move || {
             let case = event_case(case.get());
             let rows = others
                 .iter()
-                .map(|&s| scenario_row(name(s), description(s), run_event(&plan, case, s, today()), None))
+                .map(|&s| {
+                    let chance = Chance::of(&plan, case, Some(s), last, usual.get());
+                    scenario_row(name(s), description(s), run_event(&plan, case, s, today()), None, chance)
+                })
                 .collect_view();
-            view! { {without_event(&plan, case)} {rows} }
+            let usual = usual.get().map(|share| Chance { share, usual: None });
+            view! { {without_event(&plan, case, usual)} {rows} }
         }
     };
     let plan = plan.clone();
@@ -292,7 +348,14 @@ fn events_by_year(plan: &FinancialPlan, chosen: RwSignal<Option<i32>>, case: RwS
                         format_percent(case.world_etf_return())
                     ),
                 };
-                scenario_row(name(scenario), detail, run_shock(&plan, Shock { scenario, case, year }, today()), None)
+                let chance = Chance::of(&plan, case, Some(scenario), year, usual.get());
+                scenario_row(
+                    name(scenario),
+                    detail,
+                    run_shock(&plan, Shock { scenario, case, year }, today()),
+                    None,
+                    chance,
+                )
             })
             .collect_view()
     };
@@ -465,7 +528,7 @@ pub fn ScenariosCard(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluat
                         <h2>{tr("Einzelereignisse", "Single events")}</h2>
                         <Switch label=tr("Szenario der Einzelereignisse", "Scenario of the single events") options=cases active=case />
                     </div>
-                    <p class="muted">{tr("Eine einzelne Sache geht schief. Oben rechts wählst du, wie es sonst läuft.", "One single thing goes wrong. At the top right you choose how things go otherwise.")} {when}</p>
+                    <p class="muted">{tr("Eine einzelne Sache geht schief. Oben rechts wählst du, wie es sonst läuft. Darunter steht, was das für deinen Plan heisst und wie oft das Geld trotz schwankender Börse reicht.", "One single thing goes wrong. At the top right you choose how things go otherwise. Below you see what that means for your plan, and how often the money lasts despite the ups and downs of the markets.")} {when}</p>
                     {events}
                 </section>
                 {shift_card(plan, shift_period)}
@@ -474,7 +537,7 @@ pub fn ScenariosCard(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluat
     }
 }
 
-/// The returns and losses behind the scenarios: for looking up, so not on the overview itself.
+/// The returns and losses behind the scenarios: for looking up, so not on the page itself.
 #[component]
 fn AssumptionsDialog(
     assets: StoredValue<Vec<Asset>>,

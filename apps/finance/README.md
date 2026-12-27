@@ -37,9 +37,11 @@ Online needs an access link from the admin; it is valid for all apps. Encryption
 - **Retirement year**: follows from the year of birth (at 65) until someone enters another one in the assumptions.
 - **Evaluation**: at the top, whether the pension gap is closed: how many percent of the need are covered (AHV + PK and own wealth as bars) and, if not,
   how much additional saving per month or wealth would close it. The same statement is a line above the inputs and changes while typing. Below it key
-  figures and the scenarios.
+  figures and, in one line, how likely the money lasts.
   - «Projektion» shows the way there: development of wealth, the investments today and at retirement in every scenario, growth per year (saving and
     return), the path to the goal as a curve and, in a window, all numbers as a table; in retirement, who covers the need.
+  - «Risiko» (risk) brings together what may go wrong: how likely the money lasts, the scenarios, the single events and moving to safety before
+    retirement.
   - «Rendite» shows the return achieved from the history (Modified Dietz), plus the current year until today, with today's balances and the planned
     saving rates of the past months. With the optional «Einzahlungstag» (deposit day) per investment, the current month counts as paid in from that day,
     and deposits are weighted accordingly. Only closed years count towards the average.
@@ -62,7 +64,12 @@ Online needs an access link from the admin; it is valid for all apps. Encryption
   to 5 years. Not calculated: capital from the Pensionskasse, married couples, municipalities, church tax.
 - **Emergency fund** («Notgroschen», `core/src/emergency_fund.rs`): a fixed part of every plan, without renaming or removing. Plans without one get one with
   balance 0 when loaded.
-- **Scenarios** (`core/src/scenarios.rs`): the return you enter is the base case. The overview compares it with:
+- **Likelihood** (`core/src/likelihood.rs`): the plan runs through 2000 courses of the markets with good and bad years in random order, always the same
+  ones, so the same plan gives the same figures. It shows in how many the money lasts until the planned age, the amount per month that lasts in 85 % of
+  them, and while working the range of the wealth at retirement. Only returns vary, all investments in the same direction. Assumed ups and downs per year:
+  account 0 %, mixed 10, shares 15, single shares 30, crypto 70. The expected return is the middle of the courses; for single shares and crypto it is the
+  average, so most courses do worse. Without a year of birth, retirement at 65 is assumed. The PK pension stays the same in francs.
+- **Scenarios** (`core/src/scenarios.rs`): the return you enter is the base case. «Risiko» compares it with:
   - «Nur sparen» (only saving): nothing is invested; everything free is in an account with the interest of the emergency fund, pillar 3a stays and earns
     the same, liquidity stays as it is.
   - A bear and a bull case, with lower or higher returns every year, depending on how the investment is classified: account ±0.5 percentage points, mixed
@@ -70,6 +77,7 @@ Online needs an access link from the admin; it is valid for all apps. Encryption
   - Single events («Einzelereignisse»), in the bear, base or bull case: inflation 1.5 points higher, and a stock market crash at the worst moment (in the
     last year before retirement; in retirement in the first full year, followed by the normal return without catching up). Loss in the crash: account 0 %,
     mixed 20 %, shares 40 %, single shares and crypto 70 %. If the plan contains crypto, its total loss at the same moment is a third test.
+  - Each event also shows in how many courses of the markets the money still lasts, compared with none.
   - While working, you choose when the loss comes (next year, middle, five years before the last, last year). After a crash, shares and mixed investments
     are back at their previous level after 6 years; in the last year there is no time for that. If crypto is at zero, its saving rate goes into a world ETF
     at 7 % (`WORLD_ETF_RETURN`; bear 5 %, bull 9 %).

@@ -22,6 +22,15 @@ pub fn news() -> Vec<News> {
         News {
             date: "2026-12-27",
             app: "Finanzen",
+            title: tr("Neuer Reiter «Risiko»", "New tab “Risk”"),
+            text: tr(
+                "Die App spielt 2000 Börsenverläufe mit guten und schlechten Jahren durch und zeigt, wie oft dein Geld reicht, welcher Betrag vorsichtig wäre und wie viel Vermögen du bei der Pensionierung haben könntest. Szenarien, Einzelereignisse und Umschichten sind von der Übersicht hierher gezogen.",
+                "The app runs through 2000 courses of the markets with good and bad years and shows how often your money lasts, which amount would be careful and how much wealth you may have at retirement. Scenarios, single events and moving to safety have moved here from the overview.",
+            ),
+        },
+        News {
+            date: "2026-12-27",
+            app: "Finanzen",
             title: tr("Rendite als Diagramm", "Return as a chart"),
             text: tr(
                 "Unter «Rendite» siehst du jetzt Balken für jedes Jahr, für alles zusammen oder eine einzelne Anlage. Darunter steht pro Anlage, was sie im Schnitt gebracht hat und was dein Plan annimmt.",

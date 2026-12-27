@@ -130,7 +130,7 @@ impl Drawdown {
 
 /// Whether withdrawals are taken from this asset. Cash always stays as a reserve:
 /// a cushion is needed in retirement too.
-fn is_spendable(asset: &Asset) -> bool {
+pub(crate) fn is_spendable(asset: &Asset) -> bool {
     asset.category != AssetCategory::Cash
 }
 

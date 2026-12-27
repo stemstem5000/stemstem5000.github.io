@@ -135,6 +135,11 @@ pub fn contribution_indexation(plan: &FinancialPlan, year: i32) -> f64 {
     }
 }
 
+/// Whether an asset is the emergency fund that is to keep up with inflation.
+pub(crate) fn tops_up_fund(plan: &FinancialPlan, asset: &Asset) -> bool {
+    plan.assumptions.emergency_fund_grows_with_inflation && Some(asset.id.as_str()) == emergency_fund_id(plan)
+}
+
 fn balances_from(assets: &[Asset], value_of: impl Fn(&Asset) -> f64) -> Amounts {
     assets.iter().map(|asset| (asset.id.clone(), value_of(asset))).collect()
 }
@@ -169,9 +174,7 @@ fn build_balance_rows(plan: &FinancialPlan, as_of: CalendarDate, unexpected: Gro
         top_up: 0.0,
     });
 
-    let fund = plan.assets.iter().find(|a| {
-        plan.assumptions.emergency_fund_grows_with_inflation && Some(a.id.as_str()) == emergency_fund_id(plan)
-    });
+    let fund = plan.assets.iter().find(|a| tops_up_fund(plan, a));
 
     for year in current_year + 1..retirement_year {
         let previous = &rows.last().expect("at least the estimate row").balances;

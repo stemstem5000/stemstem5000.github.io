@@ -7,6 +7,7 @@ pub mod chart;
 pub mod checks;
 pub mod drawdown;
 pub mod emergency_fund;
+pub mod likelihood;
 pub mod math;
 pub mod merge;
 pub mod pensions;
@@ -28,6 +29,7 @@ pub use emergency_fund::{
     EMERGENCY_FUND_ID, EMERGENCY_FUND_NAME, emergency_fund_id, emergency_fund_return, is_blank, shown_name,
     with_emergency_fund,
 };
+pub use likelihood::{Likelihood, Range, Safety, likelihood};
 pub use pensions::Pensions;
 pub use plan::*;
 pub use plan_edits::*;
@@ -37,8 +39,8 @@ pub use projection::{
 };
 pub use returns::{AssetPerformance, Performance, PerformanceSummary, YearResult, average_rate, compute_performance};
 pub use scenarios::{
-    Course, Outcome, Scenario, Shift, ShiftOutcome, Shock, case_assets, case_summary, run_event, run_scenario,
-    run_shift, run_shock, scenario_course, shift_periods, shock_years,
+    Course, Outcome, Scenario, Shift, ShiftOutcome, Shock, case_assets, case_summary, chance_of_event, run_event,
+    run_scenario, run_shift, run_shock, scenario_course, shift_periods, shock_years,
 };
 pub use summary::{PlanSummary, summarize_plan};
 pub use validation::{ValidationIssue, ValidationResult, describe_path, validate_plan, validate_plan_value};

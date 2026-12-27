@@ -1,0 +1,400 @@
+//! How likely is it that the money lasts? The plan run through many times, with good and bad
+//! years in random order (a Monte Carlo simulation). With the same return every year a plan
+//! looks safer than it is: losses early in retirement hurt more than the average shows.
+//!
+//! - Only the returns vary. In every run a year is good or bad for all assets at once
+//!   (cautious: nothing makes up for the losses of the rest), and the more an asset
+//!   fluctuates ([`Risk::volatility`]), the more it moves.
+//! - The expected return is the middle: half of the runs do better, half worse. Single stocks
+//!   and crypto are different: there it is the average, and most runs do worse. Otherwise a few
+//!   runs with enormous gains would make a plan look better the more it speculates.
+//! - The random numbers are always the same ones, so the same plan gives the same figures,
+//!   and two plans differ only by what is different about them.
+//! - Working life goes on into retirement: saving as in [`crate::projection`], then living on
+//!   the need as in [`crate::drawdown`]. The PK pension stays the same in francs there, too.
+//! - The pillar 3a is taxed when it is drawn, and cash stays untouched as a reserve.
+
+use std::sync::LazyLock;
+
+use crate::capital_tax::{PayoutTax, payout_tax_today};
+use crate::drawdown::{is_spendable, need_monthly, pensions_monthly};
+use crate::math::{growth_factor, sum};
+use crate::pensions::{AHV_PAYMENTS_PER_YEAR, Pensions, average_monthly_salary};
+use crate::plan::{Asset, AssetCategory, CalendarDate, FinancialPlan, Risk};
+use crate::projection::{
+    GrowthOf, annual_contribution, contribution_indexation, remaining_contribution_months, remaining_contributions,
+    tops_up_fund,
+};
+use crate::wizard::DEFAULT_RETIREMENT_AGE;
+
+/// Runs of the plan; they come in pairs that mirror each other, which keeps the middle steady.
+pub const RUNS: usize = 2_000;
+/// The share of the runs in which the money has to last for an amount to count as careful.
+pub const CAREFUL: f64 = 0.85;
+/// Below this share it is not just tight any more but uncertain.
+const TIGHT: f64 = 0.65;
+/// No plan reaches further.
+const MAX_YEARS: usize = 100;
+/// Rounding must not make a plan fail that uses up its last franc.
+const TOLERANCE: f64 = 1e-6;
+
+impl Risk {
+    /// How much the return of a single year typically is off the expected one (the standard
+    /// deviation). Rounded assumptions: broad stock markets fluctuate by 15 to 20 % a year,
+    /// Bitcoin by 60 to 80 %.
+    pub fn volatility(self) -> f64 {
+        match self {
+            Risk::Account => 0.0,
+            Risk::Mixed => 0.1,
+            Risk::Stocks => 0.15,
+            Risk::SingleStocks => 0.3,
+            Risk::Crypto | Risk::Speculative => 0.7,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Safety {
+    Safe,
+    Tight,
+    Uncertain,
+}
+
+/// What the wealth at retirement may be, in today's money and with cash.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Range {
+    /// One run in ten ends below.
+    pub low: f64,
+    pub middle: f64,
+    /// One run in ten ends above.
+    pub high: f64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Likelihood {
+    /// The share of the runs in which the money lasts until `until_age`.
+    pub lasts: f64,
+    pub until_age: i32,
+    /// The age and the share of the runs that still cover the need in that year, from retirement on.
+    pub by_age: Vec<(i32, f64)>,
+    /// Lived on per month, pensions included, in today's money.
+    pub need_monthly: f64,
+    /// The pensions that are part of it, all of them once they are paid.
+    pub pensions_monthly: f64,
+    /// What can be lived on per month so that it lasts in [`CAREFUL`] of the runs.
+    pub careful_monthly: f64,
+    /// In working life only.
+    pub at_retirement: Option<Range>,
+    /// The age in the first year of retirement; an assumption without a year of birth.
+    pub retirement_age: Option<i32>,
+    pub age_assumed: bool,
+}
+
+impl Likelihood {
+    pub fn safety(&self) -> Safety {
+        match self.lasts {
+            share if share >= CAREFUL => Safety::Safe,
+            share if share >= TIGHT => Safety::Tight,
+            _ => Safety::Uncertain,
+        }
+    }
+
+    /// In how many of ten runs the money lasts, for a sentence.
+    pub fn of_ten(&self) -> u32 {
+        (self.lasts * 10.0).round() as u32
+    }
+}
+
+/// Random numbers around 0 (normally distributed), a row of [`MAX_YEARS`] for each pair of runs.
+static NOISE: LazyLock<Vec<f64>> = LazyLock::new(|| {
+    // SplitMix64 with a fixed start: small, and the same on every device.
+    let mut state = 2_026_u64;
+    let mut uniform = move || {
+        state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        // Never 0, which has no logarithm.
+        (((z ^ (z >> 31)) >> 11) as f64 + 0.5) / (1_u64 << 53) as f64
+    };
+    (0..RUNS / 2 * MAX_YEARS)
+        .map(|_| (-2.0 * uniform().ln()).sqrt() * (std::f64::consts::TAU * uniform()).cos())
+        .collect()
+});
+
+fn noise(run: usize, year: usize) -> f64 {
+    let value = NOISE[run / 2 * MAX_YEARS + year.min(MAX_YEARS - 1)];
+    if run.is_multiple_of(2) { value } else { -value }
+}
+
+/// A year of retirement: the need is `need_factor` times the need per month in today's money,
+/// and the pensions pay a part of it.
+struct NeedOfYear {
+    need_factor: f64,
+    /// Added whatever the need is: with a withdrawal that stays the same in francs.
+    fixed: f64,
+    pensions: f64,
+}
+
+impl NeedOfYear {
+    fn withdrawal(&self, need_monthly: f64) -> f64 {
+        (need_monthly * self.need_factor + self.fixed - self.pensions).max(0.0)
+    }
+}
+
+/// What the ups and downs of a single stock or crypto cost in the middle, as a factor per
+/// year: with it a few large gains and many losses are the expected return on average.
+fn cost_of_speculation(volatility: f64) -> f64 {
+    let usual = Risk::Stocks.volatility();
+    if volatility > usual { ((usual * usual - volatility * volatility) / 2.0).exp() } else { 1.0 }
+}
+
+/// What an asset does in a year, the same in every run.
+struct Step {
+    /// The expected factor on its balance.
+    growth: f64,
+    volatility: f64,
+    /// Paid in after that.
+    paid_in: f64,
+    /// Topped up to this factor of the previous balance, if it brought less.
+    at_least: f64,
+}
+
+/// The plan as a table of years, ready to be run many times.
+struct Course {
+    balances: Vec<f64>,
+    spendable: Vec<bool>,
+    /// Which assets are taxed when they are drawn, at retirement.
+    taxed: Vec<bool>,
+    /// Years until retirement, by asset; none in retirement.
+    working: Vec<Vec<Step>>,
+    /// Years of retirement, by asset; the growth comes after the withdrawal.
+    retired: Vec<Vec<Step>>,
+    needs: Vec<NeedOfYear>,
+    /// Prices at retirement compared with today.
+    prices: f64,
+}
+
+/// The likelihood for a (validated) plan; None without a need to cover or money to do it with.
+pub fn likelihood(plan: &FinancialPlan, as_of: CalendarDate) -> Option<Likelihood> {
+    likelihood_with(plan, as_of, &|_, _| None)
+}
+
+/// [`likelihood`] with some years that are not as expected, like a crash. A year in which an
+/// asset loses is taken as it is; the years after it fluctuate again.
+pub(crate) fn likelihood_with(plan: &FinancialPlan, as_of: CalendarDate, unexpected: GrowthOf) -> Option<Likelihood> {
+    let a = &plan.assumptions;
+    let now = a.current_year();
+    let retired = a.is_retired();
+    let start = if retired { now } else { a.retirement_year() };
+    let birth_year = a.birth_year.filter(|y| y.is_finite()).map(|y| y as i32);
+    let born = birth_year.unwrap_or(start - DEFAULT_RETIREMENT_AGE);
+    let until_age = a.plan_until_age().max(start - born);
+
+    let pensions = Pensions::of(a);
+    let (need, all_pensions) = if retired {
+        (need_monthly(a)?, pensions_monthly(a, 0.0))
+    } else {
+        (average_monthly_salary(a) * a.target_replacement_rate, pensions.average_monthly())
+    };
+
+    let step = |x: &Asset, year: i32| {
+        let special = unexpected(x, year);
+        let growth = special.unwrap_or(1.0 + x.expected_return);
+        // The loss is what happens that year, nothing on top of it.
+        let volatility = if special.is_some_and(|g| g < 1.0) { 0.0 } else { x.risk().volatility() };
+        Step { growth: growth * cost_of_speculation(volatility), volatility, paid_in: 0.0, at_least: 0.0 }
+    };
+    let working = (now..if retired { now } else { start })
+        .map(|year| {
+            plan.assets
+                .iter()
+                .map(|x| {
+                    if year == now {
+                        // Like the projection: no return in what is left of this year.
+                        let growth = unexpected(x, year).unwrap_or(1.0);
+                        let months = f64::from(remaining_contributions(x, as_of, now));
+                        let paid_in = months * x.monthly_contribution;
+                        return Step { growth, volatility: 0.0, paid_in, at_least: 0.0 };
+                    }
+                    Step {
+                        paid_in: annual_contribution(x) * contribution_indexation(plan, year),
+                        at_least: if tops_up_fund(plan, x) { 1.0 + a.inflation } else { 0.0 },
+                        ..step(x, year)
+                    }
+                })
+                .collect()
+        })
+        .collect();
+    let years = start..=born + until_age;
+    let retired_steps = years
+        .clone()
+        .map(|year| {
+            let still = |_: &Asset| Step { growth: 1.0, volatility: 0.0, paid_in: 0.0, at_least: 0.0 };
+            plan.assets.iter().map(|x| if year == now { still(x) } else { step(x, year) }).collect()
+        })
+        .collect();
+    let needs = years
+        .clone()
+        .map(|year| {
+            let since = f64::from(year - now);
+            let prices = growth_factor(a.inflation, since);
+            if retired {
+                let months = if year == now { f64::from(remaining_contribution_months(as_of, now)) } else { 12.0 };
+                let paid = pensions_monthly(a, since) * months;
+                if a.withdrawal_stays_same {
+                    let fixed = paid - pensions_monthly(a, 0.0) * months;
+                    return NeedOfYear { need_factor: months, fixed, pensions: paid };
+                }
+                return NeedOfYear { need_factor: prices * months, fixed: 0.0, pensions: paid };
+            }
+            let ahv = if a.ahv_start_year().is_none_or(|first| year >= first) {
+                pensions.ahv_monthly * AHV_PAYMENTS_PER_YEAR * prices
+            } else {
+                0.0
+            };
+            let fund =
+                if year >= pensions.pension_fund_from { pensions.pension_fund_at_retirement * 12.0 } else { 0.0 };
+            NeedOfYear { need_factor: prices * 12.0, fixed: 0.0, pensions: ahv + fund }
+        })
+        .collect();
+
+    // In retirement the tax is the same in every run; the balances are what is left after it.
+    let tax_left = if retired { payout_tax_today(plan).map_or(1.0, |t| t.share_left()) } else { 1.0 };
+    let is_taxed = |x: &Asset| x.category == AssetCategory::Pillar3a;
+    let course = Course {
+        balances: plan.assets.iter().map(|x| x.balance * if is_taxed(x) { tax_left } else { 1.0 }).collect(),
+        spendable: plan.assets.iter().map(is_spendable).collect(),
+        taxed: plan.assets.iter().map(|x| !retired && is_taxed(x)).collect(),
+        working,
+        retired: retired_steps,
+        needs,
+        prices: growth_factor(a.inflation, f64::from(start - now)),
+    };
+
+    let has_money = plan.assets.iter().any(|x| is_spendable(x) && (x.balance > 0.0 || x.monthly_contribution > 0.0));
+    if need <= 0.0 || !has_money {
+        return None;
+    }
+
+    let mut totals = Vec::with_capacity(RUNS);
+    let runs: Vec<Vec<f64>> = (0..RUNS)
+        .map(|run| {
+            let (total, untouched) = course.run(run, plan);
+            totals.push(total);
+            untouched
+        })
+        .collect();
+
+    // In which year of retirement the money runs out, by run.
+    let mut short = vec![0_usize; course.needs.len()];
+    for untouched in &runs {
+        if let Some(year) = course.runs_out(untouched, need) {
+            short[year] += 1;
+        }
+    }
+    let mut lasting = RUNS;
+    let by_age: Vec<(i32, f64)> = years
+        .zip(short)
+        .map(|(year, short)| {
+            lasting -= short;
+            (year - born, lasting as f64 / RUNS as f64)
+        })
+        .collect();
+
+    let lasts_with =
+        |need: f64| runs.iter().filter(|untouched| course.runs_out(untouched, need).is_none()).count() as f64;
+    let is_careful = |need: f64| lasts_with(need) >= CAREFUL * RUNS as f64;
+
+    totals.sort_by(f64::total_cmp);
+    Some(Likelihood {
+        lasts: lasting as f64 / RUNS as f64,
+        until_age,
+        by_age,
+        need_monthly: need,
+        pensions_monthly: all_pensions,
+        careful_monthly: highest(need, is_careful),
+        at_retirement: (!retired).then(|| Range {
+            low: totals[RUNS / 10],
+            middle: f64::midpoint(totals[RUNS / 2 - 1], totals[RUNS / 2]),
+            high: totals[RUNS - 1 - RUNS / 10],
+        }),
+        retirement_age: (!retired).then_some(start - born),
+        age_assumed: birth_year.is_none(),
+    })
+}
+
+/// The highest amount that `holds`, rounded down to ten francs.
+fn highest(start: f64, holds: impl Fn(f64) -> bool) -> f64 {
+    let step = 10.0;
+    let (mut inside, mut outside) = (0_u64, ((start / step) as u64).max(1));
+    while holds(outside as f64 * step) {
+        inside = outside;
+        outside *= 2;
+        // Money that never runs out, whatever is spent, does not exist; only in case.
+        if outside > 100_000_000 {
+            break;
+        }
+    }
+    while outside - inside > 1 {
+        let middle = u64::midpoint(inside, outside);
+        if holds(middle as f64 * step) { inside = middle } else { outside = middle }
+    }
+    inside as f64 * step
+}
+
+impl Course {
+    /// One run: the wealth at retirement in today's money, and what there would be to spend at
+    /// the start of each year of retirement if nothing were taken out.
+    ///
+    /// That is enough to know for any need whether the money lasts: withdrawals are taken from
+    /// all assets in proportion, so what is left after them is a share of these amounts.
+    fn run(&self, run: usize, plan: &FinancialPlan) -> (f64, Vec<f64>) {
+        let mut balances = self.balances.clone();
+        for (year, steps) in self.working.iter().enumerate() {
+            let noise = noise(run, year);
+            for (balance, step) in balances.iter_mut().zip(steps) {
+                let factor = step.factor(noise).max(step.at_least);
+                *balance = *balance * factor + step.paid_in;
+            }
+        }
+        let total = sum(balances.iter().copied()) / self.prices;
+
+        let pillar3a = sum(balances.iter().zip(&self.taxed).filter(|(_, taxed)| **taxed).map(|(b, _)| *b));
+        if let Some(tax) = PayoutTax::of(&plan.assumptions, pillar3a / self.prices) {
+            let left = tax.share_left();
+            balances.iter_mut().zip(&self.taxed).filter(|(_, taxed)| **taxed).for_each(|(b, _)| *b *= left);
+        }
+
+        let untouched = self
+            .retired
+            .iter()
+            .enumerate()
+            .map(|(year, steps)| {
+                let available = sum(balances.iter().zip(&self.spendable).filter(|(_, s)| **s).map(|(b, _)| *b));
+                let noise = noise(run, self.working.len() + year);
+                balances.iter_mut().zip(steps).for_each(|(balance, step)| *balance *= step.factor(noise));
+                available
+            })
+            .collect();
+        (total, untouched)
+    }
+
+    /// The year of retirement the money does not cover any more.
+    fn runs_out(&self, untouched: &[f64], need_monthly: f64) -> Option<usize> {
+        let mut taken = 0.0;
+        self.needs.iter().zip(untouched).position(|(need, available)| {
+            let withdrawal = need.withdrawal(need_monthly);
+            if withdrawal > 0.0 {
+                taken += withdrawal / available;
+            }
+            withdrawal > 0.0 && taken > 1.0 + TOLERANCE
+        })
+    }
+}
+
+impl Step {
+    fn factor(&self, noise: f64) -> f64 {
+        if self.volatility == 0.0 { self.growth } else { self.growth * (self.volatility * noise).exp() }
+    }
+}
