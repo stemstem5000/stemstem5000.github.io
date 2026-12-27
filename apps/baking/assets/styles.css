@@ -265,7 +265,7 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
   .meal-card__recipe { -webkit-line-clamp: 2; line-clamp: 2; }
   .meal-toolbar__filters { width: 100%; }
   .meal-toolbar__filters input { flex: 1; width: auto; }
-  .modal { width: 100vw; max-width: 100vw; max-height: 100dvh; height: 100dvh; border-radius: 0; margin: 0; }
+  .modal { width: 100vw; max-width: 100vw; --window-radius: 32px 32px 0 0; height: calc(100dvh - 10px - env(safe-area-inset-top)); max-height: none; margin: auto 0 0; }
   .meal-detail { padding: 14px 16px 20px; }
   .day { grid-template-columns: 1fr; gap: 6px; }
 }

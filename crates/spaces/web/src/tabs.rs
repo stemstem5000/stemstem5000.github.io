@@ -10,15 +10,22 @@
 //! marker's own style stays at the old tab until the slide is over: a late start
 //! shows the old place, never the new one.
 //!
+//! It moves like a drop: the edge in front runs ahead, the one behind follows,
+//! and both spring a little. It is lifted meanwhile
+//! (`.tabs--lifted`), and a finger can drag it to another tab ([`make_draggable`]).
+//!
 //! Leptos keeps the `.tab-panel` element when the tab changes and only swaps
 //! what is in it, so its fade would run once, on the first tab: the new content
 //! stood there at once, and only the marker moved. [`replay_fade`] starts the
 //! fade again with each change.
 
+use std::cell::Cell;
+use std::rc::Rc;
+
 use leptos::prelude::*;
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast, JsValue};
-use web_sys::{Element, HtmlElement};
+use web_sys::{Element, Event, HtmlElement, PointerEvent};
 
 /// The drawing of a main tab, by its name: the same name means the same in every app.
 fn tab_icon(label: &str) -> &'static str {
@@ -59,9 +66,36 @@ pub fn tab_face(label: &'static str) -> impl IntoView {
     }
 }
 
-/// How long the marker slides and how, as in the apps' style sheets before.
-const SLIDE_MS: f64 = 300.0;
-const SLIDE_EASING: &str = "cubic-bezier(0.3, 0.7, 0.2, 1)";
+/// How long the marker slides, and in how many steps its way is described.
+const SLIDE_MS: f64 = 480.0;
+const SLIDE_STEPS: u32 = 24;
+
+/// How far a spring has come at `t` (0 to 1): from 0 to 1, a little beyond and back.
+/// `damping` is how fast it calms down, `speed` how fast it swings.
+fn spring(t: f64, damping: f64, speed: f64) -> f64 {
+    if t >= 1.0 {
+        return 1.0;
+    }
+    1.0 - (-damping * t).exp() * ((speed * t).cos() + damping / speed * (speed * t).sin())
+}
+
+/// Left edge and width of the marker at `t` (0 to 1) of its slide between two places
+/// (left edge, width), never beyond the row, which is `limit` wide.
+fn drop_at(t: f64, from: (f64, f64), to: (f64, f64), limit: f64) -> (f64, f64) {
+    let (ahead, behind) = (spring(t, 7.0, 6.0), spring(t, 6.0, 4.0));
+    let (left_part, right_part) = if to.0 >= from.0 { (behind, ahead) } else { (ahead, behind) };
+    let between = |a: f64, b: f64, part: f64| (a + (b - a) * part).clamp(0.0, limit.max(0.0));
+    let left = between(from.0, to.0, left_part);
+    let right = between(from.0 + from.1, to.0 + to.1, right_part);
+    (left, (right - left).max(0.0))
+}
+
+/// Where a computed `transform` moves an element to: `matrix(a, b, c, d, x, y)`.
+fn moved_by(transform: &str) -> Option<(f64, f64)> {
+    let numbers = transform.strip_prefix("matrix(")?.strip_suffix(')')?;
+    let numbers: Vec<f64> = numbers.split(',').filter_map(|number| number.trim().parse().ok()).collect();
+    (numbers.len() == 6).then(|| (numbers[4], numbers[5]))
+}
 
 /// The marker of `row`, made the first time.
 fn marker_of(row: &HtmlElement) -> Option<HtmlElement> {
@@ -128,6 +162,8 @@ fn place(row: &Element, slide: bool) {
     let seen = window().get_computed_style(&marker).ok().flatten();
     let value = |name: &str| seen.as_ref().and_then(|seen| seen.get_property_value(name).ok()).unwrap_or_default();
     let (from_transform, from_width, from_height) = (value("transform"), value("width"), value("height"));
+    // Let go of by the finger: read above where it was, from here on it slides by itself.
+    let _ = row.class_list().remove_1("tabs--dragged");
     let to_transform = format!("translate({}px, {}px)", active.offset_left(), active.offset_top());
     let to_width = format!("{}px", active.offset_width());
     let to_height = format!("{}px", active.offset_height());
@@ -140,33 +176,199 @@ fn place(row: &Element, slide: bool) {
     let Some(animate) = animate.filter(|_| slide && placed_before && !reduced_motion()) else {
         set_place(&marker, &to_transform, &to_width, &to_height);
         stop_slides(&marker);
+        let _ = row.class_list().remove_1("tabs--lifted");
         return;
     };
     // It waits where it is seen now; the new place becomes its own only after the slide.
     set_place(&marker, &from_transform, &from_width, &from_height);
     stop_slides(&marker);
-    let frames = js_sys::Array::of2(
-        &frame(&from_transform, &from_width, &from_height),
-        &frame(&to_transform, &to_width, &to_height),
-    );
+    let pixels = |value: &str| value.trim_end_matches("px").parse::<f64>().unwrap_or_default();
+    let to = (f64::from(active.offset_left()), f64::from(active.offset_width()));
+    let (from_x, from_y) = moved_by(&from_transform).unwrap_or((to.0, f64::from(active.offset_top())));
+    let from = (from_x, pixels(&from_width));
+    let limit = f64::from(row.client_width());
+    let frames = js_sys::Array::new();
+    frames.push(&frame(&from_transform, &from_width, &from_height));
+    for step in 1..SLIDE_STEPS {
+        let t = f64::from(step) / f64::from(SLIDE_STEPS);
+        let (left, width) = drop_at(t, from, to, limit);
+        let calm = 1.0 - (1.0 - t).powi(3);
+        let top = from_y + (f64::from(active.offset_top()) - from_y) * calm;
+        let height = pixels(&from_height) + (f64::from(active.offset_height()) - pixels(&from_height)) * calm;
+        frames.push(&frame(&format!("translate({left}px, {top}px)"), &format!("{width}px"), &format!("{height}px")));
+    }
+    frames.push(&frame(&to_transform, &to_width, &to_height));
+    let _ = row.class_list().add_1("tabs--lifted");
     let options = js_sys::Object::new();
     let _ = js_sys::Reflect::set(&options, &"duration".into(), &SLIDE_MS.into());
-    let _ = js_sys::Reflect::set(&options, &"easing".into(), &SLIDE_EASING.into());
     // Holds the marker at the new tab until its own style says so, too.
     let _ = js_sys::Reflect::set(&options, &"fill".into(), &"both".into());
     let Ok(animation) = animate.call2(&marker, &frames, &options) else {
         set_place(&marker, &to_transform, &to_width, &to_height);
+        let _ = row.class_list().remove_1("tabs--lifted");
         return;
     };
     // Not called for a slide that was cancelled: the next one has taken over.
     let finished = Closure::once_into_js({
         let animation = animation.clone();
+        let row = row.clone();
         move || {
             set_place(&marker, &to_transform, &to_width, &to_height);
             call(&animation, "cancel");
+            // A finger may already be dragging it again.
+            if !row.class_list().contains("tabs--dragged") {
+                let _ = row.class_list().remove_1("tabs--lifted");
+            }
         }
     });
     let _ = js_sys::Reflect::set(&animation, &"onfinish".into(), &finished);
+}
+
+/// How far a finger moves sideways before it drags the marker instead of tapping.
+const DRAG_START_PX: f64 = 8.0;
+/// How long after a drag the browser's own click is ignored.
+const CLICK_AFTER_DRAG_MS: f64 = 400.0;
+/// How long after a drag Safari on the iPhone may leave out the click of a new tap.
+const TAP_AFTER_DRAG_MS: f64 = 1000.0;
+
+/// A finger on a row of tabs.
+#[derive(Clone, Copy)]
+struct Press {
+    pointer: i32,
+    start_x: f64,
+    dragging: bool,
+    /// Soon after a drag: the tap is turned into a click here.
+    after_drag: bool,
+}
+
+/// The tabs of `row`, from left to right.
+fn tabs_of(row: &Element) -> Vec<HtmlElement> {
+    row.query_selector_all(":scope > .tab")
+        .map(|list| (0..list.length()).filter_map(|i| list.item(i)).filter_map(|node| node.dyn_into().ok()).collect())
+        .unwrap_or_default()
+}
+
+/// Puts the marker below a finger at `client_x` and says which tab is there.
+fn drag_to(row: &HtmlElement, client_x: f64) -> Option<HtmlElement> {
+    let tabs = tabs_of(row);
+    let marker = marker_of(row)?;
+    let x = client_x - row.get_bounding_client_rect().left() - f64::from(row.client_left());
+    let middle = |tab: &HtmlElement| f64::from(tab.offset_left()) + f64::from(tab.offset_width()) / 2.0;
+    let under = tabs.iter().min_by(|a, b| (middle(a) - x).abs().total_cmp(&(middle(b) - x).abs()))?.clone();
+    let (first, last) = (tabs.first()?, tabs.last()?);
+    let width = f64::from(under.offset_width());
+    let leftmost = f64::from(first.offset_left());
+    let rightmost = (f64::from(last.offset_left() + last.offset_width()) - width).max(leftmost);
+    let left = (x - width / 2.0).clamp(leftmost, rightmost);
+    set_place(
+        &marker,
+        &format!("translate({left}px, {}px)", under.offset_top()),
+        &format!("{width}px"),
+        &format!("{}px", under.offset_height()),
+    );
+    stop_slides(&marker);
+    for tab in &tabs {
+        let _ = tab.class_list().toggle_with_force("tab--under", *tab == under);
+    }
+    Some(under)
+}
+
+/// Lets a finger drag the marker of the tab row `row`, as on the iPhone: the tab
+/// it is let go over is chosen, with a click like any other. Does nothing the second time.
+fn make_draggable(row: &Element) {
+    if row.has_attribute("data-draggable") {
+        return;
+    }
+    let _ = row.set_attribute("data-draggable", "");
+    let press: Rc<Cell<Option<Press>>> = Rc::default();
+    let dragged_at = Rc::new(Cell::new(f64::NEG_INFINITY));
+    let listen = |name: &str, capture: bool, listener: Box<dyn Fn(Event)>| {
+        let listener = Closure::<dyn Fn(Event)>::wrap(listener).into_js_value();
+        let _ = row.add_event_listener_with_callback_and_bool(name, listener.unchecked_ref(), capture);
+    };
+    let row_of = |event: &Event| event.current_target().and_then(|row| row.dyn_into::<HtmlElement>().ok());
+
+    listen("pointerdown", false, {
+        let (press, dragged_at) = (press.clone(), dragged_at.clone());
+        Box::new(move |event| {
+            let event: PointerEvent = event.unchecked_into();
+            // A new tap counts, however soon after a drag.
+            let after_drag = js_sys::Date::now() - dragged_at.replace(f64::NEG_INFINITY) < TAP_AFTER_DRAG_MS;
+            if event.is_primary() && event.button() == 0 {
+                let (pointer, start_x) = (event.pointer_id(), f64::from(event.client_x()));
+                press.set(Some(Press { pointer, start_x, dragging: false, after_drag }));
+            }
+        })
+    });
+    listen("pointermove", false, {
+        let press = press.clone();
+        Box::new(move |event| {
+            let Some(row) = row_of(&event) else { return };
+            let event: PointerEvent = event.unchecked_into();
+            let Some(mut now) = press.get().filter(|press| press.pointer == event.pointer_id()) else { return };
+            // The mouse was let go outside the bar before it became a drag.
+            if event.buttons() == 0 {
+                press.set(None);
+                return;
+            }
+            let x = f64::from(event.client_x());
+            if !now.dragging {
+                if (x - now.start_x).abs() < DRAG_START_PX {
+                    return;
+                }
+                now.dragging = true;
+                press.set(Some(now));
+                let _ = row.set_pointer_capture(now.pointer);
+                let _ = row.class_list().add_2("tabs--dragged", "tabs--lifted");
+            }
+            drag_to(&row, x);
+        })
+    });
+    for name in ["pointerup", "pointercancel"] {
+        let (press, dragged_at) = (press.clone(), dragged_at.clone());
+        listen(
+            name,
+            false,
+            Box::new(move |event| {
+                let Some(row) = row_of(&event) else { return };
+                let chosen = event.type_() == "pointerup";
+                let event: PointerEvent = event.unchecked_into();
+                let Some(last) = press.get().filter(|press| press.pointer == event.pointer_id()) else { return };
+                press.set(None);
+                if !last.dragging {
+                    let tapped = event.target().and_then(|target| target.dyn_into::<Element>().ok());
+                    let tab = tapped.and_then(|target| target.closest(".tab").ok().flatten());
+                    if let Some(tab) = tab.filter(|_| chosen && last.after_drag) {
+                        // The browser's own click, if it comes after all, is then ignored.
+                        dragged_at.set(js_sys::Date::now());
+                        tab.unchecked_into::<HtmlElement>().click();
+                    }
+                    return;
+                }
+                dragged_at.set(js_sys::Date::now());
+                let under = if chosen { drag_to(&row, f64::from(event.client_x())) } else { None };
+                for tab in tabs_of(&row) {
+                    let _ = tab.class_list().remove_1("tab--under");
+                }
+                match under.filter(|tab| !tab.class_list().contains("tab--active")) {
+                    // The change of the tab moves the marker (`slide_marker`).
+                    Some(tab) => tab.click(),
+                    None => place(&row, true),
+                }
+            }),
+        );
+    }
+    // Some browsers click the tab the drag began on; that would undo the choice.
+    listen(
+        "click",
+        true,
+        Box::new(move |event| {
+            if event.is_trusted() && js_sys::Date::now() - dragged_at.get() < CLICK_AFTER_DRAG_MS {
+                event.stop_propagation();
+                event.prevent_default();
+            }
+        }),
+    );
 }
 
 /// The panels the tab row `row` switches: the nearest `.tab-panel`s around it
@@ -207,6 +409,7 @@ pub fn slide_marker(row: impl Fn() -> Option<Element> + Copy + 'static, track: i
     Effect::new(move |placed: Option<bool>| {
         track();
         let Some(row) = row() else { return false };
+        make_draggable(&row);
         place(&row, placed == Some(true));
         if placed == Some(true) {
             replay_fade(&row);
@@ -219,4 +422,33 @@ pub fn slide_marker(row: impl Fn() -> Option<Element> + Copy + 'static, track: i
         }
     });
     on_cleanup(move || resize.remove());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{drop_at, moved_by};
+
+    #[test]
+    fn the_drop_starts_and_ends_in_place() {
+        let (from, to) = ((4.0, 80.0), (170.0, 90.0));
+        assert_eq!(drop_at(0.0, from, to, 264.0), from);
+        assert_eq!(drop_at(1.0, from, to, 264.0), to);
+    }
+
+    #[test]
+    fn the_drop_stretches_both_ways_and_stays_in_the_row() {
+        for (from, to) in [((4.0, 80.0), (180.0, 80.0)), ((180.0, 80.0), (4.0, 80.0))] {
+            assert!(drop_at(0.2, from, to, 264.0).1 > 100.0);
+            for step in 0..=100 {
+                let (left, width) = drop_at(f64::from(step) / 100.0, from, to, 264.0);
+                assert!(left >= 0.0 && left + width <= 264.0 + 1e-9);
+            }
+        }
+    }
+
+    #[test]
+    fn reads_where_the_marker_is_seen() {
+        assert_eq!(moved_by("matrix(1, 0, 0, 1, 12.5, 4)"), Some((12.5, 4.0)));
+        assert_eq!(moved_by("none"), None);
+    }
 }

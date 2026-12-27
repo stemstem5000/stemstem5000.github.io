@@ -17,6 +17,13 @@ pub const NEWS: &[News] = &[
     News {
         date: "2026-12-27",
         app: "Alle Apps",
+        title: "Neues Aussehen im Stil von iOS",
+        text: "Reiter, Schalter, Knöpfe, Felder, Fenster und Menüs sehen jetzt aus wie auf dem iPhone. Die Markierung der \
+               Reiter kannst du auch mit dem Finger ziehen.",
+    },
+    News {
+        date: "2026-12-27",
+        app: "Alle Apps",
         title: "Weniger falsche Meldungen",
         text: "«Auf einem anderen Gerät wurde etwas geändert» erscheint nicht mehr, wenn du die Änderung selbst auf \
                diesem Gerät gemacht hast.",

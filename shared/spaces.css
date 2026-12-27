@@ -39,6 +39,24 @@
    words, never stretched. The switches stand at the right on every screen. */
 .tabs { width: fit-content; max-width: 100%; margin-left: auto; }
 .tab { flex: none; white-space: nowrap; }
+/* The marker is drawn inside its element, which only gives the place (tabs.rs).
+   While it moves it is lifted: a clear drop, larger than the row. */
+.tabs { --marker: var(--segment); --drop: rgba(255, 255, 255, 0.5); --drop-shine: rgba(255, 255, 255, 0.9); touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.tabs .tab-marker { background: none; }
+.tabs .tab-marker::before { content: ''; position: absolute; inset: 0; border-radius: 999px; background: var(--marker); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08); transition: inset 0.3s, background-color 0.3s, box-shadow 0.3s; }
+.header > .tabs .tab-marker::before { box-shadow: none; }
+.tabs.tabs--lifted .tab-marker::before {
+  inset: -7px -4px; background: var(--drop); transition-duration: 0.15s;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14), inset 0 0 0 0.5px var(--drop-shine), inset 0 2px 3px var(--drop-shine), inset 0 -2px 5px rgba(0, 0, 0, 0.1);
+}
+/* Dragged, the marker follows the finger, and the main tab below it takes the colour. */
+.tabs.tabs--dragged .tab-marker { transition: transform 0.1s ease-out, width 0.15s ease-out; }
+.header > .tabs.tabs--dragged .tab--active { color: var(--text-primary); }
+.header > .tabs.tabs--dragged .tab--under { color: var(--accent); }
+@media (prefers-color-scheme: dark) { .tabs { --drop: rgba(255, 255, 255, 0.14); --drop-shine: rgba(255, 255, 255, 0.22); } }
+@media (prefers-reduced-motion: reduce) {
+  .tabs .tab-marker::before, .tabs.tabs--dragged .tab-marker { transition: none; }
+}
 /* Phones: closer together, so three long words fit beside each other in a card. */
 @media (max-width: 600px) { .tab { padding-inline: clamp(5px, 6.5vw - 15px, 14px); } }
 
@@ -72,26 +90,29 @@
    only as wide as its word. On touch screens they are hidden while typing, so
    they do not ride on top of the keyboard. Dialogs are in the top layer and
    cover them.
-   The bar is frosted glass one step lighter than the cards, with a clear edge
-   and shadow. Around it the content stays clear, as in the apps of the iPhone. */
+   The bar is glass: the page shines through blurred, light catches its edges.
+   While the marker moves (tabs.rs) it is lifted, a clear drop larger than the bar. Around it the content stays clear, as in the apps of the iPhone. */
 .header > .tabs {
-  --tabbar-bg: rgba(252, 252, 251, 0.84);
-  --tabbar-edge: rgba(11, 11, 11, 0.14);
+  --tabbar-bg: rgba(250, 250, 252, 0.62);
+  --tabbar-shine: rgba(255, 255, 255, 0.9);
+  --marker: var(--tabbar-chosen);
+  --tabbar-edge: rgba(11, 11, 11, 0.1);
   --tabbar-chosen: rgba(11, 11, 11, 0.08);
   position: fixed; z-index: 20; left: 8px; right: 8px;
   bottom: calc(8px + env(safe-area-inset-bottom));
   display: flex; gap: 2px; width: max-content; max-width: calc(100vw - 16px); margin-inline: auto;
   background: var(--tabbar-bg);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(190%);
+  backdrop-filter: blur(16px) saturate(190%);
+  /* A finger on the bar drags the marker, it does not scroll the page. */
+  touch-action: none;
   border-color: var(--tabbar-edge);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14), 0 1px 3px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14), 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 1px var(--tabbar-shine), inset 0 -1px 1px var(--tabbar-shine);
 }
 /* As on the iPhone: a drawing above the name; the chosen one in the app's colour on a quiet ground. */
 .header > .tabs .tab { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 48px; padding: 7px 22px 6px; font-size: 0.7rem; font-weight: 550; line-height: 1.3; color: var(--text-primary); }
 .header > .tabs .tab--active { color: var(--accent); background: var(--tabbar-chosen); }
 .header > .tabs.tabs--marked .tab--active { background: none; }
-.header > .tabs .tab-marker { background: var(--tabbar-chosen); }
 .tab__icon { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .app:has(.header > .tabs) { padding-bottom: calc(116px + env(safe-area-inset-bottom)); }
 /* Phones: from four tabs on closer together, so five fit side by side. */
@@ -103,11 +124,16 @@
 }
 @media (prefers-color-scheme: dark) {
   .header > .tabs {
-    --tabbar-bg: rgba(46, 46, 44, 0.84);
-    --tabbar-edge: rgba(255, 255, 255, 0.16);
-    --tabbar-chosen: rgba(0, 0, 0, 0.38);
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    --tabbar-bg: rgba(44, 44, 46, 0.62);
+    --tabbar-shine: rgba(255, 255, 255, 0.22);
+    --tabbar-edge: rgba(255, 255, 255, 0.12);
+    --tabbar-chosen: rgba(255, 255, 255, 0.12);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45), inset 0 1px 1px var(--tabbar-shine), inset 0 -1px 1px rgba(255, 255, 255, 0.08);
   }
+}
+/* For people who asked their device for less transparency or more contrast. */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .header > .tabs { --tabbar-bg: var(--surface-1); }
 }
 
 /* A column of start cards in .start-grid: the cards keep their own height. */
