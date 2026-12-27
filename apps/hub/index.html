@@ -7,10 +7,12 @@
       'wasm-unsafe-eval' lets the browser compile the page's own WebAssembly;
       connect-src 'self' loads that .wasm file; api.github.com is for the admin
       overview (#admin) of the data repository.
+      worker-src 'self' allows the service worker (shared/sw.js), which keeps
+      the home screen usable without a connection.
     -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; manifest-src 'self'; connect-src 'self' https://api.github.com; form-action 'none'; object-src 'none'; worker-src 'none'; base-uri 'none'"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; manifest-src 'self'; connect-src 'self' https://api.github.com; form-action 'none'; object-src 'none'; worker-src 'self'; base-uri 'none'"
     />
     <meta name="referrer" content="no-referrer" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
@@ -20,6 +22,12 @@
     <meta name="apple-mobile-web-app-title" content="Home" />
     <link rel="icon" type="image/svg+xml" href="./icons/home.svg" />
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <!-- The apps' icons: ready before the page draws them, and kept by the service worker. -->
+    <link rel="preload" as="image" href="./icons/budget.png" />
+    <link rel="preload" as="image" href="./icons/finanzplan.png" />
+    <link rel="preload" as="image" href="./icons/mahlzeiten.png" />
+    <link rel="preload" as="image" href="./icons/backen.png" />
+    <link rel="preload" as="image" href="./icons/einkaufen.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <title>Home</title>
 
@@ -28,6 +36,8 @@
     <link data-trunk rel="copy-dir" href="assets/icons" />
     <link data-trunk rel="copy-file" href="assets/manifest.webmanifest" />
     <link data-trunk rel="copy-file" href="assets/boot.js" />
+    <link data-trunk rel="copy-file" href="../../shared/sw.js" />
+    <link data-trunk rel="copy-file" href="../../shared/update.js" />
     <link data-trunk rel="rust" href="web/Cargo.toml" data-bin="hub-web" data-wasm-opt="z" />
   </head>
   <body>

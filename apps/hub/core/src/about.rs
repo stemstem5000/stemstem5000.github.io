@@ -154,7 +154,7 @@ pub const TOPICS: &[Topic] = &[
             ),
             text(
                 "Ohne Internet",
-                "Einmal geöffnet, starten die Apps auch ohne Verbindung. Deine Änderungen werden gesendet, sobald \
+                "Einmal geöffnet, starten Home und die Apps auch ohne Verbindung. Deine Änderungen werden gesendet, sobald \
                  du wieder online bist.",
             ),
         ],

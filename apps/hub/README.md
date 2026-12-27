@@ -29,6 +29,13 @@ dem Zugang dieses Geräts. Die Apps stehen in `SPACE_APPS` in `web/src/main.rs`;
 Wer keinen Zugang hat, fragt unter «Anmelden» danach: Es entsteht ein Link mit Name und Nachricht, den die Person
 dem Admin schickt. Öffnet der Admin ihn, erscheint die Anfrage im Adminbereich, der Name ist schon eingetragen.
 
+## Ohne Verbindung
+
+Ein Service Worker (`shared/sw.js`, derselbe wie in den Apps) hält die Startseite mit den App-Symbolen auf dem Gerät.
+Er liegt an der Wurzel der Website, also über den Apps: Adressen in ihren Ordnern lässt er durch, jede App hat ihren
+eigenen. Feedback, Adminbereich und Anmelden brauchen eine Verbindung. Er läuft unter `127.0.0.1`, nicht unter
+`localhost`.
+
 ## Einladungen
 
 Wartet eine Einladung zu einem Bereich irgendeiner App, steht sie zuoberst im Hub, mit «Annehmen» und

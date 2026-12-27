@@ -2,6 +2,9 @@
 // starts without a connection. The data (GitHub API) is not touched here: the
 // app keeps its own encrypted copy of each space (crate spaces-web).
 //
+// The home screen's worker is at the root of the site, above the other apps: it
+// leaves everything in their folders alone (see `isOwn`).
+//
 // Every request for the page gets the stored page at once, and a new version
 // is fetched in the background. Once it is complete, the open page hears about
 // it and reloads itself or offers to (update.js).
@@ -13,8 +16,15 @@ const pageUrl = scope.href;
 // All apps share one site and so one cache storage: each keeps its own cache.
 const CACHE = `app-files:${scope.pathname}`;
 
-// The icons shown in the pages: /budget/icon-192.png, /icons/icon-192.png.
-const ICON = /^\/[\w-]+\/icon-\d+\.png$/;
+// The icons shown in the pages: /budget/icon-192.png, /icons/budget.png.
+const ICON = /^\/(?:icons\/[\w-]+|[\w-]+\/icon-\d+)\.png$/;
+
+// Whether an address belongs to this app: directly in its folder. What is in a
+// folder below it is another app, or the published logins (/app-data/).
+function isOwn(url) {
+  return url.origin === scope.origin && /^[^/]*$/.test(url.pathname.slice(scope.pathname.length)) &&
+    url.pathname.startsWith(scope.pathname);
+}
 
 let installStarted = 0;
 
@@ -48,7 +58,7 @@ self.addEventListener('message', (event) => {
 // invitation the app has already read, so that page is left alone.
 async function replaceOldPages() {
   for (const client of await self.clients.matchAll({ type: 'window' })) {
-    const old = client.url.startsWith(pageUrl) && !client.url.includes('#') && !(await looksAfterItself(client));
+    const old = isOwn(new URL(client.url)) && !client.url.includes('#') && !(await looksAfterItself(client));
     if (old && Date.now() - installStarted < 10_000) {
       client.navigate(client.url).catch(() => {});
     }
@@ -71,14 +81,14 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(icon(event, request)); // also those of the other apps, for the menu
     return;
   }
-  if (request.method !== 'GET' || url.origin !== scope.origin || !url.href.startsWith(pageUrl)) {
+  if (request.method !== 'GET' || !isOwn(url)) {
     return; // GitHub and everything outside the app: straight to the network
   }
-  if (url.pathname.startsWith('/app-data/')) {
-    return; // the published logins (another site): always fresh, never stored
-  }
   if (request.mode === 'navigate') {
-    event.respondWith(page(event));
+    // Another address, like /budget without the slash at its end, is not this page.
+    if (url.pathname === scope.pathname || url.pathname === `${scope.pathname}index.html`) {
+      event.respondWith(page(event));
+    }
   } else if (url.searchParams.has('v')) {
     event.respondWith(file(event, request));
   } else {
@@ -120,11 +130,23 @@ async function storeBuild() {
     }
   };
   await add(html, pageUrl, /(?:href|src)="(\.\/[\w.-]+\?v=\d+)"/g);
+  await storeIcons(cache, html);
   const stored = await cache.match(pageUrl);
   const previous = stored ? buildOf(await stored.text()) : null;
   await cache.put(pageUrl, response);
   await prune(cache, [buildOf(html), previous]);
   return buildOf(html);
+}
+
+// The icons the page names in advance (rel="preload"), as far as they are not stored yet.
+// Without them the app still works, so a missing one stops nothing.
+async function storeIcons(cache, html) {
+  for (const [, path] of html.matchAll(/rel="preload" as="image" href="([^"]+)"/g)) {
+    const url = new URL(path, pageUrl).href;
+    if (!(await cache.match(url))) {
+      await cache.add(url).catch(() => {});
+    }
+  }
 }
 
 // The page: the stored one right away, a new version fetched in the background.

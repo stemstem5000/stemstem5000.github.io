@@ -16,6 +16,13 @@ pub struct News {
 pub const NEWS: &[News] = &[
     News {
         date: "2026-12-27",
+        app: "Home",
+        title: "Die Startseite geht auch ohne Internet",
+        text: "Einmal geöffnet, startet auch die Startseite ohne Verbindung, und du kommst von dort in deine Apps. Mit \
+               Verbindung ist sie schneller da.",
+    },
+    News {
+        date: "2026-12-27",
         app: "Alle Apps",
         title: "Namen sind jetzt verschlüsselt",
         text: "Wie dein Budget, dein Plan, dein Rezeptbuch oder deine Liste heisst, sehen nur noch du und die Leute, mit \
