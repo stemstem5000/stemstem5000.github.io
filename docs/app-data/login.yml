@@ -1,0 +1,89 @@
+# Belongs into the private data repository `app-data`, as .github/workflows/login.yml
+# (see «Selbst betreiben» in the README of the website's repository).
+#
+# Publishes the logins of the accounts on GitHub Pages, at
+# https://<name>.github.io/app-data/login/<login.name>.json, so a new browser
+# signs in with username and password alone (see crates/spaces in the website's
+# repository, spaces_core::account).
+#
+# Only the field `login` of each users/<name>.json goes out (the token,
+# encrypted with the password's key), with the key derivation of the password,
+# and of each passkey its name and `login` (username and token, encrypted with
+# the passkey's key; its name comes from the passkey's secret).
+# Nothing else of this repository is published. The file name is the login's
+# own name, which the app derives slowly from username and password (PBKDF2):
+# without the password nobody finds the file, and Pages lists no files.
+# Logins without such a name (the first days) are not published.
+#
+# Pages source: "GitHub Actions" (Settings → Pages). Every action is pinned to
+# a full commit SHA, as in the website's repository.
+name: Logins veröffentlichen
+
+on:
+  push:
+    branches: [main]
+    paths: ['users/**', '.github/workflows/login.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: users
+      - name: Logins herausziehen
+        run: |
+          set -eu
+          mkdir -p site/login
+          count=0
+          for file in users/*.json; do
+              [ -e "$file" ] || continue
+              name=$(basename "$file" .json)
+              # Only files that name themselves, with a login that has its name (64 hex digits).
+              jq -e --arg name "$name" '.username == $name and (.login.name // "" | test("^[0-9a-f]{64}$"))' \
+                  "$file" >/dev/null || continue
+              login=$(jq -r '.login.name' "$file")
+              jq -c '{format: "spaces-login", formatVersion: 1,
+                      kdf: {name: .kdf.name, hash: .kdf.hash, iterations: .kdf.iterations, salt: .kdf.salt},
+                      iv: .login.iv, data: .login.data}' "$file" > "site/login/$login.json"
+              count=$((count + 1))
+          done
+          # Passkeys (spaces_core::passkey): one file each, under the same kind of name.
+          for file in users/*.json; do
+              [ -e "$file" ] || continue
+              name=$(basename "$file" .json)
+              jq -r --arg name "$name" 'select(.username == $name) | .passkeys // [] | .[].name
+                      | select(type == "string" and test("^[0-9a-f]{64}$"))' "$file" |
+              while read -r passkey; do
+                  jq -c --arg passkey "$passkey" 'first(.passkeys[] | select(.name == $passkey))
+                      | {format: "spaces-passkey-login", formatVersion: 1, iv: .login.iv, data: .login.data}' \
+                      "$file" > "site/login/$passkey.json"
+              done
+          done
+          printf 'Nichts zu sehen.\n' > site/index.html
+          echo "$count Logins veröffentlicht"
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

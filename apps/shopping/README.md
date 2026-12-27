@@ -1,6 +1,6 @@
 # Einkaufen
 
-Die gemeinsame Einkaufsliste, in Rust als WebAssembly im Browser.
+Eine Einkaufsliste für den Haushalt, sortiert nach den Abteilungen des Ladens.
 
 **Website:** https://stemstem5000.github.io/shopping/
 
@@ -68,8 +68,7 @@ cargo test -p einkaufen-core   # Tests dieser App
 trunk serve                    # http://localhost:8080
 ```
 
-Im Entwicklungs-Build gibt es einen Speicher im Browser statt GitHub: unter `#admin` mit dem Token
-`dev` einen Zugangslink erstellen und öffnen.
+Einrichten und Online-Funktionen ohne GitHub ausprobieren: siehe [README im Hauptordner](../../README.md#entwickeln).
 
 Wie Zutatenzeilen gelesen werden, zeigt `cargo run -p einkaufen-core --example zutaten < zutaten.txt`.
 

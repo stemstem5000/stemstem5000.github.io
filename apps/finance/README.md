@@ -1,24 +1,19 @@
 # Finanzen
 
-Die Finanzplan-App in Rust: Vermögensplanung und
-Pensionsprojektion für die Schweiz, als WebAssembly direkt im Browser.
+Vermögen planen und sehen, ob es für die Pensionierung reicht, mit AHV, Pensionskasse und Säule 3a, also für die Schweiz.
 
-Ältere Dateien (Format 1 und 2) lassen sich öffnen und werden dabei auf Format 3
-gehoben: Statt eines Prozentsatzes für AHV + PK zusammen stehen zwei Beträge pro Monat
-darin (`ahvMonthly`, `pensionFundMonthly`), ihre Summe ist der frühere Betrag.
-Ein Test prüft, dass so eine Datei danach unverändert zurückgeschrieben wird.
+**Website:** https://stemstem5000.github.io/finance/
 
 Zwei Arten, einen Plan zu führen:
 
 - **Online**: verschlüsselt im privaten Repository `stemstem5000/app-data` (Ordner `finance/`),
-  für dich allein oder mit anderen geteilt. Die Passphrase verlässt das Gerät nie, GitHub
-  sieht nur Geheimtext, auch den Namen nicht. Änderungen werden automatisch gespeichert und
+  allein oder mit anderen geteilt. Der Inhalt ist nur mit dem Schlüssel aus dem Konto lesbar;
+  der Name des Plans steht lesbar daneben. Änderungen werden automatisch gespeichert und
   mit anderen Geräten abgeglichen; ändern zwei gleichzeitig, werden beide Änderungen
   zusammengeführt (`core/src/merge.rs`). Ein neuer Online-Plan startet mit dem Assistenten
-  oder mit einer Datei. Auf einem neuen Gerät findet «Wiederfinden» die eigenen Pläne mit
-  der Passphrase.
-- **Datei auf diesem Gerät**: eine JSON-Datei. Du öffnest sie, bearbeitest sie und
-  speicherst sie wieder. Nichts davon wird hochgeladen.
+  oder mit einer Datei. Auf einem neuen Gerät sind nach dem Anmelden alle eigenen Pläne da.
+- **Datei auf diesem Gerät**: eine JSON-Datei zum Öffnen, Bearbeiten und
+  Speichern. Nichts davon wird hochgeladen.
 
 Für «Online» braucht es einen Zugangslink vom Admin (`#admin`); er gilt für alle Apps.
 Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
@@ -119,7 +114,7 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
   Version. Wurde die Datei anderswo geändert, wird sie nicht stillschweigend
   überschrieben (Chrome/Edge). Ein Zwischenstand bleibt im Browser erhalten.
 
-> **Hinweis:** Vereinfachte Modellrechnungen auf Basis deiner eigenen Annahmen, keine
+> **Hinweis:** Vereinfachte Modellrechnungen auf Basis der eigenen Annahmen, keine
 > Finanz-, Steuer- oder Vorsorgeberatung.
 
 ## Aufbau
@@ -132,14 +127,14 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
 | `assets/` | Stylesheet, Icons, Manifest und `boot.js`, das das WebAssembly startet |
 | `index.html`, `Trunk.toml` | Einstieg für [Trunk](https://trunk-rs.github.io/trunk/), das die Website baut |
 
+## Dateiformat
+
+Aktuell ist Format 3. Dateien in Format 1 und 2 werden beim Öffnen umgewandelt (`core/src/storage/migrations.rs`): Statt eines
+Prozentsatzes für AHV und PK zusammen stehen dann zwei Beträge pro Monat darin (`ahvMonthly`, `pensionFundMonthly`).
+
 ## Entwickeln
 
-Voraussetzungen: Rust (stable), das WebAssembly-Target und Trunk.
-
-```bash
-rustup target add wasm32-unknown-unknown
-brew install trunk          # oder: cargo install --locked trunk
-```
+Einrichten und Online-Funktionen ohne GitHub ausprobieren: siehe [README im Hauptordner](../../README.md#entwickeln).
 
 ```bash
 # im Ordner apps/finance
@@ -168,8 +163,6 @@ würden sonst ein Inline-Skript brauchen.
 Der Zwischenstand im Browser ist unverschlüsselt und liegt unter dem Schlüssel
 `finanzapp:working-copy`.
 
-## Veröffentlichen (GitHub Pages)
+## Veröffentlichen
 
-Die App liegt im Monorepo [`stemstem5000.github.io`](../../README.md). Bei jedem Push auf
-`main` testet und veröffentlicht [`deploy.yml`](../../.github/workflows/deploy.yml) alle Apps;
-diese unter `https://stemstem5000.github.io/finance/`.
+Mit allen Apps zusammen, siehe [README im Hauptordner](../../README.md#veröffentlichen).

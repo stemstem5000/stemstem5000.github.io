@@ -1,13 +1,14 @@
 # Kochen
 
-Die Mahlzeiten-App in Rust: ein Essensplan aus eurem
-Repertoire, als WebAssembly direkt im Browser.
+Ein Essensplan aus den eigenen Gerichten: Die App schlägt vor, was wieder einmal dran ist.
+
+**Website:** https://stemstem5000.github.io/meals/
 
 ## Was die App kann
 
 - **Zwei Arten, einen Plan zu führen**
-  - *Online*: ein Plan für alle Geräte eines Haushalts, mit eurer Passphrase
-    verschlüsselt (PBKDF2 + AES-GCM) und im privaten Repository
+  - *Online*: ein Plan für alle Geräte eines Haushalts, verschlüsselt
+    im privaten Repository
     `stemstem5000/app-data` (Ordner `meals/`) gespeichert. Änderungen werden automatisch gespeichert
     und mit anderen Geräten abgeglichen. Ein Gerät kann bei mehreren Haushalten
     angemeldet sein und oben in der App zwischen ihnen wechseln. Mit einem Zugangslink
@@ -37,7 +38,6 @@ Repertoire, als WebAssembly direkt im Browser.
   einer verschlüsselten Kopie; Änderungen werden gesendet, sobald wieder Verbindung besteht.
   Eine neue Version lädt sich beim Öffnen selbst; ist man schon am Arbeiten, bietet ein
   Hinweis das Neuladen an (`shared/update.js`).
-- **Admin** (`#admin`): Zugangslinks für Personen erstellen, auch als Antwort auf eine Anfrage.
 
 ## Aufbau
 
@@ -52,20 +52,14 @@ Repertoire, als WebAssembly direkt im Browser.
 ## Entwickeln
 
 ```bash
-rustup target add wasm32-unknown-unknown
-brew install trunk          # oder: cargo install --locked trunk
-```
-
-```bash
 # im Ordner apps/meals
 cargo test -p mahlzeiten-core      # Tests dieser App (cargo test --workspace: alle)
 trunk serve                 # http://localhost:8080 (nach Änderungen Seite neu laden)
 trunk build --release       # nur diese App nach apps/meals/dist/
 ```
 
-Im Entwicklungs-Build (ohne `--release`) gibt es einen Speicher im Browser statt GitHub:
-Unter `#admin` mit dem Token `dev` einen Zugangslink erstellen und öffnen, dann auf der
-Startseite einen Haushalt anlegen. Im Release-Build gibt es das nicht.
+Einrichten und Online-Funktionen ohne GitHub ausprobieren: siehe [README im Hauptordner](../../README.md#entwickeln).
+
 Ohne Verbindung ausprobieren: In der Konsole
 `localStorage.setItem('meal-plan-app:dev-offline', '1')` lässt diesen Speicher wie ein
 unerreichbares GitHub antworten (`removeItem` beendet das). Der Service Worker läuft nicht
@@ -85,8 +79,6 @@ Daten im Browser liegen unter den Schlüsseln `meal-plan-app:…` und in den Ind
 
 **Keine Plan-Dateien, Tokens oder privaten Schlüssel ins Repository committen.**
 
-## Veröffentlichen (GitHub Pages)
+## Veröffentlichen
 
-Die App liegt im Monorepo [`stemstem5000.github.io`](../../README.md). Bei jedem Push auf
-`main` testet und veröffentlicht [`deploy.yml`](../../.github/workflows/deploy.yml) alle Apps;
-diese unter `https://stemstem5000.github.io/meals/`.
+Mit allen Apps zusammen, siehe [README im Hauptordner](../../README.md#veröffentlichen).

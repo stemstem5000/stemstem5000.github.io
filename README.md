@@ -1,98 +1,139 @@
-# stemstem5000.github.io
+# Apps für den Alltag
 
-Alle meine Web-Apps in einem Repository, in Rust ([Leptos](https://leptos.dev), als
-WebAssembly im Browser, gebaut mit [Trunk](https://trunk-rs.github.io/trunk/)). Jede App bleibt eine eigene
-Website mit eigener Adresse, eigenem Symbol auf dem Home-Bildschirm und eigenem Download:
+Fünf kleine Web-Apps für den Haushalt, dazu ein gemeinsamer Startbildschirm. Geschrieben in Rust, laufen sie als
+WebAssembly ganz im Browser. Man kann sie allein oder mit anderen nutzen: Geteilte Daten sind Ende-zu-Ende verschlüsselt,
+und einen eigenen Server gibt es nicht.
 
-| App | Adresse | Ordner |
-|---|---|---|
-| Home (Startbildschirm) | https://stemstem5000.github.io/ | [`apps/hub`](apps/hub) |
-| Kochen (Mahlzeitenplan) | https://stemstem5000.github.io/meals/ | [`apps/meals`](apps/meals) |
-| Backen (Backrezepte) | https://stemstem5000.github.io/baking/ | [`apps/baking`](apps/baking) |
-| Einkaufen (Einkaufsliste) | https://stemstem5000.github.io/shopping/ | [`apps/shopping`](apps/shopping) |
-| Budget | https://stemstem5000.github.io/budget/ | [`apps/budget`](apps/budget) |
-| Finanzen (Finanzplan) | https://stemstem5000.github.io/finance/ | [`apps/finance`](apps/finance) |
+| App | Wofür | Ausprobieren | Code |
+|---|---|---|---|
+| Budget | Monatsbudget mit Flussdiagramm | [öffnen](https://stemstem5000.github.io/budget/) | [`apps/budget`](apps/budget) |
+| Finanzen | Vermögen und Pensionierung planen, für die Schweiz | [öffnen](https://stemstem5000.github.io/finance/) | [`apps/finance`](apps/finance) |
+| Kochen | Essensplan aus den eigenen Gerichten | [öffnen](https://stemstem5000.github.io/meals/) | [`apps/meals`](apps/meals) |
+| Backen | Sammlung von Backrezepten | [öffnen](https://stemstem5000.github.io/baking/) | [`apps/baking`](apps/baking) |
+| Einkaufen | Einkaufsliste, auch mit Zutaten aus Kochen und Backen | [öffnen](https://stemstem5000.github.io/shopping/) | [`apps/shopping`](apps/shopping) |
+| Home | Startbildschirm, Konto, Neuigkeiten, Feedback | [öffnen](https://stemstem5000.github.io/) | [`apps/hub`](apps/hub) |
 
-Die Daten liegen nicht hier, sondern verschlüsselt im privaten Repository
-`stemstem5000/app-data` (oder als Datei auf dem Gerät).
+**Ohne Konto** arbeitet jede App mit einer Datei auf dem eigenen Gerät; so lässt sich alles gleich ausprobieren.
+**Mit Konto** liegen die Daten verschlüsselt online, auf allen eigenen Geräten und mit anderen teilbar. Konten gibt es auf der
+Website oben nur mit einem persönlichen Zugang des Betreibers. Wer mag, [betreibt die Apps selbst](#selbst-betreiben).
 
-Wie die Apps zusammenhängen und wie Konten, Teilen und Sicherheit funktionieren, erklärt
-[ARCHITEKTUR.md](ARCHITEKTUR.md) mit Diagrammen.
+Oberfläche und Dokumentation sind deutsch (Schweizer Schreibweise), Code und Kommentare englisch.
+
+## Wie es funktioniert
+
+- Die Website ist statisch und liegt auf GitHub Pages. Gerechnet und verschlüsselt wird im Browser.
+- Die Online-Daten sind verschlüsselte Dateien in einem privaten GitHub-Repository (`app-data`). Die Apps lesen und
+  schreiben sie über die GitHub-API; jede Speicherung ist ein Commit.
+- Angemeldet wird mit einem Passkey. Er öffnet das Konto, und darin liegen die Schlüssel zu allen Budgets, Plänen und
+  Rezeptbüchern der Person.
+- Ändern zwei Leute gleichzeitig etwas, werden beide Änderungen zusammengeführt. Ohne Verbindung geht es mit einer
+  verschlüsselten Kopie weiter.
+
+[ARCHITEKTUR.md](ARCHITEKTUR.md) erklärt das mit Diagrammen, samt den Grenzen der Sicherheit.
 
 ## Aufbau
 
+Ein Cargo-Workspace mit [Leptos](https://leptos.dev) für die Oberfläche und [Trunk](https://trunk-rs.github.io/trunk/) für den Build.
+
 | Ordner | Inhalt |
 |---|---|
-| `apps/<app>/` | eine App: `core/` (reines Rust, getestet), `web/` (Oberfläche), `assets/`, `index.html`, `Trunk.toml`, eigene README |
-| `crates/recipes/` | Rezepttexte lesen, für Kochen, Backen und Einkaufen; Fotos der Rezepte speichern, für Kochen und Backen |
-| `crates/recipe-web/` | Fotos der Rezepte im Browser, für Kochen und Backen |
-| `crates/take-over/` | Zutaten auf die Einkaufsliste übernehmen, für Kochen, Backen und Einkaufen |
-| `crates/spaces/` | gemeinsame, verschlüsselte Bereiche (Speichern, Teilen, Zusammenführen, ohne Verbindung) für Kochen, Backen, Budget, Finanzen und Einkaufen, dazu Helfer für alle Apps: Datum (`dates.rs`), Dateien auf dem Gerät (`file_access.rs`, Editor dazu in `local_file.rs`), Browser (`browser.rs`) |
-| `shared/` | was alle Apps gleich haben: Service Worker (`sw.js`, App ohne Verbindung), `update.js` (neue Versionen laden sich selbst; gefragt wird beim Öffnen, beim Zurückkommen und alle 30 Minuten), `cache-bust.sh` (Versionsnummern der Dateien) und die Styles `spaces.css` (gemeinsame Bereiche, Reiter, Fenster), `account.css` (Konto) und `take.css` (Zutaten übernehmen) |
-| `scripts/build.sh` | baut die ganze Website nach `dist/`: Home im Hauptordner, jede App in `dist/<ordner>/`; `build-app.sh` baut eine einzelne |
+| `apps/<app>/` | eine App: `core/` (rechnet und prüft, ohne Browser, getestet), `web/` (Oberfläche), `assets/`, `index.html`, `Trunk.toml`, eigenes README |
+| [`crates/spaces/`](crates/spaces) | Konten, Verschlüsselung, Teilen, Speichern und Zusammenführen für alle Apps, dazu gemeinsame Helfer (Datum, Dateien, Browser) |
+| [`crates/recipes/`](crates/recipes), `crates/recipe-web/` | Rezepttexte lesen und Fotos der Rezepte, für Kochen, Backen und Einkaufen |
+| `crates/take-over/` | Zutaten auf die Einkaufsliste übernehmen |
+| `shared/` | gemeinsame Dateien der Website: Service Worker (`sw.js`), Laden neuer Versionen (`update.js`), Versionsnummern der Dateien (`cache-bust.sh`) und Styles |
+| `scripts/` | `build.sh` baut die ganze Website nach `dist/`, `build-app.sh` eine einzelne App |
+| `docs/app-data/` | was ins Daten-Repository gehört, wenn man die Apps selbst betreibt |
 
-Ein Cargo-Workspace mit einem `Cargo.lock` für alles. Die Apps hängen über den Pfad von
-`crates/spaces` ab: Eine Änderung dort wird sofort mit allen Apps getestet.
-
-Die Historie der früheren Repositories `meals`, `budget`, `finance` und `spaces` ist hier
-enthalten (je ein Merge-Commit «… mit Historie übernommen»).
-
-## Reiter
-
-In allen Apps gelten dieselben Regeln, eigene Reiter gibt es, wo sie sinnvoll sind:
-
-- Ein Reiter heisst nach dem, was drin ist, nicht nach dem, was man dort tut. Eingaben sind überall erlaubt.
-- Rechnet eine App etwas aus, steht «Übersicht» vorne, sonst die Sache selbst («Gerichte», «Rezepte», «Liste»).
-- «Plan» ist, was man sich vornimmt: Beträge in Budget und Finanzen, die Gerichte der Woche in Kochen.
-- Bei lokalen Dateien steht «Versionen» am Schluss. Gibt es nur einen Reiter, fällt die Reihe weg (Backen online).
-- Die Hauptreiter sind auf jedem Bildschirm unten in der Mitte, mit Symbol über dem Wort und nie auf die Breite gezogen (`shared/spaces.css`, Symbole in `tabs.rs`). Auch Umschalter innerhalb einer Seite werden nie auf die Breite gezogen und stehen immer rechts. Diagramme mit Umschalter lassen sich auch wischen (`slides.rs`).
-- «Einstellungen» ist kein Reiter, sondern eine Seite: das Zahnrad neben dem Namen für den offenen Bereich (Leute, Name,
-  Kopie, Löschen). «Konto» ist eine eigene Seite: oben rechts das Bild der angemeldeten Person, ohne Konto ein Zahnrad. Was zum Inhalt einer App gehört, bekommt einen eigenen Namen («Vorgaben», «Läden»).
+Zum Einlesen eignet sich Budget: Es ist die einfachste App mit allem, was die anderen auch haben. Das Datenmodell steht in
+`apps/budget/core/src/budget.rs`, die Anbindung an die gemeinsamen Bereiche in `shared.rs` daneben.
 
 ## Entwickeln
 
+Es braucht [Rust](https://rustup.rs) (stable), das WebAssembly-Ziel und Trunk:
+
 ```bash
 rustup target add wasm32-unknown-unknown
-brew install trunk          # oder: cargo install --locked trunk
 ```
 
 ```bash
-cargo test --workspace      # alle Tests
-cd apps/meals && trunk serve  # eine App: http://localhost:8080
-sh scripts/build.sh         # ganze Website nach dist/ (Release)
+cargo install --locked trunk
 ```
 
-Vor dem Veröffentlichen, sonst bricht `deploy.yml` ab:
+Eine App starten (danach http://localhost:8080 öffnen, nach Änderungen neu laden):
+
+```bash
+cd apps/budget && trunk serve
+```
+
+Tests und die Prüfungen, die auch vor jedem Veröffentlichen laufen:
+
+```bash
+cargo test --workspace
+```
 
 ```bash
 cargo fmt --all
+```
+
+```bash
 cargo clippy --workspace --target wasm32-unknown-unknown -- -D warnings
 ```
 
-Worauf man achten muss:
+**Online-Funktionen ohne GitHub:** Im Entwicklungs-Build ersetzt der Speicher des Browsers das Daten-Repository. Dieser Link
+gibt dem Browser den Zugang `dev`, danach legt man ein Konto an:
+`http://localhost:8080/#access=eyJ0IjoiZGV2In0`. Weitere Testpersonen bekommen Tokens, die mit `dev-` anfangen
+([Zugangslink bilden](#selbst-betreiben)). Im Release-Build gibt es das nicht.
 
+### Worauf man achten muss
+
+- **Gespeicherte Daten müssen lesbar bleiben.** Feldnamen, ihre Reihenfolge und die Namen im Speicher des Browsers gehören zum
+  Dateiformat; Tests vergleichen es mit gespeicherten Beispieldateien (`apps/*/core/tests/`, alles erfundene Daten).
 - **Neues Feld in einem gespeicherten Dokument:** `SpaceDocument::VERSION` der App erhöhen. Sonst speichert ein Gerät mit
   der alten Version das Dokument ohne das Feld zurück.
 - **Leeres Zahlenfeld:** Es ist beim Tippen NaN und wird im JSON zu `null`. Neue Beträge in Budget und Finanzen brauchen
   deshalb `#[serde(deserialize_with = "amount")]`, sonst geht ein angefangener Entwurf verloren.
 - **Neuigkeiten:** Was man in einer App merkt, kommt zuoberst in [`news.rs`](apps/hub/core/src/news.rs).
-- **Platz:** `target/` und `dist/` sind nur Zwischenstände und wachsen mit der Zeit stark; `cargo clean` leert `target/`.
+- **Keine echten Daten ins Repository**, auch keine Tokens oder Schlüssel.
+
+### Regeln für die Oberfläche
+
+- Ein Reiter heisst nach dem, was drin ist, nicht nach dem, was man dort tut. Eingaben sind überall erlaubt.
+- Rechnet eine App etwas aus, steht «Übersicht» vorne, sonst die Sache selbst («Gerichte», «Rezepte», «Liste»). «Plan» ist,
+  was man sich vornimmt. Bei lokalen Dateien steht «Versionen» am Schluss; gibt es nur einen Reiter, fällt die Reihe weg.
+- Die Hauptreiter sind auf jedem Bildschirm unten in der Mitte, mit Symbol über dem Wort (`tabs.rs`). Umschalter innerhalb
+  einer Seite stehen rechts. Beide werden nie auf die Breite gezogen. Diagramme mit Umschalter lassen sich auch wischen (`slides.rs`).
+- Einstellungen sind kein Reiter: Das Zahnrad neben dem Namen gehört zum offenen Bereich (Leute, Name, Kopie, Löschen), das
+  Bild oben rechts zum Konto.
+- Nichts wird eingeklappt; stattdessen gibt es Reiter, Umschalter oder ein Fenster.
 
 ## Veröffentlichen
 
-Bei jedem Push auf `main` testet [`deploy.yml`](.github/workflows/deploy.yml) alles, baut die
-Website und veröffentlicht sie auf GitHub Pages (Settings → Pages → Source: GitHub Actions).
-Tests, Prüfungen (Format, Bibliotheken und Clippy) und Apps laufen gleichzeitig; erst wenn alles gut ist, wird veröffentlicht. Neu gebaut wird eine App nur, wenn sich ihr Ordner oder
-etwas Gemeinsames geändert hat (`crates/`, `shared/`, `scripts/`, `Cargo.toml`, `Cargo.lock`,
-`deploy.yml`); sonst kommt ihr letzter Build aus dem Zwischenspeicher. Home wird auch neu
-gebaut, wenn sich der `core/` einer App ändert. Eine neue App gehört in die Liste `matrix.app`.
+Jeder Push auf `main` testet, prüft, baut und veröffentlicht über [`deploy.yml`](.github/workflows/deploy.yml). Ein Pull
+Request durchläuft dasselbe ohne Veröffentlichung. Gebaut wird eine App nur, wenn sich ihr Ordner oder etwas Gemeinsames geändert
+hat; sonst kommt ihr letzter Build aus dem Zwischenspeicher.
 
-Die **Versionsnummer** unten in den Einstellungen («Version 317 vom 27.12.2026») setzt `scripts/build-app.sh` selbst: die Zahl
-der Commits bis zu diesem Build und der Tag des letzten. Jede App hat ihre eigene, sie steigt nur, wenn die App neu gebaut
-wird. Welcher Commit es ist, zeigt `git rev-list --reverse main | sed -n 317p`.
+- **Versionsnummer:** «Version 317 vom 27.12.2026» unten in den Einstellungen ist die Zahl der Commits bis zu diesem Build und
+  der Tag des letzten (`scripts/build-app.sh`). Den Commit zeigt `git rev-list --reverse main | sed -n 317p`.
+- **Bibliotheken:** Hat eine eine bekannte Sicherheitslücke ([RustSec](https://rustsec.org)), wird nicht veröffentlicht;
+  [`audit.yml`](.github/workflows/audit.yml) prüft zusätzlich jede Woche. Betrifft eine Lücke die Apps nicht, kommt ihre Nummer mit
+  Begründung in `.cargo/audit.toml`.
 
-Hat eine Bibliothek eine bekannte Sicherheitslücke ([RustSec](https://rustsec.org)), wird nicht veröffentlicht. Weil Lücken
-auch ohne Änderung hier bekannt werden, prüft [`audit.yml`](.github/workflows/audit.yml) zusätzlich jeden Montag; schlägt
-das fehl, schickt GitHub eine E-Mail. Dependabot schlägt die Korrektur meist selbst als Pull Request vor, sonst hilft
-`cargo update -p <bibliothek>`. Gibt es noch keine Korrektur und betrifft
-die Lücke die Apps nicht, kommt ihre Nummer mit Begründung in `.cargo/audit.toml`.
+## Selbst betreiben
+
+Die Apps erwarten, dass sie im Hauptordner einer Adresse liegen, bei GitHub also in einem Repository `<name>.github.io`.
+
+1. **Website:** dieses Repository als `<name>.github.io` übernehmen und unter Settings → Pages als Quelle «GitHub Actions» wählen.
+2. **Daten:** ein privates Repository `app-data` anlegen, [`docs/app-data/login.yml`](docs/app-data/login.yml) dort als
+   `.github/workflows/login.yml` ablegen und Pages ebenso einschalten. Darüber finden neue Geräte ihr verschlüsseltes Login. Pages für
+   ein privates Repository braucht einen bezahlten GitHub-Plan. Eine Regel gegen Force-Push schützt den Verlauf.
+3. **Namen ersetzen:** `repo_owner` im `core/src/lib.rs` jeder App, die Adressen in `apps/hub/core/src/lib.rs` und das
+   Admin-Konto `ADMINS` in `crates/spaces/core/src/account.rs`. Einige Tests nennen dieselben Namen.
+4. **Erster Zugang:** auf GitHub einen Fine-grained Token erstellen, der nur für `app-data` gilt («Contents: Read and write»), und daraus
+   einen Zugangslink bilden: `https://<name>.github.io/#access=` und dahinter die Ausgabe von
+
+   ```bash
+   printf '{"t":"TOKEN"}' | base64 | tr '+/' '-_' | tr -d '=\n'
+   ```
+
+   Damit das Konto mit dem Namen aus `ADMINS` anlegen. Alle weiteren Zugangslinks erstellt danach der Adminbereich (`#admin`).

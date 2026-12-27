@@ -1,15 +1,14 @@
 # Backen
 
-Eure Backrezepte gesammelt, in Rust als WebAssembly im Browser. Gebaut wie
-[Kochen](../meals), aber ohne Plan: Gebacken wird nicht jeden Tag, die App sammelt nur Rezepte.
+Eine Sammlung von Backrezepten. Gebaut wie [Kochen](../meals), aber ohne Plan: Gebacken wird nicht jeden Tag.
 
 **Website:** https://stemstem5000.github.io/baking/
 
 ## Was die App kann
 
 - **Zwei Arten, ein Rezeptbuch zu führen**
-  - *Online*: ein Rezeptbuch für dich allein oder mit anderen geteilt, mit eurer Passphrase
-    verschlüsselt und im privaten Repository `stemstem5000/app-data` (Ordner `baking/`)
+  - *Online*: ein Rezeptbuch, allein oder mit anderen geteilt, verschlüsselt
+    im privaten Repository `stemstem5000/app-data` (Ordner `baking/`)
     gespeichert. Änderungen werden automatisch gespeichert und mit anderen Geräten abgeglichen.
     Ein Gerät kann mehrere Rezeptbücher kennen und oben in der App zwischen ihnen wechseln.
     Zugang und Konto sind dieselben wie in den anderen Apps ([`crates/spaces`](../../crates/spaces)).
@@ -32,7 +31,6 @@ Eure Backrezepte gesammelt, in Rust als WebAssembly im Browser. Gebaut wie
   Anfrage (alle Dateien unter `public/` mit ihrer Version). Gelesen wird nur, was neu oder geändert
   ist. Fehlende Fotos kommen im Hintergrund, vier aufs Mal.
 - **Ohne Verbindung**: wie die anderen Apps (Service Worker und verschlüsselte Kopie pro Rezeptbuch).
-- **Admin** (`#admin`): Zugangslinks erstellen, wie in jeder App.
 
 ## Aufbau
 
@@ -55,8 +53,7 @@ cargo test -p backen-core   # Tests dieser App
 trunk serve                 # http://localhost:8080
 ```
 
-Im Entwicklungs-Build gibt es wie in Kochen einen Speicher im Browser statt GitHub: unter
-`#admin` mit dem Token `dev` einen Zugangslink erstellen und öffnen.
+Einrichten und Online-Funktionen ohne GitHub ausprobieren: siehe [README im Hauptordner](../../README.md#entwickeln).
 
 ## Veröffentlichen
 

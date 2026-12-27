@@ -1,24 +1,25 @@
 # Budget
 
-Die Budget-App in Rust: Monatsbudget mit Flussdiagramm,
-als WebAssembly direkt im Browser.
+Ein Monatsbudget mit Flussdiagramm: woher das Geld kommt, wohin es geht und ob es aufgeht.
+
+**Website:** https://stemstem5000.github.io/budget/
 
 Ein Budget liegt auf zwei Arten:
 
 - **Online**: verschlüsselt im privaten Repository `stemstem5000/app-data` (Ordner `budget/`),
-  für dich allein oder mit anderen geteilt (z. B. ein eigenes und ein Haushaltsbudget).
-  Die Passphrase verlässt das Gerät nie, GitHub sieht nur Geheimtext, auch den Namen nicht.
+  allein oder mit anderen geteilt (z. B. ein eigenes und ein Haushaltsbudget).
+  Der Inhalt ist nur mit dem Schlüssel aus dem Konto lesbar; der Name des Budgets steht lesbar daneben.
   Änderungen werden automatisch gespeichert und mit anderen Geräten abgeglichen; ändern zwei
   gleichzeitig, werden beide Änderungen zusammengeführt. Ein Gerät kann mehrere Budgets kennen
   und oben in der App zwischen ihnen wechseln. Ein Budget lässt sich als Datei herunterladen,
   und eine Datei lässt sich übernehmen.
-- **Datei auf diesem Gerät**: eine JSON-Datei. Du öffnest sie, bearbeitest sie und
-  speicherst sie wieder. Nichts davon wird hochgeladen.
+- **Datei auf diesem Gerät**: eine JSON-Datei zum Öffnen, Bearbeiten und
+  Speichern. Nichts davon wird hochgeladen.
 
 Für «Online» braucht es einen Zugangslink vom Admin (`#admin`); er gilt für alle Apps. Damit
 legt man Budgets selbst an und lädt andere mit ihrem Benutzernamen dazu ein. Ein neues Online-Budget
-startet wahlweise mit dem Assistenten oder mit einer Datei. Auf einem neuen Gerät findet
-«Wiederfinden» die eigenen Budgets mit der Passphrase.
+startet wahlweise mit dem Assistenten oder mit einer Datei.
+Auf einem neuen Gerät sind nach dem Anmelden alle eigenen Budgets da.
 Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
 [`spaces`](../../crates/spaces).
 
@@ -64,12 +65,7 @@ Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
 
 ## Entwickeln
 
-Voraussetzungen: Rust (stable), das WebAssembly-Target und Trunk.
-
-```bash
-rustup target add wasm32-unknown-unknown
-brew install trunk          # oder: cargo install --locked trunk
-```
+Einrichten und Online-Funktionen ohne GitHub ausprobieren: siehe [README im Hauptordner](../../README.md#entwickeln).
 
 ```bash
 # im Ordner apps/budget
@@ -98,8 +94,6 @@ würden sonst ein Inline-Skript brauchen.
 Der Zwischenstand im Browser ist unverschlüsselt und liegt unter dem Schlüssel
 `budget-app:working-copy`. **Keine Budget-Dateien ins Repository committen.**
 
-## Veröffentlichen (GitHub Pages)
+## Veröffentlichen
 
-Die App liegt im Monorepo [`stemstem5000.github.io`](../../README.md). Bei jedem Push auf
-`main` testet und veröffentlicht [`deploy.yml`](../../.github/workflows/deploy.yml) alle Apps;
-diese unter `https://stemstem5000.github.io/budget/`.
+Mit allen Apps zusammen, siehe [README im Hauptordner](../../README.md#veröffentlichen).

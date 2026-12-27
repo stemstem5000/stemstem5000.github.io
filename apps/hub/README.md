@@ -1,6 +1,7 @@
 # Home
 
-Startbildschirm für alle meine Web-Apps.
+Der Startbildschirm der Apps: führt zu ihnen und enthält, was für alle gilt (Konto, Zugang, Einladungen, Feedback,
+Neuigkeiten, Adminbereich).
 
 **Website:** https://stemstem5000.github.io/
 
@@ -10,7 +11,7 @@ im Browser läuft und mit [Trunk](https://trunk-rs.github.io/trunk/) gebaut wird
 ## Admin
 
 Den Adminbereich (`#admin` im Hub; dieselbe Adresse in einer App leitet hierher) sehen nur die Konten in
-`ADMINS` (`crates/spaces/core/src/account.rs`), heute `stemstem5000`. Der Hub öffnet dafür das Konto mit dem
+`ADMINS` (`crates/spaces/core/src/account.rs`). Der Hub öffnet dafür das Konto mit dem
 Schlüssel des Geräts. Das hält Neugierige ab; eine Sperre ist es nicht, denn jeder Token kann das
 Daten-Repository über GitHub direkt lesen und ändern.
 
@@ -82,15 +83,7 @@ cargo test -p hub-core
 trunk serve          # http://localhost:8080
 ```
 
-## Apps
-
-| App        | Link                                       |
-| ---------- | ------------------------------------------ |
-| Budget     | https://stemstem5000.github.io/budget/     |
-| Finanzen   | https://stemstem5000.github.io/finance/    |
-| Kochen     | https://stemstem5000.github.io/meals/      |
-| Backen     | https://stemstem5000.github.io/baking/     |
-| Einkaufen  | https://stemstem5000.github.io/shopping/   |
+Einrichten und Online-Funktionen ohne GitHub ausprobieren: siehe [README im Hauptordner](../../README.md#entwickeln).
 
 ## Neue App hinzufügen
 
