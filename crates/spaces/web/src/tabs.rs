@@ -2,30 +2,27 @@
 //! `.tab-marker` element at the start of the row, which the apps style.
 //! `.tabs--marked` tells them it stands; `.tab-panel` fades in.
 //!
-//! The marker moves with the Web Animations API, from where it stood to the new
-//! tab. A CSS transition driven by custom properties showed the marker at the
-//! new tab for a frame first on Safari (iPhone), then slid it from the old one.
-//! The same happened when a tab changed while something scrolled (swiping the
-//! charts in Finanzen), where Safari may start the animation a frame late. So the
-//! marker's own style stays at the old tab until the slide is over: a late start
-//! shows the old place, never the new one.
-//!
-//! It moves like a drop: the edge in front runs ahead, the one behind follows,
-//! and both spring a little. It is lifted meanwhile
-//! (`.tabs--lifted`), and a finger can drag it to another tab ([`make_draggable`]).
+//! Every frame is drawn from here: springs pull the marker to its tab, and while it
+//! is on its way it is lifted to a drop of glass (lens.rs). CSS transitions and
+//! the Web Animations API showed the marker at the new tab for a frame first on
+//! Safari (iPhone). Springs also go on smoothly after a pause, such as when the new
+//! tab takes long to draw, and from wherever the marker is, also below a finger
+//! that drags it to another tab ([`make_draggable`]).
 //!
 //! Leptos keeps the `.tab-panel` element when the tab changes and only swaps
 //! what is in it, so its fade would run once, on the first tab: the new content
 //! stood there at once, and only the marker moved. [`replay_fade`] starts the
 //! fade again with each change.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use leptos::prelude::*;
+use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
-use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{Element, Event, HtmlElement, PointerEvent};
+
+use crate::lens::{Area, Lens, area_of};
 
 /// The drawing of a main tab, by its name: the same name means the same in every app.
 fn tab_icon(label: &str) -> &'static str {
@@ -66,35 +63,121 @@ pub fn tab_face(label: &'static str) -> impl IntoView {
     }
 }
 
-/// How long the marker slides, and in how many steps its way is described.
-const SLIDE_MS: f64 = 480.0;
-const SLIDE_STEPS: u32 = 24;
+/// How fast the marker goes to its tab, follows a finger, is lifted and laid down.
+const GO: f64 = 25.0;
+const FOLLOW: f64 = 45.0;
+const LIFT: f64 = 38.0;
+const LAY_DOWN: f64 = 24.0;
+/// It stays lifted at least this long, and until it is this close to its tab.
+const LIFTED_S: f64 = 0.2;
+const CLOSE_PX: f64 = 6.0;
+/// How much larger than its tab the drop is, on each side: in the main tabs, in the others.
+const LARGER_MAIN: (f64, f64) = (10.0, 6.0);
+const LARGER: (f64, f64) = (7.0, 4.0);
+/// The main tabs themselves grow a little, too.
+const BAR_GROWS: f64 = 0.02;
+/// The longest step in time between two frames: after a pause it goes on where it was.
+const LONGEST_STEP_S: f64 = 1.0 / 30.0;
 
-/// How far a spring has come at `t` (0 to 1): from 0 to 1, a little beyond and back.
-/// `damping` is how fast it calms down, `speed` how fast it swings.
-fn spring(t: f64, damping: f64, speed: f64) -> f64 {
-    if t >= 1.0 {
-        return 1.0;
+/// A value that a spring pulls to its goal.
+#[derive(Clone, Copy, Debug, Default)]
+struct Spring {
+    at: f64,
+    speed: f64,
+    goal: f64,
+}
+
+impl Spring {
+    /// `pace` is how fast it gets there; it hardly swings beyond.
+    fn step(&mut self, seconds: f64, pace: f64) {
+        const DAMPING: f64 = 0.9;
+        let steps = (seconds / 0.004).ceil().max(1.0);
+        let step = seconds / steps;
+        for _ in 0..steps as u32 {
+            self.speed += (pace * pace * (self.goal - self.at) - 2.0 * DAMPING * pace * self.speed) * step;
+            self.at += self.speed * step;
+        }
     }
-    1.0 - (-damping * t).exp() * ((speed * t).cos() + damping / speed * (speed * t).sin())
+
+    fn jump(&mut self, to: f64) {
+        *self = Self { at: to, speed: 0.0, goal: to };
+    }
+
+    fn rests(&self, within: f64) -> bool {
+        (self.goal - self.at).abs() < within && self.speed.abs() < within * 20.0
+    }
 }
 
-/// Left edge and width of the marker at `t` (0 to 1) of its slide between two places
-/// (left edge, width), never beyond the row, which is `limit` wide.
-fn drop_at(t: f64, from: (f64, f64), to: (f64, f64), limit: f64) -> (f64, f64) {
-    let (ahead, behind) = (spring(t, 7.0, 6.0), spring(t, 6.0, 4.0));
-    let (left_part, right_part) = if to.0 >= from.0 { (behind, ahead) } else { (ahead, behind) };
-    let between = |a: f64, b: f64, part: f64| (a + (b - a) * part).clamp(0.0, limit.max(0.0));
-    let left = between(from.0, to.0, left_part);
-    let right = between(from.0 + from.1, to.0 + to.1, right_part);
-    (left, (right - left).max(0.0))
+/// The marker of a row on its way.
+#[derive(Default)]
+struct Glide {
+    left: Spring,
+    top: Spring,
+    width: Spring,
+    height: Spring,
+    lift: Spring,
+    /// Since when it goes to its tab, in seconds of this glide.
+    seconds: f64,
+    /// A finger rests on the marker, or drags it.
+    held: bool,
+    dragged: bool,
+    last_frame: Option<f64>,
+    running: bool,
+    lens: Option<Lens>,
 }
 
-/// Where a computed `transform` moves an element to: `matrix(a, b, c, d, x, y)`.
-fn moved_by(transform: &str) -> Option<(f64, f64)> {
-    let numbers = transform.strip_prefix("matrix(")?.strip_suffix(')')?;
-    let numbers: Vec<f64> = numbers.split(',').filter_map(|number| number.trim().parse().ok()).collect();
-    (numbers.len() == 6).then(|| (numbers[4], numbers[5]))
+impl Glide {
+    fn springs(&mut self) -> [&mut Spring; 4] {
+        [&mut self.left, &mut self.top, &mut self.width, &mut self.height]
+    }
+
+    fn head_for(&mut self, area: Area) {
+        let goals = [area.left, area.top, area.width, area.height];
+        for (spring, goal) in self.springs().into_iter().zip(goals) {
+            spring.goal = goal;
+        }
+    }
+
+    fn jump_to(&mut self, area: Area) {
+        self.head_for(area);
+        for spring in self.springs() {
+            spring.jump(spring.goal);
+        }
+        self.lift.jump(0.0);
+    }
+
+    /// One frame further; whether there is more to come.
+    fn step(&mut self, seconds: f64) -> bool {
+        self.seconds += seconds;
+        let pace = if self.dragged { FOLLOW } else { GO };
+        for spring in self.springs() {
+            spring.step(seconds, pace);
+        }
+        let under_way = self.seconds < LIFTED_S || (self.left.goal - self.left.at).abs() > CLOSE_PX;
+        self.lift.goal = if self.held || under_way { 1.0 } else { 0.0 };
+        self.lift.step(seconds, if self.lift.goal > 0.0 { LIFT } else { LAY_DOWN });
+        let rests = self.lift.goal == 0.0 && self.lift.rests(0.02) && self.springs().iter().all(|s| s.rests(0.3));
+        !rests
+    }
+
+    /// Where the marker is drawn: larger the more it is lifted, longer the faster it goes.
+    fn area(&self, larger: (f64, f64)) -> Area {
+        let lift = self.lift.at.max(0.0);
+        let longer = (self.left.speed.abs() * 0.012).min(10.0) * lift;
+        Area {
+            left: self.left.at - larger.0 * lift - longer / 2.0,
+            top: self.top.at - larger.1 * lift,
+            width: self.width.at + 2.0 * larger.0 * lift + longer,
+            height: self.height.at + 2.0 * larger.1 * lift,
+        }
+    }
+}
+
+type SharedGlide = Rc<RefCell<Glide>>;
+
+/// Whether `row` holds the main tabs, at the bottom of the screen.
+fn is_main(row: &Element) -> bool {
+    row.parent_element().is_some_and(|parent| parent.class_list().contains("header"))
 }
 
 /// The marker of `row`, made the first time.
@@ -114,41 +197,86 @@ fn reduced_motion() -> bool {
     window().match_media("(prefers-reduced-motion: reduce)").ok().flatten().is_some_and(|query| query.matches())
 }
 
-/// One keyframe of the marker.
-fn frame(transform: &str, width: &str, height: &str) -> JsValue {
-    let frame = js_sys::Object::new();
-    for (name, value) in [("transform", transform), ("width", width), ("height", height)] {
-        let _ = js_sys::Reflect::set(&frame, &name.into(), &value.into());
-    }
-    frame.into()
-}
-
-/// Puts the marker itself somewhere, without a slide.
-fn set_place(marker: &HtmlElement, transform: &str, width: &str, height: &str) {
+/// Draws the marker of `row` where `glide` is.
+fn draw(row: &HtmlElement, glide: &Glide) {
+    let Some(marker) = marker_of(row) else { return };
+    let main = is_main(row);
+    let area = glide.area(if main { LARGER_MAIN } else { LARGER });
+    let lift = glide.lift.at.clamp(0.0, 1.0);
     let style = marker.style();
-    let _ = style.set_property("transform", transform);
-    let _ = style.set_property("width", width);
-    let _ = style.set_property("height", height);
-}
-
-/// Calls a method without arguments, if the object has it.
-fn call(object: &JsValue, method: &str) -> Option<JsValue> {
-    js_sys::Reflect::get(object, &method.into()).ok()?.dyn_ref::<js_sys::Function>()?.call0(object).ok()
-}
-
-/// Ends the slides of `marker` that still run or hold it at their end.
-fn stop_slides(marker: &HtmlElement) {
-    if let Some(slides) = call(marker, "getAnimations") {
-        for slide in js_sys::Array::from(&slides).iter() {
-            call(&slide, "cancel");
-        }
+    let _ = style.set_property("transform", &format!("translate({:.2}px, {:.2}px)", area.left, area.top));
+    let _ = style.set_property("width", &format!("{:.2}px", area.width));
+    let _ = style.set_property("height", &format!("{:.2}px", area.height));
+    let _ = style.set_property("--lift", &format!("{lift:.3}"));
+    if let Some(lens) = &glide.lens {
+        // Once it stands over its tab, the tab is clear to read.
+        let moving = (glide.left.speed.abs() / 250.0).min(1.0);
+        lens.draw(area, lift, lift * (0.12 + 0.88 * moving));
     }
+    if main {
+        let grown = format!("scale({:.4})", 1.0 + BAR_GROWS * lift);
+        let _ = row.style().set_property("transform", if glide.running { &grown } else { "none" });
+    }
+}
+
+/// Draws frame after frame until the marker rests.
+fn run(row: &HtmlElement, glide: &SharedGlide) {
+    {
+        let mut now = glide.borrow_mut();
+        now.seconds = 0.0;
+        if now.running {
+            return;
+        }
+        now.running = true;
+        now.last_frame = None;
+        if let Some(marker) = marker_of(row) {
+            let larger = if is_main(row) { LARGER_MAIN } else { LARGER };
+            let size = (now.width.goal + 2.0 * larger.0, now.height.goal + 2.0 * larger.1);
+            now.lens = Lens::new(&marker, &tabs_of(row), size);
+        }
+        let _ = row.class_list().add_1("tabs--lifted");
+        draw(row, &now);
+    }
+    next_frame(row.clone(), glide.clone());
+}
+
+fn next_frame(row: HtmlElement, glide: SharedGlide) {
+    let frame = Closure::once_into_js(move |time: f64| {
+        let goes_on = {
+            let mut now = glide.borrow_mut();
+            // Laid to rest meanwhile (`rest_at`).
+            if !now.running {
+                return;
+            }
+            let passed = now.last_frame.map_or(1.0 / 60.0, |last| (time - last) / 1000.0);
+            now.last_frame = Some(time);
+            now.step(passed.clamp(0.0, LONGEST_STEP_S)) && row.is_connected()
+        };
+        if goes_on {
+            draw(&row, &glide.borrow());
+            next_frame(row, glide);
+        } else {
+            let mut now = glide.borrow_mut();
+            let goal = Area { left: now.left.goal, top: now.top.goal, width: now.width.goal, height: now.height.goal };
+            rest_at(&row, &mut now, goal);
+        }
+    });
+    let _ = window().request_animation_frame(frame.unchecked_ref());
+}
+
+/// Lays the marker of `row` down at `area`, without a slide.
+fn rest_at(row: &HtmlElement, glide: &mut Glide, area: Area) {
+    glide.jump_to(area);
+    glide.running = false;
+    glide.lens = None;
+    draw(row, glide);
+    let _ = row.class_list().remove_1("tabs--lifted");
 }
 
 /// Puts the marker of `row` under its active tab (`.tab--active`); with `slide`, it
 /// slides there from where it stood.
-fn place(row: &Element, slide: bool) {
-    let Ok(Some(active)) = row.query_selector(".tab--active") else { return };
+fn place(row: &Element, glide: &SharedGlide, slide: bool) {
+    let Ok(Some(active)) = row.query_selector(":scope > .tab--active") else { return };
     let active: HtmlElement = active.unchecked_into();
     // The row is hidden while typing on a phone: nothing to measure. Until the marker
     // was placed once, the active tab has a background of its own.
@@ -158,70 +286,15 @@ fn place(row: &Element, slide: bool) {
     let row: &HtmlElement = row.unchecked_ref();
     let Some(marker) = marker_of(row) else { return };
     let placed_before = !marker.style().get_property_value("transform").unwrap_or_default().is_empty();
-    // Where the marker is seen now, also halfway through a slide.
-    let seen = window().get_computed_style(&marker).ok().flatten();
-    let value = |name: &str| seen.as_ref().and_then(|seen| seen.get_property_value(name).ok()).unwrap_or_default();
-    let (from_transform, from_width, from_height) = (value("transform"), value("width"), value("height"));
-    // Let go of by the finger: read above where it was, from here on it slides by itself.
-    let _ = row.class_list().remove_1("tabs--dragged");
-    let to_transform = format!("translate({}px, {}px)", active.offset_left(), active.offset_top());
-    let to_width = format!("{}px", active.offset_width());
-    let to_height = format!("{}px", active.offset_height());
     // From now on the marker stands for the active tab; placed first, it does not slide in.
     let _ = row.class_list().add_1("tabs--marked");
-    // `Element.animate`; where it is missing, the marker simply stands at the new tab.
-    let animate = js_sys::Reflect::get(&marker, &"animate".into())
-        .ok()
-        .and_then(|animate| animate.dyn_into::<js_sys::Function>().ok());
-    let Some(animate) = animate.filter(|_| slide && placed_before && !reduced_motion()) else {
-        set_place(&marker, &to_transform, &to_width, &to_height);
-        stop_slides(&marker);
-        let _ = row.class_list().remove_1("tabs--lifted");
-        return;
-    };
-    // It waits where it is seen now; the new place becomes its own only after the slide.
-    set_place(&marker, &from_transform, &from_width, &from_height);
-    stop_slides(&marker);
-    let pixels = |value: &str| value.trim_end_matches("px").parse::<f64>().unwrap_or_default();
-    let to = (f64::from(active.offset_left()), f64::from(active.offset_width()));
-    let (from_x, from_y) = moved_by(&from_transform).unwrap_or((to.0, f64::from(active.offset_top())));
-    let from = (from_x, pixels(&from_width));
-    let limit = f64::from(row.client_width());
-    let frames = js_sys::Array::new();
-    frames.push(&frame(&from_transform, &from_width, &from_height));
-    for step in 1..SLIDE_STEPS {
-        let t = f64::from(step) / f64::from(SLIDE_STEPS);
-        let (left, width) = drop_at(t, from, to, limit);
-        let calm = 1.0 - (1.0 - t).powi(3);
-        let top = from_y + (f64::from(active.offset_top()) - from_y) * calm;
-        let height = pixels(&from_height) + (f64::from(active.offset_height()) - pixels(&from_height)) * calm;
-        frames.push(&frame(&format!("translate({left}px, {top}px)"), &format!("{width}px"), &format!("{height}px")));
+    let area = area_of(&active);
+    if slide && placed_before && !reduced_motion() {
+        glide.borrow_mut().head_for(area);
+        run(row, glide);
+    } else {
+        rest_at(row, &mut glide.borrow_mut(), area);
     }
-    frames.push(&frame(&to_transform, &to_width, &to_height));
-    let _ = row.class_list().add_1("tabs--lifted");
-    let options = js_sys::Object::new();
-    let _ = js_sys::Reflect::set(&options, &"duration".into(), &SLIDE_MS.into());
-    // Holds the marker at the new tab until its own style says so, too.
-    let _ = js_sys::Reflect::set(&options, &"fill".into(), &"both".into());
-    let Ok(animation) = animate.call2(&marker, &frames, &options) else {
-        set_place(&marker, &to_transform, &to_width, &to_height);
-        let _ = row.class_list().remove_1("tabs--lifted");
-        return;
-    };
-    // Not called for a slide that was cancelled: the next one has taken over.
-    let finished = Closure::once_into_js({
-        let animation = animation.clone();
-        let row = row.clone();
-        move || {
-            set_place(&marker, &to_transform, &to_width, &to_height);
-            call(&animation, "cancel");
-            // A finger may already be dragging it again.
-            if !row.class_list().contains("tabs--dragged") {
-                let _ = row.class_list().remove_1("tabs--lifted");
-            }
-        }
-    });
-    let _ = js_sys::Reflect::set(&animation, &"onfinish".into(), &finished);
 }
 
 /// How far a finger moves sideways before it drags the marker instead of tapping.
@@ -248,34 +321,29 @@ fn tabs_of(row: &Element) -> Vec<HtmlElement> {
         .unwrap_or_default()
 }
 
-/// Puts the marker below a finger at `client_x` and says which tab is there.
-fn drag_to(row: &HtmlElement, client_x: f64) -> Option<HtmlElement> {
+/// Sends the marker below a finger at `client_x` and says which tab is there.
+fn drag_to(row: &HtmlElement, glide: &SharedGlide, client_x: f64) -> Option<HtmlElement> {
     let tabs = tabs_of(row);
-    let marker = marker_of(row)?;
     let x = client_x - row.get_bounding_client_rect().left() - f64::from(row.client_left());
     let middle = |tab: &HtmlElement| f64::from(tab.offset_left()) + f64::from(tab.offset_width()) / 2.0;
     let under = tabs.iter().min_by(|a, b| (middle(a) - x).abs().total_cmp(&(middle(b) - x).abs()))?.clone();
-    let (first, last) = (tabs.first()?, tabs.last()?);
-    let width = f64::from(under.offset_width());
-    let leftmost = f64::from(first.offset_left());
-    let rightmost = (f64::from(last.offset_left() + last.offset_width()) - width).max(leftmost);
-    let left = (x - width / 2.0).clamp(leftmost, rightmost);
-    set_place(
-        &marker,
-        &format!("translate({left}px, {}px)", under.offset_top()),
-        &format!("{width}px"),
-        &format!("{}px", under.offset_height()),
-    );
-    stop_slides(&marker);
-    for tab in &tabs {
-        let _ = tab.class_list().toggle_with_force("tab--under", *tab == under);
+    let mut area = area_of(&under);
+    let leftmost = area_of(tabs.first()?).left;
+    let last = area_of(tabs.last()?);
+    let rightmost = (last.left + last.width - area.width).max(leftmost);
+    area.left = (x - area.width / 2.0).clamp(leftmost, rightmost);
+    if reduced_motion() {
+        rest_at(row, &mut glide.borrow_mut(), area);
+    } else {
+        glide.borrow_mut().head_for(area);
+        run(row, glide);
     }
     Some(under)
 }
 
 /// Lets a finger drag the marker of the tab row `row`, as on the iPhone: the tab
 /// it is let go over is chosen, with a click like any other. Does nothing the second time.
-fn make_draggable(row: &Element) {
+fn make_draggable(row: &Element, glide: &SharedGlide) {
     if row.has_attribute("data-draggable") {
         return;
     }
@@ -289,19 +357,27 @@ fn make_draggable(row: &Element) {
     let row_of = |event: &Event| event.current_target().and_then(|row| row.dyn_into::<HtmlElement>().ok());
 
     listen("pointerdown", false, {
-        let (press, dragged_at) = (press.clone(), dragged_at.clone());
+        let (press, dragged_at, glide) = (press.clone(), dragged_at.clone(), glide.clone());
         Box::new(move |event| {
+            let row = row_of(&event);
+            let target = event.target().and_then(|target| target.dyn_into::<Element>().ok());
             let event: PointerEvent = event.unchecked_into();
             // A new tap counts, however soon after a drag.
             let after_drag = js_sys::Date::now() - dragged_at.replace(f64::NEG_INFINITY) < TAP_AFTER_DRAG_MS;
             if event.is_primary() && event.button() == 0 {
                 let (pointer, start_x) = (event.pointer_id(), f64::from(event.client_x()));
                 press.set(Some(Press { pointer, start_x, dragging: false, after_drag }));
+                // The marker rises to the finger that is put on it.
+                let on_marker = target.is_some_and(|target| target.closest(".tab--active").ok().flatten().is_some());
+                if let Some(row) = row.filter(|_| on_marker && !reduced_motion()) {
+                    glide.borrow_mut().held = true;
+                    place(&row, &glide, true);
+                }
             }
         })
     });
     listen("pointermove", false, {
-        let press = press.clone();
+        let (press, glide) = (press.clone(), glide.clone());
         Box::new(move |event| {
             let Some(row) = row_of(&event) else { return };
             let event: PointerEvent = event.unchecked_into();
@@ -309,6 +385,7 @@ fn make_draggable(row: &Element) {
             // The mouse was let go outside the bar before it became a drag.
             if event.buttons() == 0 {
                 press.set(None);
+                glide.borrow_mut().held = false;
                 return;
             }
             let x = f64::from(event.client_x());
@@ -319,13 +396,14 @@ fn make_draggable(row: &Element) {
                 now.dragging = true;
                 press.set(Some(now));
                 let _ = row.set_pointer_capture(now.pointer);
-                let _ = row.class_list().add_2("tabs--dragged", "tabs--lifted");
+                let mut now = glide.borrow_mut();
+                (now.held, now.dragged) = (true, true);
             }
-            drag_to(&row, x);
+            drag_to(&row, &glide, x);
         })
     });
     for name in ["pointerup", "pointercancel"] {
-        let (press, dragged_at) = (press.clone(), dragged_at.clone());
+        let (press, dragged_at, glide) = (press.clone(), dragged_at.clone(), glide.clone());
         listen(
             name,
             false,
@@ -335,6 +413,10 @@ fn make_draggable(row: &Element) {
                 let event: PointerEvent = event.unchecked_into();
                 let Some(last) = press.get().filter(|press| press.pointer == event.pointer_id()) else { return };
                 press.set(None);
+                {
+                    let mut now = glide.borrow_mut();
+                    (now.held, now.dragged) = (false, false);
+                }
                 if !last.dragging {
                     let tapped = event.target().and_then(|target| target.dyn_into::<Element>().ok());
                     let tab = tapped.and_then(|target| target.closest(".tab").ok().flatten());
@@ -346,14 +428,11 @@ fn make_draggable(row: &Element) {
                     return;
                 }
                 dragged_at.set(js_sys::Date::now());
-                let under = if chosen { drag_to(&row, f64::from(event.client_x())) } else { None };
-                for tab in tabs_of(&row) {
-                    let _ = tab.class_list().remove_1("tab--under");
-                }
+                let under = if chosen { drag_to(&row, &glide, f64::from(event.client_x())) } else { None };
                 match under.filter(|tab| !tab.class_list().contains("tab--active")) {
                     // The change of the tab moves the marker (`slide_marker`).
                     Some(tab) => tab.click(),
-                    None => place(&row, true),
+                    None => place(&row, &glide, true),
                 }
             }),
         );
@@ -406,11 +485,13 @@ fn replay_fade(row: &Element) {
 /// Keeps the marker of the tab row `row` under its active tab: whenever `track` changes and
 /// when the window changes its size. With each change the new tab fades in.
 pub fn slide_marker(row: impl Fn() -> Option<Element> + Copy + 'static, track: impl Fn() + 'static) {
+    let glide = StoredValue::new_local(SharedGlide::default());
     Effect::new(move |placed: Option<bool>| {
         track();
+        let glide = glide.get_value();
         let Some(row) = row() else { return false };
-        make_draggable(&row);
-        place(&row, placed == Some(true));
+        make_draggable(&row, &glide);
+        place(&row, &glide, placed == Some(true));
         if placed == Some(true) {
             replay_fade(&row);
         }
@@ -418,7 +499,7 @@ pub fn slide_marker(row: impl Fn() -> Option<Element> + Copy + 'static, track: i
     });
     let resize = window_event_listener(leptos::ev::resize, move |_| {
         if let Some(row) = row() {
-            place(&row, false);
+            place(&row, &glide.get_value(), false);
         }
     });
     on_cleanup(move || resize.remove());
@@ -426,29 +507,48 @@ pub fn slide_marker(row: impl Fn() -> Option<Element> + Copy + 'static, track: i
 
 #[cfg(test)]
 mod tests {
-    use super::{drop_at, moved_by};
+    use super::{Area, Glide, LARGER_MAIN, LIFTED_S};
 
-    #[test]
-    fn the_drop_starts_and_ends_in_place() {
-        let (from, to) = ((4.0, 80.0), (170.0, 90.0));
-        assert_eq!(drop_at(0.0, from, to, 264.0), from);
-        assert_eq!(drop_at(1.0, from, to, 264.0), to);
-    }
+    const FIRST: Area = Area { left: 4.0, top: 4.0, width: 80.0, height: 50.0 };
+    const LAST: Area = Area { left: 240.0, top: 4.0, width: 90.0, height: 50.0 };
 
-    #[test]
-    fn the_drop_stretches_both_ways_and_stays_in_the_row() {
-        for (from, to) in [((4.0, 80.0), (180.0, 80.0)), ((180.0, 80.0), (4.0, 80.0))] {
-            assert!(drop_at(0.2, from, to, 264.0).1 > 100.0);
-            for step in 0..=100 {
-                let (left, width) = drop_at(f64::from(step) / 100.0, from, to, 264.0);
-                assert!(left >= 0.0 && left + width <= 264.0 + 1e-9);
-            }
+    /// The marker on its way from the first to the last tab, frame by frame.
+    fn glide() -> Vec<(Area, f64)> {
+        let mut glide = Glide::default();
+        glide.jump_to(FIRST);
+        glide.head_for(LAST);
+        let mut frames = Vec::new();
+        while glide.step(1.0 / 60.0) {
+            frames.push((glide.area(LARGER_MAIN), glide.lift.at));
+            assert!(frames.len() < 120, "it never rests");
         }
+        frames
     }
 
     #[test]
-    fn reads_where_the_marker_is_seen() {
-        assert_eq!(moved_by("matrix(1, 0, 0, 1, 12.5, 4)"), Some((12.5, 4.0)));
-        assert_eq!(moved_by("none"), None);
+    fn the_marker_arrives_soon_and_hardly_goes_beyond() {
+        let frames = glide();
+        let seconds = frames.len() as f64 / 60.0;
+        assert!((0.3..0.7).contains(&seconds), "{seconds}");
+        let (last, lift) = frames.last().copied().unwrap();
+        assert!((last.left - LAST.left).abs() < 1.0 && (last.width - LAST.width).abs() < 1.0 && lift < 0.05);
+        let right = LAST.left + LAST.width + LARGER_MAIN.0;
+        assert!(frames.iter().all(|(area, _)| area.left + area.width < right + 8.0));
+    }
+
+    #[test]
+    fn it_is_a_drop_on_the_way_only() {
+        let frames = glide();
+        let on_the_way = frames[(LIFTED_S * 60.0) as usize - 3];
+        assert!(on_the_way.1 > 0.9 && on_the_way.0.height > FIRST.height + 10.0);
+    }
+
+    #[test]
+    fn it_stays_lifted_while_held() {
+        let mut glide = Glide::default();
+        glide.jump_to(FIRST);
+        glide.held = true;
+        assert!((0..200).all(|_| glide.step(1.0 / 60.0)));
+        assert!(glide.lift.at > 0.95);
     }
 }
