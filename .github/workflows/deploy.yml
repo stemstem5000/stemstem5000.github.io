@@ -102,7 +102,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: site
-          key: app-${{ matrix.app }}-${{ hashFiles(format('apps/{0}/**', matrix.app), matrix.uses || 'Cargo.toml', matrix.uses_too || 'Cargo.toml', 'crates/**', 'shared/**', 'scripts/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/deploy.yml', '!**/*.md', '!**/tests/**') }}
+          key: app-${{ matrix.app }}-${{ hashFiles(format('apps/{0}/**', matrix.app), matrix.uses || 'Cargo.toml', matrix.uses_too || 'Cargo.toml', 'crates/**', 'shared/**', 'scripts/**', 'Cargo.toml', 'Cargo.lock', 'LICENSE', '.github/workflows/deploy.yml', '!**/*.md', '!**/tests/**') }}
       - if: steps.built.outputs.cache-hit != 'true'
         run: rustup target add wasm32-unknown-unknown
       - if: steps.built.outputs.cache-hit != 'true'

@@ -168,7 +168,7 @@ pub const TOPICS: &[Topic] = &[
                 "Die Apps verschlüsseln Ende-zu-Ende: Verschlüsselt und entschlüsselt wird nur in den Browsern der Leute, \
                  die dabei sind, und nur sie haben die Schlüssel. Bei GitHub liegt der Inhalt verschlüsselt, in einem \
                  privaten Repository. Ausgenommen sind Rezepte, die du veröffentlichst, öffentliches Feedback und die \
-                 Namen. Die Apps haben keinen eigenen Server, keine \
+                 Benutzernamen. Die Apps haben keinen eigenen Server, keine \
                  Werbung und kein Tracking, und sie laden keinen Code von fremden Seiten.",
             ),
             text(
@@ -229,8 +229,8 @@ pub const TOPICS: &[Topic] = &[
             text(
                 "Wo die Grenzen sind",
                 "Wer mit seinem Zugang an den Apps vorbei direkt auf das Daten-Repository zugreift, sieht Benutzernamen, \
-                 die Namen der Bereiche, wer wann etwas geändert hat und für wen eine Einladung bereitliegt, aber nicht \
-                 wozu und von wem. So lassen sich auch Dateien löschen, ihr Verlauf bleibt aber bei GitHub. Wer entfernt wurde, könnte ältere \
+                 wer wann etwas geändert hat und für wen eine Einladung bereitliegt, aber nicht \
+                 wozu und von wem. Wie ein Bereich heisst, steht höchstens noch in älteren Versionen im Verlauf. So lassen sich auch Dateien löschen, ihr Verlauf bleibt aber bei GitHub. Wer entfernt wurde, könnte ältere \
                  Versionen im Verlauf weiterhin lesen. Wer dein entsperrtes Gerät in der Hand hat, kommt an deine \
                  Daten: Abmelden löscht die Schlüssel vom Gerät. Und die Verschlüsselung schützt dich vor GitHub \
                  und vor anderen Nutzern, nicht vor dem Code selbst: Wer die Apps ändern kann, könnte eine Version \

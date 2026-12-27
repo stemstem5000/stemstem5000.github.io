@@ -4,7 +4,7 @@
 
 /// The GitHub account that runs these apps: it owns the data repository, and the
 /// account of this name in the apps is the admin. The one thing to change in a
-/// copy of this repository (docs/selbst-betreiben.md).
+/// copy of this repository (docs/self-hosting.md).
 pub const OWNER: &str = "stemstem5000";
 /// The private repository with everyone's encrypted data, see also [`crate::account::LOGIN_PATH`].
 pub const DATA_REPO: &str = "app-data";

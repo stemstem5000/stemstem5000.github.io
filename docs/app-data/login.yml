@@ -1,5 +1,5 @@
 # Belongs into the private data repository `app-data`, as .github/workflows/login.yml
-# (see docs/selbst-betreiben.md in the website's repository).
+# (see docs/self-hosting.md in the website's repository).
 #
 # Publishes the logins of the accounts on GitHub Pages, at
 # https://<name>.github.io/app-data/login/<login.name>.json, so a new browser
@@ -17,7 +17,7 @@
 #
 # Pages source: "GitHub Actions" (Settings → Pages). Every action is pinned to
 # a full commit SHA, as in the website's repository.
-name: Logins veröffentlichen
+name: Publish logins
 
 on:
   push:
@@ -40,7 +40,7 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: users
-      - name: Logins herausziehen
+      - name: Extract the logins
         run: |
           set -eu
           mkdir -p site/login
@@ -69,8 +69,8 @@ jobs:
                       "$file" > "site/login/$passkey.json"
               done
           done
-          printf 'Nichts zu sehen.\n' > site/index.html
-          echo "$count Logins veröffentlicht"
+          printf 'Nothing to see here.\n' > site/index.html
+          echo "$count logins published"
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site

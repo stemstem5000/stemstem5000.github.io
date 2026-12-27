@@ -1,61 +1,49 @@
 # Backen
 
-Eine Sammlung von Backrezepten. Gebaut wie [Kochen](../meals), aber ohne Plan: Gebacken wird nicht jeden Tag.
+A collection of baking recipes. Built like [Kochen](../meals), but without a plan: nobody bakes every day.
 
 **Website:** https://stemstem5000.github.io/baking/
 
-## Was die App kann
+## What the app does
 
-- **Zwei Arten, ein Rezeptbuch zu führen**
-  - *Online*: ein Rezeptbuch, allein oder mit anderen geteilt, verschlüsselt
-    im privaten Repository `stemstem5000/app-data` (Ordner `baking/`)
-    gespeichert. Änderungen werden automatisch gespeichert und mit anderen Geräten abgeglichen.
-    Ein Gerät kann mehrere Rezeptbücher kennen und oben in der App zwischen ihnen wechseln.
-    Zugang und Konto sind dieselben wie in den anderen Apps ([`crates/spaces`](../../crates/spaces)).
-  - *Datei auf diesem Gerät*: das Rezeptbuch ist eine JSON-Datei, ohne Konto und ohne Server.
-    Jede Speicherung ist eine neue Version in der Datei.
-- **Rezepte**: Name, Kategorie (Kuchen, Torten, Guetzli & Kleingebäck, Brot & Zopf, Salzig,
-  Desserts, Anderes), Stichworte, Menge/Form, Backen (Temperatur, Zeit), Zutaten, Zubereitung,
-  Fotos (vom Ergebnis, dazu je bis zu 10 für Zutaten und Zubereitung, z. B. Buchseiten),
-  Notiz, Favorit und wann es zuletzt gebacken wurde («Heute gebacken»).
-- **Finden**: Suche über Name, Zutaten, Zubereitung, Notiz und Stichworte; Filter nach
-  Kategorie (auch bei den veröffentlichten); Favoriten in einem eigenen Reiter; sortiert nach Name, Kategorie,
-  wie erfasst oder zuletzt gebacken.
-- **Veröffentlichte Rezepte** (nur online, wie in Kochen): Ein Rezept lässt sich für alle mit
-  Zugang zur App veröffentlichen. Unter «Rezepte → Veröffentlicht» sieht man die Rezepte aller
-  Rezeptbücher und kann sie mit dem Stern **zu den Favoriten** nehmen (bleiben mit dem Original
-  verbunden, neue Versionen kommen von selbst; Notiz und «zuletzt gebacken» bleiben eigene) oder
-  **als Kopie** übernehmen. Jedes Rezeptbuch signiert seine Rezepte; Geändertes wird mit «Fertig» im
-  Bearbeiten nachveröffentlicht. Ablage im Repository unter `baking/public/…`.
-- **Schnell laden**: Die veröffentlichten Rezepte zeigt die App vom Gerät und prüft sie mit einer
-  Anfrage (alle Dateien unter `public/` mit ihrer Version). Gelesen wird nur, was neu oder geändert
-  ist. Fehlende Fotos kommen im Hintergrund, vier aufs Mal.
-- **Ohne Verbindung**: wie die anderen Apps (Service Worker und verschlüsselte Kopie pro Rezeptbuch).
+- **Two ways to keep a recipe book**
+  - *Online*: alone or shared with others, encrypted in the private repository `app-data` (folder `baking/`). Changes are saved automatically and synced with
+    other devices. A device can know several recipe books and switch between them at the top of the app. Access and account are the same as in the other apps
+    ([`crates/spaces`](../../crates/spaces)).
+  - *File on this device*: the recipe book is a JSON file, without account and server. Every save is a new version in the file.
+- **Recipes**: name, category (cakes, gateaux, biscuits, bread, savoury, desserts, other), tags, amount/tin, baking (temperature, time), ingredients,
+  preparation, photos (of the result, plus up to 10 each for ingredients and preparation, e.g. book pages), note, favourite and when it was last baked
+  («Heute gebacken»).
+- **Finding**: search in name, ingredients, preparation, note and tags; filter by category (also for published recipes); favourites in their own tab; sorted by
+  name, category, order of entry or last baked.
+- **Published recipes** (online only, as in Kochen): a recipe can be published for everyone with access to the app. «Rezepte → Veröffentlicht» shows the recipes
+  of all recipe books. You add them **to your favourites** with the star (they stay linked to the original and new versions arrive by themselves; note and "last
+  baked" are your own) or take them over **as a copy**. Every recipe book signs its recipes; changes are published again with «Fertig» (done) when editing.
+  Stored in the repository under `baking/public/…`.
+- **Fast loading** of published recipes and **working without a connection**: as in [Kochen](../meals).
 
-## Aufbau
+## Layout
 
-| Ordner | Inhalt |
+| Folder | Content |
 |---|---|
-| `core/` | Datenmodell, Prüfung, Zusammenführen (Dreiweg, Feld für Feld), Dateiformat mit Versionen, Fotos. Reines Rust, Tests in `core/tests/`. |
-| `web/` | Oberfläche mit [Leptos](https://leptos.dev) (CSR). Entsperren, Speichern, Einladen, Umschalter und Admin kommen aus `spaces-web`. |
-| `assets/` | Stylesheet, Icons, Manifest und `boot.js`, das das WebAssembly startet. Die SVG-Quelle des Icons liegt in `apps/hub/assets/icons/src/backen.svg`. |
-| `index.html`, `Trunk.toml` | Einstieg für [Trunk](https://trunk-rs.github.io/trunk/) |
+| `core/` | data model, validation, merging (three-way, field by field), file format with versions, photos. Pure Rust, tests in `core/tests/`. |
+| `web/` | interface with [Leptos](https://leptos.dev) (CSR). Unlocking, saving, inviting, switching and admin come from `spaces-web`. |
+| `assets/` | stylesheet, icons, manifest and `boot.js`, which starts the WebAssembly. The SVG source of the icon is `apps/hub/assets/icons/src/backen.svg`. |
+| `index.html`, `Trunk.toml` | entry point for [Trunk](https://trunk-rs.github.io/trunk/) |
 
-Formate: Online-Datei `baking-space` (Inhalt unter `book`), Fotos `baking-photo`, Datei auf dem
-Gerät `backen-app`, heruntergeladene Kopie `backen-export`. Daten im Browser liegen unter
-`backen-app:…` und in der IndexedDB `backen-photos`.
+Formats: online file `baking-space` (content under `book`), photos `baking-photo`, file on the device `backen-app`, downloaded copy `backen-export`. Data in the
+browser is stored under `backen-app:…` and in the IndexedDB `backen-photos`.
 
-## Entwickeln
+## Develop
+
+Setup, and trying the online features without GitHub: see the [main README](../../README.md#develop).
 
 ```bash
-# im Ordner apps/baking
-cargo test -p backen-core   # Tests dieser App
+# in the folder apps/baking
+cargo test -p backen-core   # tests of this app
 trunk serve                 # http://localhost:8080
 ```
 
-Einrichten und Online-Funktionen ohne GitHub ausprobieren: siehe [README im Hauptordner](../../README.md#entwickeln).
+## Release
 
-## Veröffentlichen
-
-Mit allen Apps zusammen, siehe [README im Hauptordner](../../README.md): unter
-`https://stemstem5000.github.io/baking/`.
+Together with all apps, see the [main README](../../README.md#release).

@@ -1,84 +1,66 @@
 # Kochen
 
-Ein Essensplan aus den eigenen Gerichten: Die App schlägt vor, was wieder einmal dran ist.
+A meal plan made of your own dishes: the app suggests what is due again.
 
 **Website:** https://stemstem5000.github.io/meals/
 
-## Was die App kann
+## What the app does
 
-- **Zwei Arten, einen Plan zu führen**
-  - *Online*: ein Plan für alle Geräte eines Haushalts, verschlüsselt
-    im privaten Repository
-    `stemstem5000/app-data` (Ordner `meals/`) gespeichert. Änderungen werden automatisch gespeichert
-    und mit anderen Geräten abgeglichen. Ein Gerät kann bei mehreren Haushalten
-    angemeldet sein und oben in der App zwischen ihnen wechseln. Mit einem Zugangslink
-    (gilt für alle Apps) legt man Haushalte selbst an und lädt andere ein.
-  - *Datei auf diesem Gerät*: der Plan ist eine JSON-Datei, ohne Konto und ohne Server.
-    Jede Speicherung ist eine neue Version in der Datei.
-- **Gerichte**: wie oft, Kategorie, Aufwand, Stichworte, Zutaten, Zubereitung, Foto, Notiz.
-  Die Kategorie (Pasta & Nudeln, Reis & Curry, Suppen & Eintöpfe …) ergibt sich aus Name und
-  Stichworten (`core/src/category.rs`); gespeichert wird sie nur, wenn man sie von Hand wählt.
-  Eigene und veröffentlichte Rezepte lassen sich danach filtern. Zutaten und Zubereitung können
-  auch Fotos sein (z. B. Seiten aus einem Kochbuch), je bis zu 10; zum Lesen öffnen sie sich gross.
-- **Favoriten**: der Stern, bei eigenen Gerichten und bei veröffentlichten von anderen, mit eigenem
-  Reiter neben «Veröffentlicht» und «Eigene». Ein fremdes Rezept bleibt mit dem Original verbunden
-  (neue Versionen kommen von selbst) und wird wie die eigenen eingeplant. Ohne Stern verschwindet es
-  aus Listen und Vorschlägen; Plan, Verlauf und Vorgaben dazu bleiben. Der Stern selbst wird
-  nicht veröffentlicht.
-- **Plan**: schlägt Gerichte vor, die wieder dran sind. Aufwand pro Wochentag,
-  Abstand zwischen Wiederholungen und Stichworte an Nachbartagen werden beachtet.
-  Fixieren, neu würfeln, verschieben (ziehen oder antippen), Verlauf der letzten 14 Tage.
-- **Veröffentlichte Rezepte**: Haushalte können Rezepte signiert veröffentlichen. Andere
-  nehmen sie mit dem Stern zu ihren Favoriten (verknüpft) oder machen eine eigene Kopie daraus.
-- **Schnell laden**: Die veröffentlichten Rezepte zeigt die App vom Gerät und prüft sie mit einer
-  Anfrage (alle Dateien unter `public/` mit ihrer Version). Gelesen wird nur, was neu oder geändert
-  ist. Fehlende Fotos kommen im Hintergrund, vier aufs Mal.
-- **Ohne Verbindung**: Ein Service Worker (`assets/sw.js`) hält die App auf dem Gerät, sie
-  startet auch offline. Haushalte, die das Gerät schon einmal geöffnet hat, öffnen sich aus
-  einer verschlüsselten Kopie; Änderungen werden gesendet, sobald wieder Verbindung besteht.
-  Eine neue Version lädt sich beim Öffnen selbst; ist man schon am Arbeiten, bietet ein
-  Hinweis das Neuladen an (`shared/update.js`).
+- **Two ways to keep a plan**
+  - *Online*: one plan for all devices of a household, encrypted in the private repository `app-data` (folder `meals/`). Changes are saved automatically
+    and synced with other devices. A device can belong to several households and switch between them at the top of the app. With an access link (valid for
+    all apps) you create households yourself and invite others.
+  - *File on this device*: the plan is a JSON file, without account and server. Every save is a new version in the file.
+- **Dishes**: how often, category, effort, tags, ingredients, preparation, photo, note. The category (pasta, rice and curry, soups and stews …) follows from
+  name and tags (`core/src/category.rs`); it is only stored when chosen by hand. Your own and published recipes can be filtered by it. Ingredients and
+  preparation can also be photos (e.g. pages of a cookbook), up to 10 each; they open large for reading.
+- **Favourites**: the star, for your own dishes and for published ones of others, with its own tab next to «Veröffentlicht» (published) and «Eigene» (own).
+  Someone else's recipe stays linked to the original (new versions arrive by themselves) and is planned like your own. Without the star it disappears from
+  lists and suggestions; plan, history and settings for it remain. The star itself is not published.
+- **Plan**: suggests dishes that are due again, considering the effort per weekday, the distance between repetitions and tags on neighbouring days. Pin, roll
+  again, move (drag or tap), history of the last 14 days.
+- **Published recipes**: households can publish signed recipes. Others add them to their favourites with the star (linked) or make their own copy.
+- **Fast loading**: the app shows published recipes from the device and checks them with a single request (all files under `public/` with their version). It only
+  reads what is new or changed. Missing photos arrive in the background, four at a time.
+- **Without a connection**: a service worker (`assets/sw.js`) keeps the app on the device. Households the device has opened before open from an encrypted copy;
+  changes are sent once the connection is back. A new version loads itself on opening; if you are already working, a notice offers to reload
+  (`shared/update.js`).
 
-## Aufbau
+## Layout
 
-| Ordner | Inhalt |
+| Folder | Content |
 |---|---|
-| `core/` | Datenmodell, Validierung, Vorschläge, Bearbeitungen, Dateiformate, Fotos und veröffentlichte Rezepte. Reines Rust ohne Browser. Verschlüsselung, Haushaltsdateien, Zugang und Links kommen aus [`spaces-core`](../../crates/spaces). |
-| `core/tests/` | Tests, dazu gespeicherte Dateien, die lesbar bleiben müssen (`core/tests/compat.rs`, `core/tests/fixtures/`, fiktive Daten) |
-| `web/` | Oberfläche mit [Leptos](https://leptos.dev) (CSR). Entsperren, Speichern, Einladen, Umschalter und Admin kommen aus [`spaces-web`](../../crates/spaces); hier bleiben Plan, Gerichte, Fotos und Rezepte. |
-| `assets/` | Stylesheet, Icons, Manifest und `boot.js`, das das WebAssembly startet |
-| `index.html`, `Trunk.toml` | Einstieg für [Trunk](https://trunk-rs.github.io/trunk/), das die Website baut |
+| `core/` | data model, validation, suggestions, edits, file formats, photos and published recipes. Pure Rust without a browser. Encryption, household files, access and links come from [`spaces-core`](../../crates/spaces). |
+| `core/tests/` | tests, plus stored files that must stay readable (`core/tests/compat.rs`, `core/tests/fixtures/`, made-up data) |
+| `web/` | interface with [Leptos](https://leptos.dev) (CSR). Unlocking, saving, inviting, switching and admin come from [`spaces-web`](../../crates/spaces); plan, dishes, photos and recipes are here. |
+| `assets/` | stylesheet, icons, manifest and `boot.js`, which starts the WebAssembly |
+| `index.html`, `Trunk.toml` | entry point for [Trunk](https://trunk-rs.github.io/trunk/), which builds the website |
 
-## Entwickeln
+## Develop
+
+Setup, and trying the online features without GitHub: see the [main README](../../README.md#develop).
 
 ```bash
-# im Ordner apps/meals
-cargo test -p mahlzeiten-core      # Tests dieser App (cargo test --workspace: alle)
-trunk serve                 # http://localhost:8080 (nach Änderungen Seite neu laden)
-trunk build --release       # nur diese App nach apps/meals/dist/
+# in the folder apps/meals
+cargo test -p mahlzeiten-core   # tests of this app
+trunk serve                     # http://localhost:8080 (reload the page after changes)
 ```
 
-Einrichten und Online-Funktionen ohne GitHub ausprobieren: siehe [README im Hauptordner](../../README.md#entwickeln).
+To try it without a connection: `localStorage.setItem('meal-plan-app:dev-offline', '1')` in the console makes this storage answer like an unreachable GitHub
+(`removeItem` ends it). The service worker does not run at `localhost` (`trunk serve`), so that no old builds get stuck, but it does at `127.0.0.1` (e.g.
+`python3 -m http.server --bind 127.0.0.1 --directory dist`).
 
-Ohne Verbindung ausprobieren: In der Konsole
-`localStorage.setItem('meal-plan-app:dev-offline', '1')` lässt diesen Speicher wie ein
-unerreichbares GitHub antworten (`removeItem` beendet das). Der Service Worker läuft nicht
-unter `localhost` (`trunk serve`), damit keine alten Builds hängen bleiben, wohl aber unter
-`127.0.0.1` (z. B. `python3 -m http.server --bind 127.0.0.1 --directory dist`).
+The built app is about 1.4 MB (around 550 KB compressed).
 
-Die gebaute App ist etwa 1,4 MB gross (rund 550 KB komprimiert).
+## Security
 
-## Sicherheit
+The Content Security Policy is the same as in [Budget](../budget/README.md#security).
 
-Die Content-Security-Policy verbietet Inline-Skripte, Formulare und fremde Server
-ausser `https://api.github.com`. Für WebAssembly kommen `script-src 'wasm-unsafe-eval'`
-und `connect-src 'self'` dazu. Deshalb startet `assets/boot.js` die App.
+Data in the browser is stored under the keys `meal-plan-app:…` and in the IndexedDB databases `meal-plan-app` and `meal-plan-photos`. Do not change these names, or
+devices will be signed out.
 
-Daten im Browser liegen unter den Schlüsseln `meal-plan-app:…` und in den IndexedDB-Datenbanken
-`meal-plan-app` und `meal-plan-photos`. Die Namen nicht ändern, sonst sind Geräte abgemeldet.
+**Do not commit plan files, tokens or private keys.**
 
-**Keine Plan-Dateien, Tokens oder privaten Schlüssel ins Repository committen.**
+## Release
 
-## Veröffentlichen
-
-Mit allen Apps zusammen, siehe [README im Hauptordner](../../README.md#veröffentlichen).
+Together with all apps, see the [main README](../../README.md#release).

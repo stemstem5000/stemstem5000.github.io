@@ -337,6 +337,8 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 .info__apps img { flex: none; border-radius: 22.5%; }
 /* Topics: each opens in a window. */
 .info__topic { width: 100%; font: inherit; text-align: left; cursor: pointer; }
+.info__licenses { text-align: center; font-size: 0.85rem; }
+.info__licenses a { color: inherit; }
 .info__blocks { display: flex; flex-direction: column; gap: 1.1rem; }
 
 /* A window over the page (spaces-web, sheet.rs) */

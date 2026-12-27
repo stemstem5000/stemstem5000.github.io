@@ -1,99 +1,76 @@
 # Budget
 
-Ein Monatsbudget mit Flussdiagramm: woher das Geld kommt, wohin es geht und ob es aufgeht.
+A monthly budget with a flow diagram: where the money comes from, where it goes and whether it adds up.
 
 **Website:** https://stemstem5000.github.io/budget/
 
-Ein Budget liegt auf zwei Arten:
+There are two ways to keep a budget:
 
-- **Online**: verschlüsselt im privaten Repository `stemstem5000/app-data` (Ordner `budget/`),
-  allein oder mit anderen geteilt (z. B. ein eigenes und ein Haushaltsbudget).
-  Der Inhalt ist nur mit dem Schlüssel aus dem Konto lesbar; der Name des Budgets steht lesbar daneben.
-  Änderungen werden automatisch gespeichert und mit anderen Geräten abgeglichen; ändern zwei
-  gleichzeitig, werden beide Änderungen zusammengeführt. Ein Gerät kann mehrere Budgets kennen
-  und oben in der App zwischen ihnen wechseln. Ein Budget lässt sich als Datei herunterladen,
-  und eine Datei lässt sich übernehmen.
-- **Datei auf diesem Gerät**: eine JSON-Datei zum Öffnen, Bearbeiten und
-  Speichern. Nichts davon wird hochgeladen.
+- **Online**: encrypted in the private repository `app-data` (folder `budget/`), alone or shared with others (e.g. one of your own and one for the
+  household). Changes are saved automatically and synced with other devices; if two people change something at the same time, both changes are
+  merged. A device can know several budgets and switch between them at the top of the app. A budget can be downloaded as a file, and a file can be
+  taken over. A new online budget starts with the assistant or with a file.
+- **File on this device**: a JSON file to open, edit and save. Nothing of it is uploaded.
 
-Für «Online» braucht es einen Zugangslink vom Admin (`#admin`); er gilt für alle Apps. Damit
-legt man Budgets selbst an und lädt andere mit ihrem Benutzernamen dazu ein. Ein neues Online-Budget
-startet wahlweise mit dem Assistenten oder mit einer Datei.
-Auf einem neuen Gerät sind nach dem Anmelden alle eigenen Budgets da.
-Verschlüsselung, Synchronisation, Zugang und Einladungen kommen aus
+Online needs an access link from the admin; it is valid for all apps. Encryption, syncing, access and invitations come from
 [`spaces`](../../crates/spaces).
 
-## Was die App kann
+## What the app does
 
-- **Assistent für neue Budgets**: fragt Einkommen und Fixkosten ab, schlägt eine Aufteilung
-  in drei Töpfe vor (50/30/20, 60/20/20 oder 50/20/30) und macht Vorschläge für Sparen, Rückstellungen und Freizeit.
-  Am Schluss zeigt er, ob das Budget aufgeht.
-- **13. und 14. Monatslohn**: Der Assistent fragt für jeden einzeln, ob er auf 12 Monate verteilt
-  oder schon reserviert ist, z. B. für Steuern. Reservierte Löhne zählen nicht zum Monat; sie stehen
-  mit Betrag pro Jahr und Zweck unter «Plan» (`reserved` in der Datei, fehlt ohne Einträge).
-- **Monat oder Jahr**: Die Übersicht zeigt beides. Das Jahr ist zwölfmal der Monat plus die
-  reservierten Löhne, als Einkommen und in der Kategorie «Reserviert» (`core/src/yearly.rs`).
-- **Plan**: beliebig viele Einkommen und Kategorien. Eine Kategorie hat entweder einen
-  eigenen Betrag oder setzt sich aus Positionen zusammen. Kategorien und Positionen
-  sortiert man durch Ziehen an den sechs Punkten oder dort mit den Pfeiltasten (`DragHandle` in `spaces_web`).
-- **Auswertung**: Zuoberst, ob das Budget aufgeht: wie viel des Einkommens verteilt ist (als
-  Balken mit den Kategorien), was noch frei ist oder fehlt, und bei einem Fehlbetrag die grössten
-  Kategorien. Dieselbe Karte steht kompakt neben den Eingaben. Dazu ein Flussdiagramm (Sankey) Einkommen → Kategorien → Positionen
-  inkl. «Nicht verteilt» oder «Fehlbetrag», alternativ ein Ringdiagramm. Dazu eine Tabelle
-  mit Anteilen am Einkommen und Kontrollen.
-- **Ohne Verbindung**: Ein Service Worker (`assets/sw.js`) hält die App auf dem Gerät, sie
-  startet auch offline. Online-Bereiche, die das Gerät schon einmal geöffnet hat, öffnen sich
-  aus einer verschlüsselten Kopie; Änderungen werden gesendet, sobald wieder Verbindung
-  besteht. Eine neue Version lädt sich beim Öffnen selbst; ist man schon am Arbeiten, bietet ein
-  Hinweis das Neuladen an (`shared/update.js`). Zum Ausprobieren im
-  Entwicklungs-Build: `localStorage.setItem('budget-app:dev-offline', '1')` lässt den
-  Speicher wie ein unerreichbares GitHub antworten; der Service Worker läuft unter
-  `127.0.0.1`, nicht unter `localhost`.
-- **Verlässlichkeit**: Eingaben werden sofort geprüft. Jede Speicherung ist eine neue
-  Version. Wurde die Datei anderswo geändert, wird sie nicht stillschweigend
-  überschrieben (Chrome/Edge). Ein Zwischenstand bleibt im Browser erhalten.
+- **Assistant for new budgets**: asks for income and fixed costs, suggests a split into three pots (50/30/20, 60/20/20 or 50/20/30) and makes
+  suggestions for saving, provisions and leisure. At the end it shows whether the budget adds up.
+- **13th and 14th monthly salary** (common in Switzerland): the assistant asks for each whether it is spread over 12 months or already reserved,
+  e.g. for taxes. Reserved salaries do not count towards the month; they are under «Plan» with yearly amount and purpose (`reserved` in the file,
+  absent without entries).
+- **Month or year**: the overview shows both. The year is twelve times the month plus the reserved salaries, as income and in the category
+  «Reserviert» (`core/src/yearly.rs`).
+- **Plan**: any number of incomes and categories. A category either has its own amount or consists of items. Categories and items are sorted by
+  dragging the six dots, or with the arrow keys there (`DragHandle` in `spaces_web`).
+- **Evaluation**: at the top, whether the budget adds up: how much of the income is allocated (as a bar with the categories), what is left or missing,
+  and for a deficit the largest categories. The same card is shown in compact form next to the inputs. Below it a flow diagram (Sankey) income →
+  categories → items including «Nicht verteilt» (not allocated) or «Fehlbetrag» (deficit), alternatively a ring chart, and a table with shares of the
+  income and checks.
+- **Without a connection**: a service worker (`assets/sw.js`) keeps the app on the device. Online budgets the device has opened before open from an
+  encrypted copy; changes are sent once the connection is back. A new version loads itself on opening; if you are already working, a notice offers to
+  reload (`shared/update.js`). To try it in a debug build: `localStorage.setItem('budget-app:dev-offline', '1')` makes the storage answer like an
+  unreachable GitHub; the service worker runs at `127.0.0.1`, not at `localhost`.
+- **Reliability**: input is checked immediately. Every save is a new version. If the file was changed elsewhere, it is not silently overwritten
+  (Chrome/Edge). A working copy is kept in the browser.
 
-## Aufbau
+## Layout
 
-| Ordner | Inhalt |
+| Folder | Content |
 |---|---|
-| `core/` | Datenmodell, Validierung, Auswertung, Flussdiagramm-Daten, Geometrie von Sankey und Ring, Assistent, Dateiformat mit Versionen, Zusammenführen gleichzeitiger Änderungen (`merge.rs`) und das Budget als Inhalt eines gemeinsamen Bereichs (`shared.rs`). Reines Rust ohne Browser, getestet mit `cargo test`. |
-| `core/tests/` | Tests mit fiktiven Daten |
-| `web/` | Oberfläche mit [Leptos](https://leptos.dev) (CSR), Öffnen/Speichern von Dateien, Zwischenstand im Browser, gemeinsame Budgets über `spaces-web` |
-| `assets/` | Stylesheet, Icons, Manifest und `boot.js`, das das WebAssembly startet |
-| `index.html`, `Trunk.toml` | Einstieg für [Trunk](https://trunk-rs.github.io/trunk/), das die Website baut |
+| `core/` | data model, validation, evaluation, data of the flow diagram, geometry of Sankey and ring, assistant, file format with versions, merging simultaneous changes (`merge.rs`) and the budget as content of a shared space (`shared.rs`). Pure Rust without a browser. |
+| `core/tests/` | tests with made-up data |
+| `web/` | interface with [Leptos](https://leptos.dev) (CSR), opening and saving files, working copy in the browser, shared budgets through `spaces-web` |
+| `assets/` | stylesheet, icons, manifest and `boot.js`, which starts the WebAssembly |
+| `index.html`, `Trunk.toml` | entry point for [Trunk](https://trunk-rs.github.io/trunk/), which builds the website |
 
-## Entwickeln
+## Develop
 
-Einrichten und Online-Funktionen ohne GitHub ausprobieren: siehe [README im Hauptordner](../../README.md#entwickeln).
+Setup, and trying the online features without GitHub: see the [main README](../../README.md#develop).
 
 ```bash
-# im Ordner apps/budget
-cargo test -p budget-core      # Tests dieser App (cargo test --workspace: alle)
-trunk serve                 # http://localhost:8080 (nach Änderungen Seite neu laden)
-trunk build --release       # nur diese App nach apps/budget/dist/
+# in the folder apps/budget
+cargo test -p budget-core   # tests of this app
+trunk serve                 # http://localhost:8080 (reload the page after changes)
 ```
 
-Die gebaute App ist etwa 750 KB gross (rund 300 KB komprimiert).
+The built app is about 750 KB (around 300 KB compressed).
 
-## Sicherheit
+## Security
 
-Die Seite enthält eine Content-Security-Policy. Sie verbietet Inline-Skripte,
-fremde Server (ausser der GitHub-API für gemeinsame Budgets) und Formulare.
-Zwei Ausnahmen braucht WebAssembly:
+The page has a Content Security Policy. It forbids inline scripts, forms and other servers. WebAssembly needs two exceptions:
 
-- `script-src 'wasm-unsafe-eval'`: Damit darf der Browser das eigene WebAssembly
-  kompilieren.
-- `connect-src 'self'`: Damit darf die Seite die `.wasm`-Datei von der
-  eigenen Adresse laden. Dazu kommt `https://api.github.com` für gemeinsame Budgets;
-  andere Server bleiben verboten.
+- `script-src 'wasm-unsafe-eval'` lets the browser compile the app's own WebAssembly.
+- `connect-src 'self' https://api.github.com` lets the page load the `.wasm` file from its own address and sync online budgets, encrypted, with
+  GitHub. Connections to other servers stay forbidden.
 
-Deshalb startet `assets/boot.js` die App, und Trunks Live-Reload ist aus: Beide
-würden sonst ein Inline-Skript brauchen.
+That is why `assets/boot.js` starts the app and Trunk's live reload is off: both would otherwise need an inline script.
 
-Der Zwischenstand im Browser ist unverschlüsselt und liegt unter dem Schlüssel
-`budget-app:working-copy`. **Keine Budget-Dateien ins Repository committen.**
+The working copy in the browser is not encrypted and is stored under the key `budget-app:working-copy`. **Do not commit budget files.**
 
-## Veröffentlichen
+## Release
 
-Mit allen Apps zusammen, siehe [README im Hauptordner](../../README.md#veröffentlichen).
+Together with all apps, see the [main README](../../README.md#release).

@@ -18,3 +18,5 @@ if [ "$(git rev-parse --is-shallow-repository 2>/dev/null)" = false ]; then
     export APP_VERSION
 fi
 trunk build $args --dist "$target"
+# The licences of all libraries, linked in «Über die Apps».
+[ "$app" != hub ] || python3 "$root/scripts/licenses.py" "$target/licenses.txt"

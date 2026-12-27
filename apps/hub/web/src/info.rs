@@ -47,6 +47,9 @@ pub fn InfoPage(#[prop(into)] on_back: Callback<()>) -> impl IntoView {
                 </ul>
             </section>
             {TOPICS.iter().map(topic).collect_view()}
+            <p class="info__licenses">
+                <a href="./licenses.txt" target="_blank" rel="noopener">"Lizenzen"</a>
+            </p>
         </main>
     }
 }

@@ -1,56 +1,55 @@
-# Apps für den Alltag
+# Everyday apps
 
-Fünf kleine Web-Apps für den Haushalt, dazu ein gemeinsamer Startbildschirm. Geschrieben in Rust, laufen sie als
-WebAssembly ganz im Browser. Man kann sie allein oder mit anderen nutzen: Geteilte Daten sind Ende-zu-Ende verschlüsselt,
-und einen eigenen Server gibt es nicht.
+Five small web apps for the household, plus a shared home screen. They are written in Rust and run entirely in the browser as
+WebAssembly. You can use them alone or with others: shared data is end-to-end encrypted, and there is no server of our own.
 
-| App | Wofür | Ausprobieren | Code |
+| App | What for | Try it | Code |
 |---|---|---|---|
-| Budget | Monatsbudget mit Flussdiagramm | [öffnen](https://stemstem5000.github.io/budget/) | [`apps/budget`](apps/budget) |
-| Finanzen | Vermögen und Pensionierung planen, für die Schweiz | [öffnen](https://stemstem5000.github.io/finance/) | [`apps/finance`](apps/finance) |
-| Kochen | Essensplan aus den eigenen Gerichten | [öffnen](https://stemstem5000.github.io/meals/) | [`apps/meals`](apps/meals) |
-| Backen | Sammlung von Backrezepten | [öffnen](https://stemstem5000.github.io/baking/) | [`apps/baking`](apps/baking) |
-| Einkaufen | Einkaufsliste, auch mit Zutaten aus Kochen und Backen | [öffnen](https://stemstem5000.github.io/shopping/) | [`apps/shopping`](apps/shopping) |
-| Home | Startbildschirm, Konto, Neuigkeiten, Feedback | [öffnen](https://stemstem5000.github.io/) | [`apps/hub`](apps/hub) |
+| Budget | monthly budget with a flow diagram | [open](https://stemstem5000.github.io/budget/) | [`apps/budget`](apps/budget) |
+| Finanzen (finances) | plan wealth and retirement, for Switzerland | [open](https://stemstem5000.github.io/finance/) | [`apps/finance`](apps/finance) |
+| Kochen (cooking) | meal plan made of your own dishes | [open](https://stemstem5000.github.io/meals/) | [`apps/meals`](apps/meals) |
+| Backen (baking) | collection of baking recipes | [open](https://stemstem5000.github.io/baking/) | [`apps/baking`](apps/baking) |
+| Einkaufen (shopping) | shopping list, also with ingredients from Kochen and Backen | [open](https://stemstem5000.github.io/shopping/) | [`apps/shopping`](apps/shopping) |
+| Home | home screen, account, news, feedback | [open](https://stemstem5000.github.io/) | [`apps/hub`](apps/hub) |
 
-**Ohne Konto** arbeitet jede App mit einer Datei auf dem eigenen Gerät; so lässt sich alles gleich ausprobieren.
-**Mit Konto** liegen die Daten verschlüsselt online, auf allen eigenen Geräten und mit anderen teilbar. Konten gibt es auf der
-Website oben nur mit einem persönlichen Zugang des Betreibers. Wer mag, [betreibt die Apps selbst](#selbst-betreiben).
+**Without an account** every app works with a file on your own device, so you can try everything right away.
+**With an account** the data is stored online, encrypted, on all your devices, and can be shared. On the website above, accounts need
+a personal access link from its operator. You can also [run your own copy](#run-your-own-copy).
 
-Oberfläche und Dokumentation sind deutsch (Schweizer Schreibweise), Code und Kommentare englisch.
+The apps themselves are in German (Swiss spelling); code and documentation are in English. The documentation quotes labels of the
+apps in German, as they appear on the screen.
 
-## Wie es funktioniert
+## How it works
 
-- Die Website ist statisch und liegt auf GitHub Pages. Gerechnet und verschlüsselt wird im Browser.
-- Die Online-Daten sind verschlüsselte Dateien in einem privaten GitHub-Repository (`app-data`). Die Apps lesen und
-  schreiben sie über die GitHub-API; jede Speicherung ist ein Commit.
-- Angemeldet wird mit einem Passkey. Er öffnet das Konto, und darin liegen die Schlüssel zu allen Budgets, Plänen und
-  Rezeptbüchern der Person.
-- Ändern zwei Leute gleichzeitig etwas, werden beide Änderungen zusammengeführt. Ohne Verbindung geht es mit einer
-  verschlüsselten Kopie weiter.
+- The website is static and hosted on GitHub Pages. All calculations and encryption happen in the browser.
+- The online data are encrypted files in a private GitHub repository (`app-data`). The apps read and write them through the GitHub
+  API; every save is a commit.
+- You sign in with a passkey. It opens your account, which holds the keys to all your budgets, plans and recipe books.
+- When two people change something at the same time, both changes are merged. Without a connection, the apps continue with an
+  encrypted copy.
 
-[ARCHITEKTUR.md](ARCHITEKTUR.md) erklärt das mit Diagrammen, samt den Grenzen der Sicherheit.
+[ARCHITECTURE.md](ARCHITECTURE.md) explains this with diagrams, including the limits of the security.
 
-## Aufbau
+## Layout
 
-Ein Cargo-Workspace mit [Leptos](https://leptos.dev) für die Oberfläche und [Trunk](https://trunk-rs.github.io/trunk/) für den Build.
+A Cargo workspace with [Leptos](https://leptos.dev) for the interface and [Trunk](https://trunk-rs.github.io/trunk/) for the build.
 
-| Ordner | Inhalt |
+| Folder | Content |
 |---|---|
-| `apps/<app>/` | eine App: `core/` (rechnet und prüft, ohne Browser, getestet), `web/` (Oberfläche), `assets/`, `index.html`, `Trunk.toml`, eigenes README |
-| [`crates/spaces/`](crates/spaces) | Konten, Verschlüsselung, Teilen, Speichern und Zusammenführen für alle Apps, dazu gemeinsame Helfer (Datum, Dateien, Browser) |
-| [`crates/recipes/`](crates/recipes), `crates/recipe-web/` | Rezepttexte lesen und Fotos der Rezepte, für Kochen, Backen und Einkaufen |
-| `crates/take-over/` | Zutaten auf die Einkaufsliste übernehmen |
-| `shared/` | gemeinsame Dateien der Website: Service Worker (`sw.js`), Laden neuer Versionen (`update.js`), Versionsnummern der Dateien (`cache-bust.sh`) und Styles |
-| `scripts/` | `build.sh` baut die ganze Website nach `dist/`, `build-app.sh` eine einzelne App |
-| `docs/` | Anleitung zum Selbstbetreiben und was dafür ins Daten-Repository gehört |
+| `apps/<app>/` | one app: `core/` (calculates and validates, no browser, tested), `web/` (interface), `assets/`, `index.html`, `Trunk.toml`, its own README |
+| [`crates/spaces/`](crates/spaces) | accounts, encryption, sharing, saving and merging for all apps, plus shared helpers (dates, files, browser) |
+| [`crates/recipes/`](crates/recipes), `crates/recipe-web/` | reading recipe texts, and recipe photos, for Kochen, Backen and Einkaufen |
+| `crates/take-over/` | puts ingredients on the shopping list |
+| `shared/` | shared files of the website: service worker (`sw.js`), loading new versions (`update.js`), version numbers of the files (`cache-bust.sh`) and styles |
+| `scripts/` | `build.sh` builds the whole website into `dist/`, `build-app.sh` a single app |
+| `docs/` | how to run your own copy, and what belongs into its data repository |
 
-Zum Einlesen eignet sich Budget: Es ist die einfachste App mit allem, was die anderen auch haben. Das Datenmodell steht in
-`apps/budget/core/src/budget.rs`, die Anbindung an die gemeinsamen Bereiche in `shared.rs` daneben.
+Budget is a good place to start reading: it is the simplest app with everything the others have, too. Its data model is in
+`apps/budget/core/src/budget.rs`, the connection to the shared spaces next to it in `shared.rs`.
 
-## Entwickeln
+## Develop
 
-Es braucht [Rust](https://rustup.rs) (stable), das WebAssembly-Ziel und Trunk:
+You need [Rust](https://rustup.rs) (stable), the WebAssembly target, Trunk and Python 3:
 
 ```bash
 rustup target add wasm32-unknown-unknown
@@ -60,13 +59,13 @@ rustup target add wasm32-unknown-unknown
 cargo install --locked trunk
 ```
 
-Eine App starten (danach http://localhost:8080 öffnen, nach Änderungen neu laden):
+Start an app (then open http://localhost:8080 and reload after changes):
 
 ```bash
 cd apps/budget && trunk serve
 ```
 
-Tests und die Prüfungen, die auch vor jedem Veröffentlichen laufen:
+The tests and checks that also run before every release:
 
 ```bash
 cargo test --workspace
@@ -80,46 +79,48 @@ cargo fmt --all
 cargo clippy --workspace --target wasm32-unknown-unknown -- -D warnings
 ```
 
-**Online-Funktionen ohne GitHub:** Im Entwicklungs-Build ersetzt der Speicher des Browsers das Daten-Repository. Dieser Link
-gibt dem Browser den Zugang `dev`, danach legt man ein Konto an:
-`http://localhost:8080/#access=eyJ0IjoiZGV2In0`. Weitere Testpersonen bekommen Tokens, die mit `dev-` anfangen
-([Zugangslink bilden](docs/selbst-betreiben.md#3-der-erste-zugang)). Im Release-Build gibt es das nicht.
+**Online features without GitHub:** in a debug build, the browser's storage replaces the data repository. This link gives the browser
+the access token `dev`; then create an account: `http://localhost:8080/#access=eyJ0IjoiZGV2In0`. More test people get tokens that start
+with `dev-` ([how to make an access link](docs/self-hosting.md#3-the-first-access)). Release builds do not have this.
 
-### Worauf man achten muss
+### What to watch out for
 
-- **Gespeicherte Daten müssen lesbar bleiben.** Feldnamen, ihre Reihenfolge und die Namen im Speicher des Browsers gehören zum
-  Dateiformat; Tests vergleichen es mit gespeicherten Beispieldateien (`apps/*/core/tests/`, alles erfundene Daten).
-- **Neues Feld in einem gespeicherten Dokument:** `SpaceDocument::VERSION` der App erhöhen. Sonst speichert ein Gerät mit
-  der alten Version das Dokument ohne das Feld zurück.
-- **Leeres Zahlenfeld:** Es ist beim Tippen NaN und wird im JSON zu `null`. Neue Beträge in Budget und Finanzen brauchen
-  deshalb `#[serde(deserialize_with = "amount")]`, sonst geht ein angefangener Entwurf verloren.
-- **Neuigkeiten:** Was man in einer App merkt, kommt zuoberst in [`news.rs`](apps/hub/core/src/news.rs).
-- **Keine echten Daten ins Repository**, auch keine Tokens oder Schlüssel.
+- **Stored data must stay readable.** Field names, their order and the names in the browser's storage are part of the file format; tests
+  compare it with stored example files (`apps/*/core/tests/`, all made-up data).
+- **New field in a stored document:** raise the app's `SpaceDocument::VERSION`. Otherwise a device with the old version saves the
+  document back without the field.
+- **Empty number field:** while typing it is NaN and becomes `null` in JSON. New amounts in Budget and Finanzen therefore need
+  `#[serde(deserialize_with = "amount")]`, or an unfinished draft is lost.
+- **News:** whatever people notice in an app goes to the top of [`news.rs`](apps/hub/core/src/news.rs).
+- **No real data in the repository**, and no tokens or keys.
 
-### Regeln für die Oberfläche
+### Rules for the interface
 
-- Ein Reiter heisst nach dem, was drin ist, nicht nach dem, was man dort tut. Eingaben sind überall erlaubt.
-- Rechnet eine App etwas aus, steht «Übersicht» vorne, sonst die Sache selbst («Gerichte», «Rezepte», «Liste»). «Plan» ist,
-  was man sich vornimmt. Bei lokalen Dateien steht «Versionen» am Schluss; gibt es nur einen Reiter, fällt die Reihe weg.
-- Die Hauptreiter sind auf jedem Bildschirm unten in der Mitte, mit Symbol über dem Wort (`tabs.rs`). Umschalter innerhalb
-  einer Seite stehen rechts. Beide werden nie auf die Breite gezogen. Diagramme mit Umschalter lassen sich auch wischen (`slides.rs`).
-- Einstellungen sind kein Reiter: Das Zahnrad neben dem Namen gehört zum offenen Bereich (Leute, Name, Kopie, Löschen), das
-  Bild oben rechts zum Konto.
-- Nichts wird eingeklappt; stattdessen gibt es Reiter, Umschalter oder ein Fenster.
+- A tab is named after what is in it, not after what you do there. Input is allowed everywhere.
+- If an app calculates something, «Übersicht» (overview) comes first, otherwise the thing itself («Gerichte», «Rezepte», «Liste»). «Plan»
+  is what you intend to do. For local files, «Versionen» comes last; if there is only one tab, the row disappears.
+- The main tabs are at the bottom centre on every screen, with an icon above the word (`tabs.rs`). Switches within a page are on the
+  right. Neither is ever stretched to the full width. Charts with a switch can also be swiped (`slides.rs`).
+- Settings are not a tab: the gear next to the name belongs to the open space (people, name, copy, delete), the picture at the top right
+  to the account.
+- Nothing is folded away; use tabs, switches or a window instead.
 
-## Veröffentlichen
+## Release
 
-Jeder Push auf `main` testet, prüft, baut und veröffentlicht über [`deploy.yml`](.github/workflows/deploy.yml). Ein Pull
-Request durchläuft dasselbe ohne Veröffentlichung. Gebaut wird eine App nur, wenn sich ihr Ordner oder etwas Gemeinsames geändert
-hat; sonst kommt ihr letzter Build aus dem Zwischenspeicher.
+Every push to `main` tests, checks, builds and publishes through [`deploy.yml`](.github/workflows/deploy.yml). A pull request runs the same
+without publishing. An app is only built if its folder or something shared has changed; otherwise its last build comes from the cache.
 
-- **Versionsnummer:** «Version 317 vom 27.12.2026» unten in den Einstellungen ist die Zahl der Commits bis zu diesem Build und
-  der Tag des letzten (`scripts/build-app.sh`). Den Commit zeigt `git rev-list --reverse main | sed -n 317p`.
-- **Bibliotheken:** Hat eine eine bekannte Sicherheitslücke ([RustSec](https://rustsec.org)), wird nicht veröffentlicht;
-  [`audit.yml`](.github/workflows/audit.yml) prüft zusätzlich jede Woche. Betrifft eine Lücke die Apps nicht, kommt ihre Nummer mit
-  Begründung in `.cargo/audit.toml`.
+- **Version number:** «Version 317 vom 27.12.2026» at the bottom of the settings is the number of commits up to this build and the day of
+  the last one (`scripts/build-app.sh`). `git rev-list --reverse main | sed -n 317p` shows the commit.
+- **Libraries:** if one has a known vulnerability ([RustSec](https://rustsec.org)), nothing is published;
+  [`audit.yml`](.github/workflows/audit.yml) also checks every week. If a vulnerability does not affect the apps, its number goes into
+  `.cargo/audit.toml` with the reason.
 
-## Selbst betreiben
+## Run your own copy
 
-Ein Fork, eine geänderte Zeile und ein privates Repository für die Daten: [docs/selbst-betreiben.md](docs/selbst-betreiben.md) führt
-Schritt für Schritt durch. Die Daten einer Kopie sind von allen anderen getrennt.
+A fork, one changed line and a private repository for the data: [docs/self-hosting.md](docs/self-hosting.md) goes through it step by
+step. The data of a copy is separate from all others.
+
+## License
+
+[MIT](LICENSE). The website also ships the licences of all libraries it contains (`licenses.txt`, written by `scripts/licenses.py`).
