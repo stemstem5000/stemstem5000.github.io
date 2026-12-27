@@ -94,6 +94,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The version of the apps counts the commits (scripts/build-app.sh).
+          fetch-depth: 0
       # Exactly the same sources: take the finished build. The key has to cover
       # everything an app is made of. Texts and tests are not part of the build.
       - id: built

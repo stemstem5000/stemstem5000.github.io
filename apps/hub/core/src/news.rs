@@ -15,6 +15,13 @@ pub struct News {
 /// Newest first.
 pub const NEWS: &[News] = &[
     News {
+        date: "2026-12-27",
+        app: "Alle Apps",
+        title: "Versionsnummer in den Einstellungen",
+        text: "Ganz unten in den Einstellungen steht klein, welche Version der App du hast. So siehst du, ob zwei Geräte \
+               gleich aktuell sind.",
+    },
+    News {
         date: "2026-12-26",
         app: "Alle Apps",
         title: "Viele Anfragen sind kein Problem mehr",

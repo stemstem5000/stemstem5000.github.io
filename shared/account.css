@@ -1,5 +1,6 @@
 /* The settings of the account (spaces-web, account_pages.rs), in the hub and in every app. */
 .field[hidden] { display: none; }
+.version-note { margin: 4px 0 0; text-align: center; font-size: 0.75rem; color: var(--text-muted); }
 .recovery-key {
   margin: 0;
   padding: 0.7rem 0.9rem;

@@ -30,6 +30,13 @@ pub fn AccountPage(title: &'static str, #[prop(into)] on_back: Callback<()>, chi
     }
 }
 
+/// Which build of the app this is, small at the end of the settings. The number comes from
+/// `scripts/build-app.sh`; `trunk serve` and `trunk build` alone give none.
+#[component]
+fn VersionNote() -> impl IntoView {
+    view! { <p class="version-note">"Version "{option_env!("APP_VERSION").unwrap_or("ohne Nummer (Entwicklung)")}</p> }
+}
+
 /// The settings of what is open in the app, for a page of their own: the
 /// open space offers them (see `workspace::offer_space_settings`).
 #[derive(Clone, Copy)]
@@ -52,6 +59,7 @@ fn SpacePage(settings: SpaceSettings) -> impl IntoView {
     view! {
         <AccountPage title="Einstellungen" on_back=settings.close>
             {move || settings.view.get().map(|view| view.run())}
+            <VersionNote />
         </AccountPage>
     }
 }
@@ -71,6 +79,7 @@ pub fn SettingsPage(
             <AccountSettings app=app() />
             {children.map(|children| children())}
             <SignOutCard />
+            <VersionNote />
         </AccountPage>
     }
 }

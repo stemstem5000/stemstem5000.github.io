@@ -87,6 +87,10 @@ etwas Gemeinsames geändert hat (`crates/`, `shared/`, `scripts/`, `Cargo.toml`,
 `deploy.yml`); sonst kommt ihr letzter Build aus dem Zwischenspeicher. Home wird auch neu
 gebaut, wenn sich der `core/` einer App ändert. Eine neue App gehört in die Liste `matrix.app`.
 
+Die **Versionsnummer** unten in den Einstellungen («Version 317 vom 27.12.2026») setzt `scripts/build-app.sh` selbst: die Zahl
+der Commits bis zu diesem Build und der Tag des letzten. Jede App hat ihre eigene, sie steigt nur, wenn die App neu gebaut
+wird. Welcher Commit es ist, zeigt `git rev-list --reverse main | sed -n 317p`.
+
 Hat eine Bibliothek eine bekannte Sicherheitslücke ([RustSec](https://rustsec.org)), wird nicht veröffentlicht. Weil Lücken
 auch ohne Änderung hier bekannt werden, prüft [`audit.yml`](.github/workflows/audit.yml) zusätzlich jeden Montag; schlägt
 das fehl, schickt GitHub eine E-Mail. Dependabot schlägt die Korrektur meist selbst als Pull Request vor, sonst hilft

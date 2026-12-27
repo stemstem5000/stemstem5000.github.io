@@ -11,4 +11,10 @@ shift 2
 args=${*:---release}
 [ "$app" = hub ] && target=$site || target=$site/$app
 cd "$root/apps/$app"
+# The version shown in the settings: how many commits led to this build, and the day of the
+# last one. Goes up by itself. A shallow clone does not know the number, so there is none then.
+if [ "$(git rev-parse --is-shallow-repository 2>/dev/null)" = false ]; then
+    APP_VERSION="$(git rev-list --count HEAD) vom $(TZ=Europe/Zurich git log -1 --format=%cd --date=format-local:%d.%m.%Y)"
+    export APP_VERSION
+fi
 trunk build $args --dist "$target"
