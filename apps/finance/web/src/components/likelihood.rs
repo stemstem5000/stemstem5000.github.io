@@ -1,5 +1,5 @@
 //! «Wie sicher reicht dein Geld?»: the plan run through many good and bad courses of the
-//! markets, at the top of «Risiko», and in one line on the overview.
+//! markets, at the top of «Risiko».
 
 use finanzapp_core::chart::monotone_path;
 use finanzapp_core::{FinancialPlan, Likelihood, PlanEvaluation, Range, Risk, Safety, likelihood};
@@ -190,21 +190,5 @@ pub fn LikelihoodCard(likely: Memo<Option<Likelihood>>) -> impl IntoView {
             </section>
         }
         .into_any()
-    }
-}
-
-/// The result in one line on the overview; leads to «Risiko».
-#[component]
-pub fn LikelihoodLine(likely: Memo<Option<Likelihood>>, #[prop(into)] on_open: Callback<()>) -> impl IntoView {
-    move || {
-        likely.get().map(|likely| {
-            view! {
-                <button type="button" class="card likely-line" on:click=move |_| on_open.run(())>
-                    {badge(likely.safety())}
-                    <span class="likely-line__text">{sentence(&likely)}</span>
-                    <span class="likely-line__more">{tr("Risiko ansehen", "See the risk")} <span aria-hidden="true">" ›"</span></span>
-                </button>
-            }
-        })
     }
 }

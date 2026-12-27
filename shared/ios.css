@@ -53,7 +53,7 @@
 .card:not([class*='--'], .invitation), .admin .card:not([class*='--'], .invitation) { border-color: transparent; }
 .pension-badge:not([class*='--']) { border-color: transparent; }
 .admin .card { background: var(--surface-1); border-radius: var(--radius); }
-.asset-row, .category, .verdict, .wizard-investment, .model, .cell, .moment { border-radius: 16px; }
+.asset-row, .category, .verdict, .wizard-investment, .model, .cell { border-radius: 16px; }
 .banner, .admin .banner, .admin .banner--error, .form-note, .wizard-note, .pension__next, .budget-status__next, .recipe, .ingredients, .invite, .public-panel, .chart__tooltip { border-radius: 14px; }
 .page-photo, .photo-field__preview, .cell__photo { border-radius: 12px; }
 

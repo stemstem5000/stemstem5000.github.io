@@ -594,8 +594,8 @@ fn CalculationSettings(editor: PlanDraft) -> impl IntoView {
 
 fn return_info() -> &'static str {
     tr(
-        "Was du im Durchschnitt über viele Jahre realistisch erwartest, weder vorsichtig noch optimistisch: dein Base Case. Den schlechteren und den besseren Fall (Bear und Bull Case) rechnet die App unter «Risiko» selbst, je nach Einstufung der Anlage.",
-        "What you realistically expect on average over many years, neither careful nor optimistic: your base case. The app calculates the worse and the better case (bear and bull case) itself under “Risk”, depending on the type of investment.",
+        "Was du im Durchschnitt über viele Jahre realistisch erwartest, weder vorsichtig noch optimistisch: dein Base Case. Den schlechteren und den besseren Fall (Bear und Bull Case) rechnet die Übersicht unter «Szenarien» selbst, je nach Einstufung der Anlage.",
+        "What you realistically expect on average over many years, neither careful nor optimistic: your base case. The overview calculates the worse and the better case (bear and bull case) itself under “Scenarios”, depending on the type of investment.",
     )
 }
 

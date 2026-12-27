@@ -13,7 +13,7 @@ use spaces_web::components::start::AccountLink;
 use spaces_web::history::{History, history_buttons, keep_mine};
 
 use super::close_year::CloseYearDialog;
-use super::likelihood::{LikelihoodCard, LikelihoodLine, likelihood_of};
+use super::likelihood::{LikelihoodCard, likelihood_of};
 use super::overview::{
     AllFigures, AssetSummaryTable, AssetsCard, ChecksPanel, KpiTiles, PensionBadge, PensionStatus, ProjectionTable,
     ReturnsView, ShownIssue,
@@ -22,7 +22,7 @@ use super::plan_form::{HistoryCard, PlanForm};
 use super::retirement::{
     DrawdownBadge, DrawdownKpis, DrawdownStatus, DrawdownTable, RetiredAssetsTable, RetirementNotice,
 };
-use super::scenarios::ScenariosCard;
+use super::scenarios::{EventsCard, ScenariosCard};
 use super::wealth_chart::{BASE, CaseTabs, WealthChart};
 use super::yearly_charts::{GoalCard, GrowthCard, NeedCard};
 use crate::browser::{confirm, focus_field, format_date_time, today};
@@ -100,14 +100,14 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
                     <KpiTiles summary=summary.get() retirement_year=retirement_year() />
                 }.into_any(),
             }}
-            <LikelihoodLine likely=likelihood_of(plan.evaluated.into()) on_open=move |()| plan.show_risk.set(true) />
+            <ScenariosCard evaluated=plan.evaluated />
         }
         .into_any(),
         PlanView::Risk => view! {
             <CloseYearDialog plan />
             <ChecksPanel checks issues on_show_issue year_over on_close_year />
             <LikelihoodCard likely=likelihood_of(plan.evaluated.into()) />
-            <ScenariosCard evaluated=plan.evaluated />
+            <EventsCard evaluated=plan.evaluated />
         }
         .into_any(),
         PlanView::Inputs => view! {
@@ -209,16 +209,10 @@ fn FieldFocus(plan: PlanDraft) -> impl IntoView {
 }
 
 /// Switches to the view with the field whenever one is to be shown: the history is under «Rendite».
-/// Also to «Risiko», when the overview leads there.
 pub fn follow_field_requests(plan: PlanDraft, show: impl Fn(PlanView) + 'static) {
     Effect::new(move |_| {
         if let Some(path) = plan.show_field.get() {
             show(if path.starts_with("history.") { PlanView::Returns } else { PlanView::Inputs });
-        }
-        if plan.show_risk.get() {
-            plan.show_risk.set(false);
-            show(PlanView::Risk);
-            window().scroll_to_with_x_and_y(0.0, 0.0);
         }
     });
 }

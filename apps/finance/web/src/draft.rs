@@ -18,8 +18,6 @@ pub struct PlanDraft {
     pub closing_year: RwSignal<bool>,
     /// A field to lead to, by its validation path.
     pub show_field: RwSignal<Option<String>>,
-    /// Leads to «Risiko», from the overview.
-    pub show_risk: RwSignal<bool>,
 }
 
 impl PlanDraft {
@@ -44,7 +42,6 @@ impl PlanDraft {
             evaluated,
             closing_year: RwSignal::new(false),
             show_field: RwSignal::new(None),
-            show_risk: RwSignal::new(false),
         }
     }
 }

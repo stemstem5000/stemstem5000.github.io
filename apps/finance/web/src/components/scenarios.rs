@@ -223,16 +223,24 @@ fn case_list(plan: &FinancialPlan) -> impl IntoView + use<> {
     }
 }
 
-/// A small switch at the right of a card's title.
+/// A switch between a few choices, small at the right of a card's title.
 #[component]
-fn Switch(label: &'static str, options: Vec<String>, active: RwSignal<usize>) -> impl IntoView {
+fn Switch(
+    label: &'static str,
+    options: Vec<String>,
+    #[prop(into)] active: Signal<usize>,
+    #[prop(into)] on_choose: Callback<usize>,
+    /// As wide as the card, instead of beside its title.
+    #[prop(optional)]
+    wide: bool,
+) -> impl IntoView {
     let row = NodeRef::<Div>::new();
     slide_marker(move || row.get().map(Into::into), move || active.track());
     view! {
-        <div class="tabs tabs--case" role="group" aria-label=label node_ref=row>
+        <div class="tabs tabs--case" class:tabs--wide=wide role="group" aria-label=label node_ref=row>
             {options.into_iter().enumerate().map(|(i, option)| view! {
                 <button type="button" class="tab" class:tab--active=move || active.get() == i
-                    aria-pressed=move || (active.get() == i).to_string() on:click=move |_| active.set(i)>
+                    aria-pressed=move || (active.get() == i).to_string() on:click=move |_| on_choose.run(i)>
                     {option}
                 </button>
             }).collect_view()}
@@ -251,14 +259,21 @@ fn without_event(plan: &FinancialPlan, case: Scenario, usual: Option<Chance>) ->
     scenario_row(tr("Ohne Ereignis", "Without an event"), detail, run_scenario(plan, case, today()), None, usual)
 }
 
+/// The events that go with a year, and what lasts all along, like a higher inflation.
+fn losses_and_others(plan: &FinancialPlan) -> (Vec<Scenario>, Vec<Scenario>) {
+    Scenario::stress_tests(plan).into_iter().partition(|s| matches!(s, Scenario::Crash | Scenario::CryptoWorthless))
+}
+
 /// The events in retirement: losses come in the next year.
 fn events_retired(plan: &FinancialPlan, case: RwSignal<usize>) -> impl IntoView + use<> {
     let plan = plan.clone();
     move || {
         let case = event_case(case.get());
         let usual = Chance::of(&plan, case, None, 0, None);
-        let rows = Scenario::stress_tests(&plan)
+        let (losses, others) = losses_and_others(&plan);
+        let rows = losses
             .into_iter()
+            .chain(others)
             .map(|s| {
                 let chance = Chance::of(&plan, case, Some(s), 0, usual.map(|c| c.share));
                 scenario_row(name(s), description(s), run_event(&plan, case, s, today()), None, chance)
@@ -280,50 +295,46 @@ fn events_by_year(plan: &FinancialPlan, chosen: RwSignal<Option<i32>>, case: RwS
         Memo::new(move |_| chosen.get().filter(|y| years.contains(y)).unwrap_or(last))
     };
     let choice = (years.len() > 1).then(|| {
-        let buttons = years
-            .into_iter()
-            .map(|y| {
-                let when = match y - now {
-                    _ if y == last => tr("am Schluss", "at the end").to_owned(),
-                    1 => tr("in 1 Jahr", "in 1 year").to_owned(),
-                    n => trf!("in {n} Jahren", "in {n} years"),
-                };
-                view! {
-                    <button type="button" class="moment" class:moment--active=move || year.get() == y
-                        aria-pressed=move || (year.get() == y).to_string() on:click=move |_| chosen.set(Some(y))>
-                        <strong>{y}</strong>
-                        <span>{when}</span>
-                    </button>
-                }
-            })
-            .collect_view();
+        let options = years.iter().map(ToString::to_string).collect();
+        let active = {
+            let years = years.clone();
+            Signal::derive(move || years.iter().position(|y| *y == year.get()).unwrap_or(0))
+        };
+        let when = move || match year.get() {
+            y if y == last => trf!(
+                "Der Verlust kommt {y}, im letzten Jahr vor der Pensionierung. Dann trifft er am meisten Vermögen.",
+                "The loss comes in {y}, the last year before retirement. Then it hits the most wealth."
+            ),
+            y if y - now == 1 => trf!("Der Verlust kommt {y}, in 1 Jahr.", "The loss comes in {y}, in 1 year."),
+            y => trf!("Der Verlust kommt {y}, in {} Jahren.", "The loss comes in {y}, in {} years.", y - now),
+        };
         view! {
-            <p class="muted moments__intro">{tr("Wann kommt der Verlust? Am Schluss trifft er am meisten Vermögen.", "When does the loss come? At the end it hits the most wealth.")}</p>
-            <div class="moments" role="group" aria-label=tr("Wann der Verlust kommt", "When the loss comes")>{buttons}</div>
+            <Switch label=tr("Jahr des Verlusts", "Year of the loss") options active wide=true
+                on_choose=move |i: usize| chosen.set(years.get(i).copied()) />
+            <p class="muted events__when">{when}</p>
         }
     });
-    // What does not depend on the year stands above the choice.
-    let (losses, others): (Vec<_>, Vec<_>) = Scenario::stress_tests(plan)
-        .into_iter()
-        .partition(|s| matches!(s, Scenario::Crash | Scenario::CryptoWorthless));
+    let (losses, others) = losses_and_others(plan);
     // Does not depend on the year, so choosing one need not calculate it again.
     let usual = {
         let plan = plan.clone();
         Memo::new(move |_| Chance::of(&plan, event_case(case.get()), None, last, None).map(|c| c.share))
     };
+    let without = {
+        let plan = plan.clone();
+        move || without_event(&plan, event_case(case.get()), usual.get().map(|share| Chance { share, usual: None }))
+    };
     let steady = {
         let plan = plan.clone();
         move || {
             let case = event_case(case.get());
-            let rows = others
+            others
                 .iter()
                 .map(|&s| {
                     let chance = Chance::of(&plan, case, Some(s), last, usual.get());
                     scenario_row(name(s), description(s), run_event(&plan, case, s, today()), None, chance)
                 })
-                .collect_view();
-            let usual = usual.get().map(|share| Chance { share, usual: None });
-            view! { {without_event(&plan, case, usual)} {rows} }
+                .collect_view()
         }
     };
     let plan = plan.clone();
@@ -360,9 +371,8 @@ fn events_by_year(plan: &FinancialPlan, chosen: RwSignal<Option<i32>>, case: RwS
             .collect_view()
     };
     view! {
-        <ul class="scenarios">{steady}</ul>
         {choice}
-        <ul class="scenarios">{rows}</ul>
+        <ul class="scenarios">{without} {rows} {steady}</ul>
     }
 }
 
@@ -413,7 +423,7 @@ fn shift_card(plan: &FinancialPlan, active: RwSignal<usize>) -> Option<AnyView> 
     let last_period = *periods.last()?;
     let options: Vec<String> = periods.iter().map(|years| trf!("{years} Jahre", "{years} years")).collect();
     let switch = (periods.len() > 1)
-        .then(|| view! { <Switch label=tr("Über wie viele Jahre", "Over how many years") options active /> });
+        .then(|| view! { <Switch label=tr("Über wie viele Jahre", "Over how many years") options active on_choose=move |i| active.set(i) /> });
     let plan = plan.clone();
     let content = move || {
         let years = periods.get(active.get()).copied().unwrap_or(last_period);
@@ -483,26 +493,67 @@ fn shift_card(plan: &FinancialPlan, active: RwSignal<usize>) -> Option<AnyView> 
     }.into_any())
 }
 
-/// Nothing without a need or without money to live off: then there is nothing to compare.
+/// Whether there is a need and money to live off: without them there is nothing to compare.
+fn is_comparable(evaluation: &PlanEvaluation) -> bool {
+    match &evaluation.drawdown {
+        Some(d) => d.need_monthly > 0.0 && d.available > 0.0,
+        None => {
+            evaluation.summary.pension.required_monthly > 0.0 && evaluation.summary.wealth.at_retirement_nominal > 0.0
+        }
+    }
+}
+
+/// «Womit gerechnet wird», below the scenarios and the events.
+#[component]
+fn AssumptionsButton(plan: FinancialPlan, shown: RwSignal<bool>) -> impl IntoView {
+    let retired = plan.assumptions.is_retired();
+    let assets = StoredValue::new(plan.assets);
+    view! {
+        <button type="button" class="button scenarios__assumptions" on:click=move |_| shown.set(true)>
+            {tr("Womit gerechnet wird", "How it is calculated")}
+        </button>
+        <Show when=move || shown.get()>
+            <AssumptionsDialog assets retired on_close=move |()| shown.set(false) />
+        </Show>
+    }
+}
+
+/// On the overview: the cases, and moving to safety before retirement.
 #[component]
 pub fn ScenariosCard(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluation)>) -> impl IntoView {
     // Outside the content, so the choices stay when the figures change.
-    let shock_year = RwSignal::new(None::<i32>);
-    let case = RwSignal::new(1);
     let shift_period = RwSignal::new(0);
     let show_assumptions = RwSignal::new(false);
     move || {
         evaluated.with(|(plan, evaluation)| {
-            let comparable = match &evaluation.drawdown {
-                Some(d) => d.need_monthly > 0.0 && d.available > 0.0,
-                None => evaluation.summary.pension.required_monthly > 0.0 && evaluation.summary.wealth.at_retirement_nominal > 0.0,
-            };
-            if !comparable {
+            is_comparable(evaluation).then(|| view! {
+                <section class="card">
+                    <h2>{tr("Szenarien", "Scenarios")} <Info about=tr("Szenarien", "Scenarios")>
+                        {tr("Was, wenn deine Anlagen über all die Jahre schlechter oder besser laufen als erwartet? Und was, wenn du gar nicht anlegst? ", "What if your investments do worse or better than expected over all these years? And what if you do not invest at all? ")}
+                        {tr("Beträge in heutiger Kaufkraft. Das sind Beispiele, keine Vorhersagen.", "Amounts in today's purchasing power. These are examples, not predictions.")}
+                    </Info></h2>
+                    {case_list(plan)}
+                    <AssumptionsButton plan=plan.clone() shown=show_assumptions />
+                </section>
+                {shift_card(plan, shift_period)}
+            })
+        })
+    }
+}
+
+/// Under «Risiko»: single events going wrong.
+#[component]
+pub fn EventsCard(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluation)>) -> impl IntoView {
+    // Outside the content, so the choices stay when the figures change.
+    let shock_year = RwSignal::new(None::<i32>);
+    let case = RwSignal::new(1);
+    let show_assumptions = RwSignal::new(false);
+    move || {
+        evaluated.with(|(plan, evaluation)| {
+            if !is_comparable(evaluation) {
                 return None;
             }
-            let retired = evaluation.drawdown.is_some();
-            let assets = StoredValue::new(plan.assets.clone());
-            let (when, events) = if retired {
+            let (when, events) = if evaluation.drawdown.is_some() {
                 (tr(" Verluste kommen gleich im nächsten Jahr.", " Losses come right next year."), events_retired(plan, case).into_any())
             } else {
                 let when = if shock_years(plan).len() > 1 { "" } else { tr(" Verluste kommen im letzten Jahr vor der Pensionierung.", " Losses come in the last year before retirement.") };
@@ -511,27 +562,14 @@ pub fn ScenariosCard(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluat
             let cases = Scenario::EVENT_CASES.map(|s| name(s).trim_end_matches(tr(" Case", " case")).to_owned()).to_vec();
             Some(view! {
                 <section class="card">
-                    <h2>{tr("Szenarien", "Scenarios")} <Info about=tr("Szenarien", "Scenarios")>
-                        {tr("Was, wenn deine Anlagen über all die Jahre schlechter oder besser laufen als erwartet? Und was, wenn du gar nicht anlegst? ", "What if your investments do worse or better than expected over all these years? And what if you do not invest at all? ")}
-                        {tr("Beträge in heutiger Kaufkraft. Das sind Beispiele, keine Vorhersagen.", "Amounts in today's purchasing power. These are examples, not predictions.")}
-                    </Info></h2>
-                    {case_list(plan)}
-                    <button type="button" class="button scenarios__assumptions" on:click=move |_| show_assumptions.set(true)>
-                        {tr("Womit gerechnet wird", "How it is calculated")}
-                    </button>
-                    <Show when=move || show_assumptions.get()>
-                        <AssumptionsDialog assets retired on_close=move |()| show_assumptions.set(false) />
-                    </Show>
-                </section>
-                <section class="card">
                     <div class="card__head">
                         <h2>{tr("Einzelereignisse", "Single events")}</h2>
-                        <Switch label=tr("Szenario der Einzelereignisse", "Scenario of the single events") options=cases active=case />
+                        <Switch label=tr("Szenario der Einzelereignisse", "Scenario of the single events") options=cases active=case on_choose=move |i| case.set(i) />
                     </div>
-                    <p class="muted">{tr("Eine einzelne Sache geht schief. Oben rechts wählst du, wie es sonst läuft. Darunter steht, was das für deinen Plan heisst und wie oft das Geld trotz schwankender Börse reicht.", "One single thing goes wrong. At the top right you choose how things go otherwise. Below you see what that means for your plan, and how often the money lasts despite the ups and downs of the markets.")} {when}</p>
+                    <p class="muted">{tr("Eine einzelne Sache geht schief. Oben rechts wählst du, wie es sonst läuft.", "One single thing goes wrong. At the top right you choose how things go otherwise.")} {when}</p>
                     {events}
+                    <AssumptionsButton plan=plan.clone() shown=show_assumptions />
                 </section>
-                {shift_card(plan, shift_period)}
             })
         })
     }
