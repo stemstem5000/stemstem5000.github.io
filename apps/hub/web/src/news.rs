@@ -2,9 +2,11 @@
 //! device remembers how many entries it has shown, so the home screen can say
 //! that there are new ones.
 
-use hub_core::news::{NEWS, News};
+use hub_core::news::{News, app_names, count_with_older, news};
 use leptos::prelude::*;
 use spaces_core::dates::format_swiss_date;
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use spaces_web::browser::{load_setting, store_setting};
 
 pub const HASH: &str = "#neuigkeiten";
@@ -13,9 +15,10 @@ const SEEN_KEY: &str = "hub:news-seen";
 /// «3 neu»; only «Neu» on a device that has not opened the page yet.
 pub fn unseen_badge() -> Option<impl IntoView> {
     let seen = load_setting(SEEN_KEY).and_then(|n| n.parse::<usize>().ok());
+    let count = count_with_older(news().len());
     let text = match seen {
-        None => "Neu".to_owned(),
-        Some(seen) if seen < NEWS.len() => format!("{} neu", NEWS.len() - seen),
+        None => tr("Neu", "New").to_owned(),
+        Some(seen) if seen < count => trf!("{} neu", "{} new", count - seen),
         Some(_) => return None,
     };
     Some(view! { <span class="more__badge">{text}</span> })
@@ -34,14 +37,15 @@ pub fn icon() -> impl IntoView {
 
 #[component]
 pub fn NewsPage(#[prop(into)] on_back: Callback<()>) -> impl IntoView {
-    store_setting(SEEN_KEY, &NEWS.len().to_string());
+    let news = news();
+    store_setting(SEEN_KEY, &count_with_older(news.len()).to_string());
     view! {
         <main class="screen admin">
             <header class="admin__header">
-                <button type="button" class="button button--ghost" on:click=move |_| on_back.run(())>"← Zurück"</button>
-                <h1>"Neuigkeiten"</h1>
+                <button type="button" class="button button--ghost" on:click=move |_| on_back.run(())>{tr("← Zurück", "← Back")}</button>
+                <h1>{tr("Neuigkeiten", "News")}</h1>
             </header>
-            {NEWS
+            {news
                 .chunk_by(|a, b| a.date == b.date)
                 .map(|day| view! {
                     <section class="card stack">
@@ -51,8 +55,8 @@ pub fn NewsPage(#[prop(into)] on_back: Callback<()>) -> impl IntoView {
                 })
                 .collect_view()}
             <section class="card stack">
-                <p class="muted">"Fehlt dir etwas, oder funktioniert etwas nicht wie erwartet?"</p>
-                <div><a class="button button--primary" href=crate::tickets::HASH>"Feedback geben"</a></div>
+                <p class="muted">{tr("Fehlt dir etwas, oder funktioniert etwas nicht wie erwartet?", "Do you miss something, or does something not work as expected?")}</p>
+                <div><a class="button button--primary" href=crate::tickets::HASH>{tr("Feedback geben", "Give feedback")}</a></div>
             </section>
         </main>
     }
@@ -61,7 +65,7 @@ pub fn NewsPage(#[prop(into)] on_back: Callback<()>) -> impl IntoView {
 fn entry(news: &News) -> impl IntoView + use<> {
     view! {
         <li>
-            <span class="badge">{news.app}</span>
+            <span class="badge">{app_names(news)}</span>
             <h3>{news.title}</h3>
             <p>{news.text}</p>
         </li>

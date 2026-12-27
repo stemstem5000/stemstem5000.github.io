@@ -1,5 +1,6 @@
 //! An info symbol that shows an explanation, so the pages stay short.
 
+use spaces_core::trf;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use leptos::prelude::*;
@@ -27,7 +28,7 @@ pub fn Info(
     };
     let is_mouse = |ev: &leptos::ev::PointerEvent| ev.pointer_type() == "mouse";
     view! {
-        <button type="button" class="info" node_ref=button aria-label=format!("Erklärung: {about}")
+        <button type="button" class="info" node_ref=button aria-label=trf!("Erklärung: {about}", "Explanation: {about}")
             popovertarget=id.clone() popovertargetaction="show"
             on:click=move |_| place()
             on:pointerenter=move |ev| if is_mouse(&ev) {

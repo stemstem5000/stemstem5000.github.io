@@ -1,3 +1,5 @@
+use crate::lang::tr;
+use crate::trf;
 use std::fmt;
 
 use crate::validation::{ValidationIssue, issues_text};
@@ -37,29 +39,72 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Error::Conflict => write!(f, "Die Datei wurde inzwischen anderswo geändert"),
+            Error::Conflict => write!(
+                f,
+                "{}",
+                tr("Die Datei wurde inzwischen anderswo geändert", "The file was changed elsewhere in the meantime")
+            ),
             Error::Access => write!(
                 f,
-                "Kein Zugriff auf die Daten: Der Zugangsschlüssel (Token) ist ungültig oder abgelaufen. \
-                 Bitte den Admin um einen neuen Zugangslink."
+                "{}",
+                trf!(
+                    "Kein Zugriff auf die Daten: Der Zugangsschlüssel (Token) ist ungültig oder abgelaufen. \
+                 Bitte den Admin um einen neuen Zugangslink.",
+                    "No access to the data: the access key (token) is invalid or has expired. Ask the admin for a new access link."
+                )
             ),
             Error::Remote(message) | Error::InvalidContent(message) | Error::Other(message) => write!(f, "{message}"),
-            Error::Offline => write!(f, "Keine Verbindung zu GitHub"),
-            Error::LastMember => write!(f, "Ausser dir ist niemand mehr dabei: Verlassen geht nicht, nur löschen."),
-            Error::Decryption => write!(f, "Entschlüsseln fehlgeschlagen: Passphrase falsch oder Daten verändert"),
-            Error::InvalidSpaceFile(issues) => write!(f, "Ungültige Datei im Repository: {}", issues_text(issues)),
+            Error::Offline => write!(f, "{}", tr("Keine Verbindung zu GitHub", "No connection to GitHub")),
+            Error::LastMember => write!(
+                f,
+                "{}",
+                tr(
+                    "Ausser dir ist niemand mehr dabei: Verlassen geht nicht, nur löschen.",
+                    "Nobody else is a member any more: you cannot leave, only delete."
+                )
+            ),
+            Error::Decryption => write!(
+                f,
+                "{}",
+                tr(
+                    "Entschlüsseln fehlgeschlagen: Passphrase falsch oder Daten verändert",
+                    "Decryption failed: wrong passphrase or changed data"
+                )
+            ),
+            Error::InvalidSpaceFile(issues) => write!(
+                f,
+                "{}",
+                trf!("Ungültige Datei im Repository: {}", "Invalid file in the repository: {}", issues_text(issues))
+            ),
             Error::Rollback { .. } => write!(
                 f,
-                "Im Repository liegt eine ältere Version als die, die dieses Gerät schon kannte – jemand hat sie \
-                 zurückgesetzt. Lade die Seite neu, um die neuste gültige Version wiederherzustellen."
+                "{}",
+                trf!(
+                    "Im Repository liegt eine ältere Version als die, die dieses Gerät schon kannte – jemand hat sie \
+                 zurückgesetzt. Lade die Seite neu, um die neuste gültige Version wiederherzustellen.",
+                    "The repository holds an older version than the one this device already knew – someone has reset it. Reload the page to restore the newest valid version."
+                )
             ),
             Error::MissingSpace => write!(
                 f,
-                "Die Datei wurde aus dem Repository gelöscht. Lade die Seite neu, um sie aus dem Verlauf \
-                 wiederherzustellen."
+                "{}",
+                trf!(
+                    "Die Datei wurde aus dem Repository gelöscht. Lade die Seite neu, um sie aus dem Verlauf \
+                 wiederherzustellen.",
+                    "The file was deleted from the repository. Reload the page to restore it from the history."
+                )
             ),
-            Error::Deleted => write!(f, "Gelöscht: Jemand hat das für alle gelöscht. Lade die Seite neu."),
-            Error::InvalidDocument(issues) => write!(f, "Ungültige Datei: {}", issues_text(issues)),
+            Error::Deleted => write!(
+                f,
+                "{}",
+                tr(
+                    "Gelöscht: Jemand hat das für alle gelöscht. Lade die Seite neu.",
+                    "Deleted: someone deleted this for everyone. Reload the page."
+                )
+            ),
+            Error::InvalidDocument(issues) => {
+                write!(f, "{}", trf!("Ungültige Datei: {}", "Invalid file: {}", issues_text(issues)))
+            }
         }
     }
 }

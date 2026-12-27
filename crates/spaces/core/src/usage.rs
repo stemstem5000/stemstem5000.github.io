@@ -1,10 +1,16 @@
 //! How much room the data repository takes on GitHub, and how much there is.
 
+use crate::lang::{Lang, lang, tr};
+
 const KB: f64 = 1024.0;
 
 /// The size of a repository GitHub recommends staying below, history included
 /// (docs.github.com, «Repository limits»).
 pub const RECOMMENDED_MAX: f64 = 10.0 * KB * KB * KB;
+
+fn decimal(number: String) -> String {
+    if lang() == Lang::German { number.replace('.', ",") } else { number }
+}
 
 /// «850 KB», «11,0 MB», «1,25 GB».
 pub fn format_size(bytes: f64) -> String {
@@ -15,13 +21,13 @@ pub fn format_size(bytes: f64) -> String {
     } else {
         (bytes / (KB * KB * KB), 2, "GB")
     };
-    format!("{value:.decimals$} {unit}").replace('.', ",")
+    decimal(format!("{value:.decimals$} {unit}"))
 }
 
 /// The share of [`RECOMMENDED_MAX`]: «0,1 %», «unter 0,1 %».
 pub fn format_share(bytes: f64) -> String {
     let percent = bytes / RECOMMENDED_MAX * 100.0;
-    if percent < 0.1 { "unter 0,1 %".to_owned() } else { format!("{percent:.1} %").replace('.', ",") }
+    if percent < 0.1 { tr("unter 0,1 %", "under 0.1 %").to_owned() } else { decimal(format!("{percent:.1} %")) }
 }
 
 #[cfg(test)]

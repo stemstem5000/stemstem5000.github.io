@@ -190,6 +190,7 @@ same way.
 | Passkeys | [`passkey.rs`](crates/spaces/core/src/passkey.rs) |
 | Spaces: format, saving, repairing | [`space.rs`](crates/spaces/core/src/space.rs) |
 | Invitations and check code | [`invites.rs`](crates/spaces/core/src/invites.rs), [`keypair.rs`](crates/spaces/core/src/keypair.rs) |
+| Texts in German and English | [`lang.rs`](crates/spaces/core/src/lang.rs) |
 | Merging | [`merge.rs`](crates/spaces/core/src/merge.rs) |
 | Working without a connection | [`offline.rs`](crates/spaces/core/src/offline.rs) |
 | Encryption | [`crypto.rs`](crates/spaces/core/src/crypto.rs), in the browser [`web_crypto.rs`](crates/spaces/web/src/web_crypto.rs) |

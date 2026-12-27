@@ -59,7 +59,7 @@ pub fn evaluate_budget(budget: &Budget) -> BudgetEvaluation {
 }
 
 use spaces_core::app::{DATA_REPO, OWNER};
-use spaces_core::{SpaceApp, Words};
+use spaces_core::{English, SpaceApp, Words};
 
 /// How this app keeps its shared spaces (crate spaces).
 pub const SPACE_APP: SpaceApp = SpaceApp {
@@ -79,6 +79,19 @@ pub const SPACE_APP: SpaceApp = SpaceApp {
         a_new_space: "ein neues Budget",
         a_space: "einem Budget",
     },
+    english: Some(English {
+        title: "Budget",
+        words: Words {
+            space: "budget",
+            spaces: "budgets",
+            of_space: "of the budget",
+            content: "the budget",
+            example: "Budget 2027",
+            this_space: "This budget",
+            a_new_space: "a new budget",
+            a_space: "a budget",
+        },
+    }),
 };
 
 /// A name for a new budget: this year's, from October on the next one's.

@@ -1,6 +1,9 @@
 //! What is new in the apps, for the people who use them (`#neuigkeiten` in
 //! the hub). Each release with something to notice adds entries at the top.
 
+use spaces_core::app::ALL_APPS;
+use spaces_core::lang::{Lang, lang, tr};
+
 /// One change, in plain words.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct News {
@@ -12,50 +15,103 @@ pub struct News {
     pub text: &'static str,
 }
 
-/// Newest first.
-pub const NEWS: &[News] = &[
-    News {
-        date: "2026-12-27",
-        app: "Budget und Finanzen",
-        title: "Diagramme: Zahlen wieder ausblenden",
-        text: "Tippst du am Telefon in ein Diagramm, zeigt es die Zahlen dazu. Tippst du daneben, verschwinden sie jetzt \
+/// Newest first, in the current language. New entries go to the top, in both languages; in
+/// English the list ends where the apps were only in German.
+pub fn news() -> Vec<News> {
+    let mut news = vec![
+        News {
+            date: "2026-12-27",
+            app: "Home und Budget",
+            title: tr("Jetzt auch auf Englisch", "Now also in English"),
+            text: tr(
+                "Unter «Konto» (ohne Konto «Einstellungen») wählst du die Sprache. Home und Budget gibt es auf Deutsch und Englisch, die anderen Apps folgen.",
+                "Choose the language under “Account” (without an account “Settings”). Home and Budget are available in German and English; the other apps will follow.",
+            ),
+        },
+        News {
+            date: "2026-12-27",
+            app: "Budget und Finanzen",
+            title: tr("Diagramme: Zahlen wieder ausblenden", "Charts: hiding the numbers again"),
+            text: tr(
+                "Tippst du am Telefon in ein Diagramm, zeigt es die Zahlen dazu. Tippst du daneben, verschwinden sie jetzt \
                wieder.",
-    },
-    News {
-        date: "2026-12-27",
-        app: "Alle Apps",
-        title: "Neues Aussehen im Stil von iOS",
-        text: "Reiter, Schalter, Knöpfe, Felder, Fenster und Menüs sehen jetzt aus wie auf dem iPhone. Die Markierung der \
+                "If you tap a chart on your phone, it shows the numbers. If you tap next to it, they now disappear again.",
+            ),
+        },
+        News {
+            date: "2026-12-27",
+            app: "Alle Apps",
+            title: tr("Neues Aussehen im Stil von iOS", "New look in the style of iOS"),
+            text: tr(
+                "Reiter, Schalter, Knöpfe, Felder, Fenster und Menüs sehen jetzt aus wie auf dem iPhone. Die Markierung der \
                Reiter kannst du auch mit dem Finger ziehen.",
-    },
-    News {
-        date: "2026-12-27",
-        app: "Alle Apps",
-        title: "Weniger falsche Meldungen",
-        text: "«Auf einem anderen Gerät wurde etwas geändert» erscheint nicht mehr, wenn du die Änderung selbst auf \
+                "Tabs, switches, buttons, fields, windows and menus now look like on the iPhone. You can also drag the marker of the tabs with your finger.",
+            ),
+        },
+        News {
+            date: "2026-12-27",
+            app: "Alle Apps",
+            title: tr("Weniger falsche Meldungen", "Fewer false notices"),
+            text: tr(
+                "«Auf einem anderen Gerät wurde etwas geändert» erscheint nicht mehr, wenn du die Änderung selbst auf \
                diesem Gerät gemacht hast.",
-    },
-    News {
-        date: "2026-12-27",
-        app: "Home",
-        title: "Die Startseite geht auch ohne Internet",
-        text: "Einmal geöffnet, startet auch die Startseite ohne Verbindung, und du kommst von dort in deine Apps. Mit \
+                "“Something was changed on another device” no longer appears if you made the change yourself on this device.",
+            ),
+        },
+        News {
+            date: "2026-12-27",
+            app: "Home",
+            title: tr("Die Startseite geht auch ohne Internet", "The home screen also works without internet"),
+            text: tr(
+                "Einmal geöffnet, startet auch die Startseite ohne Verbindung, und du kommst von dort in deine Apps. Mit \
                Verbindung ist sie schneller da.",
-    },
-    News {
-        date: "2026-12-27",
-        app: "Alle Apps",
-        title: "Namen sind jetzt verschlüsselt",
-        text: "Wie dein Budget, dein Plan, dein Rezeptbuch oder deine Liste heisst, sehen nur noch du und die Leute, mit \
+                "Once opened, the home screen also starts without a connection, and you get to your apps from there. With a connection it appears faster.",
+            ),
+        },
+        News {
+            date: "2026-12-27",
+            app: "Alle Apps",
+            title: tr("Namen sind jetzt verschlüsselt", "Names are now encrypted"),
+            text: tr(
+                "Wie dein Budget, dein Plan, dein Rezeptbuch oder deine Liste heisst, sehen nur noch du und die Leute, mit \
                denen du teilst, auch der Admin nicht mehr. Benutzernamen sind weiterhin nicht verschlüsselt.",
-    },
-    News {
-        date: "2026-12-27",
-        app: "Alle Apps",
-        title: "Versionsnummer in den Einstellungen",
-        text: "Ganz unten in den Einstellungen steht klein, welche Version du hast. Die Startseite und jede App haben \
+                "Only you and the people you share with see the name of your budget, plan, recipe book or list, and no longer the admin. Usernames are still not encrypted.",
+            ),
+        },
+        News {
+            date: "2026-12-27",
+            app: "Alle Apps",
+            title: tr("Versionsnummer in den Einstellungen", "Version number in the settings"),
+            text: tr(
+                "Ganz unten in den Einstellungen steht klein, welche Version du hast. Die Startseite und jede App haben \
                ihre eigene Nummer. So siehst du, ob eine App auf zwei Geräten gleich aktuell ist.",
-    },
+                "At the very bottom of the settings you see in small print which version you have. The home screen and every app have their own number. This tells you whether an app is equally up to date on two devices.",
+            ),
+        },
+    ];
+    if lang() == Lang::German {
+        news.extend(GERMAN_ONLY);
+    }
+    news
+}
+
+/// How many entries there are in German, which has all of them: what a device has seen is
+/// counted with it, whichever language it shows.
+pub fn count_with_older(shown: usize) -> usize {
+    if lang() == Lang::German { shown } else { shown + GERMAN_ONLY.len() }
+}
+
+/// The apps an entry is about, in the current language.
+pub fn app_names(news: &News) -> String {
+    let name = |name: &'static str| match name {
+        "Alle Apps" => tr(name, "All apps"),
+        _ => ALL_APPS.iter().find(|a| a.title == name).map_or(name, |a| a.title()),
+    };
+    news.app.split(" und ").map(name).collect::<Vec<_>>().join(tr(" und ", " and "))
+}
+
+/// From before the apps were translated.
+const GERMAN_ONLY: &[News] = &[
     News {
         date: "2026-12-26",
         app: "Kochen und Backen und Budget und Finanzen",

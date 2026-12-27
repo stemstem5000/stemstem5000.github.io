@@ -46,4 +46,5 @@ pub const SPACE_APP: SpaceApp = SpaceApp {
         a_new_space: "eine neue Liste",
         a_space: "einer Liste",
     },
+    english: None,
 };

@@ -21,6 +21,7 @@ mod error;
 pub mod ids;
 pub mod invites;
 pub mod keypair;
+pub mod lang;
 pub mod links;
 pub mod merge;
 pub mod offline;
@@ -36,7 +37,7 @@ pub mod tickets;
 pub mod usage;
 mod validation;
 
-pub use app::{AppMode, SpaceApp, Words};
+pub use app::{AppMode, English, SpaceApp, Words};
 pub use crypto::{Crypto, KdfParams, PublicJwk};
 pub use error::{Error, is_rate_limit};
 pub use space::{Space, SpaceDocument, Synced};

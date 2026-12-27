@@ -5,6 +5,7 @@
 //! that step changed: it is merged onto the current state, so changes from
 //! other devices that came in since stay.
 
+use spaces_core::lang::tr;
 use std::time::Duration;
 
 use leptos::prelude::*;
@@ -222,14 +223,14 @@ pub fn history_buttons<T: Clone + PartialEq + Send + Sync + 'static>(history: Hi
         focus.remove();
     });
     view! {
-        <span class="history" role="group" aria-label="Verlauf">
-            <button type="button" class="history__button" title="Rückgängig" aria-label="Rückgängig"
+        <span class="history" role="group" aria-label=tr("Verlauf", "History")>
+            <button type="button" class="history__button" title=tr("Rückgängig", "Undo") aria-label=tr("Rückgängig", "Undo")
                 disabled=move || !history.can_undo() on:click=move |_| { history.undo(); }>
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
                 </svg>
             </button>
-            <button type="button" class="history__button" title="Wiederholen" aria-label="Wiederholen"
+            <button type="button" class="history__button" title=tr("Wiederholen", "Redo") aria-label=tr("Wiederholen", "Redo")
                 disabled=move || !history.can_redo() on:click=move |_| { history.redo(); }>
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="m15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />

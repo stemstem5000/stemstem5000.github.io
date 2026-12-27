@@ -6,6 +6,8 @@
 //! (`households/<id>.json`, field `householdId`); only the format name and the
 //! field of the content differ between apps (see [`SpaceDocument`]).
 
+use crate::lang::tr;
+use crate::trf;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -33,12 +35,14 @@ pub fn new_space_id(crypto: &impl Crypto) -> String {
 pub fn copy_name(name: &str, taken: &[String]) -> String {
     let name = name.trim();
     let is_count = |c: &str| c.is_empty() || c.strip_prefix(' ').is_some_and(|n| n.parse::<u32>().is_ok());
-    let original = match name.strip_suffix(')').and_then(|n| n.rsplit_once(" (Kopie")) {
-        Some((original, count)) if is_count(count) => original,
-        _ => name,
-    };
+    // Whichever language the first copy was made in.
+    let original = name
+        .strip_suffix(')')
+        .and_then(|n| [" (Kopie", " (copy"].into_iter().find_map(|mark| n.rsplit_once(mark)))
+        .filter(|(_, count)| is_count(count))
+        .map_or(name, |(original, _)| original);
     let numbered = |n: usize| {
-        let suffix = if n == 1 { " (Kopie)".to_owned() } else { format!(" (Kopie {n})") };
+        let suffix = if n == 1 { tr(" (Kopie)", " (copy)").to_owned() } else { trf!(" (Kopie {n})", " (copy {n})") };
         let mut start = original.to_owned();
         while js_length(&start) + js_length(&suffix) > MAX_NAME {
             start.pop();
@@ -200,31 +204,40 @@ fn invalid(path: &str, message: &str) -> Error {
 }
 
 pub fn parse_space_file<D: SpaceDocument>(text: &str, expected_id: &str) -> Result<SpaceFile, Error> {
-    let raw: Value = serde_json::from_str(text).map_err(|_| invalid("", "Kein gültiges JSON"))?;
-    let file: SpaceFile = serde_json::from_value(raw).map_err(|e| invalid("", &format!("Ungültiges Format ({e})")))?;
+    let raw: Value = serde_json::from_str(text).map_err(|_| invalid("", tr("Kein gültiges JSON", "Not valid JSON")))?;
+    let file: SpaceFile = serde_json::from_value(raw)
+        .map_err(|e| invalid("", &trf!("Ungültiges Format ({e})", "Invalid format ({e})")))?;
     let mut issues = Vec::new();
     let mut check = |ok: bool, path: &str, message: &str| {
         if !ok {
             issues.push(ValidationIssue::new(path, message));
         }
     };
-    check(file.format == D::FILE_FORMAT, "format", "Unbekanntes Format");
-    check(file.format_version == SPACE_FORMAT_VERSION, "formatVersion", "Unbekannte Version");
-    check(is_hex_id(&file.space_id), "householdId", "Ungültige ID");
-    check(file.kdf.name == "PBKDF2" && file.kdf.hash == "SHA-256", "kdf", "Unbekanntes Verfahren");
-    check((1000..=10_000_000).contains(&file.kdf.iterations), "kdf.iterations", "Ungültige Anzahl Durchgänge");
-    check(is_base64(&file.kdf.salt), "kdf.salt", "Kein base64");
-    check(file.cipher.name == "AES-GCM", "cipher.name", "Unbekanntes Verfahren");
-    check(is_base64(&file.cipher.iv), "cipher.iv", "Kein base64");
-    check(is_base64(&file.data), "data", "Kein base64");
+    check(file.format == D::FILE_FORMAT, "format", tr("Unbekanntes Format", "Unknown format"));
+    check(file.format_version == SPACE_FORMAT_VERSION, "formatVersion", tr("Unbekannte Version", "Unknown version"));
+    check(is_hex_id(&file.space_id), "householdId", tr("Ungültige ID", "Invalid ID"));
+    check(
+        file.kdf.name == "PBKDF2" && file.kdf.hash == "SHA-256",
+        "kdf",
+        tr("Unbekanntes Verfahren", "Unknown method"),
+    );
+    check(
+        (1000..=10_000_000).contains(&file.kdf.iterations),
+        "kdf.iterations",
+        tr("Ungültige Anzahl Durchgänge", "Invalid number of rounds"),
+    );
+    check(is_base64(&file.kdf.salt), "kdf.salt", tr("Kein base64", "Not base64"));
+    check(file.cipher.name == "AES-GCM", "cipher.name", tr("Unbekanntes Verfahren", "Unknown method"));
+    check(is_base64(&file.cipher.iv), "cipher.iv", tr("Kein base64", "Not base64"));
+    check(is_base64(&file.data), "data", tr("Kein base64", "Not base64"));
     if !issues.is_empty() {
         return Err(Error::InvalidSpaceFile(issues));
     }
     if file.name.as_deref().is_some_and(|n| n.trim().is_empty() || js_length(n) > MAX_NAME) {
-        return Err(invalid("name", "Ungültiger Name"));
+        return Err(invalid("name", tr("Ungültiger Name", "Invalid name")));
     }
     if file.space_id != expected_id {
-        return Err(invalid("householdId", "Gehört zu einem anderen Bereich"));
+        return Err(invalid("householdId", tr("Gehört zu einem anderen Bereich", "Belongs to another space")));
     }
     Ok(file)
 }
@@ -287,9 +300,16 @@ pub async fn decrypt_space<C: Crypto, D: SpaceDocument>(
     file: &SpaceFile,
 ) -> Result<SpaceContent<D>, Error> {
     let text = decrypt_text(crypto, key, &file.cipher.iv, &file.data, &context::<D>(&file.space_id)).await?;
-    let mut raw: Value = serde_json::from_str(&text).map_err(|_| invalid("", "Kein gültiges JSON"))?;
+    let mut raw: Value =
+        serde_json::from_str(&text).map_err(|_| invalid("", tr("Kein gültiges JSON", "Not valid JSON")))?;
     if raw.get("documentVersion").and_then(Value::as_u64).is_some_and(|v| v > D::VERSION) {
-        return Err(Error::Other("Das wurde mit einer neueren Version der App gespeichert. Lade die App neu.".into()));
+        return Err(Error::Other(
+            tr(
+                "Das wurde mit einer neueren Version der App gespeichert. Lade die App neu.",
+                "This was saved with a newer version of the app. Reload the app.",
+            )
+            .into(),
+        ));
     }
     let document = D::validate(raw.get_mut(D::CONTENT_KEY).map(Value::take).unwrap_or(Value::Null))
         .map_err(Error::InvalidSpaceFile)?;
@@ -646,8 +666,8 @@ pub async fn save_space_with<C: Crypto, D: SpaceDocument>(
                 // Each side is valid, but both together may not be, and nobody could open that file any more.
                 next = next.check().map_err(|_| {
                     Error::Other(
-                        "Auf einem anderen Gerät wurde etwas geändert, das nicht zu deiner letzten Änderung passt. \
-                         Mach sie rückgängig, dann wird wieder gespeichert."
+                        tr("Auf einem anderen Gerät wurde etwas geändert, das nicht zu deiner letzten Änderung passt. \
+                         Mach sie rückgängig, dann wird wieder gespeichert.", "Something was changed on another device that does not fit your last change. Undo it, then saving continues.")
                             .into(),
                     )
                 })?;

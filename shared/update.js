@@ -65,6 +65,9 @@ function hasUnsavedWork() {
   return !dispatchEvent(new Event('beforeunload', { cancelable: true }));
 }
 
+// The app sets the language of the page (spaces_web::language).
+const say = (german, english) => (document.documentElement.lang === 'en' ? english : german);
+
 function offer() {
   if (document.querySelector('.update-note')) {
     return;
@@ -73,13 +76,13 @@ function offer() {
   note.className = 'update-note';
   note.setAttribute('role', 'status');
   const text = document.createElement('span');
-  text.textContent = 'Neue Version verfügbar';
+  text.textContent = say('Neue Version verfügbar', 'New version available');
   const button = document.createElement('button');
   button.type = 'button';
-  button.textContent = 'Neu laden';
+  button.textContent = say('Neu laden', 'Reload');
   button.addEventListener('click', () => {
     if (hasUnsavedWork()) {
-      text.textContent = 'Noch nicht alles gespeichert. Versuche es gleich nochmals.';
+      text.textContent = say('Noch nicht alles gespeichert. Versuche es gleich nochmals.', 'Not everything is saved yet. Try again in a moment.');
     } else {
       location.reload();
     }

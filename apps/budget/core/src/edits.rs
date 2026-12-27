@@ -1,5 +1,6 @@
 //! Edit operations on a budget, applied in place.
 
+use spaces_core::lang::tr;
 use std::collections::HashSet;
 
 use spaces_core::ids::new_id;
@@ -45,7 +46,7 @@ fn move_within<T>(list: &mut [T], index: Option<usize>, delta: isize) {
 // Incomes
 
 pub fn add_income(budget: &mut Budget) {
-    let name = if budget.incomes.is_empty() { "Lohn" } else { "Weiteres Einkommen" };
+    let name = if budget.incomes.is_empty() { tr("Lohn", "Salary") } else { tr("Weiteres Einkommen", "Other income") };
     let id = new_id("income");
     budget.incomes.push(Income { id, name: name.to_owned(), amount: 0.0 });
 }
@@ -61,7 +62,11 @@ pub fn remove_income(budget: &mut Budget, id: &str) {
 // Reserved income
 
 pub fn add_reserved(budget: &mut Budget) {
-    let name = if budget.reserved.is_empty() { "13. Monatslohn" } else { "Weiterer Lohn" };
+    let name = if budget.reserved.is_empty() {
+        tr("13. Monatslohn", "13th monthly salary")
+    } else {
+        tr("Weiterer Lohn", "Another salary")
+    };
     let id = new_id("reserved");
     budget.reserved.push(ReservedIncome { id, name: name.to_owned(), amount: 0.0, purpose: String::new() });
 }
@@ -78,7 +83,12 @@ pub fn remove_reserved(budget: &mut Budget, id: &str) {
 
 pub fn add_category(budget: &mut Budget) {
     let id = new_id("category");
-    budget.categories.push(Category { id, name: "Neue Kategorie".to_owned(), amount: 0.0, items: Vec::new() });
+    budget.categories.push(Category {
+        id,
+        name: tr("Neue Kategorie", "New category").to_owned(),
+        amount: 0.0,
+        items: Vec::new(),
+    });
 }
 
 pub fn category_mut<'a>(budget: &'a mut Budget, id: &str) -> Option<&'a mut Category> {
@@ -104,7 +114,7 @@ pub fn add_item(budget: &mut Budget, category_id: &str) {
     let is_first = category.items.is_empty();
     let item = ExpenseItem {
         id,
-        name: if is_first { category.name.clone() } else { "Neue Position".to_owned() },
+        name: if is_first { category.name.clone() } else { tr("Neue Position", "New item").to_owned() },
         amount: if is_first { category.amount } else { 0.0 },
     };
     category.amount = 0.0;

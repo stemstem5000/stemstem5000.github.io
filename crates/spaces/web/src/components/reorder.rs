@@ -7,6 +7,8 @@
 //! class `sorting`, so tall entries can shrink (CSS), and the page scrolls when
 //! the pointer is near its edges.
 
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use std::cell::RefCell;
 use std::time::Duration;
 
@@ -268,11 +270,16 @@ pub fn DragHandle(
     };
     let label = move || {
         let (index, count) = place.get();
-        format!("{} verschieben, {} von {count}. Mit den Pfeiltasten nach oben oder unten", name.get(), index + 1)
+        trf!(
+            "{} verschieben, {} von {count}. Mit den Pfeiltasten nach oben oder unten",
+            "Move {}, {} of {count}. Up or down with the arrow keys",
+            name.get(),
+            index + 1
+        )
     };
     view! {
         <button type="button" class="button button--ghost button--icon drag-handle" node_ref=handle
-            hidden=move || place.get().1 < 2 aria-label=label title="Ziehen zum Verschieben"
+            hidden=move || place.get().1 < 2 aria-label=label title=tr("Ziehen zum Verschieben", "Drag to move")
             on:pointerdown=down on:pointermove=moved on:pointerup=up on:pointercancel=cancel on:keydown=key>
             <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true">
                 <circle cx="5.5" cy="3" r="1.4" /><circle cx="10.5" cy="3" r="1.4" />

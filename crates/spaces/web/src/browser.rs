@@ -1,5 +1,6 @@
 //! Small helpers around browser APIs, shared by the apps: clock, dialogs, local storage, clipboard, page events.
 
+use spaces_core::trf;
 use std::cell::Cell;
 use std::time::Duration;
 
@@ -139,9 +140,12 @@ pub fn js_object(value: &serde_json::Value) -> Object {
 
 /// Calls `target.method(...args)` and awaits the result if it is a promise.
 pub async fn call(target: &JsValue, method: &str, args: &[JsValue]) -> Result<JsValue, JsValue> {
-    let function: Function = get(target, method)
-        .dyn_into()
-        .map_err(|_| JsValue::from_str(&format!("{method} wird von diesem Browser nicht unterstützt")))?;
+    let function: Function = get(target, method).dyn_into().map_err(|_| {
+        JsValue::from_str(&trf!(
+            "{method} wird von diesem Browser nicht unterstützt",
+            "{method} is not supported by this browser"
+        ))
+    })?;
     let result = function.apply(target, &args.iter().collect::<Array>())?;
     match result.dyn_into::<Promise>() {
         Ok(promise) => JsFuture::from(promise).await,

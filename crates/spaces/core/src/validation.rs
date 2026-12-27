@@ -1,4 +1,5 @@
 //! What every app's validation shares.
+use crate::lang::tr;
 
 /// One problem with a value, at a dotted path such as `meals.3.name`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -27,7 +28,7 @@ pub fn is_hex_id(value: &str) -> bool {
 pub(crate) fn issues_text(issues: &[ValidationIssue]) -> String {
     issues
         .iter()
-        .map(|i| format!("{}: {}", if i.path.is_empty() { "(Datei)" } else { &i.path }, i.message))
+        .map(|i| format!("{}: {}", if i.path.is_empty() { tr("(Datei)", "(file)") } else { &i.path }, i.message))
         .collect::<Vec<_>>()
         .join("; ")
 }

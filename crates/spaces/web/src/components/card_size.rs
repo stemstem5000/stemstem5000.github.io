@@ -2,6 +2,7 @@
 //! phone, and as many as fit on a wider screen. Large unless chosen otherwise in this browser.
 
 use leptos::prelude::*;
+use spaces_core::lang::tr;
 
 use crate::browser::{load_setting, store_setting};
 use crate::config::app;
@@ -31,7 +32,8 @@ impl LargeCards {
 #[component]
 pub fn CardSizeButton() -> impl IntoView {
     let LargeCards(large) = expect_context();
-    let label = move || if large.get() { "Kleine Karten" } else { "Grosse Karten" };
+    let label =
+        move || if large.get() { tr("Kleine Karten", "Small cards") } else { tr("Grosse Karten", "Large cards") };
     let toggle = move |_| {
         large.update(|l| *l = !*l);
         store_setting(&key(), if large.get_untracked() { "true" } else { "false" });

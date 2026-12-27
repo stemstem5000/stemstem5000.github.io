@@ -2,6 +2,7 @@
 
 use leptos::html;
 use leptos::prelude::*;
+use spaces_core::lang::tr;
 use wasm_bindgen::JsCast;
 
 /// Shows `content` in a window while `open` is set, and builds it only then. «Schliessen»,
@@ -39,7 +40,7 @@ fn Sheet(open: RwSignal<bool>, title: &'static str, children: Children) -> impl 
                 <h2>{title}</h2>
                 {children()}
                 <div class="sheet__actions">
-                    <button type="button" class="button button--primary" on:click=move |_| open.set(false)>"Schliessen"</button>
+                    <button type="button" class="button button--primary" on:click=move |_| open.set(false)>{tr("Schliessen", "Close")}</button>
                 </div>
             </div>
         </dialog>

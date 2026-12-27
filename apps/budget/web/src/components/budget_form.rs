@@ -8,6 +8,8 @@ use budget_core::{
     move_category, move_item, remove_category, remove_income, remove_item, remove_reserved, reserved_mut,
 };
 use leptos::prelude::*;
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use spaces_web::components::info::Info;
 use spaces_web::components::reorder::DragHandle;
 
@@ -97,12 +99,12 @@ fn IncomeRow(editor: BudgetDraft, id: String) -> impl IntoView {
     let set_name = move |text: String| editor.edit(|b| set_income_name(b, &id3, text));
     let set_amount = move |v: Option<f64>| editor.edit(|b| set_income_amount(b, &id4, v));
     let remove = move |_| editor.edit(|b| remove_income(b, &id5));
-    let remove_label = Signal::derive(move || format!("{} entfernen", name.get()));
+    let remove_label = Signal::derive(move || trf!("{} entfernen", "Remove {}", name.get()));
 
     view! {
         <div class="row">
-            <TextField label="Bezeichnung" value=name error=error_of(editor, position, "name") on_change=set_name />
-            <NumberField label="Betrag / Monat" unit="CHF" value=amount error=error_of(editor, position, "amount")
+            <TextField label=tr("Bezeichnung", "Name") value=name error=error_of(editor, position, "name") on_change=set_name />
+            <NumberField label=tr("Betrag / Monat", "Amount / month") unit="CHF" value=amount error=error_of(editor, position, "amount")
                 on_change=set_amount />
             <IconButton symbol="✕" label=remove_label on_click=remove />
         </div>
@@ -129,14 +131,14 @@ fn ReservedRow(editor: BudgetDraft, id: String) -> impl IntoView {
     let set_purpose = move |text: String| editor.edit(|b| change(b, &|r| r.purpose = text.clone()));
     let set_amount = move |v: Option<f64>| editor.edit(|b| change(b, &|r| r.amount = v.unwrap_or(f64::NAN)));
     let remove = move |_| editor.edit(|b| id.with_value(|id| remove_reserved(b, id)));
-    let remove_label = Signal::derive(move || format!("{} entfernen", name.get()));
+    let remove_label = Signal::derive(move || trf!("{} entfernen", "Remove {}", name.get()));
 
     view! {
         <div class="row row--reserved">
-            <TextField label="Bezeichnung" value=name error=error_of(editor, position, "name") on_change=set_name />
-            <TextField label="Reserviert für" value=purpose error=error_of(editor, position, "purpose")
+            <TextField label=tr("Bezeichnung", "Name") value=name error=error_of(editor, position, "name") on_change=set_name />
+            <TextField label=tr("Reserviert für", "Reserved for") value=purpose error=error_of(editor, position, "purpose")
                 on_change=set_purpose />
-            <NumberField label="Betrag / Jahr" unit="CHF" value=amount error=error_of(editor, position, "amount")
+            <NumberField label=tr("Betrag / Jahr", "Amount / year") unit="CHF" value=amount error=error_of(editor, position, "amount")
                 on_change=set_amount />
             <IconButton symbol="✕" label=remove_label on_click=remove />
         </div>
@@ -215,13 +217,13 @@ fn ItemRow(editor: BudgetDraft, category_id: String, id: String) -> impl IntoVie
     let set_amount = move |v: Option<f64>| editor.edit(|b| set_item_amount(b, &ids2, v));
     let move_by = move |by: isize| editor.edit(|b| move_item(b, &ids3.0, &ids3.1, by));
     let remove = move |_| editor.edit(|b| remove_item(b, &ids4.0, &ids4.1));
-    let amount_label = Signal::derive(move || format!("{} Betrag", name.get()));
-    let remove_label = Signal::derive(move || format!("{} entfernen", name.get()));
+    let amount_label = Signal::derive(move || trf!("{} Betrag", "{} amount", name.get()));
+    let remove_label = Signal::derive(move || trf!("{} entfernen", "Remove {}", name.get()));
     let place = Signal::derive(move || (index(), count.get()));
 
     view! {
         <div class="row" data-sortable="">
-            <TextField compact=true label="Position" value=name error=error_of(editor, position, "name") on_change=set_name />
+            <TextField compact=true label=tr("Position", "Item") value=name error=error_of(editor, position, "name") on_change=set_name />
             <NumberField compact=true label=amount_label unit="CHF" value=amount error=error_of(editor, position, "amount")
                 on_change=set_amount />
             <div class="category__actions">
@@ -284,7 +286,11 @@ fn CategoryCard(editor: BudgetDraft, id: String) -> impl IntoView {
 
     let remove = move |_| {
         let items = item_ids.with_untracked(Vec::len);
-        let message = format!("Kategorie «{}» mit {items} Positionen entfernen?", name.get_untracked());
+        let message = trf!(
+            "Kategorie «{}» mit {items} Positionen entfernen?",
+            "Remove the category “{}” with {items} items?",
+            name.get_untracked()
+        );
         if items > 0 && !confirm(&message) {
             return;
         }
@@ -296,22 +302,22 @@ fn CategoryCard(editor: BudgetDraft, id: String) -> impl IntoView {
         let id = id2.clone();
         let set_amount = move |v: Option<f64>| editor.edit(|b| set_category_amount(b, &id, v));
         view! {
-            <NumberField label="Betrag / Monat" unit="CHF" value=amount error=error_of(editor, position, "amount")
+            <NumberField label=tr("Betrag / Monat", "Amount / month") unit="CHF" value=amount error=error_of(editor, position, "amount")
                 on_change=set_amount />
         }
     };
     let move_by = move |by: isize| editor.edit(|b| move_category(b, &id3, by));
-    let remove_label = Signal::derive(move || format!("{} entfernen", name.get()));
+    let remove_label = Signal::derive(move || trf!("{} entfernen", "Remove {}", name.get()));
     let place = Signal::derive(move || (index(), count.get()));
 
     view! {
         <fieldset class="category" data-sortable="" style:border-left-color=move || category_color(index())>
             <div class="category__head">
-                <TextField label="Kategorie" value=name error=error_of(editor, position, "name") on_change=set_name />
+                <TextField label=tr("Kategorie", "Category") value=name error=error_of(editor, position, "name") on_change=set_name />
                 <Show when=has_items fallback=amount_field
                 >
                     <div class="field">
-                        <span class="field__label">"Total / Monat"</span>
+                        <span class="field__label">{tr("Total / Monat", "Total / month")}</span>
                         <span class="category__total">
                             {move || format_chf(total.get().0)}
                             <span class="muted"><span class="category__dot">" · "</span>{move || format_percent(total.get().1)}</span>
@@ -331,7 +337,7 @@ fn CategoryCard(editor: BudgetDraft, id: String) -> impl IntoView {
                 </div>
             </Show>
             <button type="button" class="button button--ghost button--add" on:click=move |_| editor.edit(|b| add_item(b, &id5))>
-                {move || if has_items() { "+ Position" } else { "+ In Positionen aufteilen" }}
+                {move || if has_items() { tr("+ Position", "+ Item") } else { tr("+ In Positionen aufteilen", "+ Split into items") }}
             </button>
         </fieldset>
     }
@@ -347,36 +353,36 @@ pub fn BudgetForm(editor: BudgetDraft) -> impl IntoView {
     view! {
         <section class="card">
             <h2>
-                "Plan pro Monat"
-                <Info about="Plan">
-                    "Alle Beträge gelten pro Monat, ausser bei den reservierten Löhnen. Eine Kategorie hat entweder einen eigenen Betrag oder setzt sich aus Positionen zusammen."
+                {tr("Plan pro Monat", "Plan per month")}
+                <Info about=tr("Plan", "Plan")>
+                    {tr("Alle Beträge gelten pro Monat, ausser bei den reservierten Löhnen. Eine Kategorie hat entweder einen eigenen Betrag oder setzt sich aus Positionen zusammen.", "All amounts are per month, except for the reserved salaries. A category either has its own amount or consists of items.")}
                 </Info>
             </h2>
-            <h3>"Einkommen"</h3>
+            <h3>{tr("Einkommen", "Income")}</h3>
             <div class="rows">
                 <For each=move || income_ids.get() key=|id| id.clone() let:id>
                     <IncomeRow editor id />
                 </For>
-                <button type="button" class="button" on:click=move |_| editor.edit(add_income)>"+ Einkommen hinzufügen"</button>
+                <button type="button" class="button" on:click=move |_| editor.edit(add_income)>{tr("+ Einkommen hinzufügen", "+ Add income")}</button>
             </div>
             <h3>
-                "Reservierte Löhne"
-                <Info about="Reservierte Löhne">
-                    "Zum Beispiel ein 13. Monatslohn, den du für die Steuern zurücklegst. Er zählt nicht zum Monatsbudget und erscheint nur in der Übersicht «Pro Jahr»."
+                {tr("Reservierte Löhne", "Reserved salaries")}
+                <Info about=tr("Reservierte Löhne", "Reserved salaries")>
+                    {tr("Zum Beispiel ein 13. Monatslohn, den du für die Steuern zurücklegst. Er zählt nicht zum Monatsbudget und erscheint nur in der Übersicht «Pro Jahr».", "For example a 13th monthly salary that you set aside for taxes. It does not count towards the monthly budget and only appears in the “Per year” overview.")}
                 </Info>
             </h3>
             <div class="rows">
                 <For each=move || reserved_ids.get() key=|id| id.clone() let:id>
                     <ReservedRow editor id />
                 </For>
-                <button type="button" class="button" on:click=move |_| editor.edit(add_reserved)>"+ Reservierten Lohn hinzufügen"</button>
+                <button type="button" class="button" on:click=move |_| editor.edit(add_reserved)>{tr("+ Reservierten Lohn hinzufügen", "+ Add reserved salary")}</button>
             </div>
-            <h3>"Ausgaben & Sparen"</h3>
+            <h3>{tr("Ausgaben & Sparen", "Spending & saving")}</h3>
             <div class="categories">
                 <For each=move || category_ids.get() key=|id| id.clone() let:id>
                     <CategoryCard editor id />
                 </For>
-                <button type="button" class="button" on:click=move |_| editor.edit(add_category)>"+ Kategorie hinzufügen"</button>
+                <button type="button" class="button" on:click=move |_| editor.edit(add_category)>{tr("+ Kategorie hinzufügen", "+ Add category")}</button>
             </div>
         </section>
     }

@@ -19,5 +19,9 @@ pub fn provide_space_nav(nav: SpaceNav) {
 
 /// A name for a space whose name is not known yet.
 pub fn space_name(label: &str, id: &str) -> String {
-    if label.is_empty() { format!("{} {}", app().words.space, &id[..4.min(id.len())]) } else { label.to_owned() }
+    if label.is_empty() {
+        format!("{} {}", super::start::capitalize(app().words().space), &id[..4.min(id.len())])
+    } else {
+        label.to_owned()
+    }
 }

@@ -109,6 +109,7 @@ pub const SPACE_APP: SpaceApp = SpaceApp {
         a_new_space: "einen neuen Finanzplan",
         a_space: "einem Finanzplan",
     },
+    english: None,
 };
 
 /// A plan is about one person: their username as a name, «anna» as «Anna».

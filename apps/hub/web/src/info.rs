@@ -1,9 +1,10 @@
 //! About the apps (at `#info`): what each one does, how to install them, the
 //! account and the data. The texts are in `hub_core`; each topic opens in a window.
 
-use hub_core::APPS;
-use hub_core::about::{Block, EXPIRY_HEADING, TOPICS, Topic};
+use hub_core::about::{Block, Topic, expiry_heading, topics};
+use hub_core::apps;
 use leptos::prelude::*;
+use spaces_core::lang::tr;
 use spaces_web::browser::now_iso;
 use spaces_web::components::sheet::sheet;
 use spaces_web::device::access_expiry;
@@ -26,14 +27,14 @@ pub fn InfoPage(#[prop(into)] on_back: Callback<()>) -> impl IntoView {
     view! {
         <main class="screen admin info">
             <header class="admin__header">
-                <button type="button" class="button button--ghost" on:click=move |_| on_back.run(())>"← Zurück"</button>
-                <h1>"Über die Apps"</h1>
+                <button type="button" class="button button--ghost" on:click=move |_| on_back.run(())>{tr("← Zurück", "← Back")}</button>
+                <h1>{tr("Über die Apps", "About the apps")}</h1>
             </header>
             <section class="card stack">
-                <h2>"Was es gibt"</h2>
+                <h2>{tr("Was es gibt", "What there is")}</h2>
                 <ul class="info__apps">
-                    {APPS
-                        .iter()
+                    {apps()
+                        .into_iter()
                         .map(|app| view! {
                             <li>
                                 <img src=app.icon alt="" width="44" height="44" />
@@ -46,15 +47,15 @@ pub fn InfoPage(#[prop(into)] on_back: Callback<()>) -> impl IntoView {
                         .collect_view()}
                 </ul>
             </section>
-            {TOPICS.iter().map(topic).collect_view()}
+            {topics().into_iter().map(topic).collect_view()}
             <p class="info__licenses">
-                <a href="./licenses.txt" target="_blank" rel="noopener">"Lizenzen"</a>
+                <a href="./licenses.txt" target="_blank" rel="noopener">{tr("Lizenzen", "Licences")}</a>
             </p>
         </main>
     }
 }
 
-fn topic(topic: &'static Topic) -> impl IntoView {
+fn topic(topic: Topic) -> impl IntoView {
     let today: String = now_iso().chars().take(10).collect();
     let expires = access_expiry(&today).is_some();
     let open = RwSignal::new(false);
@@ -67,13 +68,13 @@ fn topic(topic: &'static Topic) -> impl IntoView {
             {crate::chevron()}
         </button>
         {sheet(open, topic.title, move || {
-            let blocks = topic.blocks.iter().filter(|b| expires || b.heading != EXPIRY_HEADING);
-            view! { <div class="info info__blocks">{blocks.map(block).collect_view()}</div> }
+            let blocks = topic.blocks.iter().filter(|b| expires || b.heading != expiry_heading());
+            view! { <div class="info info__blocks">{blocks.map(block).collect::<Vec<_>>()}</div> }
         })}
     }
 }
 
-fn block(block: &'static Block) -> impl IntoView {
+fn block(block: &Block) -> impl IntoView + use<> {
     view! {
         <section>
             <h3>{block.heading}</h3>

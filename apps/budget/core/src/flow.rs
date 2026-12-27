@@ -2,6 +2,7 @@
 //! With a single income, the income itself is the hub. Unassigned income
 //! flows into «Nicht verteilt»; a deficit enters as «Fehlbetrag».
 
+use spaces_core::lang::tr;
 use std::collections::HashMap;
 
 use crate::budget::Budget;
@@ -64,7 +65,7 @@ pub fn build_flow(budget: &Budget, summary: &BudgetSummary) -> Flow {
             .map(|income| (flow.add_node(&income.name, FlowNodeKind::Income, income.amount, None), income.amount))
             .collect();
         if deficit > 0.0 {
-            sources.push((flow.add_node("Fehlbetrag", FlowNodeKind::Deficit, deficit, None), deficit));
+            sources.push((flow.add_node(tr("Fehlbetrag", "Shortfall"), FlowNodeKind::Deficit, deficit, None), deficit));
         }
         let hub = flow.add_node("Budget", FlowNodeKind::Hub, summary.income + deficit, None);
         for (source, value) in sources {
@@ -89,7 +90,8 @@ pub fn build_flow(budget: &Budget, summary: &BudgetSummary) -> Flow {
     }
 
     if summary.unassigned > 0.0 {
-        let node = flow.add_node("Nicht verteilt", FlowNodeKind::Unassigned, summary.unassigned, None);
+        let node =
+            flow.add_node(tr("Nicht verteilt", "Not allocated"), FlowNodeKind::Unassigned, summary.unassigned, None);
         flow.link(hub, node, summary.unassigned);
     }
 

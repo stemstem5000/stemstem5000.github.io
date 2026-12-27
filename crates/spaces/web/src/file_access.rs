@@ -19,7 +19,7 @@ const JSON_TYPE: &str = "application/json";
 
 fn picker_options(suggested_name: Option<&str>) -> JsValue {
     let mut options = json!({
-        "types": [{ "description": crate::config::app().title, "accept": { JSON_TYPE: [".json"] } }],
+        "types": [{ "description": crate::config::app().title(), "accept": { JSON_TYPE: [".json"] } }],
         "excludeAcceptAllOption": false,
     });
     if let Some(name) = suggested_name {

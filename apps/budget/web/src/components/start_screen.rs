@@ -4,6 +4,8 @@ use budget_core::storage::{InvalidDocument, latest_revision, parse_document};
 use budget_core::{Budget, create_empty_budget, suggested_name};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use wasm_bindgen::JsValue;
 
 use spaces_core::AppMode;
@@ -23,9 +25,9 @@ fn describe_invalid(error: &InvalidDocument) -> String {
         .issues
         .iter()
         .take(3)
-        .map(|i| format!("{}: {}", if i.path.is_empty() { "Datei" } else { &i.path }, i.message))
+        .map(|i| format!("{}: {}", if i.path.is_empty() { tr("Datei", "File") } else { &i.path }, i.message))
         .collect();
-    format!("Die Datei ist ungültig: {}", issues.join("; "))
+    trf!("Die Datei ist ungültig: {}", "The file is invalid: {}", issues.join("; "))
 }
 
 #[component]
@@ -48,7 +50,11 @@ fn OpenFileCard(on_start: Callback<Session>) -> impl IntoView {
             }
             Err(invalid) => error.set(Some(describe_invalid(&invalid))),
         },
-        Err(js) => error.set(Some(format!("Die Datei konnte nicht geöffnet werden: {}", describe_js_error(&js)))),
+        Err(js) => error.set(Some(trf!(
+            "Die Datei konnte nicht geöffnet werden: {}",
+            "The file could not be opened: {}",
+            describe_js_error(&js)
+        ))),
     };
 
     let picker = move |_| spawn_local(async move { handle(pick_file_to_open().await) });
@@ -63,14 +69,14 @@ fn OpenFileCard(on_start: Callback<Session>) -> impl IntoView {
 
     view! {
         <section class="card start-card">
-            <h2>"Budget öffnen"</h2>
-            <p class="muted">"Öffne deine Budget-Datei (JSON) von deinem Gerät. Die Datei verlässt dein Gerät nicht."</p>
+            <h2>{tr("Budget öffnen", "Open budget")}</h2>
+            <p class="muted">{tr("Öffne deine Budget-Datei (JSON) von deinem Gerät. Die Datei verlässt dein Gerät nicht.", "Open your budget file (JSON) from your device. The file does not leave your device.")}</p>
             {if can_overwrite_files() {
-                view! { <button type="button" class="button button--primary" on:click=picker>"Datei wählen …"</button> }.into_any()
+                view! { <button type="button" class="button button--primary" on:click=picker>{tr("Datei wählen …", "Choose file …")}</button> }.into_any()
             } else {
                 view! {
                     <label class="button button--primary file-button">
-                        "Datei wählen …"
+                        {tr("Datei wählen …", "Choose file …")}
                         <input type="file" accept="application/json,.json" class="visually-hidden" on:change=chosen />
                     </label>
                 }
@@ -94,21 +100,21 @@ fn NewBudgetCard(on_create_empty: Callback<(String, Budget)>, on_start_wizard: C
 
     view! {
         <form class="card start-card" on:submit=start_wizard>
-            <h2>"Neues Budget"</h2>
+            <h2>{tr("Neues Budget", "New budget")}</h2>
             <p class="muted">
-                "Der Assistent fragt dein Einkommen und deine Fixkosten ab und schlägt dir eine sinnvolle Aufteilung vor. "
-                "Beim ersten Speichern legst du die Datei an."
+                {tr("Der Assistent fragt dein Einkommen und deine Fixkosten ab und schlägt dir eine sinnvolle Aufteilung vor. ", "The assistant asks about your income and fixed costs and suggests a sensible split. ")}
+                {tr("Beim ersten Speichern legst du die Datei an.", "You create the file when you save for the first time.")}
             </p>
             <label class="field">
-                <span class="field__label">"Name"</span>
-                <input placeholder="z. B. Budget 2027" maxlength="100" prop:value=move || name.get()
+                <span class="field__label">{tr("Name", "Name")}</span>
+                <input placeholder=tr("z. B. Budget 2027", "e.g. Budget 2027") maxlength="100" prop:value=move || name.get()
                     on:input=move |ev| name.set(event_target_value(&ev)) />
             </label>
             <div class="button-row">
-                <button type="submit" class="button button--primary" disabled=move || !has_name()>"Mit Assistent starten"</button>
+                <button type="submit" class="button button--primary" disabled=move || !has_name()>{tr("Mit Assistent starten", "Start with assistant")}</button>
                 <button type="button" class="button button--ghost" disabled=move || !has_name()
                     on:click=move |_| on_create_empty.run((name.get_untracked().trim().to_owned(), create_empty_budget()))>
-                    "Leer anlegen"
+                    {tr("Leer anlegen", "Create empty")}
                 </button>
             </div>
         </form>
@@ -124,7 +130,12 @@ fn ResumeCard(working_copy: WorkingCopy, on_start: Callback<Session>, on_discard
     let session = Session { document, target: None, file_name: file_name.clone(), saved_to_file, draft: Some(draft) };
 
     let discard = move |_| {
-        if unsaved && !confirm(&format!("Ungespeicherte Änderungen an «{name}» verwerfen?")) {
+        if unsaved
+            && !confirm(&trf!(
+                "Ungespeicherte Änderungen an «{name}» verwerfen?",
+                "Discard unsaved changes to “{name}”?"
+            ))
+        {
             return;
         }
         clear_working_copy();
@@ -133,15 +144,15 @@ fn ResumeCard(working_copy: WorkingCopy, on_start: Callback<Session>, on_discard
 
     view! {
         <section class="card start-card start-card--resume">
-            <h2>"Weiterarbeiten"</h2>
+            <h2>{tr("Weiterarbeiten", "Continue working")}</h2>
             <p>
                 <strong>{session.document.name.clone()}</strong>
-                <span class="muted">" · Version " {latest.version} " vom " {format_date_time(&latest.saved_at)}</span>
+                <span class="muted">{tr(" · Version ", " · version ")} {latest.version} {tr(" vom ", " of ")} {format_date_time(&latest.saved_at)}</span>
             </p>
-            {unsaved.then(|| view! { <p class="banner">"Enthält Änderungen, die noch nicht in «" {file_name} "» gespeichert sind."</p> })}
+            {unsaved.then(|| view! { <p class="banner">{tr("Enthält Änderungen, die noch nicht in «", "Contains changes that are not yet saved in “")} {file_name} {tr("» gespeichert sind.", "”.")}</p> })}
             <div class="button-row">
-                <button type="button" class="button button--primary" on:click=move |_| on_start.run(session.clone())>"Fortsetzen"</button>
-                <button type="button" class="button button--ghost" on:click=discard>"Verwerfen"</button>
+                <button type="button" class="button button--primary" on:click=move |_| on_start.run(session.clone())>{tr("Fortsetzen", "Continue")}</button>
+                <button type="button" class="button button--ghost" on:click=discard>{tr("Verwerfen", "Discard")}</button>
             </div>
         </section>
     }
@@ -166,23 +177,23 @@ pub fn StartScreen(
         <main class="app">
             <header class="header">
                 <div class="header__title">
-                    <AppMenu title=Signal::stored("Budget".to_owned()) />
+                    <AppMenu title=Signal::stored(tr("Budget", "Budget").to_owned()) />
                 </div>
                 <AccountCorner />
             </header>
             <SignedOutNote spaces />
             <Show when=online>
-                <h2 class="start-heading">"Online"</h2>
+                <h2 class="start-heading">{tr("Online", "Online")}</h2>
                 <p class="muted start-intro">
-                    "Verschlüsselt gespeichert und auf allen deinen Geräten – für dich allein oder mit anderen geteilt. "
-                    "Ohne den Schlüssel in deinem Konto kann es niemand lesen."
+                    {tr("Verschlüsselt gespeichert und auf allen deinen Geräten – für dich allein oder mit anderen geteilt. ", "Stored encrypted and on all your devices – just for you or shared with others. ")}
+                    {tr("Ohne den Schlüssel in deinem Konto kann es niemand lesen.", "Nobody can read it without the key in your account.")}
                 </p>
                 <div class="start-grid">{online_cards(spaces, starter, on_open_shared)}</div>
             </Show>
             <Show when=move || with_file.get()>
-                <h2 class="start-heading">"Datei auf diesem Gerät"</h2>
+                <h2 class="start-heading">{tr("Datei auf diesem Gerät", "File on this device")}</h2>
                 <p class="muted start-intro">
-                    "Eine JSON-Datei, die du öffnest und speicherst. Sie verlässt dein Gerät nicht; ein Zwischenstand bleibt im Browser."
+                    {tr("Eine JSON-Datei, die du öffnest und speicherst. Sie verlässt dein Gerät nicht; ein Zwischenstand bleibt im Browser.", "A JSON file that you open and save. It does not leave your device; a working copy stays in the browser.")}
                 </p>
                 <div class="start-grid">
                     {move || resumable.get().map(|working_copy| view! {

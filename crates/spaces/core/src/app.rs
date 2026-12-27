@@ -2,6 +2,8 @@
 //! Plain data, so each app's core can define its own and the
 //! home screen can list the spaces of every app.
 
+use crate::lang::{Lang, lang, tr};
+
 /// The GitHub account that runs these apps: it owns the data repository, and the
 /// account of this name in the apps is the admin. The one thing to change in a
 /// copy of this repository (docs/self-hosting.md).
@@ -45,26 +47,56 @@ pub struct SpaceApp {
     /// the data is sensitive. Without an account every app works locally.
     pub local_choice: bool,
     pub words: Words,
+    /// The same in English. Without it the app stays German.
+    pub english: Option<English>,
+}
+
+/// The names of an app in English.
+#[derive(Clone, Copy, Debug)]
+pub struct English {
+    pub title: &'static str,
+    /// The forms are the same as in German: «of the budget», «This budget», «a new budget».
+    pub words: Words,
+}
+
+impl SpaceApp {
+    fn in_english(&self) -> Option<&English> {
+        self.english.as_ref().filter(|_| lang() == Lang::English)
+    }
+
+    /// Its name in the current language.
+    pub fn title(&self) -> &'static str {
+        self.in_english().map_or(self.title, |e| e.title)
+    }
+
+    pub fn words(&self) -> Words {
+        self.in_english().map_or(self.words, |e| e.words)
+    }
 }
 
 /// Where an app is on the site, for the menu that leads from one to another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AppLink {
     pub title: &'static str,
+    pub english: &'static str,
     /// Its path and its [`SpaceApp::data_dir`], without slashes.
     pub dir: &'static str,
 }
 
 /// All apps, in the order of the home screen (a test in `hub-core` compares them).
 pub const ALL_APPS: [AppLink; 5] = [
-    AppLink { title: "Budget", dir: "budget" },
-    AppLink { title: "Finanzen", dir: "finance" },
-    AppLink { title: "Kochen", dir: "meals" },
-    AppLink { title: "Backen", dir: "baking" },
-    AppLink { title: "Einkaufen", dir: "shopping" },
+    AppLink { title: "Budget", english: "Budget", dir: "budget" },
+    AppLink { title: "Finanzen", english: "Finances", dir: "finance" },
+    AppLink { title: "Kochen", english: "Cooking", dir: "meals" },
+    AppLink { title: "Backen", english: "Baking", dir: "baking" },
+    AppLink { title: "Einkaufen", english: "Shopping", dir: "shopping" },
 ];
 
 impl AppLink {
+    pub fn title(&self) -> &'static str {
+        tr(self.title, self.english)
+    }
+
     pub fn href(&self) -> String {
         format!("/{}/", self.dir)
     }

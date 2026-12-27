@@ -47,4 +47,5 @@ pub const SPACE_APP: SpaceApp = SpaceApp {
         a_new_space: "einen neuen Haushalt",
         a_space: "einem Haushalt",
     },
+    english: None,
 };

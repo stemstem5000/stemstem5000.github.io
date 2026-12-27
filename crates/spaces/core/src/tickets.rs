@@ -19,6 +19,8 @@
 //! Who may change or remove what is only decided by the views: like for the
 //! rest of the repository, a token can write any file.
 
+use crate::lang::tr;
+use crate::trf;
 use futures_util::future::join_all;
 use serde::{Deserialize, Serialize};
 
@@ -56,10 +58,10 @@ impl Kind {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Bug => "Fehler",
-            Self::Idea => "Anregung",
-            Self::Feature => "Neue Funktion",
-            Self::App => "Neue App",
+            Self::Bug => tr("Fehler", "Bug"),
+            Self::Idea => tr("Anregung", "Suggestion"),
+            Self::Feature => tr("Neue Funktion", "New feature"),
+            Self::App => tr("Neue App", "New app"),
         }
     }
 }
@@ -78,10 +80,10 @@ impl Status {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Open => "Offen",
-            Self::Planned => "Geplant",
-            Self::Done => "Erledigt",
-            Self::Declined => "Abgelehnt",
+            Self::Open => tr("Offen", "Open"),
+            Self::Planned => tr("Geplant", "Planned"),
+            Self::Done => tr("Erledigt", "Done"),
+            Self::Declined => tr("Abgelehnt", "Declined"),
         }
     }
 
@@ -304,7 +306,7 @@ async fn ticket_key<C: Crypto>(
 // Reading and writing
 
 fn damaged() -> Error {
-    Error::InvalidContent("Das Ticket ist beschädigt.".into())
+    Error::InvalidContent(tr("Das Ticket ist beschädigt.", "The ticket is damaged.").into())
 }
 
 fn parse_file(text: &str) -> Result<TicketFile, Error> {
@@ -372,7 +374,10 @@ pub async fn list_tickets<C: Crypto>(
 fn checked_text(text: &str, max: usize, what: &str) -> Result<String, Error> {
     let text = text.trim();
     if text.chars().count() > max {
-        return Err(Error::Other(format!("{what} darf höchstens {max} Zeichen haben.")));
+        return Err(Error::Other(trf!(
+            "{what} darf höchstens {max} Zeichen haben.",
+            "{what} can have at most {max} characters."
+        )));
     }
     Ok(text.to_owned())
 }
@@ -396,15 +401,15 @@ pub async fn create_ticket<C: Crypto>(
     private_for: Option<&[Recipient]>,
     now: &str,
 ) -> Result<Listed, Error> {
-    let title = checked_text(&new.title, MAX_TITLE, "Der Titel")?;
+    let title = checked_text(&new.title, MAX_TITLE, tr("Der Titel", "The title"))?;
     if title.is_empty() {
-        return Err(Error::Other("Gib dem Ticket einen Titel.".into()));
+        return Err(Error::Other(tr("Gib dem Ticket einen Titel.", "Give the ticket a title.").into()));
     }
     let ticket = Ticket {
         kind: new.kind,
         app: if new.kind == Kind::App { String::new() } else { new.app.clone() },
         title,
-        text: checked_text(&new.text, MAX_TEXT, "Die Beschreibung")?,
+        text: checked_text(&new.text, MAX_TEXT, tr("Die Beschreibung", "The description"))?,
         author: viewer.username.clone(),
         created_at: now.to_owned(),
         status: Status::Open,
@@ -414,7 +419,13 @@ pub async fn create_ticket<C: Crypto>(
     let sealed = match private_for {
         // Never fall back to a readable ticket.
         Some([]) => {
-            return Err(Error::Other("Privat melden geht erst, wenn ein Admin den Hub einmal geöffnet hat.".into()));
+            return Err(Error::Other(
+                tr(
+                    "Privat melden geht erst, wenn ein Admin den Hub einmal geöffnet hat.",
+                    "Private reports only work once an admin has opened the home screen.",
+                )
+                .into(),
+            ));
         }
         Some(recipients) => Some(seal(crypto, &viewer.key, recipients, &id, &ticket).await?),
         None => None,
@@ -442,7 +453,7 @@ pub async fn change_ticket<C: Crypto>(
     let path = ticket_path(id);
     for _ in 0..5 {
         let Some(remote) = store.read(&path).await? else {
-            return Err(Error::Other("Dieses Ticket gibt es nicht mehr.".into()));
+            return Err(Error::Other(tr("Dieses Ticket gibt es nicht mehr.", "This ticket no longer exists.").into()));
         };
         let mut file = parse_file(&remote.text)?;
         let (mut ticket, key) = open_file(crypto, viewer, id, &file).await?;
@@ -472,9 +483,9 @@ pub async fn add_comment<C: Crypto>(
     text: &str,
     now: &str,
 ) -> Result<Listed, Error> {
-    let text = checked_text(text, MAX_TEXT, "Der Kommentar")?;
+    let text = checked_text(text, MAX_TEXT, tr("Der Kommentar", "The comment"))?;
     if text.is_empty() {
-        return Err(Error::Other("Der Kommentar ist leer.".into()));
+        return Err(Error::Other(tr("Der Kommentar ist leer.", "The comment is empty.").into()));
     }
     let comment = Comment { author: viewer.username.clone(), created_at: now.to_owned(), text };
     change_ticket(store, crypto, viewer, id, |t| t.comments.push(comment.clone())).await

@@ -17,6 +17,7 @@
 //! into every login without asking for each passkey. Who reads the keyring
 //! has the account's key already.
 
+use crate::lang::tr;
 use serde::{Deserialize, Serialize};
 
 use crate::Error;
@@ -103,8 +104,8 @@ fn is_name(name: &str) -> bool {
 
 fn removed() -> Error {
     Error::Other(
-        "Dieser Passkey gehört zu keinem Konto. Vielleicht wurde er entfernt, oder er ist ganz neu: Dann versuch es \
-         in ein paar Minuten noch einmal."
+        tr("Dieser Passkey gehört zu keinem Konto. Vielleicht wurde er entfernt, oder er ist ganz neu: Dann versuch es \
+         in ein paar Minuten noch einmal.", "This passkey does not belong to any account. Perhaps it was removed, or it is brand new: then try again in a few minutes.")
             .into(),
     )
 }
@@ -113,7 +114,9 @@ fn removed() -> Error {
 /// enough; the two do not lead to each other).
 pub async fn passkey_keys(crypto: &impl Crypto, secret: &[u8]) -> Result<PasskeyKeys, Error> {
     if secret.len() != 32 {
-        return Err(Error::Other("Der Passkey liefert keinen Schlüssel.".into()));
+        return Err(Error::Other(
+            tr("Der Passkey liefert keinen Schlüssel.", "The passkey does not provide a key.").into(),
+        ));
     }
     let name = crypto.sha256(&[b"spaces-passkey-name:v1:", secret].concat()).await?;
     let raw = crypto.sha256(&[b"spaces-passkey-key:v1:", secret].concat()).await?;
@@ -341,8 +344,11 @@ pub async fn remove_passkey<C: Crypto>(
         let Some(mut account) = load_account(store, crypto, username, key.clone()).await? else { return Ok(None) };
         if !account.has_password() && account.passkeys.iter().all(|p| p.name == name) {
             return Err(Error::Other(
-                "Das ist dein einziger Passkey, und dein Konto hat kein Passwort. Füg zuerst einen anderen hinzu."
-                    .into(),
+                tr(
+                    "Das ist dein einziger Passkey, und dein Konto hat kein Passwort. Füg zuerst einen anderen hinzu.",
+                    "This is your only passkey, and your account has no password. Add another one first.",
+                )
+                .into(),
             ));
         }
         account.passkeys.retain(|p| p.name != name);

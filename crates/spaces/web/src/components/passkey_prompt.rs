@@ -6,6 +6,7 @@
 use leptos::html;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use spaces_core::lang::tr;
 
 use super::settings::{add_passkey_form, save_key_view};
 use crate::account::{Ways, key_to_save, ways};
@@ -70,7 +71,7 @@ fn save_key_dialog(key: String, open: RwSignal<Option<Prompt>>) -> impl IntoView
             on:cancel=move |ev: web_sys::Event| ev.prevent_default()
             // Browsers let a second Escape through.
             on:close=move |_| show(dialog)>
-            <h2 id="save-key-title">"Speichere diesen Schlüssel"</h2>
+            <h2 id="save-key-title">{tr("Speichere diesen Schlüssel", "Save this key")}</h2>
             <div class="login-gate__form">{save_key_view(key, Callback::new(move |()| open.set(None)))}</div>
         </dialog>
     }
@@ -91,16 +92,16 @@ fn add_dialog(open: RwSignal<Option<Prompt>>, known: RwSignal<Option<Ways>>) -> 
     });
     view! {
         <dialog node_ref=dialog class="login-gate admin" aria-labelledby="passkey-prompt-title" on:close=move |_| close()>
-            <h2 id="passkey-prompt-title">"Einfacher anmelden mit Passkey"</h2>
+            <h2 id="passkey-prompt-title">{tr("Einfacher anmelden mit Passkey", "Sign in more easily with a passkey")}</h2>
             <div class="login-gate__form">
                 <p class="muted">
-                    "Leg einen Passkey an: Dann meldest du dich mit Face ID, Fingerabdruck oder PIN an, ohne Benutzername "
-                    "und Passwort. Hast du dich dreimal damit angemeldet, entfernt die App dein Passwort."
+                    {tr("Leg einen Passkey an: Dann meldest du dich mit Face ID, Fingerabdruck oder PIN an, ohne Benutzername ", "Create a passkey: then you sign in with Face ID, fingerprint or PIN, without username ")}
+                    {tr("und Passwort. Hast du dich dreimal damit angemeldet, entfernt die App dein Passwort.", "and password. Once you have signed in with it three times, the app removes your password.")}
                 </p>
                 {add_passkey_form(app(), known, finished)}
                 <div class="button-row">
                     <button type="button" class="button button--ghost" on:click=move |_| close()>
-                        {move || if done.get() { "Schliessen" } else { "Später" }}
+                        {move || if done.get() { tr("Schliessen", "Close") } else { tr("Später", "Later") }}
                     </button>
                 </div>
             </div>

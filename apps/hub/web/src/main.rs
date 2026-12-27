@@ -15,8 +15,9 @@ mod info;
 mod news;
 mod tickets;
 
-use hub_core::APPS;
+use hub_core::apps;
 use leptos::prelude::*;
+use spaces_core::lang::{Lang, lang, tr};
 use spaces_core::links::{SpaceRequest, parse_access, parse_request};
 use spaces_web::SpaceApp;
 use spaces_web::account::{note_app, signed_in_user};
@@ -152,9 +153,9 @@ fn Settings(#[prop(into)] on_back: Callback<()>) -> impl IntoView {
         <SettingsPage apps=SPACE_APPS.to_vec() on_back>
             <Show when=admin>
                 <section class="card stack">
-                    <h2>"Admin"</h2>
-                    <p class="muted">"Konten, die Bereiche aller Apps und Zugangslinks."</p>
-                    <div><a class="button" href="#admin">"Zum Adminbereich"</a></div>
+                    <h2>{tr("Admin", "Admin")}</h2>
+                    <p class="muted">{tr("Konten, die Bereiche aller Apps und Zugangslinks.", "Accounts, the spaces of all apps and access links.")}</p>
+                    <div><a class="button" href="#admin">{tr("Zum Adminbereich", "To the admin area")}</a></div>
                 </section>
             </Show>
         </SettingsPage>
@@ -176,8 +177,8 @@ fn Admin(request: RwSignal<Option<SpaceRequest>>, #[prop(into)] on_back: Callbac
     view! {
         <main class="screen admin">
             <header class="admin__header">
-                <button type="button" class="button button--ghost" on:click=back>"← Zurück"</button>
-                <h1>"Admin"</h1>
+                <button type="button" class="button button--ghost" on:click=back>{tr("← Zurück", "← Back")}</button>
+                <h1>{tr("Admin", "Admin")}</h1>
             </header>
             <AdminGate app=SPACE_APPS[0]>
                 <AdminContent request />
@@ -214,10 +215,10 @@ fn AdminContent(request: RwSignal<Option<SpaceRequest>>) -> impl IntoView {
     let spaces_seen =
         Memo::new(move |seen: Option<&bool>| seen.copied().unwrap_or(false) || tab.get() == AdminTab::Spaces);
     view! {
-        <nav class="button-row" aria-label="Adminbereich">
-            {choice(AdminTab::Accounts, "Konten")}
-            {choice(AdminTab::Spaces, "Bereiche")}
-            {choice(AdminTab::Access, "Zugang geben")}
+        <nav class="button-row" aria-label=tr("Adminbereich", "Admin area")>
+            {choice(AdminTab::Accounts, tr("Konten", "Accounts"))}
+            {choice(AdminTab::Spaces, tr("Bereiche", "Spaces"))}
+            {choice(AdminTab::Access, tr("Zugang geben", "Give access"))}
         </nav>
         <div class="admin__page" hidden=move || tab.get() != AdminTab::Accounts>
             <StorageUsage app=SPACE_APPS[0] shown=accounts />
@@ -233,10 +234,10 @@ fn AdminContent(request: RwSignal<Option<SpaceRequest>>) -> impl IntoView {
         <div class="admin__page" hidden=move || tab.get() != AdminTab::Access>
             {move || request.get().map(|r| view! {
                 <section class="card stack">
-                    <h2>"Anfrage von «" {r.name} "»"</h2>
+                    <h2>{tr("Anfrage von «", "Request from “")} {r.name} {tr("»", "”")}</h2>
                     {(!r.message.is_empty()).then(|| view! { <p class="ticket__text">{r.message}</p> })}
-                    <p class="muted">"Erstelle unten einen Zugangslink und schick ihn der Person zurück."</p>
-                    <div><button type="button" class="button button--ghost" on:click=dismiss>"Anfrage schliessen"</button></div>
+                    <p class="muted">{tr("Erstelle unten einen Zugangslink und schick ihn der Person zurück.", "Create an access link below and send it back to the person.")}</p>
+                    <div><button type="button" class="button button--ghost" on:click=dismiss>{tr("Anfrage schliessen", "Close request")}</button></div>
                 </section>
             })}
             // The link opens the home screen; from there every app signs in with it.
@@ -270,8 +271,8 @@ fn invitations() -> impl IntoView {
     view! {
         {move || accepted.get().map(|(app, name)| view! {
             <p class="banner" role="status">
-                "«" {name} "» ist jetzt in deinem Konto. "
-                <a href=format!("/{}/", app.data_dir)>{app.title} " öffnen"</a>
+                {tr("«", "“")} {name} {tr("» ist jetzt in deinem Konto. ", "” is now in your account. ")}
+                <a href=format!("/{}/", app.data_dir)>{app.title()} {tr(" öffnen", ": open")}</a>
             </p>
         })}
         {waiting_cards(waiting, SPACE_APPS.to_vec(), false, on_accepted)}
@@ -284,9 +285,9 @@ fn Home() -> impl IntoView {
     view! {
         <main class="screen">
             <header class="topbar">
-                {user.is_none().then(|| view! { <p class="topbar__user">"Nicht angemeldet"</p> })}
+                {user.is_none().then(|| view! { <p class="topbar__user">{tr("Nicht angemeldet", "Not signed in")}</p> })}
                 <span class="topbar__actions">
-                    {user.is_none().then(|| view! { <a class="topbar__sign-in" href="#anmelden">"Anmelden"</a> })}
+                    {user.is_none().then(|| view! { <a class="topbar__sign-in" href="#anmelden">{tr("Anmelden", "Sign in")}</a> })}
                     // Also without an account: here an app is set to work locally.
                     <AccountLink />
                 </span>
@@ -294,9 +295,9 @@ fn Home() -> impl IntoView {
             <Show when=move || signed_in_user().is_some()>
                 <div class="admin login-hint"><AccessCard />{invitations()}</div>
             </Show>
-            <nav class="apps" aria-label="Applikationen">
-                {APPS
-                    .iter()
+            <nav class="apps" aria-label=tr("Applikationen", "Apps")>
+                {apps()
+                    .into_iter()
                     .map(|app| {
                         view! {
                             <a class="app" href=app.href>
@@ -308,12 +309,16 @@ fn Home() -> impl IntoView {
                     })
                     .collect_view()}
             </nav>
-            <nav class="more" aria-label="Neuigkeiten, Feedback und Infos">
+            // Until they are translated, too.
+            {(lang() == Lang::English).then(|| view! {
+                <p class="muted apps-note">"Finances, Cooking, Baking and Shopping are still in German. English will follow."</p>
+            })}
+            <nav class="more" aria-label=tr("Neuigkeiten, Feedback und Infos", "News, feedback and information")>
                 <a class="more__item" href=news::HASH>
                     <span class="more__icon">{news::icon()}</span>
                     <span class="more__text">
-                        <strong>"Neuigkeiten"</strong>
-                        <span>"Was in den Apps neu ist"</span>
+                        <strong>{tr("Neuigkeiten", "News")}</strong>
+                        <span>{tr("Was in den Apps neu ist", "What is new in the apps")}</span>
                     </span>
                     {news::unseen_badge()}
                     {chevron()}
@@ -321,16 +326,16 @@ fn Home() -> impl IntoView {
                 <a class="more__item" href=tickets::HASH>
                     <span class="more__icon">{tickets::icon()}</span>
                     <span class="more__text">
-                        <strong>"Feedback geben"</strong>
-                        <span>"Fehler melden, Ideen und Wünsche"</span>
+                        <strong>{tr("Feedback geben", "Give feedback")}</strong>
+                        <span>{tr("Fehler melden, Ideen und Wünsche", "Report bugs, ideas and wishes")}</span>
                     </span>
                     {chevron()}
                 </a>
                 <a class="more__item" href=info::HASH>
                     <span class="more__icon">{info::icon()}</span>
                     <span class="more__text">
-                        <strong>"Über die Apps"</strong>
-                        <span>"Installieren, Daten und Zugang"</span>
+                        <strong>{tr("Über die Apps", "About the apps")}</strong>
+                        <span>{tr("Installieren, Daten und Zugang", "Installing, data and access")}</span>
                     </span>
                     {chevron()}
                 </a>

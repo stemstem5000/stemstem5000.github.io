@@ -6,7 +6,9 @@ use serde_json::json;
 use spaces_core::Error;
 use spaces_core::crypto::Crypto;
 use spaces_core::encoding::{base64_url_to_bytes, bytes_to_base64_url};
+use spaces_core::lang::tr;
 use spaces_core::passkey::PRF_INPUT;
+use spaces_core::trf;
 use wasm_bindgen::{JsCast, JsValue};
 
 use crate::browser::{call, get, js_object, window};
@@ -64,18 +66,32 @@ fn readable(error: &JsValue) -> Error {
     let name = get(error, "name").as_string().unwrap_or_default();
     Error::Other(match name.as_str() {
         // Also when there is no passkey: browsers do not say which it was.
-        "NotAllowedError" | "AbortError" => "Abgebrochen, oder auf diesem Gerät ist kein passender Passkey.".into(),
-        "InvalidStateError" => "Hier gibt es für dein Konto schon einen Passkey.".into(),
-        "NotSupportedError" | "ConstraintError" => "Dieses Gerät kann keinen passenden Passkey anlegen.".into(),
-        _ => format!("Der Passkey hat nicht geklappt: {}", crate::browser::describe_js_error(error)),
+        "NotAllowedError" | "AbortError" => tr(
+            "Abgebrochen, oder auf diesem Gerät ist kein passender Passkey.",
+            "Cancelled, or there is no matching passkey on this device.",
+        )
+        .into(),
+        "InvalidStateError" => {
+            tr("Hier gibt es für dein Konto schon einen Passkey.", "There is already a passkey for your account here.")
+                .into()
+        }
+        "NotSupportedError" | "ConstraintError" => {
+            tr("Dieses Gerät kann keinen passenden Passkey anlegen.", "This device cannot create a suitable passkey.")
+                .into()
+        }
+        _ => trf!(
+            "Der Passkey hat nicht geklappt: {}",
+            "The passkey did not work: {}",
+            crate::browser::describe_js_error(error)
+        ),
     })
 }
 
 fn no_secret() -> Error {
     Error::Other(
-        "Dieser Passkey kann nicht verschlüsseln (die Erweiterung «PRF» fehlt), darum geht die Anmeldung damit nicht. \
+        tr("Dieser Passkey kann nicht verschlüsseln (die Erweiterung «PRF» fehlt), darum geht die Anmeldung damit nicht. \
          Nimm einen anderen Speicherort für Passkeys, z. B. Apple Passwörter oder den Google Passwortmanager, und \
-         lösche diesen dort wieder."
+         lösche diesen dort wieder.", "This passkey cannot encrypt (the extension “PRF” is missing), so it cannot be used to sign in. Use another place for passkeys, e.g. Apple Passwords or Google Password Manager, and delete this one there.")
             .into(),
     )
 }

@@ -2,6 +2,8 @@
 //! automatically, changes from other devices are picked up regularly and
 //! merged if both sides changed something at the same time.
 
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
@@ -63,11 +65,18 @@ pub enum Notice {
 impl Notice {
     pub fn text(self) -> &'static str {
         match self {
-            Notice::Restored => "Änderungen, die noch nicht gesendet waren, sind wieder da und werden gespeichert.",
-            Notice::ChangedElsewhere => {
-                "Auf einem anderen Gerät wurde etwas geändert. Du siehst jetzt den neusten Stand."
-            }
-            Notice::Merged => "Änderungen von einem anderen Gerät wurden mit deinen zusammengeführt.",
+            Notice::Restored => tr(
+                "Änderungen, die noch nicht gesendet waren, sind wieder da und werden gespeichert.",
+                "Changes that had not been sent yet are back and are being saved.",
+            ),
+            Notice::ChangedElsewhere => tr(
+                "Auf einem anderen Gerät wurde etwas geändert. Du siehst jetzt den neusten Stand.",
+                "Something was changed on another device. You now see the latest version.",
+            ),
+            Notice::Merged => tr(
+                "Änderungen von einem anderen Gerät wurden mit deinen zusammengeführt.",
+                "Changes from another device were merged with yours.",
+            ),
         }
     }
 }
@@ -543,11 +552,16 @@ impl<D: Doc> SpaceEditor<D> {
             self.draft.with_untracked(|d| d.check().is_ok() && self.synced.with_untracked(|s| *d != s.document));
         if unsent || self.busy.get_value() {
             let reason = if self.offline.get_untracked() {
-                "Es gibt gerade keine Verbindung.".into()
+                tr("Es gibt gerade keine Verbindung.", "There is no connection at the moment.").into()
             } else {
-                self.error.get_untracked().unwrap_or_else(|| "Versuche es gleich nochmals.".into())
+                self.error
+                    .get_untracked()
+                    .unwrap_or_else(|| tr("Versuche es gleich nochmals.", "Try again in a moment.").into())
             };
-            return Err(Error::Other(format!("Deine letzten Änderungen sind noch nicht gespeichert. {reason}")));
+            return Err(Error::Other(trf!(
+                "Deine letzten Änderungen sind noch nicht gespeichert. {reason}",
+                "Your last changes are not saved yet. {reason}"
+            )));
         }
         self.busy.set_value(true);
         Ok(())
@@ -633,8 +647,8 @@ impl<D: Doc> SpaceEditor<D> {
         }
         let Some(found) = found else {
             return Err(Error::Other(
-                "Jemand, der dabei ist, hat den Schlüssel erneuert, und du hast den neuen nicht bekommen. Lade die \
-                 Seite neu für mehr dazu."
+                tr("Jemand, der dabei ist, hat den Schlüssel erneuert, und du hast den neuen nicht bekommen. Lade die \
+                 Seite neu für mehr dazu.", "A member has renewed the key, and you did not receive the new one. Reload the page to find out more.")
                     .into(),
             ));
         };

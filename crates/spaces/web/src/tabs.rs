@@ -27,28 +27,32 @@ use crate::lens::{Area, Lens, area_of};
 /// The drawing of a main tab, by its name: the same name means the same in every app.
 fn tab_icon(label: &str) -> &'static str {
     match label {
-        "Übersicht" => {
+        "Übersicht" | "Overview" => {
             r#"<rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/>"#
         }
-        "Projektion" => r#"<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>"#,
+        "Projektion" | "Projection" => r#"<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>"#,
         "Plan" => {
             r#"<rect x="5" y="4.5" width="14" height="16.5" rx="2.5"/><path d="M9 4.5a1.5 1.5 0 0 1 1.5-1.5h3a1.5 1.5 0 0 1 1.5 1.5V6H9z"/><path d="M9 11h6M9 15.5h4"/>"#
         }
-        "Rendite" => {
+        "Rendite" | "Return" => {
             r#"<path d="M18 6L6 18"/><circle cx="7.5" cy="7.5" r="2.7"/><circle cx="16.5" cy="16.5" r="2.7"/>"#
         }
-        "Versionen" => {
+        "Versionen" | "Versions" => {
             r#"<path d="M4 5v4.5h4.5"/><path d="M4.4 9.5A8.2 8.2 0 1 1 3.8 13"/><path d="M12 8v4.5l3 1.8"/>"#
         }
-        "Gerichte" => r#"<path d="M5 3v5a3 3 0 0 0 6 0V3M8 3v18"/><path d="M18 21V3c-2.6 1.6-3.7 5.2-3.7 10H18"/>"#,
-        "Rezepte" => {
+        "Gerichte" | "Dishes" => {
+            r#"<path d="M5 3v5a3 3 0 0 0 6 0V3M8 3v18"/><path d="M18 21V3c-2.6 1.6-3.7 5.2-3.7 10H18"/>"#
+        }
+        "Rezepte" | "Recipes" => {
             r#"<path d="M12 6.2C10 4.7 7 4.2 3.5 4.2v14c3.5 0 6.5 .5 8.5 2 2-1.5 5-2 8.5-2v-14c-3.5 0-6.5 .5-8.5 2z"/><path d="M12 6.2v14"/>"#
         }
-        "Vorgaben" => {
+        "Vorgaben" | "Preferences" => {
             r#"<path d="M4 7.5h8.5M17.5 7.5H20M4 16.5h2.5M11.5 16.5H20"/><circle cx="15" cy="7.5" r="2.5"/><circle cx="9" cy="16.5" r="2.5"/>"#
         }
-        "Liste" => r#"<path d="M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17M12 6.5h8M12 12.5h8M12 18.5h8"/>"#,
-        "Läden" => {
+        "Liste" | "List" => {
+            r#"<path d="M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17M12 6.5h8M12 12.5h8M12 18.5h8"/>"#
+        }
+        "Läden" | "Shops" => {
             r#"<path d="M5 11.5V20h14v-8.5"/><path d="M3.5 9.5L5.5 4h13l2 5.5a2.8 2.8 0 0 1-5.67 0 2.83 2.83 0 0 1-5.66 0 2.8 2.8 0 0 1-5.67 0z"/><path d="M10 20v-4.5h4V20"/>"#
         }
         _ => "",

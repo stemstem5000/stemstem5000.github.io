@@ -2,6 +2,8 @@
 //! it, repairs it or opens it. Spaces are created by their people (see
 //! `start::create_card`).
 
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use std::marker::PhantomData;
 use std::rc::Rc;
 
@@ -52,19 +54,26 @@ enum Damage {
 
 impl Damage {
     fn text(self) -> String {
-        let of = app().words.of_space;
+        let of = app().words().of_space;
         match self {
-            Damage::Deleted => format!("Die Datei {of} wurde aus dem Repository gelöscht."),
-            Damage::Invalid => format!("Die Datei {of} im Repository ist beschädigt."),
-            Damage::Foreign => format!(
+            Damage::Deleted => trf!(
+                "Die Datei {of} wurde aus dem Repository gelöscht.",
+                "The file {of} was deleted from the repository."
+            ),
+            Damage::Invalid => {
+                trf!("Die Datei {of} im Repository ist beschädigt.", "The file {of} in the repository is damaged.")
+            }
+            Damage::Foreign => trf!(
                 "Die Datei {of} lässt sich mit deinem Schlüssel nicht mehr öffnen. Entweder hat jemand, der dabei ist, \
-                 den Schlüssel erneuert – dann brauchst du eine neue Einladung –, oder die Datei wurde ersetzt."
+                 den Schlüssel erneuert – dann brauchst du eine neue Einladung –, oder die Datei wurde ersetzt.",
+                "The file {of} can no longer be opened with your key. Either a member has renewed the key – then you need a new invitation – or the file was replaced."
             ),
-            Damage::Rollback => format!(
-                "Im Repository liegt eine ältere Version {of} als die, die dieses Gerät schon kannte – jemand hat sie zurückgesetzt."
+            Damage::Rollback => trf!(
+                "Im Repository liegt eine ältere Version {of} als die, die dieses Gerät schon kannte – jemand hat sie zurückgesetzt.",
+                "The repository holds an older version {of} than the one this device already knew – someone has reset it."
             ),
-            Damage::DeletedOnPurpose => format!("{} wurde gelöscht.", app().words.this_space),
-            Damage::Rekeyed => format!("{} hat einen neuen Schlüssel.", app().words.this_space),
+            Damage::DeletedOnPurpose => trf!("{} wurde gelöscht.", "{} was deleted.", app().words().this_space),
+            Damage::Rekeyed => trf!("{} hat einen neuen Schlüssel.", "{} has a new key.", app().words().this_space),
         }
     }
 }
@@ -187,7 +196,11 @@ async fn resolve<D: Doc>(store: &Rc<Store>, known: &KnownSpace, unlock: bool) ->
             return Ok(Phase::Damaged { entry, damage: Damage::Deleted, sha: None });
         }
         return Ok(Phase::Error {
-            message: format!("{} gibt es nicht (mehr). Bitte darum, neu eingeladen zu werden.", app().words.this_space),
+            message: trf!(
+                "{} gibt es nicht (mehr). Bitte darum, neu eingeladen zu werden.",
+                "{} does not exist (any more). Ask to be invited again.",
+                app().words().this_space
+            ),
             access_problem: true,
         });
     };
@@ -269,8 +282,9 @@ pub async fn read_document<D: Doc>(known: &KnownSpace) -> Result<D, Error> {
         Phase::Ready(opened) => opened,
         Phase::Error { message, .. } => return Err(Error::Other(message)),
         _ => {
-            return Err(Error::Other(format!(
-                "«{name}» lässt sich nicht kopieren. Öffne es zuerst: Dort steht, was fehlt."
+            return Err(Error::Other(trf!(
+                "«{name}» lässt sich nicht kopieren. Öffne es zuerst: Dort steht, was fehlt.",
+                "“{name}” cannot be copied. Open it first: it will tell you what is missing."
             )));
         }
     };
@@ -280,7 +294,12 @@ pub async fn read_document<D: Doc>(known: &KnownSpace) -> Result<D, Error> {
     {
         document = reapply(&*store, &WebCrypto, &opened.space, &base, pending, &opened.synced).await?.document;
     }
-    document.check().map_err(|_| Error::Other(format!("In «{name}» sind Eingaben ungültig. Korrigiere sie zuerst.")))
+    document.check().map_err(|_| {
+        Error::Other(trf!(
+            "In «{name}» sind Eingaben ungültig. Korrigiere sie zuerst.",
+            "There is invalid input in “{name}”. Correct it first."
+        ))
+    })
 }
 
 /// Keeps the key on this device and, with its raw bytes, in the account.
@@ -332,8 +351,8 @@ fn needs_invite_card<D: Doc>(
     sha: String,
     on_retry: impl Fn() + Copy + Send + Sync + 'static,
 ) -> impl IntoView {
-    let words = app().words;
-    let title = format!("{} öffnen", space_name(&entry.label, &entry.id));
+    let words = app().words();
+    let title = trf!("{} öffnen", "Open {}", space_name(&entry.label, &entry.id));
     let data = StoredValue::new((entry, sha));
     let repair = move |_| {
         let (entry, sha) = data.get_value();
@@ -344,12 +363,12 @@ fn needs_invite_card<D: Doc>(
         <section class="card start-card stack">
             <h2>{title}</h2>
             <p class="muted">
-                {words.this_space} " hat keine Passphrase, und dein Konto hat den Schlüssel nicht."
+                {words.this_space} {tr(" hat keine Passphrase, und dein Konto hat den Schlüssel nicht.", " has no passphrase, and your account does not have the key.")}
             </p>
             {ask_for_invitation()}
             <p class="muted">
-                "Sollte es eigentlich gehen? Dann wurde die Datei vielleicht ersetzt. "
-                <button type="button" class="link-button" on:click=repair>"Aus dem Verlauf wiederherstellen"</button>
+                {tr("Sollte es eigentlich gehen? Dann wurde die Datei vielleicht ersetzt. ", "Should it actually work? Then the file may have been replaced. ")}
+                <button type="button" class="link-button" on:click=repair>{tr("Aus dem Verlauf wiederherstellen", "Restore from the history")}</button>
             </p>
         </section>
     }
@@ -369,7 +388,7 @@ fn unlock_form<D: Doc>(
     let passphrase = RwSignal::new(String::new());
     let busy = RwSignal::new(false);
     let error = RwSignal::new(None::<String>);
-    let title = format!("{} entsperren", space_name(&entry.label, &entry.id));
+    let title = trf!("{} entsperren", "Unlock {}", space_name(&entry.label, &entry.id));
     let data = StoredValue::new((entry, file, sha));
 
     let submit = move |ev: leptos::ev::SubmitEvent| {
@@ -411,7 +430,7 @@ fn unlock_form<D: Doc>(
             match result {
                 Err(Error::Decryption) => {
                     failed.try_set(true);
-                    error.try_set(Some("Die Passphrase stimmt nicht.".into()));
+                    error.try_set(Some(tr("Die Passphrase stimmt nicht.", "Wrong passphrase.").into()));
                 }
                 Err(e) => {
                     error.try_set(Some(e.to_string()));
@@ -431,22 +450,22 @@ fn unlock_form<D: Doc>(
         <form class="card start-card" on:submit=submit>
             <h2>{title}</h2>
             <p class="muted">
-                "Gib die Passphrase " {app().words.of_space} " einmal ein, oder lass dich von jemandem, der dabei ist, "
-                "neu einladen. Danach liegt der Schlüssel in deinem Konto, und alle deine Geräte öffnen es ohne Passphrase."
+                {tr("Gib die Passphrase ", "Enter the passphrase ")} {app().words().of_space} {tr(" einmal ein, oder lass dich von jemandem, der dabei ist, ", " once, or ask a member to ")}
+                {tr("neu einladen. Danach liegt der Schlüssel in deinem Konto, und alle deine Geräte öffnen es ohne Passphrase.", "invite you again. After that the key is in your account, and all your devices open it without a passphrase.")}
             </p>
             <label class="field">
-                <span class="field__label">"Passphrase"</span>
+                <span class="field__label">{tr("Passphrase", "Passphrase")}</span>
                 <input type="password" autocomplete="current-password" autofocus
                     prop:value=move || passphrase.get() on:input=move |ev| passphrase.set(event_target_value(&ev)) />
             </label>
             <button type="submit" class="button button--primary" disabled=move || busy.get() || passphrase.with(String::is_empty)>
-                {move || if busy.get() { "Prüfe …" } else { "Entsperren" }}
+                {move || if busy.get() { tr("Prüfe …", "Checking …") } else { tr("Entsperren", "Unlock") }}
             </button>
             {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
             <Show when=move || failed.get()>
                 <p class="muted">
-                    "Sicher, dass die Passphrase stimmt? Dann wurde die Datei vielleicht ersetzt. "
-                    <button type="button" class="link-button" on:click=repair>"Aus dem Verlauf wiederherstellen"</button>
+                    {tr("Sicher, dass die Passphrase stimmt? Dann wurde die Datei vielleicht ersetzt. ", "Sure that the passphrase is correct? Then the file may have been replaced. ")}
+                    <button type="button" class="link-button" on:click=repair>{tr("Aus dem Verlauf wiederherstellen", "Restore from the history")}</button>
                 </p>
             </Show>
         </form>
@@ -485,9 +504,9 @@ fn setup_form<D: Doc>(
     let option = RwSignal::new(true);
     let busy = RwSignal::new(false);
     let error = RwSignal::new(None::<String>);
-    let title = format!("{} einrichten", space_name(&entry.label, &entry.id));
+    let title = trf!("{} einrichten", "Set up {}", space_name(&entry.label, &entry.id));
     let entry = StoredValue::new(entry);
-    let words = app().words;
+    let words = app().words();
 
     let submit = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
@@ -526,9 +545,9 @@ fn setup_form<D: Doc>(
         <form class="card start-card setup" on:submit=submit>
             <h2>{title}</h2>
             <p class="muted">
-                "Die App erzeugt einen neuen Schlüssel und verschlüsselt " {words.content} " damit vor dem Speichern. "
-                "Er liegt in deinem Konto; niemand sonst kann die Daten lesen, auch nicht der Admin. "
-                "Andere lädst du danach in den Einstellungen ein."
+                {tr("Die App erzeugt einen neuen Schlüssel und verschlüsselt ", "The app creates a new key and encrypts ")} {words.content} {tr(" damit vor dem Speichern. ", " with it before saving. ")}
+                {tr("Er liegt in deinem Konto; niemand sonst kann die Daten lesen, auch nicht der Admin. ", "The key is in your account; nobody else can read the data, not even the admin. ")}
+                {tr("Andere lädst du danach in den Einstellungen ein.", "You can invite others in the settings afterwards.")}
             </p>
             {starter.option.map(|label| view! {
                 <label class="checkbox">
@@ -537,7 +556,7 @@ fn setup_form<D: Doc>(
                 </label>
             })}
             <button type="submit" class="button button--primary" disabled=move || busy.get()>
-                {move || if busy.get() { "Richte ein …".to_owned() } else { format!("{} einrichten", words.space) }}
+                {move || if busy.get() { tr("Richte ein …", "Setting up …").to_owned() } else { trf!("{} einrichten", "Set up {}", words.space) }}
             </button>
             {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
         </form>
@@ -560,9 +579,9 @@ fn repair_form<D: Doc>(
     let busy = RwSignal::new(false);
     let error = RwSignal::new(None::<String>);
     let nothing_found = RwSignal::new(false);
-    let title = format!("{}: Daten wiederherstellen", space_name(&entry.label, &entry.id));
+    let title = trf!("{}: Daten wiederherstellen", "{}: restore data", space_name(&entry.label, &entry.id));
     let data = StoredValue::new((entry, sha));
-    let words = app().words;
+    let words = app().words();
     {
         let id = data.with_value(|(e, _)| e.id.clone());
         spawn_local(async move {
@@ -632,22 +651,22 @@ fn repair_form<D: Doc>(
             {if damage == Damage::DeletedOnPurpose {
                 view! {
                     <p class="muted">
-                        "Jede gespeicherte Version ist im Verlauf erhalten: Die App holt die letzte vor dem Löschen zurück, "
-                        "für alle, die dabei waren."
+                        {tr("Jede gespeicherte Version ist im Verlauf erhalten: Die App holt die letzte vor dem Löschen zurück, ", "Every saved version is kept in the history: the app brings back the last one before it was deleted, ")}
+                        {tr("für alle, die dabei waren.", "for everyone who was a member.")}
                     </p>
                 }.into_any()
             } else {
                 view! {
                     <p class="muted">
-                        "Jemand mit Zugang zum Daten-Repository hat das getan – lesen konnte er die Daten nicht. Jede gespeicherte "
-                        "Version ist im Verlauf erhalten: Die App sucht die neuste, die sich mit eurem Schlüssel öffnen lässt, und "
-                        "macht sie wieder zur aktuellen. Sag dem Admin Bescheid."
+                        {tr("Jemand mit Zugang zum Daten-Repository hat das getan – lesen konnte er die Daten nicht. Jede gespeicherte ", "Someone with access to the data repository did this – they could not read the data. Every saved ")}
+                        {tr("Version ist im Verlauf erhalten: Die App sucht die neuste, die sich mit eurem Schlüssel öffnen lässt, und ", "version is kept in the history: the app looks for the newest one that your key opens and ")}
+                        {tr("macht sie wieder zur aktuellen. Sag dem Admin Bescheid.", "makes it the current one again. Tell the admin.")}
                     </p>
                 }.into_any()
             }}
             <Show when=needs_passphrase>
                 <label class="field">
-                    <span class="field__label">"Passphrase " {words.of_space}</span>
+                    <span class="field__label">{tr("Passphrase ", "Passphrase ")} {words.of_space}</span>
                     <input type="password" autocomplete="current-password" autofocus
                         prop:value=move || passphrase.get() on:input=move |ev| passphrase.set(event_target_value(&ev)) />
                 </label>
@@ -656,34 +675,34 @@ fn repair_form<D: Doc>(
                 <button type="submit" class="button button--primary"
                     disabled=move || busy.get() || !loaded() || (needs_passphrase() && passphrase.with(String::is_empty))>
                     {move || if busy.get() {
-                        "Suche im Verlauf …"
+                        tr("Suche im Verlauf …", "Searching the history …")
                     } else if damage == Damage::DeletedOnPurpose {
-                        "Wiederherstellen"
+                        tr("Wiederherstellen", "Restore")
                     } else {
-                        "Neuste gültige Version wiederherstellen"
+                        tr("Neuste gültige Version wiederherstellen", "Restore the newest valid version")
                     }}
                 </button>
                 {(damage == Damage::Foreign).then(|| view! {
                     <button type="button" class="button button--ghost" on:click=move |_| on_unlock_instead()>
-                        "Mit Einladung oder Passphrase öffnen"
+                        {tr("Mit Einladung oder Passphrase öffnen", "Open with an invitation or passphrase")}
                     </button>
                 })}
             </div>
             {matches!(damage, Damage::Deleted | Damage::DeletedOnPurpose).then(|| view! {
                 <p class="muted">
-                    "Absichtlich gelöscht? Dann entferne den Eintrag von diesem Gerät. "
-                    <button type="button" class="link-button" on:click=move |_| on_leave.run(())>"Von diesem Gerät entfernen"</button>
+                    {tr("Absichtlich gelöscht? Dann entferne den Eintrag von diesem Gerät. ", "Deleted on purpose? Then remove the entry from this device. ")}
+                    <button type="button" class="link-button" on:click=move |_| on_leave.run(())>{tr("Von diesem Gerät entfernen", "Remove from this device")}</button>
                 </p>
             })}
             <Show when=move || nothing_found.get()>
                 <div class="banner banner--error" role="alert">
                     <p>
-                        "Im Verlauf ist keine Version, die sich "
-                        {move || if needs_passphrase() { "mit dieser Passphrase" } else { "mit dem Schlüssel dieses Geräts" }}
-                        " öffnen lässt."
+                        {tr("Im Verlauf ist keine Version, die sich ", "The history has no version that can be opened ")}
+                        {move || if needs_passphrase() { tr("mit dieser Passphrase", "with this passphrase") } else { tr("mit dem Schlüssel dieses Geräts", "with the key of this device") }}
+                        {tr(" öffnen lässt.", ".")}
                     </p>
                     {(damage == Damage::Deleted).then(|| view! {
-                        <button type="button" class="button" on:click=setup_instead>{format!("{} neu einrichten", words.space)}</button>
+                        <button type="button" class="button" on:click=setup_instead>{trf!("{} neu einrichten", "Set up {} again", words.space)}</button>
                     })}
                 </div>
             </Show>
@@ -702,16 +721,17 @@ fn rekeyed_card<D: Doc>(
     on_retry: impl Fn() + Copy + Send + Sync + 'static,
     on_leave: Callback<()>,
 ) -> impl IntoView {
-    let words = app().words;
-    let title = format!("{}: neuer Schlüssel", space_name(&entry.label, &entry.id));
+    let words = app().words();
+    let title = trf!("{}: neuer Schlüssel", "{}: new key", space_name(&entry.label, &entry.id));
     let data = StoredValue::new((entry, sha));
     let repair = move |_| {
         let (entry, sha) = data.get_value();
         gate.phase.set(Phase::Damaged { entry, damage: Damage::Foreign, sha });
     };
     let leave = move |_| {
-        if crate::browser::confirm(&format!(
+        if crate::browser::confirm(&trf!(
             "{} aus deinem Konto entfernen? Mit einer neuen Einladung kommst du wieder hinein.",
+            "Remove {} from your account? You can come back with a new invitation.",
             words.this_space
         )) {
             on_leave.run(());
@@ -722,16 +742,16 @@ fn rekeyed_card<D: Doc>(
         <section class="card start-card stack">
             <h2>{title}</h2>
             <p class="muted">
-                "Jemand, der dabei ist, hat den Schlüssel " {words.of_space} " erneuert. Dein bisheriger öffnet "
-                {words.content} " nicht mehr. Wartet oben kein neuer auf dich, bist du vielleicht nicht mehr dabei."
+                {tr("Jemand, der dabei ist, hat den Schlüssel ", "A member has renewed the key ")} {words.of_space} {tr(" erneuert. Dein bisheriger öffnet ", ". Your previous one no longer opens ")}
+                {words.content} {tr(" nicht mehr. Wartet oben kein neuer auf dich, bist du vielleicht nicht mehr dabei.", ". If no new one is waiting for you above, you may no longer be a member.")}
             </p>
             {ask_for_invitation()}
             <div class="button-row">
-                <button type="button" class="button button--ghost" on:click=leave>"Aus meinem Konto entfernen"</button>
+                <button type="button" class="button button--ghost" on:click=leave>{tr("Aus meinem Konto entfernen", "Remove from my account")}</button>
             </div>
             <p class="muted">
-                "Hat das niemand von euch getan? Dann wurde die Datei ersetzt. "
-                <button type="button" class="link-button" on:click=repair>"Aus dem Verlauf wiederherstellen"</button>
+                {tr("Hat das niemand von euch getan? Dann wurde die Datei ersetzt. ", "Did none of you do this? Then the file was replaced. ")}
+                <button type="button" class="link-button" on:click=repair>{tr("Aus dem Verlauf wiederherstellen", "Restore from the history")}</button>
             </p>
         </section>
     }
@@ -739,8 +759,8 @@ fn rekeyed_card<D: Doc>(
 
 /// A space one of its people deleted: remove it from this device, or bring it back.
 fn gone_card<D: Doc>(gate: Gate<D>, entry: SpaceEntry, sha: Option<String>, on_leave: Callback<()>) -> impl IntoView {
-    let words = app().words;
-    let title = format!("«{}» wurde gelöscht", space_name(&entry.label, &entry.id));
+    let words = app().words();
+    let title = trf!("«{}» wurde gelöscht", "“{}” was deleted", space_name(&entry.label, &entry.id));
     let data = StoredValue::new((entry, sha));
     let undo = move |_| {
         let (entry, sha) = data.get_value();
@@ -750,14 +770,14 @@ fn gone_card<D: Doc>(gate: Gate<D>, entry: SpaceEntry, sha: Option<String>, on_l
         <section class="card start-card stack">
             <h2>{title}</h2>
             <p class="muted">
-                "Jemand, der dabei war, hat " {words.content} " für alle gelöscht. Entferne den Eintrag von diesem Gerät. "
-                "War das ein Versehen, lässt sich die letzte Version zurückholen."
+                {tr("Jemand, der dabei war, hat ", "Someone who was a member has deleted ")} {words.content} {tr(" für alle gelöscht. Entferne den Eintrag von diesem Gerät. ", " for everyone. Remove the entry from this device. ")}
+                {tr("War das ein Versehen, lässt sich die letzte Version zurückholen.", "If that was a mistake, the last version can be brought back.")}
             </p>
             <div class="button-row">
                 <button type="button" class="button button--primary" on:click=move |_| on_leave.run(())>
-                    "Von diesem Gerät entfernen"
+                    {tr("Von diesem Gerät entfernen", "Remove from this device")}
                 </button>
-                <button type="button" class="button button--ghost" on:click=undo>"Wiederherstellen …"</button>
+                <button type="button" class="button button--ghost" on:click=undo>{tr("Wiederherstellen …", "Restore …")}</button>
             </div>
         </section>
     }
@@ -806,9 +826,9 @@ pub fn space_gate<D: Doc, V: IntoView + 'static>(
             let phase = resolve::<D>(&store, &known, unlock).await.unwrap_or_else(|error| Phase::Error {
                 access_problem: matches!(error, Error::Access),
                 message: if error == Error::Offline {
-                    format!(
-                        "Keine Verbindung. {} ist auf diesem Gerät noch nicht für unterwegs gesichert: Öffne ihn einmal mit Verbindung, dann geht es auch ohne.",
-                        app().words.this_space
+                    trf!(
+                        "Keine Verbindung. {} ist auf diesem Gerät noch nicht für unterwegs gesichert: Öffne ihn einmal mit Verbindung, dann geht es auch ohne.", "No connection. {} is not stored on this device for use on the go yet: open it once with a connection, then it also works without.",
+                        app().words().this_space
                     )
                 } else {
                     error.to_string()
@@ -845,16 +865,16 @@ pub fn space_gate<D: Doc, V: IntoView + 'static>(
     let content = move || {
         match gate.phase.get() {
         // Shown only if it takes a while, so a short wait does not flash.
-        Phase::Loading => view! { <p class="muted loading-note">"Lade …"</p> }.into_any(),
+        Phase::Loading => view! { <p class="muted loading-note">{tr("Lade …", "Loading …")}</p> }.into_any(),
         Phase::Error { message, access_problem } => view! {
             <section class="card start-card">
-                <h2>"Das hat nicht geklappt"</h2>
+                <h2>{tr("Das hat nicht geklappt", "That did not work")}</h2>
                 <p class="banner banner--error" role="alert">{message}</p>
                 {access_problem.then(|| super::access::renew_form(true))}
                 <div class="button-row">
-                    <button type="button" class="button button--primary" on:click=move |_| check()>"Erneut versuchen"</button>
+                    <button type="button" class="button button--primary" on:click=move |_| check()>{tr("Erneut versuchen", "Try again")}</button>
                     <button type="button" class="button button--ghost" on:click=move |_| on_leave.run(())>
-                        {if access_problem { "Von diesem Gerät entfernen" } else { "Zurück" }}
+                        {if access_problem { tr("Von diesem Gerät entfernen", "Remove from this device") } else { tr("Zurück", "Back") }}
                     </button>
                 </div>
             </section>

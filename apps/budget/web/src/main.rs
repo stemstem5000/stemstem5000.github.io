@@ -14,6 +14,7 @@ mod working_copy;
 use budget_core::storage::{create_document, file_name_for};
 use budget_core::{Budget, create_empty_budget};
 use leptos::prelude::*;
+use spaces_core::lang::tr;
 use spaces_web::components::account_pages::AppShell;
 use spaces_web::components::app_menu::AppMenu;
 use spaces_web::components::gate::Starter;
@@ -101,7 +102,8 @@ fn App() -> impl IntoView {
     provide_space_nav(SpaceNav { list: spaces.list.into(), select: Callback::new(open_shared) });
 
     let start = move || {
-        let create_empty = move |(name, budget): (String, Budget)| open(new_session(&name, budget, "Neues Budget"));
+        let create_empty =
+            move |(name, budget): (String, Budget)| open(new_session(&name, budget, tr("Neues Budget", "New budget")));
         view! {
             <StartScreen
                 working_copy=working_copy::load_working_copy()
@@ -115,7 +117,9 @@ fn App() -> impl IntoView {
         .into_any()
     };
     let wizard = move |name: String| {
-        let finish = move |(name, budget): (String, Budget)| open(new_session(&name, budget, "Erstellt mit Assistent"));
+        let finish = move |(name, budget): (String, Budget)| {
+            open(new_session(&name, budget, tr("Erstellt mit Assistent", "Created with the assistant")))
+        };
         view! { <BudgetWizard initial_name=name on_cancel=move |_| to_start() on_finish=finish /> }
     };
     let header = move || {

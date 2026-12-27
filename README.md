@@ -16,8 +16,9 @@ WebAssembly. You can use them alone or with others: shared data is end-to-end en
 **With an account** the data is stored online, encrypted, on all your devices, and can be shared. On the website above, accounts need
 a personal access link from its operator. You can also [run your own copy](#run-your-own-copy).
 
-The apps themselves are in German (Swiss spelling); code and documentation are in English. The documentation quotes labels of the
-apps in German, as they appear on the screen.
+The home screen, the account pages and Budget are in German (Swiss spelling) and English, chosen under «Konto» / “Account”; Finances,
+Cooking, Baking and Shopping are still in German only. Dates, numbers and amounts are written the Swiss way in both languages. Code and
+documentation are in English; the documentation quotes labels of the apps in German.
 
 ## How it works
 

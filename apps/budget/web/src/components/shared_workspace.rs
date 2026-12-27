@@ -5,6 +5,8 @@
 use budget_core::Budget;
 use budget_core::storage::{create_document, file_name_for, latest_revision, parse_document, serialize_document};
 use leptos::prelude::*;
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use spaces_web::tabs::{slide_marker, tab_face};
 
 use super::wizard::BudgetWizard;
@@ -26,11 +28,14 @@ enum Tab {
     Inputs,
 }
 
-const TABS: [(Tab, &str); 2] = [(Tab::Overview, "Übersicht"), (Tab::Inputs, "Plan")];
+fn tabs() -> [(Tab, &'static str); 2] {
+    [(Tab::Overview, tr("Übersicht", "Overview")), (Tab::Inputs, tr("Plan", "Plan"))]
+}
 
 /// The current state as a budget file, like the ones the local mode opens and saves.
 fn download_copy(name: String, budget: Budget) {
-    let document = create_document(&name, budget, "Kopie aus gemeinsamem Budget", &now_iso());
+    let document =
+        create_document(&name, budget, tr("Kopie aus gemeinsamem Budget", "Copy of a shared budget"), &now_iso());
     spawn_local(async move {
         let _ = deliver_file(&file_name_for(&document), &serialize_document(&document)).await;
     });
@@ -48,15 +53,20 @@ fn take_over_file(editor: SpaceEditor<Budget>, error: RwSignal<Option<String>>) 
             let content = match read_chosen_file(file).await {
                 Ok(opened) => opened.content,
                 Err(js) => {
-                    error.set(Some(format!("Die Datei konnte nicht gelesen werden: {}", describe_js_error(&js))));
+                    error.set(Some(trf!(
+                        "Die Datei konnte nicht gelesen werden: {}",
+                        "The file could not be read: {}",
+                        describe_js_error(&js)
+                    )));
                     return;
                 }
             };
             match parse_document(&content) {
                 Ok(document) => {
-                    let question = format!(
+                    let question = trf!(
                         "«{}» übernehmen? Es ersetzt den aktuellen Stand von «{name}» für alle. \
                          Willst du den bisherigen behalten, lade zuerst eine Kopie herunter.",
+                        "Take over “{}”? It replaces the current state of “{name}” for everyone. If you want to keep the previous one, download a copy first.",
                         document.name
                     );
                     if confirm(&question) {
@@ -64,7 +74,9 @@ fn take_over_file(editor: SpaceEditor<Budget>, error: RwSignal<Option<String>>) 
                         editor.replace(latest_revision(&document).budget.clone());
                     }
                 }
-                Err(invalid) => error.set(Some(format!("Die Datei ist ungültig: {invalid}"))),
+                Err(invalid) => {
+                    error.set(Some(trf!("Die Datei ist ungültig: {invalid}", "The file is invalid: {invalid}")))
+                }
             }
         });
     }
@@ -76,12 +88,15 @@ fn FileCopy(editor: SpaceEditor<Budget>) -> impl IntoView {
     let download = move |_| download_copy(editor.name.get_untracked(), editor.draft.get_untracked());
     let chosen = take_over_file(editor, error);
     option_row(
-        "Datei",
-        "Lädt das Budget als unverschlüsselte Budget-Datei herunter. Sie lässt sich öffnen, wenn die App unter «Konto» auf «Lokal» steht. Umgekehrt übernimmt «Datei übernehmen» ein Budget aus einer Datei hierher.",
+        tr("Datei", "File"),
+        tr(
+            "Lädt das Budget als unverschlüsselte Budget-Datei herunter. Sie lässt sich öffnen, wenn die App unter «Konto» auf «Lokal» steht. Umgekehrt übernimmt «Datei übernehmen» ein Budget aus einer Datei hierher.",
+            "Downloads the budget as an unencrypted budget file. It can be opened when the app is set to “Local” under “Account”. The other way round, “Take over file” brings a budget from a file in here.",
+        ),
         view! {
-            <button type="button" class="button" on:click=download>"Als Datei herunterladen"</button>
+            <button type="button" class="button" on:click=download>{tr("Als Datei herunterladen", "Download as file")}</button>
             <label class="button button--ghost file-button">
-                "Datei übernehmen …"
+                {tr("Datei übernehmen …", "Take over file …")}
                 <input type="file" accept="application/json,.json" class="visually-hidden" on:change=chosen />
             </label>
             {move || error.get().map(|message| view! { <p class="banner banner--error" role="alert">{message}</p> })}
@@ -116,9 +131,10 @@ pub fn SharedWorkspace(
     };
     let start_wizard = move || {
         if is_empty()
-            || confirm(
+            || confirm(tr(
                 "Den Assistenten neu durchlaufen? Das Ergebnis ersetzt den aktuellen Stand für alle; lade zuerst eine Kopie herunter, wenn du den bisherigen behalten willst.",
-            )
+                "Go through the assistant again? The result replaces the current state for everyone; download a copy first if you want to keep the previous one.",
+            ))
         {
             wizard.set(true);
         }
@@ -132,8 +148,8 @@ pub fn SharedWorkspace(
     };
     offer_space_settings(editor, on_leave, move || {
         view! {
-        {option_row("Assistent", "Fragt alles neu ab und ersetzt danach den aktuellen Stand.", view! {
-            <button type="button" class="button button--ghost" on:click=move |_| restart_wizard()>"Assistent neu durchlaufen"</button>
+        {option_row(tr("Assistent", "Assistant"), tr("Fragt alles neu ab und ersetzt danach den aktuellen Stand.", "Asks everything again and then replaces the current state."), view! {
+            <button type="button" class="button button--ghost" on:click=move |_| restart_wizard()>{tr("Assistent neu durchlaufen", "Restart assistant")}</button>
         })}
         <FileCopy editor />
     }.into_any()
@@ -141,15 +157,15 @@ pub fn SharedWorkspace(
     let empty_card = move || {
         is_empty().then(|| view! {
             <section class="card stack">
-                <h2>"Wie willst du anfangen?"</h2>
+                <h2>{tr("Wie willst du anfangen?", "How do you want to start?")}</h2>
                 <p class="muted">
-                    "Der Assistent fragt Einkommen, Fixkosten und Sparziele ab und schlägt ein Budget vor. "
-                    "Oder übernimm ein Budget, das du als Datei auf dem Gerät hast."
+                    {tr("Der Assistent fragt Einkommen, Fixkosten und Sparziele ab und schlägt ein Budget vor. ", "The assistant asks about income, fixed costs and savings goals and suggests a budget. ")}
+                    {tr("Oder übernimm ein Budget, das du als Datei auf dem Gerät hast.", "Or take over a budget you have as a file on this device.")}
                 </p>
                 <div class="button-row">
-                    <button type="button" class="button" on:click=move |_| start_wizard()>"Assistent starten"</button>
+                    <button type="button" class="button" on:click=move |_| start_wizard()>{tr("Assistent starten", "Start assistant")}</button>
                     <label class="button button--ghost file-button">
-                        "Datei übernehmen …"
+                        {tr("Datei übernehmen …", "Take over file …")}
                         <input type="file" accept="application/json,.json" class="visually-hidden" on:change=take_over />
                     </label>
                 </div>
@@ -175,7 +191,7 @@ pub fn SharedWorkspace(
                         <span class="header__status">{sync_status(editor)}</span>
                     </div>
                     <nav class="tabs" role="tablist" node_ref=tab_row>
-                        {TABS.into_iter().map(|(id, label)| view! {
+                        {tabs().into_iter().map(|(id, label)| view! {
                             <button type="button" role="tab" aria-selected=move || (tab.get() == id).to_string()
                                 class="tab" class:tab--active=move || tab.get() == id on:click=move |_| tab.set(id)>
                                 {tab_face(label)}
@@ -186,7 +202,7 @@ pub fn SharedWorkspace(
                 {sync_notices(editor)}
                 <Show when=has_issues>
                     <p class="banner" role="status">
-                        "Eingaben ungültig – gespeichert wird erst, wenn alles stimmt. Angezeigt werden die Zahlen des letzten gültigen Stands."
+                        {tr("Eingaben ungültig – gespeichert wird erst, wenn alles stimmt. Angezeigt werden die Zahlen des letzten gültigen Stands.", "Invalid input – it is only saved once everything is correct. The numbers shown are from the last valid state.")}
                     </p>
                 </Show>
                 {empty_card}

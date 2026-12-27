@@ -1,6 +1,8 @@
 //! Guided setup of a new budget: answers, suggested splits and the budget
 //! built from them. All amounts are CHF per month.
 
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use std::collections::BTreeMap;
 
 use crate::budget::{Budget, Category, ExpenseItem, Income, ReservedIncome};
@@ -30,23 +32,26 @@ impl Pot {
 
     pub fn name(self) -> &'static str {
         match self {
-            Pot::Needs => "Fixkosten & Grundbedarf",
-            Pot::Wants => "Lebensstil & Rückstellungen",
-            Pot::Savings => "Sparen & Vorsorge",
+            Pot::Needs => tr("Fixkosten & Grundbedarf", "Fixed costs & basic needs"),
+            Pot::Wants => tr("Lebensstil & Rückstellungen", "Lifestyle & reserves"),
+            Pot::Savings => tr("Sparen & Vorsorge", "Savings & pension"),
         }
     }
 
     pub fn explanation(self) -> &'static str {
         match self {
-            Pot::Needs => {
-                "Alles, was du zum Leben brauchst und kaum kurzfristig ändern kannst: Wohnen, Krankenkasse, Steuern, Lebensmittel, Arbeitsweg."
-            }
-            Pot::Wants => {
-                "Was dein Leben schön macht – Freizeit, Auswärts essen, Ferien, Kleider – und Geld, das du für unregelmässige Ausgaben zurücklegst."
-            }
-            Pot::Savings => {
-                "Geld für deine Zukunft: Notgroschen für Unvorhergesehenes, Säule 3a für das Alter und Anlagen für langfristigen Vermögensaufbau."
-            }
+            Pot::Needs => tr(
+                "Alles, was du zum Leben brauchst und kaum kurzfristig ändern kannst: Wohnen, Krankenkasse, Steuern, Lebensmittel, Arbeitsweg.",
+                "Everything you need to live and can hardly change at short notice: housing, health insurance, taxes, groceries, commuting.",
+            ),
+            Pot::Wants => tr(
+                "Was dein Leben schön macht – Freizeit, Auswärts essen, Ferien, Kleider – und Geld, das du für unregelmässige Ausgaben zurücklegst.",
+                "What makes your life enjoyable – leisure, eating out, holidays, clothes – and money you set aside for irregular expenses.",
+            ),
+            Pot::Savings => tr(
+                "Geld für deine Zukunft: Notgroschen für Unvorhergesehenes, Säule 3a für das Alter und Anlagen für langfristigen Vermögensaufbau.",
+                "Money for your future: an emergency fund for the unexpected, pillar 3a for old age and investments for long-term wealth.",
+            ),
         }
     }
 }
@@ -85,37 +90,57 @@ pub struct SplitModel {
     pub suited_for: &'static str,
 }
 
-pub const SPLIT_MODELS: [SplitModel; 3] = [
-    SplitModel {
-        id: ModelId::Classic,
-        name: "50 / 30 / 20 – der Klassiker",
-        shares: Shares { needs: 0.5, wants: 0.3, savings: 0.2 },
-        summary: "Die Hälfte für das Nötige, knapp ein Drittel für das, was dir Freude macht, und ein Fünftel für deine Zukunft.",
-        suited_for: "Ein guter Startpunkt, wenn deine Fixkosten etwa die Hälfte deines Einkommens ausmachen.",
-    },
-    SplitModel {
-        id: ModelId::HighFixed,
-        name: "60 / 20 / 20 – hohe Fixkosten",
-        shares: Shares { needs: 0.6, wants: 0.2, savings: 0.2 },
-        summary: "Die Fixkosten dürfen mehr Platz einnehmen; gespart wird gleich viel, dafür bleibt weniger für Freizeit.",
-        suited_for: "Passt bei hoher Miete, etwa in einer Stadt, oder wenn du für mehrere Personen aufkommst.",
-    },
-    SplitModel {
-        id: ModelId::Saver,
-        name: "50 / 20 / 30 – Sparfokus",
-        shares: Shares { needs: 0.5, wants: 0.2, savings: 0.3 },
-        summary: "Ein knappes Drittel geht in die Zukunft; dafür gibst du für Freizeit und Lebensstil bewusst weniger aus.",
-        suited_for: "Für ein konkretes Ziel: Vermögen aufbauen, früher in Pension gehen oder ein Eigenheim finanzieren.",
-    },
-];
+pub fn split_models() -> [SplitModel; 3] {
+    [
+        SplitModel {
+            id: ModelId::Classic,
+            name: tr("50 / 30 / 20 – der Klassiker", "50 / 30 / 20 – the classic"),
+            shares: Shares { needs: 0.5, wants: 0.3, savings: 0.2 },
+            summary: tr(
+                "Die Hälfte für das Nötige, knapp ein Drittel für das, was dir Freude macht, und ein Fünftel für deine Zukunft.",
+                "Half for what you need, just under a third for what you enjoy, and a fifth for your future.",
+            ),
+            suited_for: tr(
+                "Ein guter Startpunkt, wenn deine Fixkosten etwa die Hälfte deines Einkommens ausmachen.",
+                "A good starting point if your fixed costs are about half of your income.",
+            ),
+        },
+        SplitModel {
+            id: ModelId::HighFixed,
+            name: tr("60 / 20 / 20 – hohe Fixkosten", "60 / 20 / 20 – high fixed costs"),
+            shares: Shares { needs: 0.6, wants: 0.2, savings: 0.2 },
+            summary: tr(
+                "Die Fixkosten dürfen mehr Platz einnehmen; gespart wird gleich viel, dafür bleibt weniger für Freizeit.",
+                "Fixed costs may take up more room; you save the same amount and have less left for leisure.",
+            ),
+            suited_for: tr(
+                "Passt bei hoher Miete, etwa in einer Stadt, oder wenn du für mehrere Personen aufkommst.",
+                "Fits a high rent, for example in a city, or if you support several people.",
+            ),
+        },
+        SplitModel {
+            id: ModelId::Saver,
+            name: tr("50 / 20 / 30 – Sparfokus", "50 / 20 / 30 – focus on saving"),
+            shares: Shares { needs: 0.5, wants: 0.2, savings: 0.3 },
+            summary: tr(
+                "Ein knappes Drittel geht in die Zukunft; dafür gibst du für Freizeit und Lebensstil bewusst weniger aus.",
+                "Just under a third goes into the future; in return you deliberately spend less on leisure and lifestyle.",
+            ),
+            suited_for: tr(
+                "Für ein konkretes Ziel: Vermögen aufbauen, früher in Pension gehen oder ein Eigenheim finanzieren.",
+                "For a specific goal: building wealth, retiring earlier or financing a home.",
+            ),
+        },
+    ]
+}
 
 /// Recommends a model from the share of income the fixed costs take.
 pub fn recommend_model(fixed_share: f64) -> ModelId {
     if fixed_share > 0.55 { ModelId::HighFixed } else { ModelId::Classic }
 }
 
-pub fn model_by_id(id: ModelId) -> &'static SplitModel {
-    SPLIT_MODELS.iter().find(|m| m.id == id).expect("every id has a model")
+pub fn model_by_id(id: ModelId) -> SplitModel {
+    split_models().into_iter().find(|m| m.id == id).expect("every id has a model")
 }
 
 // Questions
@@ -130,65 +155,141 @@ pub struct WizardField {
     pub info: &'static str,
 }
 
-const fn field(key: &'static str, label: &'static str, hint: &'static str) -> WizardField {
+fn field(key: &'static str, label: &'static str, hint: &'static str) -> WizardField {
     WizardField { key, label, hint, info: "" }
 }
 
-const fn explained(key: &'static str, label: &'static str, hint: &'static str, info: &'static str) -> WizardField {
+fn explained(key: &'static str, label: &'static str, hint: &'static str, info: &'static str) -> WizardField {
     WizardField { key, label, hint, info }
 }
 
-pub const FIXED_FIELDS: [WizardField; 7] = [
-    field("housing", "Wohnen", "Miete inkl. Nebenkosten. Faustregel: höchstens rund ein Drittel deines Einkommens."),
-    field("healthInsurance", "Krankenkasse", "Monatliche Prämien für Grund- und Zusatzversicherung."),
-    explained(
-        "taxes",
-        "Steuern",
-        "Am besten monatlich zurücklegen.",
-        "Wird dir keine Quellensteuer abgezogen, legst du die Steuern am besten monatlich zurück. Eine Schätzung liefert der Steuerrechner deines Kantons.",
-    ),
-    field("groceries", "Lebensmittel & Haushalt", "Einkäufe für Essen zuhause, Drogerie und Haushalt."),
-    field("mobility", "Mobilität", "ÖV-Abo oder Auto inkl. Versicherung, Benzin und Parkplatz."),
-    field("communication", "Handy, Internet & TV", "Abos, die du für den Alltag brauchst."),
-    field("insurance", "Weitere Versicherungen", "Hausrat- und Privathaftpflicht und ähnliche."),
-];
+pub fn fixed_fields() -> [WizardField; 7] {
+    [
+        field(
+            "housing",
+            tr("Wohnen", "Housing"),
+            tr(
+                "Miete inkl. Nebenkosten. Faustregel: höchstens rund ein Drittel deines Einkommens.",
+                "Rent including utilities. Rule of thumb: at most about a third of your income.",
+            ),
+        ),
+        field(
+            "healthInsurance",
+            tr("Krankenkasse", "Health insurance"),
+            tr(
+                "Monatliche Prämien für Grund- und Zusatzversicherung.",
+                "Monthly premiums for basic and supplementary insurance.",
+            ),
+        ),
+        explained(
+            "taxes",
+            tr("Steuern", "Taxes"),
+            tr("Am besten monatlich zurücklegen.", "Best set aside every month."),
+            tr(
+                "Wird dir keine Quellensteuer abgezogen, legst du die Steuern am besten monatlich zurück. Eine Schätzung liefert der Steuerrechner deines Kantons.",
+                "If no tax at source is deducted from your salary, it is best to set the taxes aside every month. Your canton's tax calculator gives you an estimate.",
+            ),
+        ),
+        field(
+            "groceries",
+            tr("Lebensmittel & Haushalt", "Groceries & household"),
+            tr("Einkäufe für Essen zuhause, Drogerie und Haushalt.", "Food for home, toiletries and household goods."),
+        ),
+        field(
+            "mobility",
+            tr("Mobilität", "Transport"),
+            tr(
+                "ÖV-Abo oder Auto inkl. Versicherung, Benzin und Parkplatz.",
+                "Public transport pass, or car including insurance, fuel and parking.",
+            ),
+        ),
+        field(
+            "communication",
+            tr("Handy, Internet & TV", "Phone, internet & TV"),
+            tr("Abos, die du für den Alltag brauchst.", "Subscriptions you need in everyday life."),
+        ),
+        field(
+            "insurance",
+            tr("Weitere Versicherungen", "Other insurance"),
+            tr("Hausrat- und Privathaftpflicht und ähnliche.", "Household contents, personal liability and the like."),
+        ),
+    ]
+}
 
-pub const SAVINGS_FIELDS: [WizardField; 3] = [
-    explained(
-        "emergencyFund",
-        "Notgroschen",
-        "Üblich sind 3–6 Monatsausgaben.",
-        "Reserve für Unvorhergesehenes wie Jobverlust oder eine grosse Reparatur, auf einem separaten Sparkonto. Ist er voll, fliesst dieser Betrag ins Anlegen.",
-    ),
-    explained(
-        "pillar3a",
-        "Säule 3a",
-        "Mit Pensionskasse höchstens rund 600 pro Monat.",
-        "Private Vorsorge mit Steuervorteil: Einzahlungen kannst du vom steuerbaren Einkommen abziehen, das Geld ist bis kurz vor der Pensionierung gebunden. Mit Pensionskasse sind höchstens 7'258 Franken im Jahr 2026 und 7'373 im Jahr 2027 erlaubt. Selbständige ohne Pensionskasse dürfen 20 % ihres Einkommens einzahlen, höchstens 36'288 bzw. 36'864.",
-    ),
-    explained(
-        "investing",
-        "Anlegen",
-        "Z. B. mit einem breit gestreuten ETF.",
-        "Langfristiger Vermögensaufbau. Nur Geld, das du mehrere Jahre nicht brauchst.",
-    ),
-];
+pub fn savings_fields() -> [WizardField; 3] {
+    [
+        explained(
+            "emergencyFund",
+            tr("Notgroschen", "Emergency fund"),
+            tr("Üblich sind 3–6 Monatsausgaben.", "3–6 months of expenses are common."),
+            tr(
+                "Reserve für Unvorhergesehenes wie Jobverlust oder eine grosse Reparatur, auf einem separaten Sparkonto. Ist er voll, fliesst dieser Betrag ins Anlegen.",
+                "A reserve for the unexpected, such as losing your job or a major repair, in a separate savings account. Once it is full, this amount goes into investing.",
+            ),
+        ),
+        explained(
+            "pillar3a",
+            tr("Säule 3a", "Pillar 3a"),
+            tr("Mit Pensionskasse höchstens rund 600 pro Monat.", "With a pension fund at most about 600 per month."),
+            tr(
+                "Private Vorsorge mit Steuervorteil: Einzahlungen kannst du vom steuerbaren Einkommen abziehen, das Geld ist bis kurz vor der Pensionierung gebunden. Mit Pensionskasse sind höchstens 7'258 Franken im Jahr 2026 und 7'373 im Jahr 2027 erlaubt. Selbständige ohne Pensionskasse dürfen 20 % ihres Einkommens einzahlen, höchstens 36'288 bzw. 36'864.",
+                "Private retirement savings with a tax advantage: you can deduct payments from your taxable income, and the money is locked in until shortly before retirement. With a pension fund, at most 7'258 francs are allowed in 2026 and 7'373 in 2027. Self-employed people without a pension fund can pay in 20 % of their income, at most 36'288 and 36'864 respectively.",
+            ),
+        ),
+        explained(
+            "investing",
+            tr("Anlegen", "Investing"),
+            tr("Z. B. mit einem breit gestreuten ETF.", "E.g. in a broadly diversified ETF."),
+            tr(
+                "Langfristiger Vermögensaufbau. Nur Geld, das du mehrere Jahre nicht brauchst.",
+                "Building wealth in the long term. Only money you will not need for several years.",
+            ),
+        ),
+    ]
+}
 
-pub const RESERVE_FIELDS: [WizardField; 4] = [
-    field("holidays", "Ferien", "Jahresbudget für Ferien geteilt durch 12."),
-    field("clothes", "Kleider", "Kleider und Schuhe übers Jahr verteilt."),
-    field("gifts", "Geschenke", "Geburtstage, Weihnachten, Hochzeiten."),
-    field(
-        "unexpected",
-        "Gesundheit & Unvorhergesehenes",
-        "Franchise und Selbstbehalt, Zahnarzt, Brille, kleinere Reparaturen.",
-    ),
-];
+pub fn reserve_fields() -> [WizardField; 4] {
+    [
+        field(
+            "holidays",
+            tr("Ferien", "Holidays"),
+            tr("Jahresbudget für Ferien geteilt durch 12.", "Yearly holiday budget divided by 12."),
+        ),
+        field(
+            "clothes",
+            tr("Kleider", "Clothes"),
+            tr("Kleider und Schuhe übers Jahr verteilt.", "Clothes and shoes, spread over the year."),
+        ),
+        field(
+            "gifts",
+            tr("Geschenke", "Gifts"),
+            tr("Geburtstage, Weihnachten, Hochzeiten.", "Birthdays, Christmas, weddings."),
+        ),
+        field(
+            "unexpected",
+            tr("Gesundheit & Unvorhergesehenes", "Health & the unexpected"),
+            tr(
+                "Franchise und Selbstbehalt, Zahnarzt, Brille, kleinere Reparaturen.",
+                "Health insurance deductible and co-payment, dentist, glasses, small repairs.",
+            ),
+        ),
+    ]
+}
 
-pub const LIFESTYLE_FIELDS: [WizardField; 2] = [
-    field("leisure", "Freizeit & Hobbys", "Sport, Kultur, Ausgang, Hobbys."),
-    field("eatingOut", "Auswärts essen", "Restaurant, Take-away, Kaffee unterwegs."),
-];
+pub fn lifestyle_fields() -> [WizardField; 2] {
+    [
+        field(
+            "leisure",
+            tr("Freizeit & Hobbys", "Leisure & hobbies"),
+            tr("Sport, Kultur, Ausgang, Hobbys.", "Sport, culture, going out, hobbies."),
+        ),
+        field(
+            "eatingOut",
+            tr("Auswärts essen", "Eating out"),
+            tr("Restaurant, Take-away, Kaffee unterwegs.", "Restaurants, takeaway, coffee on the go."),
+        ),
+    ]
+}
 
 /// How a suggested lifestyle amount is split (weights add up to 1).
 const LIFESTYLE_WEIGHTS: [(&str, f64); 6] = [
@@ -268,12 +369,12 @@ pub fn reserved_salaries(salary: f64, payments_per_year: f64, extra: ExtraSalari
         .filter_map(|(number, extra)| {
             let purpose = match extra {
                 ExtraSalary::Spread => return None,
-                ExtraSalary::Taxes => "Steuern",
+                ExtraSalary::Taxes => tr("Steuern", "Taxes"),
                 ExtraSalary::Other => "",
             };
             Some(ReservedIncome {
                 id: format!("reserved-{number}"),
-                name: format!("{number}. Monatslohn"),
+                name: trf!("{number}. Monatslohn", "{number}th monthly salary"),
                 amount: salary,
                 purpose: purpose.to_owned(),
             })
@@ -355,21 +456,21 @@ fn category(id: &str, name: &str, fields: &[WizardField], amounts: &Amounts) -> 
 pub fn budget_from_wizard(a: &WizardAnswers) -> Budget {
     let mut incomes = vec![Income {
         id: "income-salary".to_owned(),
-        name: "Lohn".to_owned(),
+        name: tr("Lohn", "Salary").to_owned(),
         amount: monthly_salary(a.monthly_salary, a.salary_payments_per_year, a.extra_salaries),
     }];
     if a.other_income > 0.0 {
         incomes.push(Income {
             id: "income-other".to_owned(),
-            name: "Weitere Einnahmen".to_owned(),
+            name: tr("Weitere Einnahmen", "Other income").to_owned(),
             amount: a.other_income,
         });
     }
     let categories = [
-        category("fixed", "Fixkosten", &FIXED_FIELDS, &a.fixed),
-        category("savings", "Sparen & Vorsorge", &SAVINGS_FIELDS, &a.savings),
-        category("reserves", "Rückstellungen", &RESERVE_FIELDS, &a.lifestyle),
-        category("lifestyle", "Freizeit & Lebensstil", &LIFESTYLE_FIELDS, &a.lifestyle),
+        category("fixed", tr("Fixkosten", "Fixed costs"), &fixed_fields(), &a.fixed),
+        category("savings", tr("Sparen & Vorsorge", "Savings & pension"), &savings_fields(), &a.savings),
+        category("reserves", tr("Rückstellungen", "Reserves"), &reserve_fields(), &a.lifestyle),
+        category("lifestyle", tr("Freizeit & Lebensstil", "Leisure & lifestyle"), &lifestyle_fields(), &a.lifestyle),
     ]
     .into_iter()
     .flatten()

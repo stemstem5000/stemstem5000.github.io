@@ -5,7 +5,9 @@ use leptos::prelude::*;
 use leptos::tachys::reactive_graph::OwnedView;
 use leptos::task::spawn_local;
 use spaces_core::Error;
+use spaces_core::lang::tr;
 use spaces_core::space::{delete_space, is_alone};
+use spaces_core::trf;
 
 use super::account_pages::SpaceSettings;
 use super::info::Info;
@@ -22,26 +24,34 @@ use crate::web_crypto::WebCrypto;
 
 fn status_text<D: Doc>(editor: SpaceEditor<D>) -> String {
     match editor.status.get() {
-        SyncStatus::Saving => "Speichert …".into(),
-        SyncStatus::Pending => "Noch nicht gespeichert – wird gespeichert, wenn du fertig bist".into(),
-        SyncStatus::Invalid => "Nicht gespeichert: Eingaben unvollständig".into(),
-        SyncStatus::Error => "Nicht gespeichert".into(),
+        SyncStatus::Saving => tr("Speichert …", "Saving …").into(),
+        SyncStatus::Pending => tr(
+            "Noch nicht gespeichert – wird gespeichert, wenn du fertig bist",
+            "Not saved yet – will be saved when you are done",
+        )
+        .into(),
+        SyncStatus::Invalid => tr("Nicht gespeichert: Eingaben unvollständig", "Not saved: input incomplete").into(),
+        SyncStatus::Error => tr("Nicht gespeichert", "Not saved").into(),
         SyncStatus::Offline => {
             let dirty = editor
                 .synced
                 .with(|s| editor.draft.with(|d| *d != s.document) || editor.name.with(|n| n.trim() != s.name));
             if dirty {
-                "Offline – Änderungen sind auf diesem Gerät gesichert und werden gesendet, sobald du wieder online bist"
+                tr("Offline – Änderungen sind auf diesem Gerät gesichert und werden gesendet, sobald du wieder online bist", "Offline – changes are stored on this device and will be sent once you are online again")
                     .into()
             } else {
-                "Offline – du siehst den letzten Stand auf diesem Gerät".into()
+                tr(
+                    "Offline – du siehst den letzten Stand auf diesem Gerät",
+                    "Offline – you see the last version on this device",
+                )
+                .into()
             }
         }
         SyncStatus::Saved => editor.synced.with(|s| {
             if s.saved_at.is_empty() {
-                "Gespeichert".into()
+                tr("Gespeichert", "Saved").into()
             } else {
-                format!("Gespeichert · {}", format_date_time(&s.saved_at))
+                trf!("Gespeichert · {}", "Saved · {}", format_date_time(&s.saved_at))
             }
         }),
     }
@@ -50,11 +60,11 @@ fn status_text<D: Doc>(editor: SpaceEditor<D>) -> String {
 /// A word for the small indicator in the header; nothing while all is saved, the green dot says so.
 fn short_text<D: Doc>(editor: SpaceEditor<D>) -> Option<&'static str> {
     match editor.status.get() {
-        SyncStatus::Saving => Some("Speichert …"),
-        SyncStatus::Pending => Some("Ungespeichert"),
-        SyncStatus::Invalid => Some("Unvollständig"),
-        SyncStatus::Error => Some("Fehler"),
-        SyncStatus::Offline => Some("Offline"),
+        SyncStatus::Saving => Some(tr("Speichert …", "Saving …")),
+        SyncStatus::Pending => Some(tr("Ungespeichert", "Unsaved")),
+        SyncStatus::Invalid => Some(tr("Unvollständig", "Incomplete")),
+        SyncStatus::Error => Some(tr("Fehler", "Error")),
+        SyncStatus::Offline => Some(tr("Offline", "Offline")),
         SyncStatus::Saved => None,
     }
 }
@@ -81,9 +91,15 @@ pub fn sync_status<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
         SyncStatus::Saving | SyncStatus::Invalid => {}
     };
     let hint = move || match editor.status.get() {
-        SyncStatus::Pending | SyncStatus::Error => format!("{} – tippen zum Speichern", status_text(editor)),
+        SyncStatus::Pending | SyncStatus::Error => {
+            trf!("{} – tippen zum Speichern", "{} – tap to save", status_text(editor))
+        }
         SyncStatus::Saved | SyncStatus::Offline => {
-            format!("{} – tippen, um nach Änderungen von anderen Geräten zu schauen", status_text(editor))
+            trf!(
+                "{} – tippen, um nach Änderungen von anderen Geräten zu schauen",
+                "{} – tap to look for changes from other devices",
+                status_text(editor)
+            )
         }
         _ => status_text(editor),
     };
@@ -106,16 +122,21 @@ fn expiry_notice() -> Option<String> {
     let (day, days) = expiring_access(&today)?;
     let date = format_day(&day);
     Some(if days < 0 {
-        format!(
-            "Dein Zugang ist am {date} abgelaufen. Bitte den Admin um einen neuen Zugangslink und füg ihn unter «Konto» ein."
+        trf!(
+            "Dein Zugang ist am {date} abgelaufen. Bitte den Admin um einen neuen Zugangslink und füg ihn unter «Konto» ein.",
+            "Your access expired on {date}. Ask the admin for a new access link and paste it under “Account”."
         )
     } else if days == 0 {
-        "Dein Zugang läuft heute ab. Bitte den Admin um einen neuen Zugangslink und füg ihn unter «Konto» ein."
-            .to_owned()
+        tr(
+            "Dein Zugang läuft heute ab. Bitte den Admin um einen neuen Zugangslink und füg ihn unter «Konto» ein.",
+            "Your access expires today. Ask the admin for a new access link and paste it under “Account”.",
+        )
+        .to_owned()
     } else {
-        format!(
+        trf!(
             "Dein Zugang läuft am {date} ab (in {days} Tagen). Bitte den Admin rechtzeitig um einen neuen \
-             Zugangslink und füg ihn unter «Konto» ein."
+             Zugangslink und füg ihn unter «Konto» ein.",
+            "Your access expires on {date} (in {days} days). Ask the admin for a new access link in good time and paste it under “Account”."
         )
     })
 }
@@ -170,7 +191,7 @@ fn space_settings<D: Doc>(editor: SpaceEditor<D>, on_leave: Callback<()>, extras
             {people_section(editor)}
         </section>
         <section class="card">
-            <h2>{app().words.space}</h2>
+            <h2>{super::start::capitalize(app().words().space)}</h2>
             {name_section(editor)}
             {extras}
             {move || (!alone.get()).then(|| leave_section(editor, on_leave))}
@@ -203,7 +224,7 @@ pub fn sync_notices<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
         {move || editor.error.get().map(|error| view! {
             <div class="banner banner--error" role="alert">
                 <p>{error}</p>
-                <button type="button" class="button" on:click=move |_| editor.save_now()>"Erneut versuchen"</button>
+                <button type="button" class="button" on:click=move |_| editor.save_now()>{tr("Erneut versuchen", "Try again")}</button>
             </div>
         })}
         {move || (editor.status.get() == SyncStatus::Offline).then(|| view! {
@@ -232,26 +253,34 @@ fn name_section<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
     let form = view! {
         <form on:submit=submit>
             <div class="rename-row">
-                <input maxlength=spaces_core::space::MAX_NAME.to_string() aria-label="Name"
+                <input maxlength=spaces_core::space::MAX_NAME.to_string() aria-label=tr("Name", "Name")
                     prop:value=move || draft.get() on:input=move |ev| draft.set(event_target_value(&ev)) />
-                <button type="submit" class="button" disabled=move || !changed()>"Umbenennen"</button>
+                <button type="submit" class="button" disabled=move || !changed()>{tr("Umbenennen", "Rename")}</button>
             </div>
         </form>
     };
-    option_row("Name", "Der Name ist verschlüsselt: Nur du und die Leute, mit denen du teilst, sehen ihn.", form)
+    option_row(
+        tr("Name", "Name"),
+        tr(
+            "Der Name ist verschlüsselt: Nur du und die Leute, mit denen du teilst, sehen ihn.",
+            "The name is encrypted: only you and the people you share with see it.",
+        ),
+        form,
+    )
 }
 
 /// Take the person out of the space, and the space out of their account (on
 /// all their devices). Only while others are in it: see [`is_alone`].
 fn leave_section<D: Doc>(editor: SpaceEditor<D>, on_leave: Callback<()>) -> impl IntoView {
-    let words = app().words;
+    let words = app().words();
     let busy = RwSignal::new(false);
     let error = RwSignal::new(None::<String>);
     let leave = move |_| {
         if busy.get_untracked()
-            || !confirm(&format!(
+            || !confirm(&trf!(
                 "«{}» verlassen? Es verschwindet auf allen deinen Geräten; die Daten bleiben für die anderen erhalten. \
                  Zurück kommst du, wenn dich jemand von ihnen neu einlädt.",
+                "Leave “{}”? It disappears from all your devices; the data stays for the others. You can come back if one of them invites you again.",
                 editor.name.get_untracked()
             ))
         {
@@ -279,14 +308,15 @@ fn leave_section<D: Doc>(editor: SpaceEditor<D>, on_leave: Callback<()>) -> impl
         });
     };
     option_row(
-        "Verlassen",
-        format!(
+        tr("Verlassen", "Leave"),
+        trf!(
             "Verlassen nimmt {} aus deinem Konto, auf all deinen Geräten. Für die anderen bleibt alles, wie es ist.",
+            "Leaving takes {} out of your account, on all your devices. Nothing changes for the others.",
             words.content
         ),
         view! {
             <button type="button" class="button button--danger" disabled=move || busy.get() on:click=leave>
-                {format!("{} verlassen …", words.space)}
+                {trf!("{} verlassen …", "Leave {} …", words.space)}
             </button>
             {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
         },
@@ -296,7 +326,7 @@ fn leave_section<D: Doc>(editor: SpaceEditor<D>, on_leave: Callback<()>) -> impl
 /// Delete the space for everyone in it; the name must be typed to confirm.
 /// `on_deleted` removes it from this device. `alone`: nobody else is in it.
 fn delete_section<D: Doc>(editor: SpaceEditor<D>, alone: bool, on_deleted: Callback<()>) -> impl IntoView {
-    let words = app().words;
+    let words = app().words();
     let open = RwSignal::new(false);
     let typed = RwSignal::new(String::new());
     let busy = RwSignal::new(false);
@@ -305,7 +335,7 @@ fn delete_section<D: Doc>(editor: SpaceEditor<D>, alone: bool, on_deleted: Callb
     // Without a name (spaces from before names were kept) the word «löschen» confirms.
     let expected = move || {
         let name = name();
-        if name.is_empty() { "löschen".to_owned() } else { name }
+        if name.is_empty() { tr("löschen", "delete").to_owned() } else { name }
     };
     let matches = move || typed.with(|t| t.trim() == expected());
     let submit = move |ev: leptos::ev::SubmitEvent| {
@@ -332,16 +362,18 @@ fn delete_section<D: Doc>(editor: SpaceEditor<D>, alone: bool, on_deleted: Callb
         });
     };
     let info = if alone {
-        format!(
+        trf!(
             "Ausser dir ist niemand eingetragen. Darum kannst du {} nur löschen, nicht verlassen: Sonst bliebe etwas \
              zurück, das niemand mehr öffnen kann. Auch wer eingeladen ist, aber noch nie geöffnet hat, kommt danach \
              nicht mehr hinein. Brauchst du die Daten noch, lade vorher eine Kopie herunter.",
+            "Nobody else is a member. That is why you can only delete {}, not leave: otherwise something would remain that nobody can open any more. People who are invited but have never opened it will not be able to get in afterwards either. If you still need the data, download a copy first.",
             words.content
         )
     } else {
-        format!(
+        trf!(
             "Löscht {} für alle, die dabei sind – nicht nur auf diesem Gerät. Ihre Geräte zeigen danach, dass gelöscht \
              wurde. Wer dabei war, kann die letzte Version noch zurückholen.",
+            "Deletes {} for all members – not only on this device. Their devices will then show that it was deleted. Whoever was a member can still bring back the last version.",
             words.content
         )
     };
@@ -350,27 +382,27 @@ fn delete_section<D: Doc>(editor: SpaceEditor<D>, alone: bool, on_deleted: Callb
     let action = view! {
         <Show when=move || open.get() fallback=move || view! {
             <button type="button" class="button button--danger" on:click=move |_| open.set(true)>
-                {format!("{} löschen …", words.space)}
+                {trf!("{} löschen …", "Delete {} …", words.space)}
             </button>
         }>
             <form class="stack" on:submit=submit>
                 <p class="muted">{warning.get_value()}</p>
                 <label class="field">
-                    <span class="field__label">"Zum Bestätigen «" {expected} "» eintippen"</span>
+                    <span class="field__label">{tr("Zum Bestätigen «", "To confirm, type “")} {expected} {tr("» eintippen", "”")}</span>
                     <input autocomplete="off" spellcheck="false" autofocus
                         prop:value=move || typed.get() on:input=move |ev| typed.set(event_target_value(&ev)) />
                 </label>
                 <div class="button-row">
                     <button type="submit" class="button button--danger" disabled=move || busy.get() || !matches()>
-                        {move || if busy.get() { "Lösche …" } else { "Endgültig löschen" }}
+                        {move || if busy.get() { tr("Lösche …", "Deleting …") } else { tr("Endgültig löschen", "Delete for good") }}
                     </button>
                     <button type="button" class="button button--ghost" on:click=move |_| { open.set(false); typed.set(String::new()); }>
-                        "Abbrechen"
+                        {tr("Abbrechen", "Cancel")}
                     </button>
                 </div>
                 {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
             </form>
         </Show>
     };
-    option_row("Löschen", info, action)
+    option_row(tr("Löschen", "Delete"), info, action)
 }

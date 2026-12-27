@@ -5,6 +5,8 @@
 //! Keys and invitations are at the root of the data repository. Their commits
 //! do not name the person: everyone with a token could read who invites whom.
 
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -47,7 +49,7 @@ fn store() -> Result<Rc<Store>, Error> {
 
 /// The signed-in account and its key pair, which is made the first time.
 async fn mine() -> Result<(Account<CryptoKey>, KeyPair), Error> {
-    let account = current().await?.ok_or_else(|| other("Melde dich zuerst an."))?;
+    let account = current().await?.ok_or_else(|| other(tr("Melde dich zuerst an.", "Sign in first.")))?;
     let known = MINE.with(|m| m.borrow().clone()).filter(|(name, _)| *name == account.username);
     if let Some((_, pair)) = known {
         return Ok((account, pair));
@@ -136,10 +138,11 @@ pub async fn accept(app: &'static SpaceApp, waiting: &Waiting) -> Result<(), Err
     let salt = file.and_then(|f| serde_json::from_str::<serde_json::Value>(&f.text).ok());
     let salt = salt.as_ref().and_then(|f| f["kdf"]["salt"].as_str());
     if salt != Some(offer.salt.as_str()) {
-        return Err(other(
+        return Err(other(tr(
             "Diese Einladung gilt nicht mehr: Inzwischen wurde gelöscht oder der Schlüssel erneuert. Lehne sie ab und \
              bitte um eine neue.",
-        ));
+            "This invitation is no longer valid: it was deleted or the key was renewed in the meantime. Decline it and ask for a new one.",
+        )));
     }
     let raw = offer.raw_key().ok_or(Error::Decryption)?;
     accept_space(
@@ -214,16 +217,19 @@ pub async fn find_person(input: &str) -> Result<Person, Error> {
     let (account, _) = mine().await?;
     let name = normalize_username(input)?;
     if name == account.username {
-        return Err(other("Das bist du selbst."));
+        return Err(other(tr("Das bist du selbst.", "That is you.")));
     }
     let store = store()?;
     if store.read(&spaces_core::account::account_path(&name)).await?.is_none() {
-        return Err(other(format!("Den Benutzernamen «{name}» gibt es nicht. Ist er richtig geschrieben?")));
+        return Err(other(trf!(
+            "Den Benutzernamen «{name}» gibt es nicht. Ist er richtig geschrieben?",
+            "The username “{name}” does not exist. Is it spelled correctly?"
+        )));
     }
     let key = person_key(&*store, &name).await?.ok_or_else(|| {
-        other(format!(
+        other(trf!(
             "«{name}» kann noch nicht eingeladen werden: Dafür muss {name} die Apps seit der neusten Version einmal \
-             angemeldet geöffnet haben."
+             angemeldet geöffnet haben.", "“{name}” cannot be invited yet: {name} first has to open the apps once while signed in, with the latest version."
         ))
     })?;
     let trust = account.keyring.trust(&name, &key);
@@ -235,7 +241,12 @@ async fn space_key<D: Doc>(editor: SpaceEditor<D>) -> Result<(Account<CryptoKey>
     let (account, me) = mine().await?;
     let (id, salt) = (editor.space.with_value(|s| s.id.clone()), editor.salt());
     let raw = account.keyring.get(app().data_dir, &id).filter(|e| e.salt == salt).and_then(|e| base64_to_bytes(&e.key));
-    let raw = raw.ok_or_else(|| other("Der Schlüssel ist noch nicht in deinem Konto. Lade die Seite neu."))?;
+    let raw = raw.ok_or_else(|| {
+        other(tr(
+            "Der Schlüssel ist noch nicht in deinem Konto. Lade die Seite neu.",
+            "The key is not in your account yet. Reload the page.",
+        ))
+    })?;
     Ok((account, me, raw))
 }
 
@@ -243,7 +254,7 @@ async fn space_key<D: Doc>(editor: SpaceEditor<D>) -> Result<(Account<CryptoKey>
 pub async fn invite<D: Doc>(editor: SpaceEditor<D>, person: &Person) -> Result<(), Error> {
     let member = |m: &Member| m.name == person.name || m.key.as_ref() == Some(&person.key);
     if editor.synced.with_untracked(|s| s.members.iter().any(member)) {
-        return Err(other(format!("«{}» ist schon dabei.", person.name)));
+        return Err(other(trf!("«{}» ist schon dabei.", "“{}” is already a member.", person.name)));
     }
     let (account, me, raw) = space_key(editor).await?;
     let store = store()?;
@@ -409,7 +420,10 @@ pub async fn renew<D: Doc>(editor: SpaceEditor<D>, staying: Staying, removed: Op
             take_back().await;
             return Err(if error == Error::Conflict {
                 editor.refresh();
-                other("Inzwischen hat jemand etwas geändert. Versuch es gleich noch einmal.")
+                other(tr(
+                    "Inzwischen hat jemand etwas geändert. Versuch es gleich noch einmal.",
+                    "Someone has changed something in the meantime. Try again in a moment.",
+                ))
             } else {
                 error
             });

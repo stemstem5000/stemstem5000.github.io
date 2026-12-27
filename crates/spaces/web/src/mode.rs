@@ -3,6 +3,8 @@
 //! device; the others are online. While nobody is signed in, every app works locally.
 
 use leptos::prelude::*;
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use spaces_core::{AppMode, SpaceApp};
 
 use crate::account::signed_in_user;
@@ -79,17 +81,17 @@ pub fn SignedOutNote(spaces: Spaces) -> impl IntoView {
                 <section class="card start-card signed-out">
                     {move || spaces.old_link.get().then(|| view! {
                         <p class="banner">
-                            "Dieser Einladungslink gilt nicht mehr: Eingeladen wird jetzt mit dem Benutzernamen. Melde dich "
-                            "an und bitte die Person, dich noch einmal einzuladen."
+                            {tr("Dieser Einladungslink gilt nicht mehr: Eingeladen wird jetzt mit dem Benutzernamen. Melde dich ", "This invitation link is no longer valid: invitations now use the username. Sign ")}
+                            {tr("an und bitte die Person, dich noch einmal einzuladen.", "in and ask the person to invite you again.")}
                         </p>
                     })}
                     <p>
-                        <strong>"Du arbeitest lokal, ohne Konto."</strong>
-                        " Mit einem Konto hast du alles verschlüsselt auf allen Geräten und kannst es mit anderen teilen."
+                        <strong>{tr("Du arbeitest lokal, ohne Konto.", "You are working locally, without an account.")}</strong>
+                        {tr(" Mit einem Konto hast du alles verschlüsselt auf allen Geräten und kannst es mit anderen teilen.", " With an account you have everything encrypted on all devices and can share it with others.")}
                     </p>
                     <div class="button-row">
-                        <a class="button" href=SIGN_IN_HASH>"Anmelden"</a>
-                        <a class="button button--ghost" href=REQUEST_HASH>"Zugang anfragen"</a>
+                        <a class="button" href=SIGN_IN_HASH>{tr("Anmelden", "Sign in")}</a>
+                        <a class="button button--ghost" href=REQUEST_HASH>{tr("Zugang anfragen", "Ask for access")}</a>
                     </div>
                 </section>
             }
@@ -105,13 +107,13 @@ pub fn ModeNote(spaces: Spaces, #[prop(into)] mode: Signal<AppMode>) -> impl Int
             view! {
                 <p class="muted mode-note">
                     {move || match mode.get() {
-                        AppMode::Online => "Lieber mit einer Datei auf diesem Gerät arbeiten? Stell die App unter ",
-                        AppMode::Local => "Diese App arbeitet lokal, nur mit Dateien auf diesem Gerät. Stell sie unter ",
+                        AppMode::Online => tr("Lieber mit einer Datei auf diesem Gerät arbeiten? Stell die App unter ", "Would you rather work with a file on this device? Set the app under "),
+                        AppMode::Local => tr("Diese App arbeitet lokal, nur mit Dateien auf diesem Gerät. Stell sie unter ", "This app works locally, only with files on this device. Set it under "),
                     }}
-                    <a href=SETTINGS_HASH>"Konto"</a>
+                    <a href=SETTINGS_HASH>{tr("Konto", "Account")}</a>
                     {move || match mode.get() {
-                        AppMode::Online => " auf lokal.",
-                        AppMode::Local => " auf online, um sie auf allen Geräten oder mit anderen zu nutzen.",
+                        AppMode::Online => tr(" auf lokal.", " to local."),
+                        AppMode::Local => tr(" auf online, um sie auf allen Geräten oder mit anderen zu nutzen.", " to online to use it on all devices or with others."),
                     }}
                 </p>
             }
@@ -126,14 +128,14 @@ pub fn ModeCard(apps: Vec<&'static SpaceApp>) -> impl IntoView {
     if signed_in_user().is_none() {
         return view! {
             <section class="card stack">
-                <h2>"Online oder lokal"</h2>
+                <h2>{tr("Online oder lokal", "Online or local")}</h2>
                 <p class="muted">
-                    "Ohne Konto arbeiten alle Apps lokal, mit Dateien auf diesem Gerät. Angemeldet arbeiten sie online; "
-                    "Budget und Finanzen kannst du auch dann auf lokal stellen."
+                    {tr("Ohne Konto arbeiten alle Apps lokal, mit Dateien auf diesem Gerät. Angemeldet arbeiten sie online; ", "Without an account all apps work locally, with files on this device. Signed in, they work online; ")}
+                    {tr("Budget und Finanzen kannst du auch dann auf lokal stellen.", "you can still set Budget and Finances to local.")}
                 </p>
                 <div class="button-row">
-                    <a class="button" href=SIGN_IN_HASH>"Anmelden"</a>
-                    <a class="button button--ghost" href=REQUEST_HASH>"Zugang anfragen"</a>
+                    <a class="button" href=SIGN_IN_HASH>{tr("Anmelden", "Sign in")}</a>
+                    <a class="button button--ghost" href=REQUEST_HASH>{tr("Zugang anfragen", "Ask for access")}</a>
                 </div>
             </section>
         }
@@ -161,12 +163,12 @@ pub fn ModeCard(apps: Vec<&'static SpaceApp>) -> impl IntoView {
                 <li>
                     <label class="space-overview__item switch-row">
                         <span>
-                            <strong>{app.title}</strong>
+                            <strong>{app.title()}</strong>
                             <span class="muted switch-row__state">
-                                {move || if online.get() { "Online" } else { "Lokal, mit einer Datei" }}
+                                {move || if online.get() { tr("Online", "Online") } else { tr("Lokal, mit einer Datei", "Local, with a file") }}
                             </span>
                         </span>
-                        <input type="checkbox" role="switch" class="switch" aria-label=format!("{} online", app.title)
+                        <input type="checkbox" role="switch" class="switch" aria-label=trf!("{} online", "{} online", app.title())
                             prop:checked=move || online.get() on:change=toggle />
                     </label>
                 </li>
@@ -175,14 +177,14 @@ pub fn ModeCard(apps: Vec<&'static SpaceApp>) -> impl IntoView {
         .collect_view();
     view! {
         <section class="card stack">
-            <h2>"Online arbeiten"</h2>
+            <h2>{tr("Online arbeiten", "Work online")}</h2>
             <p class="muted">
-                "Ein: verschlüsselt gespeichert, auf allen deinen Geräten und zum Teilen. Aus: eine Datei auf diesem Gerät. "
-                "Umstellen löscht nichts und gilt nur für dieses Gerät."
+                {tr("Ein: verschlüsselt gespeichert, auf allen deinen Geräten und zum Teilen. Aus: eine Datei auf diesem Gerät. ", "On: stored encrypted, on all your devices and ready to share. Off: a file on this device. ")}
+                {tr("Umstellen löscht nichts und gilt nur für dieses Gerät.", "Switching deletes nothing and only applies to this device.")}
             </p>
             <ul class="space-overview">{rows}</ul>
             <Show when=move || failed.get()>
-                <p class="banner banner--error" role="alert">"Der Browser konnte die Wahl nicht speichern."</p>
+                <p class="banner banner--error" role="alert">{tr("Der Browser konnte die Wahl nicht speichern.", "The browser could not store the choice.")}</p>
             </Show>
         </section>
     }

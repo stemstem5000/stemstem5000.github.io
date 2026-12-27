@@ -28,6 +28,8 @@
 //! no `login` until they choose a new one. Logins of the first days had no
 //! name (not published): entering the password once gives them one.
 
+use crate::lang::tr;
+use crate::trf;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -76,12 +78,19 @@ pub fn normalize_username(input: &str) -> Result<String, Error> {
     let name = input.trim().to_lowercase();
     let length = name.chars().count();
     if !(MIN_USERNAME..=MAX_USERNAME).contains(&length) {
-        return Err(Error::Other(format!("Der Benutzername braucht {MIN_USERNAME} bis {MAX_USERNAME} Zeichen.")));
+        return Err(Error::Other(trf!(
+            "Der Benutzername braucht {MIN_USERNAME} bis {MAX_USERNAME} Zeichen.",
+            "The username needs {MIN_USERNAME} to {MAX_USERNAME} characters."
+        )));
     }
     let allowed = name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '_' | '-'));
     if !allowed || !name.starts_with(|c: char| c.is_ascii_alphanumeric()) {
         return Err(Error::Other(
-            "Der Benutzername darf nur Buchstaben a–z, Ziffern, Punkt, Bindestrich und Unterstrich enthalten.".into(),
+            tr(
+                "Der Benutzername darf nur Buchstaben a–z, Ziffern, Punkt, Bindestrich und Unterstrich enthalten.",
+                "The username can only contain the letters a–z, digits, dots, hyphens and underscores.",
+            )
+            .into(),
         ));
     }
     Ok(name)
@@ -451,7 +460,7 @@ pub fn published_login(file: &AccountFile) -> Option<(String, PublishedLogin)> {
 const RECOVERY_WRAP: &str = "spaces-account:recovery";
 
 pub(crate) fn invalid_file() -> Error {
-    Error::Other("Die Kontodatei ist beschädigt.".into())
+    Error::Other(tr("Die Kontodatei ist beschädigt.", "The account file is damaged.").into())
 }
 
 fn kdf_ok(kdf: &KdfParams) -> bool {
@@ -465,7 +474,11 @@ pub fn parse_account_file(text: &str, username: &str) -> Result<AccountFile, Err
     let raw: Value = serde_json::from_str(text).map_err(|_| invalid_file())?;
     if raw.get("formatVersion").and_then(Value::as_u64).is_some_and(|v| v > u64::from(ACCOUNT_FORMAT_VERSION)) {
         return Err(Error::Other(
-            "Dein Konto wurde mit einer neueren Version der App gespeichert. Lade die App neu.".into(),
+            tr(
+                "Dein Konto wurde mit einer neueren Version der App gespeichert. Lade die App neu.",
+                "Your account was saved with a newer version of the app. Reload the app.",
+            )
+            .into(),
         ));
     }
     let file: AccountFile = serde_json::from_value(raw).map_err(|_| invalid_file())?;
@@ -661,9 +674,10 @@ pub fn new_password_problem(password: &str, username: &str) -> Option<String> {
     .count();
     let needed = if kinds >= 3 { MIN_STRONG } else { MIN_LONG };
     if length < needed {
-        return Some(format!(
+        return Some(trf!(
             "Das Passwort braucht mindestens {MIN_LONG} Zeichen (z. B. vier zufällige Wörter), oder {MIN_STRONG} \
-             mit Gross- und Kleinbuchstaben, Ziffern und Zeichen."
+             mit Gross- und Kleinbuchstaben, Ziffern und Zeichen.",
+            "The password needs at least {MIN_LONG} characters (e.g. four random words), or {MIN_STRONG} with upper and lower case letters, digits and symbols."
         ));
     }
     let mut rest = password.to_lowercase();
@@ -697,9 +711,9 @@ pub fn new_password_problem(password: &str, username: &str) -> Option<String> {
         i += 1;
     }
     (kept.len() < needed).then(|| {
-        "Das Passwort ist zu leicht zu erraten: Es besteht zu viel aus bekannten Wörtern, Jahreszahlen, \
+        tr("Das Passwort ist zu leicht zu erraten: Es besteht zu viel aus bekannten Wörtern, Jahreszahlen, \
          Wiederholungen oder Folgen wie «abc». Nimm z. B. vier zufällige Wörter, oder lass deinen \
-         Passwortmanager eines erzeugen."
+         Passwortmanager eines erzeugen.", "The password is too easy to guess: too much of it consists of known words, years, repetitions or sequences like “abc”. Use four random words, for example, or let your password manager create one.")
             .to_owned()
     })
 }
@@ -841,7 +855,10 @@ async fn blank_account<C: Crypto>(
     login: &LoginSecret,
 ) -> Result<(Account<C::Key>, Vec<u8>), Error> {
     if let Some(owner) = find_account(store, crypto, &login.token).await? {
-        return Err(Error::Other(format!("Zu diesem Zugang gibt es schon das Konto «{owner}». Melde dich damit an.")));
+        return Err(Error::Other(trf!(
+            "Zu diesem Zugang gibt es schon das Konto «{owner}». Melde dich damit an.",
+            "This access already belongs to the account “{owner}”. Sign in with it."
+        )));
     }
     let raw = crypto.random_bytes(32);
     let account = Account {
@@ -869,14 +886,18 @@ async fn write_new<C: Crypto>(
     let message = format!("Konto {} angelegt", account.username);
     account.sha = match store.write(&account_path(&account.username), &text, None, &message).await {
         Ok(sha) => sha,
-        Err(Error::Conflict) => return Err(Error::Other("Diesen Benutzernamen gibt es schon.".into())),
+        Err(Error::Conflict) => {
+            return Err(Error::Other(
+                tr("Diesen Benutzernamen gibt es schon.", "This username is already taken.").into(),
+            ));
+        }
         Err(error) => return Err(error),
     };
     Ok(account)
 }
 
 fn wrong_password() -> Error {
-    Error::Other("Benutzername oder Passwort stimmt nicht.".into())
+    Error::Other(tr("Benutzername oder Passwort stimmt nicht.", "Wrong username or password.").into())
 }
 
 /// What shows that it is the person who changes something in the settings:
@@ -945,7 +966,13 @@ async fn open_with_password<C: Crypto>(
     let Some(remote) = store.read(&account_path(&username)).await? else { return Err(wrong_password()) };
     let file = parse_account_file(&remote.text, &username)?;
     let Some(kdf) = &file.kdf else {
-        return Err(Error::Other("Dieses Konto hat kein Passwort. Nimm deinen Passkey.".into()));
+        return Err(Error::Other(
+            tr(
+                "Dieses Konto hat kein Passwort. Nimm deinen Passkey.",
+                "This account has no password. Use your passkey.",
+            )
+            .into(),
+        ));
     };
     let password_key = crypto.derive_key(password, kdf).await?;
     let wrong = |e: Error| if e == Error::Decryption { wrong_password() } else { e };
@@ -1115,7 +1142,11 @@ pub async fn save_account<C: Crypto>(
             }
             Err(Error::Conflict) => {
                 let Some(remote) = store.read(&path).await? else {
-                    return Err(Error::Other(format!("Das Konto «{}» gibt es nicht mehr.", account.username)));
+                    return Err(Error::Other(trf!(
+                        "Das Konto «{}» gibt es nicht mehr.",
+                        "The account “{}” no longer exists.",
+                        account.username
+                    )));
                 };
                 let file = parse_account_file(&remote.text, &account.username)?;
                 // A new password elsewhere keeps the account's key; the file says how to reach it now.
@@ -1231,7 +1262,11 @@ async fn open_with_recovery<C: Crypto>(
     username: &str,
     recovery_key: &str,
 ) -> Result<Opened<C::Key>, Error> {
-    let wrong = || Error::Other("Benutzername oder Wiederherstellungsschlüssel stimmt nicht.".into());
+    let wrong = || {
+        Error::Other(
+            tr("Benutzername oder Wiederherstellungsschlüssel stimmt nicht.", "Wrong username or recovery key.").into(),
+        )
+    };
     let username = normalize_username(username).map_err(|_| wrong())?;
     let Some(remote) = store.read(&account_path(&username)).await? else { return Err(wrong()) };
     let file = parse_account_file(&remote.text, &username)?;
@@ -1310,7 +1345,13 @@ pub async fn recover_with_passkey<C: Crypto>(
 }
 
 fn no_password_anymore() -> Error {
-    Error::Other("Dieses Konto hat kein Passwort und bekommt auch keines mehr. Nimm einen Passkey.".into())
+    Error::Other(
+        tr(
+            "Dieses Konto hat kein Passwort und bekommt auch keines mehr. Nimm einen Passkey.",
+            "This account has no password and cannot get one again. Use a passkey.",
+        )
+        .into(),
+    )
 }
 
 /// Opens an account that has a password with the recovery key and sets a new
@@ -1356,10 +1397,12 @@ pub async fn change_username<C: Crypto>(
 ) -> Result<Account<C::Key>, Error> {
     let new_username = normalize_username(new_username)?;
     if is_admin(username) {
-        return Err(Error::Other("Ein Admin-Konto behält seinen Benutzernamen.".into()));
+        return Err(Error::Other(
+            tr("Ein Admin-Konto behält seinen Benutzernamen.", "An admin account keeps its username.").into(),
+        ));
     }
     if is_admin(&new_username) {
-        return Err(Error::Other("Diesen Benutzernamen gibt es schon.".into()));
+        return Err(Error::Other(tr("Diesen Benutzernamen gibt es schon.", "This username is already taken.").into()));
     }
     let proof = proof.into();
     let Opened { mut account, token, .. } = open_with(store, crypto, username, proof, iterations).await?;
@@ -1375,7 +1418,7 @@ pub async fn change_username<C: Crypto>(
             Some(make_login(crypto, &key, &account.username, password, &secret, iterations).await?)
         }
         (Proof::Passkey(_), _, Some(_)) => {
-            return Err(Error::Other("Dafür braucht es dein Passwort.".into()));
+            return Err(Error::Other(tr("Dafür braucht es dein Passwort.", "This needs your password.").into()));
         }
         _ => None,
     };
@@ -1385,7 +1428,11 @@ pub async fn change_username<C: Crypto>(
     let message = format!("Konto {old_name} heisst jetzt {}", account.username);
     account.sha = match store.write(&account_path(&account.username), &text, None, &message).await {
         Ok(sha) => sha,
-        Err(Error::Conflict) => return Err(Error::Other("Diesen Benutzernamen gibt es schon.".into())),
+        Err(Error::Conflict) => {
+            return Err(Error::Other(
+                tr("Diesen Benutzernamen gibt es schon.", "This username is already taken.").into(),
+            ));
+        }
         Err(error) => return Err(error),
     };
     if let Err(error) = store.remove(&account_path(&old_name), &old_sha, &message).await {
@@ -1412,7 +1459,10 @@ pub async fn remove_password<C: Crypto>(
     for _ in 0..ATTEMPTS {
         let Opened { mut account, .. } = open_with_passkey(store, crypto, username, passkey).await?;
         if account.recovery.is_none() || account.keyring.recovery_key.is_empty() {
-            return Err(Error::Other("Dein Konto hat noch keinen Wiederherstellungsschlüssel.".into()));
+            return Err(Error::Other(
+                tr("Dein Konto hat noch keinen Wiederherstellungsschlüssel.", "Your account has no recovery key yet.")
+                    .into(),
+            ));
         }
         account.kdf = None;
         account.wrapped_key = None;
@@ -1428,7 +1478,12 @@ pub async fn remove_password<C: Crypto>(
 }
 
 /// The error of [`enable_login`] for the right password when it is too weak.
-pub const WEAK_PASSWORD: &str = "Dein Passwort ist zu leicht zu erraten. Wähl ein neues.";
+pub fn weak_password() -> &'static str {
+    tr(
+        "Dein Passwort ist zu leicht zu erraten. Wähl ein neues.",
+        "Your password is too easy to guess. Choose a new one.",
+    )
+}
 
 /// Gives an account without login one, with `token` (this device's), so new
 /// browsers can sign in with username and password. Fails if the password is
@@ -1448,7 +1503,7 @@ pub async fn enable_login<C: Crypto>(
             return Ok(account);
         }
         if new_password_problem(password, &account.username).is_some() {
-            return Err(Error::Other(WEAK_PASSWORD.into()));
+            return Err(Error::Other(weak_password().into()));
         }
         // A login of the first days keeps its token and gets a name.
         let secret = match &account.login {

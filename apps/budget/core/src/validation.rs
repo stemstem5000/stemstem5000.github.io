@@ -1,6 +1,8 @@
 //! Validation of user input. Every budget passes through here before it is
 //! saved or evaluated, so derived figures always rest on consistent data.
 
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use std::collections::HashSet;
 
 use serde::de::DeserializeOwned;
@@ -32,18 +34,18 @@ impl Issues {
         if length == 0 {
             self.add(path, empty);
         } else if length > max_chars {
-            self.add(path, format!("Höchstens {max_chars} Zeichen"));
+            self.add(path, trf!("Höchstens {max_chars} Zeichen", "At most {max_chars} characters"));
         }
         trimmed.to_owned()
     }
 
     fn amount(&mut self, path: impl Into<String>, value: f64) {
         let message = if !value.is_finite() {
-            "Zahl erwartet".to_owned()
+            tr("Zahl erwartet", "Number expected").to_owned()
         } else if value < 0.0 {
-            "Darf nicht negativ sein".to_owned()
+            tr("Darf nicht negativ sein", "Cannot be negative").to_owned()
         } else if value > MAX_AMOUNT {
-            format!("Darf höchstens {} sein", format_amount(MAX_AMOUNT))
+            trf!("Darf höchstens {} sein", "Can be at most {}", format_amount(MAX_AMOUNT))
         } else {
             return;
         };
@@ -51,11 +53,11 @@ impl Issues {
     }
 
     fn id(&mut self, path: impl Into<String>, value: &str) -> String {
-        self.text(path, value, "ID fehlt", 64)
+        self.text(path, value, tr("ID fehlt", "ID missing"), 64)
     }
 
     fn name(&mut self, path: impl Into<String>, value: &str) -> String {
-        self.text(path, value, "Name fehlt", 100)
+        self.text(path, value, tr("Name fehlt", "Name missing"), 100)
     }
 }
 
@@ -86,7 +88,7 @@ pub(crate) fn deserialize<T: DeserializeOwned>(value: Value, prefix: &str) -> Re
                 Segment::Unknown => None,
             })
             .collect();
-        let message = format!("Ungültiger Wert ({})", error.inner());
+        let message = trf!("Ungültiger Wert ({})", "Invalid value ({})", error.inner());
         ValidationIssue::new(join(prefix, &segments.join(".")), message)
     })
 }
@@ -106,7 +108,7 @@ pub(crate) fn check_budget(budget: &Budget, prefix: &str, issues: &mut Issues) -
     let mut ids = HashSet::new();
     let mut unique = |id: &str, path: String, issues: &mut Issues| {
         if !ids.insert(id.to_owned()) {
-            issues.add(path, format!("Doppelte ID \"{id}\""));
+            issues.add(path, trf!("Doppelte ID \"{id}\"", "Duplicate ID \"{id}\""));
         }
     };
 
@@ -134,7 +136,7 @@ pub(crate) fn check_budget(budget: &Budget, prefix: &str, issues: &mut Issues) -
         issues.amount(at(format!("reserved.{r}.amount")), reserved.amount);
         reserved.purpose = reserved.purpose.trim().to_owned();
         if reserved.purpose.chars().count() > 100 {
-            issues.add(at(format!("reserved.{r}.purpose")), "Höchstens 100 Zeichen");
+            issues.add(at(format!("reserved.{r}.purpose")), tr("Höchstens 100 Zeichen", "At most 100 characters"));
         }
         unique(&reserved.id, at(format!("reserved.{r}.id")), issues);
     }
@@ -149,33 +151,35 @@ pub fn describe_path(budget: &Budget, path: &str) -> String {
         _ => format!("{kind} {}", index + 1),
     };
     let label = |field: &str| match field {
-        "name" => Some("Name"),
-        "amount" => Some("Betrag"),
-        "purpose" => Some("Reserviert für"),
+        "name" => Some(tr("Name", "Name")),
+        "amount" => Some(tr("Betrag", "Amount")),
+        "purpose" => Some(tr("Reserviert für", "Reserved for")),
         _ => None,
     };
     let parts: Vec<&str> = path.split('.').collect();
-    let described =
-        match parts.as_slice() {
-            ["incomes", i, field] => i.parse::<usize>().ok().zip(label(field)).map(|(i, label)| {
-                format!("{} – {label}", named(budget.incomes.get(i).map(|x| &x.name), "Einkommen", i))
-            }),
-            ["reserved", r, field] => r.parse::<usize>().ok().zip(label(field)).map(|(r, label)| {
-                format!("{} – {label}", named(budget.reserved.get(r).map(|x| &x.name), "Reservierter Lohn", r))
-            }),
-            ["categories", c, rest @ ..] => c.parse::<usize>().ok().and_then(|c| {
-                let category = budget.categories.get(c);
-                let category_name = named(category.map(|x| &x.name), "Kategorie", c);
-                match rest {
-                    [field] => label(field).map(|label| format!("{category_name} – {label}")),
-                    ["items", i, field] => i.parse::<usize>().ok().zip(label(field)).map(|(i, label)| {
-                        let item = category.and_then(|x| x.items.get(i)).map(|x| &x.name);
-                        format!("{category_name}, {} – {label}", named(item, "Position", i))
-                    }),
-                    _ => None,
-                }
-            }),
-            _ => None,
-        };
+    let described = match parts.as_slice() {
+        ["incomes", i, field] => i.parse::<usize>().ok().zip(label(field)).map(|(i, label)| {
+            format!("{} – {label}", named(budget.incomes.get(i).map(|x| &x.name), tr("Einkommen", "Income"), i))
+        }),
+        ["reserved", r, field] => r.parse::<usize>().ok().zip(label(field)).map(|(r, label)| {
+            format!(
+                "{} – {label}",
+                named(budget.reserved.get(r).map(|x| &x.name), tr("Reservierter Lohn", "Reserved salary"), r)
+            )
+        }),
+        ["categories", c, rest @ ..] => c.parse::<usize>().ok().and_then(|c| {
+            let category = budget.categories.get(c);
+            let category_name = named(category.map(|x| &x.name), tr("Kategorie", "Category"), c);
+            match rest {
+                [field] => label(field).map(|label| format!("{category_name} – {label}")),
+                ["items", i, field] => i.parse::<usize>().ok().zip(label(field)).map(|(i, label)| {
+                    let item = category.and_then(|x| x.items.get(i)).map(|x| &x.name);
+                    format!("{category_name}, {} – {label}", named(item, tr("Position", "Item"), i))
+                }),
+                _ => None,
+            }
+        }),
+        _ => None,
+    };
     described.unwrap_or_else(|| path.to_owned())
 }

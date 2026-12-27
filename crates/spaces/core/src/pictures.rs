@@ -8,6 +8,7 @@
 //! Another picture replaces the content of the same file, so the lists of
 //! members stay right. Someone taken out of a space keeps the key they had.
 
+use crate::lang::tr;
 use serde::{Deserialize, Serialize};
 
 use crate::Error;
@@ -77,7 +78,7 @@ pub async fn write_picture<C: Crypto>(
     data_url: &str,
 ) -> Result<(), Error> {
     if !is_picture(data_url) {
-        return Err(Error::Other("Dieses Bild geht nicht.".into()));
+        return Err(Error::Other(tr("Dieses Bild geht nicht.", "This picture does not work.").into()));
     }
     let encrypted = encrypt_text(crypto, &picture.key(crypto).await?, data_url, &picture.context()).await?;
     let file =

@@ -4,7 +4,9 @@
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use spaces_core::lang::tr;
 use spaces_core::links::{EXPIRY_WARNING_DAYS, parse_access};
+use spaces_core::trf;
 
 use super::settings::{confirm_buttons, password_field};
 use super::workspace::format_day;
@@ -12,8 +14,13 @@ use crate::account::{AccessState, Confirmed, NewAccess, access_state, renew_acce
 use crate::browser::window;
 use crate::config::app;
 
-const HOW: &str = "Bitte den Admin um einen neuen Zugangslink und füg ihn hier ein. Hast du das schon auf einem \
-    anderen Gerät gemacht, lass das Feld leer.";
+fn how() -> &'static str {
+    tr(
+        "Bitte den Admin um einen neuen Zugangslink und füg ihn hier ein. Hast du das schon auf einem \
+    anderen Gerät gemacht, lass das Feld leer.",
+        "Ask the admin for a new access link and paste it here. If you have already done that on another device, leave the field empty.",
+    )
+}
 
 /// For the start pages; in the settings (`always`) also while the end is far off.
 #[component]
@@ -24,22 +31,23 @@ pub fn AccessCard(#[prop(optional)] always: bool) -> impl IntoView {
     });
     move || {
         let state = state.get()?;
+        let how = how();
         let (title, text) = match &state {
-            AccessState::Refused => ("Dein Zugang gilt nicht mehr", format!("Vermutlich ist er abgelaufen. {HOW}")),
+            AccessState::Refused => (tr("Dein Zugang gilt nicht mehr", "Your access is no longer valid"), trf!("Vermutlich ist er abgelaufen. {how}", "It has probably expired. {how}")),
             AccessState::NotInAccount => (
-                "Neuen Zugang bestätigen",
-                "Bestätige, dass du es bist: Dann kommt der neue Zugang in dein Konto. Auf deinen anderen Geräten \
-                 brauchst du den Link nicht mehr, wenn der alte abläuft."
+                tr("Neuen Zugang bestätigen", "Confirm new access"),
+                tr("Bestätige, dass du es bist: Dann kommt der neue Zugang in dein Konto. Auf deinen anderen Geräten \
+                 brauchst du den Link nicht mehr, wenn der alte abläuft.", "Confirm that it is you: then the new access goes into your account. You will not need the link on your other devices when the old one expires.")
                     .to_owned(),
             ),
             AccessState::Expires(day, days) if *days < 0 => {
-                ("Dein Zugang ist abgelaufen", format!("Er galt bis {}. {HOW}", format_day(day)))
+                (tr("Dein Zugang ist abgelaufen", "Your access has expired"), trf!("Er galt bis {}. {how}", "It was valid until {}. {how}", format_day(day)))
             }
             AccessState::Expires(day, days) if *days <= EXPIRY_WARNING_DAYS => {
-                ("Dein Zugang läuft bald ab", format!("Er gilt bis {}. {HOW}", format_day(day)))
+                (tr("Dein Zugang läuft bald ab", "Your access expires soon"), trf!("Er gilt bis {}. {how}", "It is valid until {}. {how}", format_day(day)))
             }
             AccessState::Expires(day, _) if always => {
-                ("Dein Zugang", format!("Er gilt bis {}. {HOW}", format_day(day)))
+                (tr("Dein Zugang", "Your access"), trf!("Er gilt bis {}. {how}", "It is valid until {}. {how}", format_day(day)))
             }
             AccessState::Expires(..) => return None,
         };
@@ -74,7 +82,7 @@ pub fn renew_form(with_link: bool) -> impl IntoView {
             Some(grant) => NewAccess::Link(grant),
             None if entered.trim().is_empty() => NewAccess::FromAccount,
             None => {
-                error.set(Some("Das ist kein gültiger Zugangslink.".into()));
+                error.set(Some(tr("Das ist kein gültiger Zugangslink.", "This is not a valid access link.").into()));
                 return;
             }
         };
@@ -103,14 +111,14 @@ pub fn renew_form(with_link: bool) -> impl IntoView {
         }>
             {with_link.then(|| view! {
                 <label class="field">
-                    <span class="field__label">"Neuer Zugangslink (leer, wenn schon im Konto)"</span>
+                    <span class="field__label">{tr("Neuer Zugangslink (leer, wenn schon im Konto)", "New access link (empty if already in the account)")}</span>
                     <textarea rows="3" spellcheck="false" autocomplete="off" prop:value=move || link.get()
                         on:input=move |ev| { link.set(event_target_value(&ev)); error.set(None); }></textarea>
                 </label>
             })}
             {password_field(known, password)}
             {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
-            {confirm_buttons(known, password, busy, "Übernehmen", move || run(None))}
+            {confirm_buttons(known, password, busy, tr("Übernehmen", "Apply"), move || run(None))}
         </form>
     }
 }

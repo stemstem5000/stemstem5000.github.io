@@ -1,6 +1,7 @@
 //! Profile pictures in the browser (see `spaces_core::pictures`): choosing and
 //! shrinking one, a copy on this device, and showing it beside a name.
 
+use spaces_core::lang::tr;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -52,7 +53,15 @@ pub(crate) fn changes() -> ArcRwSignal<u32> {
 
 /// The middle of the image as a small square JPEG.
 async fn shrink(file: &web_sys::File) -> Result<String, Error> {
-    let unreadable = || Error::Other("Das Bild konnte nicht gelesen werden. Versuch ein JPEG oder PNG.".into());
+    let unreadable = || {
+        Error::Other(
+            tr(
+                "Das Bild konnte nicht gelesen werden. Versuch ein JPEG oder PNG.",
+                "The picture could not be read. Try a JPEG or PNG.",
+            )
+            .into(),
+        )
+    };
     let promise = window().create_image_bitmap_with_blob(file).map_err(|_| unreadable())?;
     let bitmap: ImageBitmap = JsFuture::from(promise).await.map_err(|_| unreadable())?.unchecked_into();
     let result = draw(&bitmap);
@@ -240,18 +249,18 @@ pub fn OwnPicture(#[prop(into)] name: Signal<String>) -> impl IntoView {
             <div class="button-row">
                 <label class="button file-button" class:button--busy=move || busy.get()>
                     {move || match (busy.get(), mine.with(Option::is_some)) {
-                        (true, _) => "Einen Moment …",
-                        (false, true) => "Anderes Bild …",
-                        (false, false) => "Bild wählen …",
+                        (true, _) => tr("Einen Moment …", "One moment …"),
+                        (false, true) => tr("Anderes Bild …", "Another picture …"),
+                        (false, false) => tr("Bild wählen …", "Choose picture …"),
                     }}
                     <input type="file" accept="image/*" class="visually-hidden" disabled=move || busy.get() on:change=choose />
                 </label>
                 <Show when=move || mine.with(Option::is_some)>
-                    <button type="button" class="button button--ghost" disabled=move || busy.get() on:click=remove>"Bild entfernen"</button>
+                    <button type="button" class="button button--ghost" disabled=move || busy.get() on:click=remove>{tr("Bild entfernen", "Remove picture")}</button>
                 </Show>
             </div>
         </div>
-        <p class="muted">"Dein Bild sehen nur Leute, mit denen du etwas teilst. Es ist verschlüsselt gespeichert."</p>
+        <p class="muted">{tr("Dein Bild sehen nur Leute, mit denen du etwas teilst. Es ist verschlüsselt gespeichert.", "Only people you share something with see your picture. It is stored encrypted.")}</p>
         {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
     }
 }

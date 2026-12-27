@@ -31,7 +31,7 @@ fn answers() -> WizardAnswers {
 
 #[test]
 fn split_models_add_up_to_100_percent() {
-    for m in SPLIT_MODELS {
+    for m in split_models() {
         assert!((m.shares.needs + m.shares.wants + m.shares.savings - 1.0).abs() < 1e-9);
     }
 }
@@ -82,11 +82,11 @@ fn keeps_reserved_salaries_in_the_budget() {
 
 #[test]
 fn suggests_savings_matching_the_model_share_emergency_fund_first() {
-    let s = suggest_savings(model_by_id(ModelId::Classic), 6500.0, false);
+    let s = suggest_savings(&model_by_id(ModelId::Classic), 6500.0, false);
     assert_eq!(total(&s), 1300.0);
     assert_eq!(s["emergencyFund"], 650.0);
     assert!(s["pillar3a"] <= 600.0);
-    assert_eq!(suggest_savings(model_by_id(ModelId::Classic), 6500.0, true)["emergencyFund"], 0.0);
+    assert_eq!(suggest_savings(&model_by_id(ModelId::Classic), 6500.0, true)["emergencyFund"], 0.0);
 }
 
 #[test]

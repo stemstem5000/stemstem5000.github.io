@@ -4,6 +4,7 @@
 
 use crate::budget::{Budget, Category, ExpenseItem, Income, ReservedIncome};
 use crate::math::round_cents;
+use spaces_core::lang::tr;
 
 pub const MONTHS: f64 = 12.0;
 
@@ -23,7 +24,7 @@ fn reserved_category(reserved: &[&ReservedIncome]) -> Option<Category> {
     }
     (!items.is_empty()).then(|| Category {
         id: RESERVED_ID.to_owned(),
-        name: "Reserviert".to_owned(),
+        name: tr("Reserviert", "Reserved").to_owned(),
         amount: 0.0,
         items,
     })

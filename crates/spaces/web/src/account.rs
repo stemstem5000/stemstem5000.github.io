@@ -7,6 +7,7 @@
 //! (see [`crate::device::load_own_access`]): invitations of earlier versions
 //! carried the inviter's token, which must not lead to the inviter's account.
 
+use spaces_core::lang::tr;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -169,14 +170,14 @@ async fn published_secret(name: &str, password: &str) -> Result<Option<LoginSecr
 /// Signs in a browser that has no access link: the account's published login
 /// gives the token (see `spaces_core::account`). The username.
 pub async fn sign_in_by_name(username: &str, password: &str) -> Result<String, Error> {
-    let wrong = || Error::Other("Benutzername oder Passwort stimmt nicht.".into());
+    let wrong = || Error::Other(tr("Benutzername oder Passwort stimmt nicht.", "Wrong username or password.").into());
     let name = normalize_username(username).map_err(|_| wrong())?;
     // Without the right password there is no file: the website cannot tell which was wrong.
     let Some(secret) = published_secret(&name, password).await? else {
         return Err(Error::Other(
-            "Benutzername oder Passwort stimmt nicht. Oder dein Konto ist noch nicht so weit: Ein neues ist es nach \
+            tr("Benutzername oder Passwort stimmt nicht. Oder dein Konto ist noch nicht so weit: Ein neues ist es nach \
              ein paar Minuten. Bei einem älteren öffnest du einmal deinen Zugangslink, meldest dich an und \
-             bestätigst dort dein Passwort. Hat dein Konto kein Passwort mehr, nimm den Passkey."
+             bestätigst dort dein Passwort. Hat dein Konto kein Passwort mehr, nimm den Passkey.", "Wrong username or password. Or your account is not ready yet: a new one is after a few minutes. With an older one, open your access link once, sign in and confirm your password there. If your account no longer has a password, use your passkey.")
                 .into(),
         ));
     };
@@ -188,8 +189,8 @@ pub async fn sign_in_by_name(username: &str, password: &str) -> Result<String, E
             clear_own_access();
             Err(match error {
                 Error::Access => Error::Other(
-                    "Dein Zugang ist abgelaufen. Bitte den Admin um einen neuen Zugangslink und öffne ihn; danach \
-                     geht es wieder mit Benutzername und Passwort."
+                    tr("Dein Zugang ist abgelaufen. Bitte den Admin um einen neuen Zugangslink und öffne ihn; danach \
+                     geht es wieder mit Benutzername und Passwort.", "Your access has expired. Ask the admin for a new access link and open it; then username and password will work again.")
                         .into(),
                 ),
                 // Published before a new password: the old one opens the login, not the account.
@@ -203,8 +204,8 @@ pub async fn sign_in_by_name(username: &str, password: &str) -> Result<String, E
 async fn published_passkey_secret(keys: &PasskeyKeys) -> Result<PasskeySecret, Error> {
     let Some(text) = fetch_published_login(&keys.name).await? else {
         return Err(Error::Other(
-            "Mit diesem Passkey geht die Anmeldung nicht. Ein neuer ist nach ein paar Minuten bereit; vielleicht wurde \
-             er auch aus dem Konto entfernt."
+            tr("Mit diesem Passkey geht die Anmeldung nicht. Ein neuer ist nach ein paar Minuten bereit; vielleicht wurde \
+             er auch aus dem Konto entfernt.", "Signing in with this passkey does not work. A new one is ready after a few minutes; it may also have been removed from the account.")
                 .into(),
         ));
     };
@@ -226,8 +227,8 @@ pub async fn sign_in_by_passkey() -> Result<String, Error> {
         clear_own_access();
         match error {
             Error::Access => Error::Other(
-                "Dein Zugang ist abgelaufen. Bitte den Admin um einen neuen Zugangslink, öffne ihn und melde dich \
-                 dort an; danach geht es wieder ohne."
+                tr("Dein Zugang ist abgelaufen. Bitte den Admin um einen neuen Zugangslink, öffne ihn und melde dich \
+                 dort an; danach geht es wieder ohne.", "Your access has expired. Ask the admin for a new access link, open it and sign in there; then it will work without the link again.")
                     .into(),
             ),
             other => other,
@@ -367,7 +368,13 @@ pub async fn renew_access(new: NewAccess, confirmed: &Confirmed) -> Result<(), E
     let before = load_own_access();
     let from_account = matches!(new, NewAccess::FromAccount);
     let none_yet = || {
-        Error::Other("In deinem Konto ist noch kein neuer Zugang. Bitte den Admin um einen neuen Zugangslink.".into())
+        Error::Other(
+            tr(
+                "In deinem Konto ist noch kein neuer Zugang. Bitte den Admin um einen neuen Zugangslink.",
+                "There is no new access in your account yet. Ask the admin for a new access link.",
+            )
+            .into(),
+        )
     };
     let grant = match new {
         NewAccess::Link(grant) => Some(AccessGrant { name: None, ..grant }),
@@ -376,8 +383,8 @@ pub async fn renew_access(new: NewAccess, confirmed: &Confirmed) -> Result<(), E
             let secret = match confirmed {
                 Confirmed::Password(password) => published_secret(&username, password).await?.ok_or_else(|| {
                     Error::Other(
-                        "Das Passwort stimmt nicht. Hast du den neuen Zugang gerade erst auf einem anderen Gerät \
-                         übernommen, versuch es in ein paar Minuten noch einmal."
+                        tr("Das Passwort stimmt nicht. Hast du den neuen Zugang gerade erst auf einem anderen Gerät \
+                         übernommen, versuch es in ein paar Minuten noch einmal.", "Wrong password. If you have only just added the new access on another device, try again in a few minutes.")
                             .into(),
                     )
                 })?,
@@ -469,7 +476,9 @@ pub async fn turn_on_login(app: &'static SpaceApp, password: &str) -> Result<(),
 // version of the account; `app` gives the data repository.
 
 fn signed_in_or_fail() -> Result<String, Error> {
-    signed_in_user().ok_or_else(|| Error::Other("Auf diesem Gerät ist niemand angemeldet.".into()))
+    signed_in_user().ok_or_else(|| {
+        Error::Other(tr("Auf diesem Gerät ist niemand angemeldet.", "Nobody is signed in on this device.").into())
+    })
 }
 
 /// The recovery key.
@@ -528,7 +537,15 @@ pub async fn create_passkey(app: &'static SpaceApp, confirmed: &Confirmed, label
         Some(keyring) if !keyring.account_id.is_empty() => {
             (keyring.account_id, keyring.passkeys.into_iter().map(|p| p.credential).collect::<Vec<_>>())
         }
-        _ => return Err(Error::Other("Das Konto ist noch nicht geladen. Versuch es noch einmal.".into())),
+        _ => {
+            return Err(Error::Other(
+                tr(
+                    "Das Konto ist noch nicht geladen. Versuch es noch einmal.",
+                    "The account is not loaded yet. Try again.",
+                )
+                .into(),
+            ));
+        }
     };
     let created = passkey::create(&user_id, &username, &existing).await?;
     let result = async {
@@ -550,7 +567,7 @@ pub async fn create_passkey(app: &'static SpaceApp, confirmed: &Confirmed, label
 
 /// Takes a passkey out of the account; devices signed in with it stay so.
 pub async fn delete_passkey(app: &'static SpaceApp, known: &KnownPasskey) -> Result<(), Error> {
-    let gone = || Error::Other("Das Konto gibt es nicht mehr.".into());
+    let gone = || Error::Other(tr("Das Konto gibt es nicht mehr.", "The account no longer exists.").into());
     let account = current_in(app).await?.ok_or_else(gone)?;
     let store = store_of(app)?;
     let changed = remove_passkey(&*store, &WebCrypto, &account.username, account.key, &known.name).await?;
@@ -792,7 +809,7 @@ pub async fn read_spaces_of<D: SpaceDocument>(
     // Its key may have changed, or the space may be new, since this page was opened.
     reload().await?;
     let (Some(account), Some(token)) = (current().await?, load_own_access()) else {
-        return Err(Error::Other("Dafür musst du angemeldet sein.".into()));
+        return Err(Error::Other(tr("Dafür musst du angemeldet sein.", "You need to be signed in for this.").into()));
     };
     let store = open_data_store_of(other, &token);
     let entries = account.keyring.spaces_of(other.data_dir).filter(|e| only.is_none_or(|id| e.id == id));
@@ -824,7 +841,7 @@ pub async fn change_space_of<D: SpaceDocument>(
     change: impl FnOnce(&mut D),
 ) -> Result<(), Error> {
     let (Some(account), Some(token)) = (current().await?, load_own_access()) else {
-        return Err(Error::Other("Dafür musst du angemeldet sein.".into()));
+        return Err(Error::Other(tr("Dafür musst du angemeldet sein.", "You need to be signed in for this.").into()));
     };
     let entry = account.keyring.get(other.data_dir, id).ok_or(Error::MissingSpace)?;
     let store = open_data_store_of(other, &token);

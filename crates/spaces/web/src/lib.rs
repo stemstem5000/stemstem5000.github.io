@@ -14,6 +14,7 @@ pub mod file_access;
 pub mod history;
 pub mod idb;
 pub mod invites;
+pub mod language;
 pub mod launch;
 mod lens;
 pub mod local_file;

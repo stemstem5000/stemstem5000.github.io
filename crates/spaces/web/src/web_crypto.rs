@@ -7,6 +7,8 @@ use serde_json::{Value, json};
 use spaces_core::Error;
 use spaces_core::crypto::{Crypto, KdfParams, PublicJwk};
 use spaces_core::encoding::base64_to_bytes;
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{CryptoKey, SubtleCrypto};
@@ -54,7 +56,7 @@ fn sign_params() -> Object {
 }
 
 fn invalid_key() -> Error {
-    Error::Other("Der Schlüssel ist ungültig.".into())
+    Error::Other(tr("Der Schlüssel ist ungültig.", "The key is invalid.").into())
 }
 
 fn to_json(value: &JsValue) -> Option<Value> {
@@ -66,9 +68,10 @@ async fn pbkdf2_input(passphrase: &str, kdf: &KdfParams, usage: &str) -> Result<
     let normalized: String = js_sys::JsString::from(passphrase).normalize("NFC").into();
     let salt = base64_to_bytes(&kdf.salt).ok_or(Error::Decryption)?;
     let raw = Uint8Array::from(normalized.as_bytes());
-    let material = settle(subtle().import_key_with_str("raw", &raw, "PBKDF2", false, &usages(&[usage])))
-        .await
-        .map_err(|_| Error::Other("Der Schlüssel konnte nicht abgeleitet werden.".into()))?;
+    let material =
+        settle(subtle().import_key_with_str("raw", &raw, "PBKDF2", false, &usages(&[usage]))).await.map_err(|_| {
+            Error::Other(tr("Der Schlüssel konnte nicht abgeleitet werden.", "The key could not be derived.").into())
+        })?;
     let params = with_bytes(
         js_object(&json!({ "name": "PBKDF2", "hash": kdf.hash, "iterations": kdf.iterations })),
         "salt",
@@ -79,7 +82,8 @@ async fn pbkdf2_input(passphrase: &str, kdf: &KdfParams, usage: &str) -> Result<
 
 /// A new key pair: the private key as JWK and its public half.
 async fn generate_key_pair(algorithm: &Object, uses: &[&str]) -> Result<(Value, PublicJwk), Error> {
-    let fail = |_| Error::Other("Der Schlüssel konnte nicht erzeugt werden.".into());
+    let fail =
+        |_| Error::Other(tr("Der Schlüssel konnte nicht erzeugt werden.", "The key could not be created.").into());
     let pair = settle(subtle().generate_key_with_object(algorithm, true, &usages(uses))).await.map_err(fail)?;
     let private: CryptoKey = get(&pair, "privateKey").unchecked_into();
     let jwk = settle(subtle().export_key("jwk", &private)).await.map_err(fail)?;
@@ -100,7 +104,9 @@ impl Crypto for WebCrypto {
     }
 
     async fn derive_key(&self, passphrase: &str, kdf: &KdfParams) -> Result<CryptoKey, Error> {
-        let fail = |_| Error::Other("Der Schlüssel konnte nicht abgeleitet werden.".into());
+        let fail = |_| {
+            Error::Other(tr("Der Schlüssel konnte nicht abgeleitet werden.", "The key could not be derived.").into())
+        };
         let (material, params) = pbkdf2_input(passphrase, kdf, "deriveKey").await?;
         let key = settle(subtle().derive_key_with_object_and_object(
             &params,
@@ -115,7 +121,9 @@ impl Crypto for WebCrypto {
     }
 
     async fn derive_bits(&self, passphrase: &str, kdf: &KdfParams) -> Result<Vec<u8>, Error> {
-        let fail = |_| Error::Other("Der Schlüssel konnte nicht abgeleitet werden.".into());
+        let fail = |_| {
+            Error::Other(tr("Der Schlüssel konnte nicht abgeleitet werden.", "The key could not be derived.").into())
+        };
         let (material, params) = pbkdf2_input(passphrase, kdf, "deriveBits").await?;
         let bits =
             settle(subtle().derive_bits_with_object(&params, material.unchecked_ref(), 256)).await.map_err(fail)?;
@@ -138,7 +146,7 @@ impl Crypto for WebCrypto {
     async fn sha256(&self, data: &[u8]) -> Result<Vec<u8>, Error> {
         let digest = settle(subtle().digest_with_str_and_u8_array("SHA-256", data))
             .await
-            .map_err(|_| Error::Other("Prüfsumme fehlgeschlagen.".into()))?;
+            .map_err(|_| Error::Other(tr("Prüfsumme fehlgeschlagen.", "Checksum failed.").into()))?;
         Ok(bytes_of(digest))
     }
 
@@ -148,7 +156,11 @@ impl Crypto for WebCrypto {
         let data = settle(subtle().encrypt_with_object_and_js_u8_array(&params, key, &Uint8Array::from(plain)))
             .await
             .map_err(|e| {
-            Error::Other(format!("Verschlüsseln fehlgeschlagen: {}", crate::browser::describe_js_error(&e)))
+            Error::Other(trf!(
+                "Verschlüsseln fehlgeschlagen: {}",
+                "Encryption failed: {}",
+                crate::browser::describe_js_error(&e)
+            ))
         })?;
         Ok(bytes_of(data))
     }
@@ -188,7 +200,7 @@ impl Crypto for WebCrypto {
     async fn sign(&self, key: &CryptoKey, data: &[u8]) -> Result<Vec<u8>, Error> {
         let signature = settle(subtle().sign_with_object_and_js_u8_array(&sign_params(), key, &Uint8Array::from(data)))
             .await
-            .map_err(|_| Error::Other("Signieren fehlgeschlagen.".into()))?;
+            .map_err(|_| Error::Other(tr("Signieren fehlgeschlagen.", "Signing failed.").into()))?;
         Ok(bytes_of(signature))
     }
 

@@ -3,12 +3,14 @@
 //! new one (`#feedback/neu`). Everyone who is signed in sees the public ones;
 //! private ones only their author and the admins.
 
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use std::rc::Rc;
 
-use hub_core::APPS;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use spaces_core::account::is_admin;
+use spaces_core::app::ALL_APPS;
 use spaces_core::tickets::{
     Kind, Listed, MAX_TEXT, MAX_TITLE, NewTicket, Recipient, Status, Tickets, Viewer, add_comment, change_ticket,
     create_ticket, list_tickets, open_admin_key, recipients, remove_ticket,
@@ -30,7 +32,7 @@ const HOME: &str = "Home";
 
 /// The data repository and who is signed in here.
 async fn open() -> Result<(Rc<Store>, Viewer<<WebCrypto as Crypto>::Key>), Error> {
-    let signed_out = || Error::Other("Melde dich zuerst an.".into());
+    let signed_out = || Error::Other(tr("Melde dich zuerst an.", "Sign in first.").into());
     let account = current().await?.ok_or_else(signed_out)?;
     let store = open_ticket_store(SPACE_APPS[0], &load_own_access().ok_or_else(signed_out)?);
     let admin = if is_admin(&account.username) {
@@ -62,9 +64,10 @@ async fn trusted_recipients(store: &Store) -> Result<Option<Vec<Recipient>>, Err
     for recipient in &found {
         let known = load_setting(&seen_key(&recipient.username));
         if known.is_some_and(|k| k != recipient.key.key_id())
-            && !confirm(&format!(
+            && !confirm(&trf!(
                 "Der Schlüssel von «{}» für private Tickets ist nicht mehr derselbe wie beim letzten Mal. Vielleicht \
                  hat ihn jemand ausgetauscht, um mitzulesen. Frag im Zweifel zuerst nach. Trotzdem senden?",
+                "The key of “{}” for private tickets is no longer the same as last time. Perhaps someone swapped it to read along. If in doubt, ask first. Send anyway?",
                 recipient.username
             ))
         {
@@ -118,7 +121,7 @@ fn badges(ticket: &Listed) -> impl IntoView + use<> {
     let class = if status.is_closed() { "badge badge--closed" } else { "badge" };
     view! {
         <span class="ticket__badges">
-            {ticket.private.then(|| view! { <span class="badge badge--private">"Privat"</span> })}
+            {ticket.private.then(|| view! { <span class="badge badge--private">{tr("Privat", "Private")}</span> })}
             <span class=class>{status.label()}</span>
         </span>
     }
@@ -170,15 +173,15 @@ pub fn TicketsPage(#[prop(into)] on_back: Callback<()>) -> impl IntoView {
     view! {
         <main class="screen admin tickets">
             <header class="admin__header">
-                <button type="button" class="button button--ghost" on:click=back>"← Zurück"</button>
-                <h1>"Feedback"</h1>
+                <button type="button" class="button button--ghost" on:click=back>{tr("← Zurück", "← Back")}</button>
+                <h1>{tr("Feedback", "Feedback")}</h1>
             </header>
             {if signed_in {
                 view! {
                     {move || error.get().map(|e| view! {
                         <div class="banner banner--error" role="alert">
                             {e} " "
-                            <button type="button" class="link-button" on:click=move |_| load()>"Nochmals versuchen"</button>
+                            <button type="button" class="link-button" on:click=move |_| load()>{tr("Nochmals versuchen", "Try again")}</button>
                         </div>
                     })}
                     {move || match shown.get() {
@@ -192,10 +195,10 @@ pub fn TicketsPage(#[prop(into)] on_back: Callback<()>) -> impl IntoView {
                 view! {
                     <section class="card stack">
                         <p class="muted">
-                            "Hier meldest du Fehler, gibst Anregungen und wünschst dir neue Funktionen oder Apps. "
-                            "Dafür brauchst du ein Konto."
+                            {tr("Hier meldest du Fehler, gibst Anregungen und wünschst dir neue Funktionen oder Apps. ", "This is where you report bugs, make suggestions and ask for new features or apps. ")}
+                            {tr("Dafür brauchst du ein Konto.", "You need an account for this.")}
                         </p>
-                        <div><a class="button button--primary" href="#anmelden">"Anmelden"</a></div>
+                        <div><a class="button button--primary" href="#anmelden">{tr("Anmelden", "Sign in")}</a></div>
                     </section>
                 }
                 .into_any()
@@ -229,25 +232,25 @@ fn TicketList(
     view! {
         <section class="card stack">
             <p class="muted">
-                "Etwas funktioniert nicht, oder dir fehlt eine Funktion oder eine ganze App? Melde es hier. "
-                "Alle mit einem Konto sehen die Tickets und können mitreden, ausser du meldest sie privat."
+                {tr("Etwas funktioniert nicht, oder dir fehlt eine Funktion oder eine ganze App? Melde es hier. ", "Something does not work, or you miss a feature or a whole app? Report it here. ")}
+                {tr("Alle mit einem Konto sehen die Tickets und können mitreden, ausser du meldest sie privat.", "Everyone with an account sees the tickets and can comment, unless you report them privately.")}
             </p>
-            <div><a class="button button--primary" href="#feedback/neu">"Neues Ticket"</a></div>
+            <div><a class="button button--primary" href="#feedback/neu">{tr("Neues Ticket", "New ticket")}</a></div>
         </section>
         <section class="card stack">
             <div class="button-row">
-                {filter(false, "Offen")}
-                {filter(true, "Abgeschlossen")}
+                {filter(false, tr("Offen", "Open"))}
+                {filter(true, tr("Abgeschlossen", "Closed"))}
                 <button type="button" class="button button--ghost" disabled=move || busy.get()
                     on:click=move |_| on_reload.run(())>
-                    {move || if busy.get() { "Lade …" } else { "Neu laden" }}
+                    {move || if busy.get() { tr("Lade …", "Loading …") } else { tr("Neu laden", "Reload") }}
                 </button>
             </div>
             {move || tickets.get().map(|all| {
                 let list: Vec<Listed> =
                     all.tickets.into_iter().filter(|t| t.ticket.status.is_closed() == closed.get()).collect();
                 if list.is_empty() {
-                    let text = if closed.get() { "Noch nichts abgeschlossen." } else { "Keine offenen Tickets." };
+                    let text = if closed.get() { tr("Noch nichts abgeschlossen.", "Nothing closed yet.") } else { tr("Keine offenen Tickets.", "No open tickets.") };
                     return view! { <p class="muted">{text}</p> }.into_any();
                 }
                 view! {
@@ -255,8 +258,8 @@ fn TicketList(
                         {list.into_iter().map(|t| {
                             let comments = match t.ticket.comments.len() {
                                 0 => String::new(),
-                                1 => " · 1 Kommentar".to_owned(),
-                                n => format!(" · {n} Kommentare"),
+                                1 => tr(" · 1 Kommentar", " · 1 comment").to_owned(),
+                                n => trf!(" · {n} Kommentare", " · {n} comments"),
                             };
                             view! {
                                 <li>
@@ -281,7 +284,7 @@ fn TicketList(
             {move || {
                 let unreadable = tickets.with(|t| t.as_ref().map_or(0, |t| t.unreadable));
                 (admin && unreadable > 0).then(|| view! {
-                    <p class="muted">{format!("{unreadable} nicht lesbar (beschädigt oder für einen anderen Schlüssel).")}</p>
+                    <p class="muted">{trf!("{unreadable} nicht lesbar (beschädigt oder für einen anderen Schlüssel).", "{unreadable} not readable (damaged or for another key).")}</p>
                 })
             }}
         </section>
@@ -345,9 +348,9 @@ fn NewTicketForm(tickets: RwSignal<Option<Tickets>>) -> impl IntoView {
     };
     view! {
         <form class="card stack" on:submit=submit>
-            <h2>"Neues Ticket"</h2>
+            <h2>{tr("Neues Ticket", "New ticket")}</h2>
             <fieldset class="field ticket-kinds">
-                <legend class="field__label">"Worum geht es?"</legend>
+                <legend class="field__label">{tr("Worum geht es?", "What is it about?")}</legend>
                 <div class="button-row">
                     {Kind::ALL.into_iter().map(|k| view! {
                         <button type="button" class="button" class:button--selected=move || kind.get() == k
@@ -359,46 +362,47 @@ fn NewTicketForm(tickets: RwSignal<Option<Tickets>>) -> impl IntoView {
             </fieldset>
             <Show when=move || kind.get() != Kind::App>
                 <label class="field">
-                    <span class="field__label">"App"</span>
+                    <span class="field__label">{tr("App", "App")}</span>
                     <select prop:value=move || app.get() on:change=move |ev| app.set(event_target_value(&ev))>
-                        <option value="">"Bitte wählen"</option>
-                        {APPS.iter().map(|a| a.name).chain([HOME]).map(|name| view! {
-                            <option value=name selected=move || app.with(|a| a == name)>{name}</option>
+                        <option value="">{tr("Bitte wählen", "Please choose")}</option>
+                        // Stored under its German name, shown in the current language.
+                        {ALL_APPS.iter().map(|a| (a.title, a.title())).chain([(HOME, HOME)]).map(|(value, name)| view! {
+                            <option value=value selected=move || app.with(|a| a == value)>{name}</option>
                         }).collect_view()}
                     </select>
                 </label>
             </Show>
             <label class="field">
-                <span class="field__label">"Titel"</span>
+                <span class="field__label">{tr("Titel", "Title")}</span>
                 <input type="text" autocomplete="off" maxlength=MAX_TITLE.to_string()
                     prop:value=move || title.get() on:input=move |ev| title.set(event_target_value(&ev)) />
             </label>
             <label class="field">
-                <span class="field__label">"Beschreibung (freiwillig)"</span>
+                <span class="field__label">{tr("Beschreibung (freiwillig)", "Description (optional)")}</span>
                 <textarea rows="6" maxlength=MAX_TEXT.to_string()
                     prop:value=move || text.get() on:input=move |ev| text.set(event_target_value(&ev))></textarea>
                 <Show when=move || kind.get() == Kind::Bug>
                     <span class="field__hint">
-                        "Was hast du gemacht, was ist passiert, was hättest du erwartet? Auf welchem Gerät?"
+                        {tr("Was hast du gemacht, was ist passiert, was hättest du erwartet? Auf welchem Gerät?", "What did you do, what happened, what did you expect? On which device?")}
                     </span>
                 </Show>
             </label>
             <label class="checkbox">
                 <input type="checkbox" prop:checked=move || private.get()
                     on:change=move |ev| private.set(event_target_checked(&ev)) />
-                "Privat melden"
+                {tr("Privat melden", "Report privately")}
             </label>
             <p class="muted">
                 {move || if private.get() {
-                    "Nur die Admins und du selbst sehen dieses Ticket. Es wird auf deinem Gerät verschlüsselt."
+                    tr("Nur die Admins und du selbst sehen dieses Ticket. Es wird auf deinem Gerät verschlüsselt.", "Only the admins and you can see this ticket. It is encrypted on your device.")
                 } else {
-                    "Alle mit einem Konto sehen dieses Ticket und deinen Benutzernamen."
+                    tr("Alle mit einem Konto sehen dieses Ticket und deinen Benutzernamen.", "Everyone with an account sees this ticket and your username.")
                 }}
             </p>
             {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
             <div>
                 <button type="submit" class="button button--primary" disabled=move || !ready()>
-                    {move || if busy.get() { "Sende …" } else { "Senden" }}
+                    {move || if busy.get() { tr("Sende …", "Sending …") } else { tr("Senden", "Send") }}
                 </button>
             </div>
         </form>
@@ -476,7 +480,10 @@ fn TicketView(id: String, tickets: RwSignal<Option<Tickets>>, busy: RwSignal<boo
         });
     };
     let remove = move |_| {
-        if confirm("Dieses Ticket mit allen Kommentaren für alle entfernen?") {
+        if confirm(tr(
+            "Dieses Ticket mit allen Kommentaren für alle entfernen?",
+            "Remove this ticket with all comments for everyone?",
+        )) {
             run(Action::Remove);
         }
     };
@@ -488,9 +495,9 @@ fn TicketView(id: String, tickets: RwSignal<Option<Tickets>>, busy: RwSignal<boo
         {move || match ticket.get() {
             None => {
                 let text = if busy.get() || tickets.with(Option::is_none) {
-                    "Lade …"
+                    tr("Lade …", "Loading …")
                 } else {
-                    "Dieses Ticket gibt es nicht, oder es ist privat."
+                    tr("Dieses Ticket gibt es nicht, oder es ist privat.", "This ticket does not exist, or it is private.")
                 };
                 view! { <p class="muted">{text}</p> }.into_any()
             }
@@ -508,11 +515,11 @@ fn TicketView(id: String, tickets: RwSignal<Option<Tickets>>, busy: RwSignal<boo
                         </p>
                         {(!t.ticket.text.is_empty()).then(|| view! { <p class="ticket__text">{t.ticket.text.clone()}</p> })}
                         {t.private.then(|| view! {
-                            <p class="muted">"Privat: Nur die Admins und wer es gemeldet hat sehen dieses Ticket."</p>
+                            <p class="muted">{tr("Privat: Nur die Admins und wer es gemeldet hat sehen dieses Ticket.", "Private: only the admins and the author can see this ticket.")}</p>
                         })}
                         {admin.then(|| view! {
                             <div class="field">
-                                <span class="field__label">"Status"</span>
+                                <span class="field__label">{tr("Status", "Status")}</span>
                                 <div class="button-row">
                                     {Status::ALL.into_iter().map(|s| view! {
                                         <button type="button" class="button" class:button--selected=s == status
@@ -528,7 +535,7 @@ fn TicketView(id: String, tickets: RwSignal<Option<Tickets>>, busy: RwSignal<boo
                         {may_remove.then(|| view! {
                             <div>
                                 <button type="button" class="button button--ghost button--danger"
-                                    disabled=move || working.get() on:click=remove>"Ticket entfernen"</button>
+                                    disabled=move || working.get() on:click=remove>{tr("Ticket entfernen", "Remove ticket")}</button>
                             </div>
                         })}
                     </article>
@@ -536,7 +543,7 @@ fn TicketView(id: String, tickets: RwSignal<Option<Tickets>>, busy: RwSignal<boo
                         <article class="card stack">
                             <p class="muted">
                                 <strong>{c.author.clone()}</strong>
-                                {is_admin(&c.author).then_some(" (Admin)")} " · " {format_date_time(&c.created_at)}
+                                {is_admin(&c.author).then_some(tr(" (Admin)", " (admin)"))} " · " {format_date_time(&c.created_at)}
                             </p>
                             <p class="ticket__text">{c.text.clone()}</p>
                         </article>
@@ -549,14 +556,14 @@ fn TicketView(id: String, tickets: RwSignal<Option<Tickets>>, busy: RwSignal<boo
         // Outside the part above, so what is typed stays when the ticket changes.
         <form class="card stack" on:submit=send hidden=move || ticket.with(Option::is_none)>
             <label class="field">
-                <span class="field__label">"Kommentar"</span>
+                <span class="field__label">{tr("Kommentar", "Comment")}</span>
                 <textarea rows="3" maxlength=MAX_TEXT.to_string()
                     prop:value=move || comment.get() on:input=move |ev| comment.set(event_target_value(&ev))></textarea>
             </label>
             <div>
                 <button type="submit" class="button"
                     disabled=move || working.get() || comment.with(|c| c.trim().is_empty())>
-                    {move || if working.get() { "Sende …" } else { "Kommentieren" }}
+                    {move || if working.get() { tr("Sende …", "Sending …") } else { tr("Kommentieren", "Comment") }}
                 </button>
             </div>
         </form>

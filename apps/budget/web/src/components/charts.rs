@@ -6,6 +6,7 @@ use budget_core::sankey::{Margin, SankeyOptions, layout, leaf_count};
 use budget_core::{BudgetSummary, Figures, Flow, FlowNode, FlowNodeKind, without_items};
 use leptos::html::Div;
 use leptos::prelude::*;
+use spaces_core::lang::tr;
 use spaces_web::outside::forget_on_tap_outside;
 use spaces_web::slides::Slides;
 use spaces_web::tabs::slide_marker;
@@ -16,6 +17,7 @@ use web_sys::{ResizeObserver, ResizeObserverEntry};
 use super::overview::{Period, category_color};
 use crate::browser::{format_chf, format_percent, load_setting, store_setting};
 
+#[derive(Clone, Copy)]
 struct ViewInfo {
     /// How the choice is stored.
     key: &'static str,
@@ -25,26 +27,33 @@ struct ViewInfo {
 }
 
 /// In the order they stand side by side.
-const VIEWS: [ViewInfo; 2] = [
-    ViewInfo {
-        key: "flow",
-        label: "Fluss",
-        title: "Flussdiagramm",
-        subtitle: |period| match period {
-            Period::Month => "Wohin dein Einkommen jeden Monat fliesst",
-            Period::Year => "Wohin dein Einkommen in einem Jahr fliesst",
+fn views() -> [ViewInfo; 2] {
+    [
+        ViewInfo {
+            key: "flow",
+            label: tr("Fluss", "Flow"),
+            title: tr("Flussdiagramm", "Flow diagram"),
+            subtitle: |period| match period {
+                Period::Month => tr("Wohin dein Einkommen jeden Monat fliesst", "Where your income goes every month"),
+                Period::Year => tr("Wohin dein Einkommen in einem Jahr fliesst", "Where your income goes in a year"),
+            },
         },
-    },
-    ViewInfo {
-        key: "pie",
-        label: "Torte",
-        title: "Verteilung",
-        subtitle: |period| match period {
-            Period::Month => "Anteil der Kategorien am Einkommen pro Monat",
-            Period::Year => "Anteil der Kategorien am Einkommen pro Jahr",
+        ViewInfo {
+            key: "pie",
+            label: tr("Torte", "Pie"),
+            title: tr("Verteilung", "Distribution"),
+            subtitle: |period| match period {
+                Period::Month => tr(
+                    "Anteil der Kategorien am Einkommen pro Monat",
+                    "Share of the categories in your income per month",
+                ),
+                Period::Year => {
+                    tr("Anteil der Kategorien am Einkommen pro Jahr", "Share of the categories in your income per year")
+                }
+            },
         },
-    },
-];
+    ]
+}
 
 /// Only a display preference, so it is kept in the browser rather than in the budget file.
 const STORAGE_KEY: &str = "budget-app:chart-view";
@@ -52,13 +61,13 @@ const STORAGE_KEY: &str = "budget-app:chart-view";
 #[component]
 pub fn BudgetChart(#[prop(into)] figures: Signal<Figures>, #[prop(into)] period: Signal<Period>) -> impl IntoView {
     let stored = load_setting(STORAGE_KEY);
-    let active = RwSignal::new(VIEWS.iter().position(|v| Some(v.key) == stored.as_deref()).unwrap_or(0));
-    let current = move || &VIEWS[active.get()];
+    let active = RwSignal::new(views().iter().position(|v| Some(v.key) == stored.as_deref()).unwrap_or(0));
+    let current = move || views()[active.get()];
     // Chosen by tab or by swiping.
     Effect::new(move |previous: Option<usize>| {
         let index = active.get();
         if previous.is_some_and(|p| p != index) {
-            store_setting(STORAGE_KEY, VIEWS[index].key);
+            store_setting(STORAGE_KEY, views()[index].key);
         }
         index
     });
@@ -75,8 +84,8 @@ pub fn BudgetChart(#[prop(into)] figures: Signal<Figures>, #[prop(into)] period:
                     <h2>{move || current().title}</h2>
                     <p class="muted">{move || (current().subtitle)(period.get())}</p>
                 </div>
-                <div class="tabs" role="radiogroup" aria-label="Diagrammart" node_ref=view_row>
-                    {VIEWS.iter().enumerate().map(|(i, v)| view! {
+                <div class="tabs" role="radiogroup" aria-label=tr("Diagrammart", "Type of chart") node_ref=view_row>
+                    {views().iter().enumerate().map(|(i, v)| view! {
                         <button type="button" role="radio" aria-checked=move || (active.get() == i).to_string()
                             class="tab" class:tab--active=move || active.get() == i on:click=move |_| active.set(i)>
                             {v.label}
@@ -86,14 +95,14 @@ pub fn BudgetChart(#[prop(into)] figures: Signal<Figures>, #[prop(into)] period:
             </div>
             {move || if is_empty.get() {
                 view! {
-                    <p class="empty">"Trage unter «Plan» ein Einkommen und Kategorien ein, dann erscheint hier das Diagramm."</p>
+                    <p class="empty">{tr("Trage unter «Plan» ein Einkommen und Kategorien ein, dann erscheint hier das Diagramm.", "Enter an income and categories under “Plan”, and the chart will appear here.")}</p>
                 }.into_any()
             } else {
                 let chart = move |i: usize| match i {
                     0 => view! { <FlowChart flow /> }.into_any(),
                     _ => view! { <PieChart summary /> }.into_any(),
                 };
-                view! { <Slides active count=VIEWS.len() slide=chart /> }.into_any()
+                view! { <Slides active count=views().len() slide=chart /> }.into_any()
             }}
         </section>
     }
@@ -200,13 +209,13 @@ fn flow_svg(full: &Flow, width: f64) -> impl IntoView + use<> {
     view! {
         <div class="flow">
             <svg width=width height=height viewBox=format!("0 0 {width} {height}") role="img"
-                aria-label="Flussdiagramm: Einkommen, Kategorien und Positionen">
+                aria-label=tr("Flussdiagramm: Einkommen, Kategorien und Positionen", "Flow diagram: income, categories and items")>
                 {bands}
                 {nodes}
             </svg>
         </div>
         {(compact && has_items).then(|| view! {
-            <p class="flow__note">"Die einzelnen Positionen findest du in der Tabelle unten."</p>
+            <p class="flow__note">{tr("Die einzelnen Positionen findest du in der Tabelle unten.", "You will find the individual items in the table below.")}</p>
         })}
     }
 }
@@ -245,7 +254,7 @@ fn slices_for(summary: &BudgetSummary) -> Vec<Slice> {
         .collect();
     if summary.unassigned > 0.0 {
         slices.push(Slice {
-            name: "Nicht verteilt".to_owned(),
+            name: tr("Nicht verteilt", "Not allocated").to_owned(),
             value: summary.unassigned,
             color: "var(--series-neutral)".to_owned(),
         });
@@ -265,8 +274,8 @@ fn PieChart(summary: Signal<BudgetSummary>) -> impl IntoView {
         if s.unassigned < 0.0 {
             return view! {
                 <p class="empty">
-                    "Es ist " {format_chf(-s.unassigned)} " mehr verteilt als eingenommen – mehr als 100 % lassen sich nicht als "
-                    "Torte zeigen. Das Flussdiagramm zeigt den Fehlbetrag."
+                    {tr("Es ist ", "You have allocated ")} {format_chf(-s.unassigned)} {tr(" mehr verteilt als eingenommen – mehr als 100 % lassen sich nicht als ", " more than you earn – more than 100 % cannot be shown as a ")}
+                    {tr("Torte zeigen. Das Flussdiagramm zeigt den Fehlbetrag.", "pie. The flow diagram shows the shortfall.")}
                 </p>
             }
             .into_any();
@@ -306,7 +315,7 @@ fn PieChart(summary: Signal<BudgetSummary>) -> impl IntoView {
             }
             .into_any(),
             None => view! {
-                <span class="pie__center-label">"Einkommen"</span>
+                <span class="pie__center-label">{tr("Einkommen", "Income")}</span>
                 <span class="pie__center-value">{format_chf(income)}</span>
             }
             .into_any(),
@@ -328,7 +337,7 @@ fn PieChart(summary: Signal<BudgetSummary>) -> impl IntoView {
             <div class="pie">
                 <div class="pie__chart">
                     <svg class="pie__svg" viewBox=format!("0 0 {PIE_SIZE} {PIE_SIZE}") height=PIE_SIZE role="img"
-                        aria-label="Anteil der Kategorien am Einkommen">
+                        aria-label=tr("Anteil der Kategorien am Einkommen", "Share of the categories in your income")>
                         <g node_ref=ring>{paths}</g>
                     </svg>
                     <div class="pie__center" aria-hidden="true">{center}</div>

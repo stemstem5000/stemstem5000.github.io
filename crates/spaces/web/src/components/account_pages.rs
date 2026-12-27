@@ -5,6 +5,7 @@
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use spaces_core::AppMode;
+use spaces_core::lang::tr;
 
 use super::access::AccessCard;
 use super::settings::{AccountSettings, SignOutCard};
@@ -13,6 +14,7 @@ use crate::account::signed_in_user;
 use crate::browser::{location_hash, replace_url, window};
 use crate::config::{SpaceApp, app};
 use crate::device::load_own_access;
+use crate::language::LanguageCard;
 use crate::mode::{ModeCard, REQUEST_HASH, SETTINGS_HASH, SIGN_IN_HASH, SPACE_HASH, mode_of};
 use crate::state::{fill_space_lists, path_only};
 
@@ -22,7 +24,7 @@ pub fn AccountPage(title: &'static str, #[prop(into)] on_back: Callback<()>, chi
     view! {
         <main class="screen admin settings">
             <header class="admin__header">
-                <button type="button" class="button button--ghost" on:click=move |_| on_back.run(())>"← Zurück"</button>
+                <button type="button" class="button button--ghost" on:click=move |_| on_back.run(())>{tr("← Zurück", "← Back")}</button>
                 <h1>{title}</h1>
             </header>
             {children()}
@@ -34,7 +36,12 @@ pub fn AccountPage(title: &'static str, #[prop(into)] on_back: Callback<()>, chi
 /// `scripts/build-app.sh`; `trunk serve` and `trunk build` alone give none.
 #[component]
 fn VersionNote() -> impl IntoView {
-    view! { <p class="version-note">"Version "{option_env!("APP_VERSION").unwrap_or("ohne Nummer (Entwicklung)")}</p> }
+    let number = match option_env!("APP_VERSION") {
+        // «331 vom 27.12.2026»
+        Some(version) => version.replace(" vom ", tr(" vom ", " of ")),
+        None => tr("ohne Nummer (Entwicklung)", "without a number (development)").to_owned(),
+    };
+    view! { <p class="version-note">"Version "{number}</p> }
 }
 
 /// The settings of what is open in the app, for a page of their own: the
@@ -57,7 +64,7 @@ pub fn close_settings() {
 #[component]
 fn SpacePage(settings: SpaceSettings) -> impl IntoView {
     view! {
-        <AccountPage title="Einstellungen" on_back=settings.close>
+        <AccountPage title=tr("Einstellungen", "Settings") on_back=settings.close>
             {move || settings.view.get().map(|view| view.run())}
             <VersionNote />
         </AccountPage>
@@ -71,10 +78,10 @@ pub fn SettingsPage(
     #[prop(into)] on_back: Callback<()>,
     #[prop(optional)] children: Option<Children>,
 ) -> impl IntoView {
-    let title = if signed_in_user().is_some() { "Konto" } else { "Einstellungen" };
+    let title = if signed_in_user().is_some() { tr("Konto", "Account") } else { tr("Einstellungen", "Settings") };
     view! {
         <AccountPage title on_back>
-            <ModeCard apps />
+            <LanguageCard />            <ModeCard apps />
             <AccessCard always=true />
             <AccountSettings app=app() />
             {children.map(|children| children())}
@@ -88,9 +95,9 @@ pub fn SettingsPage(
 #[component]
 pub fn RequestPage(#[prop(into)] on_back: Callback<()>) -> impl IntoView {
     view! {
-        <AccountPage title="Zugang anfragen" on_back>
-            <RequestCard subject="alle Apps" />
-            <p class="muted">"Schon ein Konto? " <a href=SIGN_IN_HASH>"Anmelden"</a></p>
+        <AccountPage title=tr("Zugang anfragen", "Ask for access") on_back>
+            <RequestCard subject=tr("alle Apps", "all apps") />
+            <p class="muted">{tr("Schon ein Konto? ", "Already have an account? ")} <a href=SIGN_IN_HASH>{tr("Anmelden", "Sign in")}</a></p>
         </AccountPage>
     }
 }
@@ -112,11 +119,11 @@ pub fn SignInPage(
         });
     });
     view! {
-        <AccountPage title="Anmelden" on_back>
+        <AccountPage title=tr("Anmelden", "Sign in") on_back>
             {move || {
                 if signed_in_user().is_some() {
                     view! {
-                        <p class="banner">"Du bist schon angemeldet als " <strong>{signed_in_user()}</strong> "."</p>
+                        <p class="banner">{tr("Du bist schon angemeldet als ", "You are already signed in as ")} <strong>{signed_in_user()}</strong> "."</p>
                         // A new access link, opened while signed in.
                         <AccessCard />
                     }
@@ -124,7 +131,7 @@ pub fn SignInPage(
                 } else if has_access() {
                     view! {
                         <Show when=move || welcomed.get()>
-                            <p class="banner" role="status">"Dein Zugang ist gespeichert, für alle Apps."</p>
+                            <p class="banner" role="status">{tr("Dein Zugang ist gespeichert, für alle Apps.", "Your access is saved, for all apps.")}</p>
                         </Show>
                         <AccountForm on_signed_in=done />
                     }
@@ -133,7 +140,7 @@ pub fn SignInPage(
                     view! {
                         <NameSignIn on_signed_in=done />
                         // For those who have no link yet.
-                        <RequestCard subject="alle Apps" />
+                        <RequestCard subject=tr("alle Apps", "all apps") />
                     }
                     .into_any()
                 }

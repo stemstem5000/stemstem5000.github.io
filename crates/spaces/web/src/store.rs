@@ -1,6 +1,8 @@
 //! The core's [`DataStore`] in the browser: the private data repository on
 //! GitHub, and for development a store in local storage.
 
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use std::rc::Rc;
 
 use js_sys::encode_uri_component;
@@ -54,7 +56,11 @@ pub async fn fetch_published_login(name: &str) -> Result<Option<String>, Error> 
         return Ok(None);
     }
     if !response.ok() {
-        return Err(Error::Remote(format!("Die Website antwortet mit {}", response.status())));
+        return Err(Error::Remote(trf!(
+            "Die Website antwortet mit {}",
+            "The website answers with {}",
+            response.status()
+        )));
     }
     let text = JsFuture::from(response.text().map_err(|_| Error::Offline)?).await.map_err(|_| Error::Offline)?;
     Ok(text.as_string())
@@ -157,7 +163,9 @@ impl Store {
                 }
                 // In kilobytes.
                 let size = json_of(&response).await.and_then(|b| b["size"].as_f64());
-                size.map(|kb| kb * 1024.0).ok_or_else(|| Error::Remote("Unerwartete Antwort von GitHub".into()))
+                size.map(|kb| kb * 1024.0).ok_or_else(|| {
+                    Error::Remote(tr("Unerwartete Antwort von GitHub", "Unexpected answer from GitHub").into())
+                })
             }
             Backend::Browser { .. } => {
                 dev_offline(self.app)?;
@@ -249,11 +257,12 @@ async fn json_of(response: &Response) -> Option<Value> {
 async fn failure(response: &Response) -> Error {
     let message = json_of(response).await.and_then(|b| b["message"].as_str().map(str::to_owned));
     let suffix = message.map(|m| format!(": {m}")).unwrap_or_default();
-    Error::Remote(format!("GitHub antwortet mit {}{suffix}", response.status()))
+    Error::Remote(trf!("GitHub antwortet mit {}{suffix}", "GitHub answers with {}{suffix}", response.status()))
 }
 
 async fn call(token: &str, url: &str, method: &str, body: Option<Value>) -> Result<Response, Error> {
-    let headers = Headers::new().map_err(|_| Error::Remote("Keine Verbindung zu GitHub".into()))?;
+    let headers = Headers::new()
+        .map_err(|_| Error::Remote(tr("Keine Verbindung zu GitHub", "No connection to GitHub").into()))?;
     let _ = headers.set("Accept", "application/vnd.github+json");
     let _ = headers.set("Authorization", &format!("Bearer {token}"));
     let _ = headers.set("X-GitHub-Api-Version", "2022-11-28");
@@ -275,8 +284,8 @@ async fn call(token: &str, url: &str, method: &str, body: Option<Value>) -> Resu
         let message = json_of(&response).await.and_then(|b| b["message"].as_str().map(str::to_owned));
         if is_rate_limit(status, remaining.as_deref(), retry_after.as_deref(), &message.unwrap_or_default()) {
             return Err(Error::Remote(
-                "GitHub nimmt gerade keine Anfragen mehr an, weil es zu viele waren. In spätestens einer Stunde geht \
-                 es wieder; dein Zugang ist in Ordnung."
+                tr("GitHub nimmt gerade keine Anfragen mehr an, weil es zu viele waren. In spätestens einer Stunde geht \
+                 es wieder; dein Zugang ist in Ordnung.", "GitHub is not accepting any more requests at the moment because there were too many. It will work again in an hour at the latest; your access is fine.")
                     .into(),
             ));
         }
@@ -307,7 +316,7 @@ async fn read_ref(app: &SpaceApp, token: &str, path: &str, reference: &str) -> R
         return Err(failure(&response).await);
     }
     let body = json_of(&response).await.unwrap_or_default();
-    let too_big = || Error::Remote(format!("{path} ist zu gross oder keine Datei"));
+    let too_big = || Error::Remote(trf!("{path} ist zu gross oder keine Datei", "{path} is too large or not a file"));
     let (Some(sha), Some(content), Some("base64")) =
         (body["sha"].as_str(), body["content"].as_str(), body["encoding"].as_str())
     else {
@@ -329,7 +338,11 @@ fn dev_versions(app: &SpaceApp, path: &str) -> Vec<StoredVersion> {
 
 fn dev_store(app: &SpaceApp, path: &str, versions: &[StoredVersion]) -> Result<(), Error> {
     let text = serde_json::to_string(versions).unwrap_or_default();
-    if store_setting(&dev_key(app, path), &text) { Ok(()) } else { Err(Error::Remote("Lokaler Speicher voll".into())) }
+    if store_setting(&dev_key(app, path), &text) {
+        Ok(())
+    } else {
+        Err(Error::Remote(tr("Lokaler Speicher voll", "Local storage is full").into()))
+    }
 }
 
 fn dev_sha() -> String {
@@ -370,10 +383,9 @@ impl DataStore for Store {
                     return Err(failure(&response).await);
                 }
                 let body = json_of(&response).await.unwrap_or_default();
-                body["content"]["sha"]
-                    .as_str()
-                    .map(str::to_owned)
-                    .ok_or_else(|| Error::Remote("Unerwartete Antwort von GitHub".into()))
+                body["content"]["sha"].as_str().map(str::to_owned).ok_or_else(|| {
+                    Error::Remote(tr("Unerwartete Antwort von GitHub", "Unexpected answer from GitHub").into())
+                })
             }
             Backend::Browser { .. } => {
                 dev_offline(self.app)?;
@@ -478,7 +490,9 @@ impl DataStore for Store {
                 let body = json_of(&response).await.unwrap_or_default();
                 // GitHub cuts the answer off at 100'000 files: better an error than files that seem deleted.
                 if body["truncated"].as_bool() != Some(false) {
-                    return Err(Error::Remote("Unerwartete Antwort von GitHub".into()));
+                    return Err(Error::Remote(
+                        tr("Unerwartete Antwort von GitHub", "Unexpected answer from GitHub").into(),
+                    ));
                 }
                 let entries = body["tree"].as_array().map(Vec::as_slice).unwrap_or_default();
                 Ok(entries

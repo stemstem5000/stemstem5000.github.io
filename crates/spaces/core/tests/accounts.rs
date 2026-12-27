@@ -1,11 +1,11 @@
 //! Accounts: username, password and the keyring of a person's spaces.
 
 use spaces_core::account::{
-    Keyring, LoginSecret, WEAK_PASSWORD, account_path, change_password, change_username, check_recovery_key,
-    create_account, create_account_with_passkey, enable_login, entry_key, find_account, keyring_entry, list_accounts,
-    load_account, login_name, merge_keyrings, new_password_problem, normalize_recovery_key, normalize_username,
-    open_published_login, parse_account_file, published_login, recover_account, recover_with_passkey, remove_password,
-    renew_recovery_key, save_account, show_recovery_key, sign_in, sign_in_with, token_fingerprint, ways_in,
+    Keyring, LoginSecret, account_path, change_password, change_username, check_recovery_key, create_account,
+    create_account_with_passkey, enable_login, entry_key, find_account, keyring_entry, list_accounts, load_account,
+    login_name, merge_keyrings, new_password_problem, normalize_recovery_key, normalize_username, open_published_login,
+    parse_account_file, published_login, recover_account, recover_with_passkey, remove_password, renew_recovery_key,
+    save_account, show_recovery_key, sign_in, sign_in_with, token_fingerprint, ways_in, weak_password,
 };
 use spaces_core::app::OWNER;
 use spaces_core::crypto::{Crypto, decrypt_text, encrypt_text, new_kdf_params};
@@ -409,7 +409,7 @@ fn a_weak_old_password_publishes_nothing() {
     block_on(sign_in_with(&store, &crypto, "anna", weak, "github_pat_anna", 1000)).unwrap();
     assert!(published(&store, &crypto, "anna").is_none());
     let refused = block_on(enable_login(&store, &crypto, "anna", weak, "github_pat_anna", 1000)).unwrap_err();
-    assert_eq!(refused.to_string(), WEAK_PASSWORD);
+    assert_eq!(refused.to_string(), weak_password());
     // A wrong password is not called weak.
     let wrong = block_on(enable_login(&store, &crypto, "anna", "falsch", "github_pat_anna", 1000)).unwrap_err();
     assert_eq!(wrong.to_string(), "Benutzername oder Passwort stimmt nicht.");

@@ -6,7 +6,8 @@
 use leptos::html;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use spaces_core::account::{WEAK_PASSWORD, new_password_problem};
+use spaces_core::account::{new_password_problem, weak_password};
+use spaces_core::lang::tr;
 
 use super::passkey_prompt::PasskeyPrompt;
 use super::settings::password_input;
@@ -111,7 +112,7 @@ fn login_dialog(open: RwSignal<bool>) -> impl IntoView {
                     step.try_set(Step::Done);
                 }
                 // The password is right, but has to be replaced.
-                Err(e) if e.to_string() == WEAK_PASSWORD => {
+                Err(e) if e.to_string() == weak_password() => {
                     step.try_set(Step::Renew);
                 }
                 Err(e) => {
@@ -136,34 +137,34 @@ fn login_dialog(open: RwSignal<bool>) -> impl IntoView {
             <form class="login-gate__form" on:submit=submit>
                 <p class="muted">
                     {move || match step.get() {
-                        Step::Renew => "Dein bisheriges Passwort ist zu leicht zu erraten. Wähl ein neues; es gilt ab jetzt in \
-                            allen Apps.",
-                        Step::Recover => "Mit deinem Wiederherstellungsschlüssel setzt du ein neues Passwort.",
-                        _ => "Gib einmal dein Passwort ein, damit du dich auf jedem Gerät mit Benutzername und Passwort \
-                            anmelden kannst, ohne Zugangslink.",
+                        Step::Renew => tr("Dein bisheriges Passwort ist zu leicht zu erraten. Wähl ein neues; es gilt ab jetzt in \
+                            allen Apps.", "Your current password is too easy to guess. Choose a new one; it applies to all apps from now on."),
+                        Step::Recover => tr("Mit deinem Wiederherstellungsschlüssel setzt du ein neues Passwort.", "Set a new password with your recovery key."),
+                        _ => tr("Gib einmal dein Passwort ein, damit du dich auf jedem Gerät mit Benutzername und Passwort \
+                            anmelden kannst, ohne Zugangslink.", "Enter your password once so that you can sign in on every device with username and password, without an access link."),
                     }}
                 </p>
                 // Tells password managers which account it is.
                 <label class="field">
-                    <span class="field__label">"Benutzername"</span>
+                    <span class="field__label">{tr("Benutzername", "Username")}</span>
                     <input autocomplete="username" readonly tabindex="-1" prop:value=name.get_value() />
                 </label>
                 <Show when=move || step.get() != Step::Recover fallback=move || view! {
                     <label class="field">
-                        <span class="field__label">"Wiederherstellungsschlüssel"</span>
+                        <span class="field__label">{tr("Wiederherstellungsschlüssel", "Recovery key")}</span>
                         <input autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-…"
                             prop:value=move || recovery_key.get()
                             on:input=move |ev| recovery_key.set(event_target_value(&ev)) />
                     </label>
                 }>
                     {move || {
-                        let label = if step.get() == Step::Renew { "Bisheriges Passwort" } else { "Passwort" };
+                        let label = if step.get() == Step::Renew { tr("Bisheriges Passwort", "Current password") } else { tr("Passwort", "Password") };
                         password_input(current, label, "current-password")
                     }}
                 </Show>
                 <Show when=choosing>
                     <label class="field" class:field--invalid=move || !new.with(String::is_empty) && problem().is_some()>
-                        <span class="field__label">"Neues Passwort"</span>
+                        <span class="field__label">{tr("Neues Passwort", "New password")}</span>
                         <input type="password" autocomplete="new-password"
                             prop:value=move || new.get() on:input=move |ev| new.set(event_target_value(&ev)) />
                         {move || match problem() {
@@ -172,31 +173,31 @@ fn login_dialog(open: RwSignal<bool>) -> impl IntoView {
                         }}
                     </label>
                     <label class="field" class:field--invalid=mismatch>
-                        <span class="field__label">"Neues Passwort wiederholen"</span>
+                        <span class="field__label">{tr("Neues Passwort wiederholen", "Repeat new password")}</span>
                         <input type="password" autocomplete="new-password"
                             prop:value=move || repeat.get() on:input=move |ev| repeat.set(event_target_value(&ev)) />
-                        <Show when=mismatch><span class="field__error">"Stimmt nicht überein"</span></Show>
+                        <Show when=mismatch><span class="field__error">{tr("Stimmt nicht überein", "Does not match")}</span></Show>
                     </label>
                 </Show>
                 {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
                 <div class="button-row">
                     <button type="submit" class="button button--primary" disabled=move || busy.get() || !ready()>
                         {move || match step.get() {
-                            _ if busy.get() => "Einen Moment …",
-                            Step::Confirm => "Bestätigen",
-                            _ => "Passwort speichern",
+                            _ if busy.get() => tr("Einen Moment …", "One moment …"),
+                            Step::Confirm => tr("Bestätigen", "Confirm"),
+                            _ => tr("Passwort speichern", "Save password"),
                         }}
                     </button>
                     <button type="button" class="button button--ghost" on:click=forgot disabled=move || busy.get()>
-                        {move || if step.get() == Step::Recover { "Zurück" } else { "Passwort vergessen?" }}
+                        {move || if step.get() == Step::Recover { tr("Zurück", "Back") } else { tr("Passwort vergessen?", "Forgot your password?") }}
                     </button>
                 </div>
                 // Nobody loses their data over this: the device can still read it.
                 <Show when=move || step.get() == Step::Recover>
                     <p class="muted">
-                        "Auch keinen Wiederherstellungsschlüssel? Dann lade deine Daten in den Einstellungen als Sicherungskopie "
-                        "herunter, solange dieses Gerät angemeldet ist. "
-                        <button type="button" class="login-gate__skip" on:click=skip>"Vorerst weiter"</button>
+                        {tr("Auch keinen Wiederherstellungsschlüssel? Dann lade deine Daten in den Einstellungen als Sicherungskopie ", "No recovery key either? Then download your data as a backup in the settings ")}
+                        {tr("herunter, solange dieses Gerät angemeldet ist. ", "while this device is signed in. ")}
+                        <button type="button" class="login-gate__skip" on:click=skip>{tr("Vorerst weiter", "Continue for now")}</button>
                     </p>
                 </Show>
             </form>
@@ -208,17 +209,17 @@ fn login_dialog(open: RwSignal<bool>) -> impl IntoView {
             // Browsers let a second Escape through.
             on:close=move |_| show()>
             <h2 id="login-gate-title">{move || match step.get() {
-                Step::Confirm => "Passwort bestätigen",
-                Step::Done => "Alles bereit",
-                _ => "Neues Passwort wählen",
+                Step::Confirm => tr("Passwort bestätigen", "Confirm password"),
+                Step::Done => tr("Alles bereit", "All set"),
+                _ => tr("Neues Passwort wählen", "Choose a new password"),
             }}</h2>
             <Show when=move || step.get() == Step::Done fallback=form>
                 <p class="muted" role="status">
-                    "In ein paar Minuten kannst du dich auf jedem Gerät als " <strong>{name.get_value()}</strong>
-                    " mit deinem Passwort anmelden."
+                    {tr("In ein paar Minuten kannst du dich auf jedem Gerät als ", "In a few minutes you can sign in on every device as ")} <strong>{name.get_value()}</strong>
+                    {tr(" mit deinem Passwort anmelden.", " with your password.")}
                 </p>
                 <div class="button-row">
-                    <button type="button" class="button button--primary" on:click=move |_| open.set(false)>"Weiter"</button>
+                    <button type="button" class="button button--primary" on:click=move |_| open.set(false)>{tr("Weiter", "Continue")}</button>
                 </div>
             </Show>
         </dialog>

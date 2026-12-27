@@ -7,6 +7,8 @@
 //! are encrypted: the admin sees only those of the spaces in their own account,
 //! of the others the id, and when and by which account they were last saved.
 
+use spaces_core::lang::tr;
+use spaces_core::trf;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -68,9 +70,9 @@ fn CopyField(label: &'static str, #[prop(into)] value: Signal<String>, share_tit
         </label>
         <div class="button-row">
             <button type="button" class="button copy-button" on:click=copy>
-                {move || if copied.get() { "Kopiert ✓" } else { "Kopieren" }}
+                {move || if copied.get() { tr("Kopiert ✓", "Copied ✓") } else { tr("Kopieren", "Copy") }}
             </button>
-            {can_share().then(|| view! { <button type="button" class="button button--ghost" on:click=send>"Teilen …"</button> })}
+            {can_share().then(|| view! { <button type="button" class="button button--ghost" on:click=send>{tr("Teilen …", "Share …")}</button> })}
         </div>
     }
 }
@@ -101,10 +103,10 @@ pub fn ShownBar(shown: Shown) -> impl IntoView {
     view! {
         <div class="button-row admin__tools">
             <button type="button" class="button button--ghost" on:click=move |_| shown.removed.update(|r| *r = !*r)>
-                {move || if shown.removed.get() { "← Vorhandene anzeigen" } else { "Gelöschte anzeigen" }}
+                {move || if shown.removed.get() { tr("← Vorhandene anzeigen", "← Show existing") } else { tr("Gelöschte anzeigen", "Show deleted") }}
             </button>
             <button type="button" class="button button--ghost" on:click=move |_| shown.refresh.update(|n| *n += 1)>
-                "Neu laden"
+                {tr("Neu laden", "Reload")}
             </button>
         </div>
     }
@@ -112,8 +114,9 @@ pub fn ShownBar(shown: Shown) -> impl IntoView {
 
 /// «Konten · 4», or «Konten · gelöscht».
 fn heading(shown: Shown, title: &'static str, count: impl Fn() -> Option<usize> + Send + 'static) -> impl IntoView {
-    let detail =
-        move || if shown.removed.get() { Some("gelöscht".to_owned()) } else { count().map(|n| n.to_string()) };
+    let detail = move || {
+        if shown.removed.get() { Some(tr("gelöscht", "deleted").to_owned()) } else { count().map(|n| n.to_string()) }
+    };
     view! { <h2>{title} {move || detail().map(|d| view! { <span class="muted">" · " {d}</span> })}</h2> }
 }
 
@@ -201,13 +204,13 @@ async fn remove_space(app: &'static SpaceApp, id: &str) -> Result<(), Error> {
 
 /// The name of an own space, else «Bereich 0123456789abcdef».
 fn space_label(name: Option<String>, id: &str) -> String {
-    name.unwrap_or_else(|| format!("Bereich {id}"))
+    name.unwrap_or_else(|| trf!("Bereich {id}", "Space {id}"))
 }
 
 /// «25.12.2026, 10:00, von anna», as far as it is known.
 fn when_and_who(date: &str, author: &str) -> String {
-    let when = if date.is_empty() { "unbekannt".to_owned() } else { format_date_time(date) };
-    if author.is_empty() { when } else { format!("{when}, von {author}") }
+    let when = if date.is_empty() { tr("unbekannt", "unknown").to_owned() } else { format_date_time(date) };
+    if author.is_empty() { when } else { trf!("{when}, von {author}", "{when}, by {author}") }
 }
 
 /// The spaces of `app` in the repository, for cleaning up.
@@ -235,8 +238,9 @@ pub fn SpaceOverview(app: &'static SpaceApp, shown: Shown) -> impl IntoView {
     });
     let delete = move |entry: Listed| {
         let name = space_label(entry.name.clone(), &entry.id);
-        if !confirm(&format!(
-            "«{name}» löschen? Wer dabei ist, sieht danach, dass die Datei fehlt, und kann sie aus dem Verlauf zurückholen."
+        if !confirm(&trf!(
+            "«{name}» löschen? Wer dabei ist, sieht danach, dass die Datei fehlt, und kann sie aus dem Verlauf zurückholen.",
+            "Delete “{name}”? The members will then see that the file is missing and can restore it from the history."
         )) {
             return;
         }
@@ -265,21 +269,21 @@ pub fn SpaceOverview(app: &'static SpaceApp, shown: Shown) -> impl IntoView {
                     <div class="muted">{detail}</div>
                 </div>
                 <button type="button" class="button button--ghost button--danger"
-                    on:click=move |_| delete(entry.clone())>"Löschen"</button>
+                    on:click=move |_| delete(entry.clone())>{tr("Löschen", "Delete")}</button>
             </li>
         }
     };
     let count = move || spaces.with(|l| l.as_ref().map(Vec::len));
     view! {
         <section class="card stack">
-            {heading(shown, app.title, count)}
+            {heading(shown, app.title(), count)}
             {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
             {move || if shown.removed.get() {
                 view! { <RemovedOverview app kind=RemovedKind::Spaces shown on_restored=move |()| load() /> }.into_any()
             } else {
                 match spaces.get() {
                     None if error.with(Option::is_some) => ().into_any(),
-                    None => view! { <p class="muted">"Lade …"</p> }.into_any(),
+                    None => view! { <p class="muted">{tr("Lade …", "Loading …")}</p> }.into_any(),
                     // The heading says «0».
                     Some(list) if list.is_empty() => ().into_any(),
                     Some(list) => {
@@ -355,7 +359,10 @@ fn RemovedOverview(
         });
     });
     let restore = move |label: String, entry: Removed| {
-        if !confirm(&format!("«{label}» wiederherstellen, wie es vor dem Löschen war?")) {
+        if !confirm(&trf!(
+            "«{label}» wiederherstellen, wie es vor dem Löschen war?",
+            "Restore “{label}” as it was before it was deleted?"
+        )) {
             return;
         }
         spawn_local(async move {
@@ -370,7 +377,7 @@ fn RemovedOverview(
                     on_restored.run(());
                 }
                 Err(Error::Conflict) => {
-                    error.try_set(Some(format!("«{label}» gibt es inzwischen wieder.")));
+                    error.try_set(Some(trf!("«{label}» gibt es inzwischen wieder.", "“{label}” exists again by now.")));
                 }
                 Err(e) => {
                     error.try_set(Some(e.to_string()));
@@ -384,10 +391,10 @@ fn RemovedOverview(
             <li class="space-overview__item">
                 <div>
                     <strong>{name}</strong>
-                    <div class="muted">"Gelöscht " {when_and_who(&entry.removed.date, &entry.removed.author)}</div>
+                    <div class="muted">{tr("Gelöscht ", "Deleted ")} {when_and_who(&entry.removed.date, &entry.removed.author)}</div>
                 </div>
                 <button type="button" class="button button--ghost"
-                    on:click=move |_| restore(label.clone(), entry.clone())>"Wiederherstellen"</button>
+                    on:click=move |_| restore(label.clone(), entry.clone())>{tr("Wiederherstellen", "Restore")}</button>
             </li>
         }
     };
@@ -395,8 +402,8 @@ fn RemovedOverview(
         {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
         {move || match removed.get() {
             None if error.with(Option::is_some) => ().into_any(),
-            None => view! { <p class="muted">"Suche im Verlauf …"</p> }.into_any(),
-            Some(list) if list.is_empty() => view! { <p class="muted">"Nichts Gelöschtes gefunden."</p> }.into_any(),
+            None => view! { <p class="muted">{tr("Suche im Verlauf …", "Searching the history …")}</p> }.into_any(),
+            Some(list) if list.is_empty() => view! { <p class="muted">{tr("Nichts Gelöschtes gefunden.", "Nothing deleted found.")}</p> }.into_any(),
             Some(list) => {
                 view! { <ul class="space-overview">{list.into_iter().map(row).collect_view()}</ul> }.into_any()
             }
@@ -436,54 +443,57 @@ pub fn AccessLinkForm(
             app.repo_owner
         );
         if !name.is_empty() {
-            url +=
-                &format!("&name={}&description={}", encode(&name), encode(&format!("Zugang zu den Apps für {name}")));
+            url += &format!(
+                "&name={}&description={}",
+                encode(&name),
+                encode(&trf!("Zugang zu den Apps für {name}", "Access to the apps for {name}"))
+            );
         }
         url
     };
     view! {
         <section class="card stack">
-            <h2>"Zugangslink erstellen"</h2>
+            <h2>{tr("Zugangslink erstellen", "Create access link")}</h2>
             <p class="muted">
-                "Jede Person bekommt einen eigenen Token. Mit dem Link legt sie einmal ihr Konto an, danach meldet sie "
-                "sich mit dem Passkey an."
+                {tr("Jede Person bekommt einen eigenen Token. Mit dem Link legt sie einmal ihr Konto an, danach meldet sie ", "Every person gets their own token. With the link they create their account once; after that they sign in ")}
+                {tr("sich mit dem Passkey an.", "with the passkey.")}
             </p>
             <label class="field">
-                <span class="field__label">"1. Name der Person"</span>
-                <input autocomplete="off" maxlength=MAX_PERSON_NAME.to_string() placeholder="z. B. anna"
+                <span class="field__label">{tr("1. Name der Person", "1. Name of the person")}</span>
+                <input autocomplete="off" maxlength=MAX_PERSON_NAME.to_string() placeholder=tr("z. B. anna", "e.g. anna")
                     prop:value=move || person.get() on:input=move |ev| person.set(event_target_value(&ev)) />
                 <span class="field__hint">
-                    "Wird zum Namen des Tokens und zum Vorschlag für den Benutzernamen, sie kann einen anderen wählen."
+                    {tr("Wird zum Namen des Tokens und zum Vorschlag für den Benutzernamen, sie kann einen anderen wählen.", "Becomes the name of the token and the suggested username; they can choose another one.")}
                 </span>
             </label>
             <div class="field">
-                <span class="field__label">"2. Token auf GitHub"</span>
+                <span class="field__label">{tr("2. Token auf GitHub", "2. Token on GitHub")}</span>
                 <div>
-                    <a class="button" href=create target="_blank" rel="noopener noreferrer">"Token auf GitHub erstellen"</a>
+                    <a class="button" href=create target="_blank" rel="noopener noreferrer">{tr("Token auf GitHub erstellen", "Create token on GitHub")}</a>
                 </div>
                 <span>
                     <strong>
-                        "Dort unter «Repository access» «Only select repositories» und nur " <code>{app.repo_name}</code>
-                        " wählen."
+                        {tr("Dort unter «Repository access» «Only select repositories» und nur ", "There, under “Repository access”, choose “Only select repositories” and only ")} <code>{app.repo_name}</code>
+                        {tr(" wählen.", ".")}
                     </strong>
-                    " GitHub kann das nicht vorausfüllen. Ohne diesen Schritt könnte die Person in allen deinen "
-                    "Repositories schreiben."
+                    {tr(" GitHub kann das nicht vorausfüllen. Ohne diesen Schritt könnte die Person in allen deinen ", " GitHub cannot fill this in for you. Without this step the person could write to all of your ")}
+                    {tr("Repositories schreiben.", "repositories.")}
                 </span>
                 <span class="field__hint">
-                    "Vorausgefüllt sind Name, «No expiration» und «Contents: Read and write»."
+                    {tr("Vorausgefüllt sind Name, «No expiration» und «Contents: Read and write».", "Name, “No expiration” and “Contents: Read and write” are already filled in.")}
                 </span>
             </div>
             <label class="field">
-                <span class="field__label">"3. Token hier einfügen"</span>
+                <span class="field__label">{tr("3. Token hier einfügen", "3. Paste the token here")}</span>
                 <input type="password" autocomplete="off" spellcheck="false"
-                    placeholder=if cfg!(debug_assertions) { "Entwicklung: dev" } else { "github_pat_…" }
+                    placeholder=if cfg!(debug_assertions) { tr("Entwicklung: dev", "Development: dev") } else { "github_pat_…" }
                     prop:value=move || token.get() on:input=move |ev| token.set(event_target_value(&ev)) />
             </label>
             <Show when=move || token.with(|t| !t.trim().is_empty())>
-                <CopyField label="4. Zugangslink, direkt an die Person schicken" value=link share_title="Zugang zu den Apps".to_owned() />
+                <CopyField label=tr("4. Zugangslink, direkt an die Person schicken", "4. Access link, send it directly to the person") value=link share_title=tr("Zugang zu den Apps", "Access to the apps").to_owned() />
                 <p class="muted">
-                    "Der Link enthält den Token: nicht in Gruppen oder öffentlich teilen. Er gilt, bis du den Token auf "
-                    "GitHub löschst."
+                    {tr("Der Link enthält den Token: nicht in Gruppen oder öffentlich teilen. Er gilt, bis du den Token auf ", "The link contains the token: do not share it in groups or publicly. It is valid until you delete the token on ")}
+                    {tr("GitHub löschst.", "GitHub.")}
                 </p>
             </Show>
         </section>
@@ -514,12 +524,18 @@ impl Stage {
     }
 
     fn text(self) -> String {
-        let passkeys = |count| if count == 1 { "1 Passkey".to_owned() } else { format!("{count} Passkeys") };
+        let passkeys = |count| {
+            if count == 1 {
+                tr("1 Passkey", "1 passkey").to_owned()
+            } else {
+                trf!("{count} Passkeys", "{count} passkeys")
+            }
+        };
         match self {
-            Self::Unreadable => "Datei nicht lesbar".into(),
-            Self::NoLogin => "Anmeldung noch nicht eingerichtet".into(),
-            Self::PasswordOnly => "Nur Passwort".into(),
-            Self::Both(count) => format!("Passwort und {}", passkeys(count)),
+            Self::Unreadable => tr("Datei nicht lesbar", "File not readable").into(),
+            Self::NoLogin => tr("Anmeldung noch nicht eingerichtet", "Sign-in not set up yet").into(),
+            Self::PasswordOnly => tr("Nur Passwort", "Password only").into(),
+            Self::Both(count) => trf!("Passwort und {}", "Password and {}", passkeys(count)),
             Self::PasskeysOnly(count) => passkeys(count),
         }
     }
@@ -573,20 +589,20 @@ pub fn StorageUsage(app: &'static SpaceApp, shown: Shown) -> impl IntoView {
     });
     view! {
         <section class="card stack">
-            <h2>"Speicher"</h2>
+            <h2>{tr("Speicher", "Storage")}</h2>
             {move || match used.get() {
-                None => view! { <p class="muted">"Lade …"</p> }.into_any(),
+                None => view! { <p class="muted">{tr("Lade …", "Loading …")}</p> }.into_any(),
                 Some(Err(e)) => view! { <p class="banner banner--error" role="alert">{e}</p> }.into_any(),
                 Some(Ok(bytes)) => {
                     let share = (bytes / RECOMMENDED_MAX * 100.0).min(100.0);
                     view! {
                         <p class="usage__text">
-                            <strong>{format_size(bytes)}</strong> " von 10 GB belegt (" {format_share(bytes)} ")"
+                            <strong>{format_size(bytes)}</strong> {tr(" von 10 GB belegt (", " of 10 GB used (")} {format_share(bytes)} ")"
                         </p>
                         <div class="usage" aria-hidden="true"><span style:width=format!("{share:.2}%")></span></div>
                         <p class="muted">
-                            "So gross ist " <code>{app.repo_name}</code> " samt Verlauf, darum wächst es mit jeder Speicherung. "
-                            "GitHub empfiehlt höchstens 10 GB und zählt nicht sofort nach."
+                            {tr("So gross ist ", "This is the size of ")} <code>{app.repo_name}</code> {tr(" samt Verlauf, darum wächst es mit jeder Speicherung. ", " including its history, so it grows with every save. ")}
+                            {tr("GitHub empfiehlt höchstens 10 GB und zählt nicht sofort nach.", "GitHub recommends at most 10 GB and does not recount immediately.")}
                         </p>
                     }
                     .into_any()
@@ -621,10 +637,11 @@ pub fn AccountOverview(app: &'static SpaceApp, shown: Shown) -> impl IntoView {
         load();
     });
     let delete = move |username: String| {
-        if !confirm(&format!(
+        if !confirm(&trf!(
             "Konto «{username}» löschen? Die Person verliert ihren Schlüsselbund: Bereiche, die sie mit niemandem teilt, \
              kann danach niemand mehr öffnen. Kommt sie nur nicht mehr hinein, legt sie mit ihrem \
-             Wiederherstellungsschlüssel selbst einen neuen Passkey an. Den Token löschst du auf GitHub."
+             Wiederherstellungsschlüssel selbst einen neuen Passkey an. Den Token löschst du auf GitHub.",
+            "Delete the account “{username}”? The person loses their key ring: spaces they share with nobody can then no longer be opened by anyone. If they just cannot get in, they can create a new passkey themselves with their recovery key. You delete the token on GitHub."
         )) {
             return;
         }
@@ -644,7 +661,8 @@ pub fn AccountOverview(app: &'static SpaceApp, shown: Shown) -> impl IntoView {
         });
     };
     let row = move |account: ListedAccount| {
-        let detail = format!("{} · geändert {}", account.stage.text(), when_and_who(&account.changed, ""));
+        let detail =
+            trf!("{} · geändert {}", "{} · changed {}", account.stage.text(), when_and_who(&account.changed, ""));
         let username = account.username.clone();
         view! {
             <li class="space-overview__item">
@@ -653,29 +671,29 @@ pub fn AccountOverview(app: &'static SpaceApp, shown: Shown) -> impl IntoView {
                     <div class="muted">{detail}</div>
                 </div>
                 <button type="button" class="button button--ghost button--danger"
-                    on:click=move |_| delete(username.clone())>"Löschen"</button>
+                    on:click=move |_| delete(username.clone())>{tr("Löschen", "Delete")}</button>
             </li>
         }
     };
     let count = move || accounts.with(|l| l.as_ref().map(Vec::len));
     view! {
         <section class="card stack">
-            {heading(shown, "Konten", count)}
+            {heading(shown, tr("Konten", "Accounts"), count)}
             {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
             {move || if shown.removed.get() {
                 view! { <RemovedOverview app kind=RemovedKind::Accounts shown on_restored=move |()| load() /> }.into_any()
             } else {
                 match accounts.get() {
                     None if error.with(Option::is_some) => ().into_any(),
-                    None => view! { <p class="muted">"Lade …"</p> }.into_any(),
-                    Some(list) if list.is_empty() => view! { <p class="muted">"Noch keine."</p> }.into_any(),
+                    None => view! { <p class="muted">{tr("Lade …", "Loading …")}</p> }.into_any(),
+                    Some(list) if list.is_empty() => view! { <p class="muted">{tr("Noch keine.", "None yet.")}</p> }.into_any(),
                     Some(list) => {
                         let open = list.iter().filter(|a| !matches!(a.stage, Stage::PasskeysOnly(_))).count();
                         view! {
                             {(open > 0).then(|| view! {
                                 <p class="muted">
-                                    {format!("{open} von {} noch nicht ganz auf Passkeys umgestellt. ", list.len())}
-                                    "Die App schlägt es ihnen von selbst vor."
+                                    {trf!("{open} von {} noch nicht ganz auf Passkeys umgestellt. ", "{open} of {} not fully switched to passkeys yet. ", list.len())}
+                                    {tr("Die App schlägt es ihnen von selbst vor.", "The app suggests it to them by itself.")}
                                 </p>
                             })}
                             <ul class="space-overview">{list.into_iter().map(row).collect_view()}</ul>
@@ -698,27 +716,27 @@ pub fn AdminGate(app: &'static SpaceApp, children: ChildrenFn) -> impl IntoView 
     });
     move || {
         match check.get() {
-        None => view! { <p class="muted">"Prüfe dein Konto …"</p> }.into_any(),
+        None => view! { <p class="muted">{tr("Prüfe dein Konto …", "Checking your account …")}</p> }.into_any(),
         Some(Ok(AdminCheck::Admin(_))) => children().into_any(),
         Some(Ok(AdminCheck::NotAdmin(user))) => view! {
             <section class="card stack">
-                <h2>"Nur für Admins"</h2>
-                <p class="muted">"Du bist als «" {user} "» angemeldet. Dieser Bereich ist für die Person, die die Apps betreut."</p>
+                <h2>{tr("Nur für Admins", "Admins only")}</h2>
+                <p class="muted">{tr("Du bist als «", "You are signed in as “")} {user} {tr("» angemeldet. Dieser Bereich ist für die Person, die die Apps betreut.", "”. This area is for the person who looks after the apps.")}</p>
             </section>
         }
         .into_any(),
         Some(Ok(AdminCheck::NotSignedIn)) => view! {
             <section class="card stack">
-                <h2>"Nur für Admins"</h2>
-                <p class="muted">"Melde dich mit einem Admin-Konto an und öffne diese Seite dann noch einmal."</p>
+                <h2>{tr("Nur für Admins", "Admins only")}</h2>
+                <p class="muted">{tr("Melde dich mit einem Admin-Konto an und öffne diese Seite dann noch einmal.", "Sign in with an admin account and then open this page again.")}</p>
             </section>
         }
         .into_any(),
         Some(Err(error)) => view! {
             <section class="card stack">
-                <h2>"Konto nicht geprüft"</h2>
+                <h2>{tr("Konto nicht geprüft", "Account not checked")}</h2>
                 <p class="banner banner--error" role="alert">{error}</p>
-                <p class="muted">"Ohne Verbindung lässt sich nicht prüfen, ob du Admin bist. Versuch es später noch einmal."</p>
+                <p class="muted">{tr("Ohne Verbindung lässt sich nicht prüfen, ob du Admin bist. Versuch es später noch einmal.", "Without a connection it is not possible to check whether you are an admin. Try again later.")}</p>
             </section>
         }
         .into_any(),

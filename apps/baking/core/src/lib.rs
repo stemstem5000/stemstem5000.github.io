@@ -43,4 +43,5 @@ pub const SPACE_APP: SpaceApp = SpaceApp {
         a_new_space: "ein neues Rezeptbuch",
         a_space: "einem Rezeptbuch",
     },
+    english: None,
 };

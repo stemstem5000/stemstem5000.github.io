@@ -3,6 +3,7 @@
 
 use leptos::prelude::*;
 use spaces_core::dates::{format_swiss_date, parse_swiss_date};
+use spaces_core::lang::tr;
 
 /// Text field for an optional day: `value` and `on_change` use `YYYY-MM-DD`.
 /// Empty means no day; an impossible day is marked and not passed on.
@@ -27,7 +28,7 @@ pub fn SwissDateInput(
     });
     let invalid = move || text.with(|t| !t.trim().is_empty() && parse_swiss_date(t).is_none());
     view! {
-        <input inputmode="decimal" autocomplete="off" placeholder="TT.MM.JJJJ" aria-label=label
+        <input inputmode="decimal" autocomplete="off" placeholder=tr("TT.MM.JJJJ", "DD.MM.YYYY") aria-label=label
             class="date-input" class:date-input--invalid=invalid
             aria-invalid=move || invalid().to_string()
             prop:value=move || text.get()
@@ -47,7 +48,7 @@ pub fn SwissDateInput(
                 }
             } />
         <Show when=invalid>
-            <span class="field__error">"Bitte als Datum eingeben, z. B. 31.12.2026."</span>
+            <span class="field__error">{tr("Bitte als Datum eingeben, z. B. 31.12.2026.", "Please enter a date, e.g. 31.12.2026.")}</span>
         </Show>
     }
 }

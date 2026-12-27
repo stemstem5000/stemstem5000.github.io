@@ -7,8 +7,10 @@ use spaces_core::SpaceDocument;
 use spaces_core::account::MAX_USERNAME;
 use spaces_core::crypto::PublicJwk;
 use spaces_core::invites::Trust;
+use spaces_core::lang::tr;
 use spaces_core::links::{DeviceAccess, INVITATIONS_HASH};
 use spaces_core::space::{Invited, Member, is_alone};
+use spaces_core::trf;
 
 use super::sheet::sheet;
 use super::workspace::option_row;
@@ -35,9 +37,9 @@ fn safety_code(name: String, key: PublicJwk) -> impl IntoView {
     });
     view! {
         <div>
-            <p class="muted">"Prüfcode mit " <strong>{name}</strong> ":"</p>
+            <p class="muted">{tr("Prüfcode mit ", "Check code with ")} <strong>{name}</strong> ":"</p>
             {move || match code.get() {
-                None => view! { <p class="muted">"Einen Moment …"</p> }.into_any(),
+                None => view! { <p class="muted">{tr("Einen Moment …", "One moment …")}</p> }.into_any(),
                 Some(Err(e)) => view! { <p class="banner banner--error" role="alert">{e}</p> }.into_any(),
                 Some(Ok(code)) => view! {
                     <p class="safety-code">{code.into_iter().map(|c| view! { <span>{c.to_string()}</span> }).collect_view()}</p>
@@ -52,7 +54,7 @@ fn safety_code(name: String, key: PublicJwk) -> impl IntoView {
 fn codes_button(title: &'static str, people: Vec<(String, PublicJwk)>, note: &'static str) -> impl IntoView {
     let open = RwSignal::new(false);
     view! {
-        <button type="button" class="button button--ghost" on:click=move |_| open.set(true)>{title} " vergleichen"</button>
+        <button type="button" class="button button--ghost" on:click=move |_| open.set(true)>{title} {tr(" vergleichen", ": compare")}</button>
         {sheet(open, title, move || view! {
             {people.iter().cloned().map(|(name, key)| safety_code(name, key)).collect_view()}
             <p class="muted">{note}</p>
@@ -131,32 +133,32 @@ fn waiting_card(
     };
     let sent = format_date_time(&offer.sent_at);
     let what = if offer.renewal {
-        format!("schickt dir den neuen Schlüssel zu «{}»", offer.space_name)
+        trf!("schickt dir den neuen Schlüssel zu «{}»", "sends you the new key for “{}”", offer.space_name)
     } else {
-        format!("lädt dich zu «{}» ein", offer.space_name)
+        trf!("lädt dich zu «{}» ein", "invites you to “{}”", offer.space_name)
     };
     view! {
         <section class="card start-card stack invitation">
             <h2>{offer.from.clone()} " " {what}</h2>
-            <p class="muted">{app.title} " · " {sent}</p>
+            <p class="muted">{app.title()} " · " {sent}</p>
             {doubtful.then(|| view! {
                 <p class="banner banner--error" role="alert">
-                    "Achtung: Vielleicht kommt das nicht von «" {offer.from.clone()} "». Der Schlüssel dahinter ist nicht "
-                    "der, der zu diesem Benutzernamen gehört oder den dein Konto kennt. Frag nach und vergleicht den "
-                    "Prüfcode, bevor du annimmst."
+                    {tr("Achtung: Vielleicht kommt das nicht von «", "Caution: this may not come from “")} {offer.from.clone()} {tr("». Der Schlüssel dahinter ist nicht ", "”. The key behind it is not ")}
+                    {tr("der, der zu diesem Benutzernamen gehört oder den dein Konto kennt. Frag nach und vergleicht den ", "the one that belongs to this username or that your account knows. Ask them and compare the ")}
+                    {tr("Prüfcode, bevor du annimmst.", "check code before you accept.")}
                 </p>
             })}
             <div class="button-row">
                 <button type="button" class="button button--primary" disabled=move || busy.get() on:click=move |_| answer(true)>
-                    {move || if busy.get() { "Einen Moment …" } else { "Annehmen" }}
+                    {move || if busy.get() { tr("Einen Moment …", "One moment …") } else { tr("Annehmen", "Accept") }}
                 </button>
                 <button type="button" class="button button--ghost" disabled=move || busy.get() on:click=move |_| answer(false)>
-                    "Ablehnen"
+                    {tr("Ablehnen", "Decline")}
                 </button>
                 {codes_button(
-                    "Prüfcode",
+                    tr("Prüfcode", "Check code"),
                     vec![(from, sender)],
-                    "Sieht die andere Person dieselben Emojis, kommt die Einladung sicher von ihr.",
+                    tr("Sieht die andere Person dieselben Emojis, kommt die Einladung sicher von ihr.", "If the other person sees the same emojis, the invitation is definitely from them."),
                 )}
             </div>
             {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
@@ -183,7 +185,7 @@ pub fn waiting_notice() -> impl IntoView {
             l.iter().find(|w| w.is_for(app()) && !w.invitation.offer.renewal).map(|w| w.invitation.offer.from.clone())
         })?;
         Some(view! {
-            <p class="banner" role="status">{from} " lädt dich ein. " <a href=INVITATIONS_HASH>"Ansehen"</a></p>
+            <p class="banner" role="status">{from} {tr(" lädt dich ein. ", " invites you. ")} <a href=INVITATIONS_HASH>{tr("Ansehen", "View")}</a></p>
         })
     }
 }
@@ -193,26 +195,29 @@ fn tell_button(name: String) -> impl IntoView {
     let copied = RwSignal::new(false);
     let tell = move |_| {
         spawn_local(async move {
-            let text =
-                format!("Ich habe dich in der App «{}» eingeladen. Öffne sie und nimm die Einladung an:", app().title);
+            let text = trf!(
+                "Ich habe dich in der App «{}» eingeladen. Öffne sie und nimm die Einladung an:",
+                "I have invited you in the app “{}”. Open it and accept the invitation:",
+                app().title()
+            );
             let url = format!("{}{INVITATIONS_HASH}", app_url());
             // Closing the share sheet is an answer, too.
-            if can_share() && share("Einladung", Some(&text), &url).await != Err(false) {
+            if can_share() && share(tr("Einladung", "Invitation"), Some(&text), &url).await != Err(false) {
                 return;
             }
             copied.try_set(copy_to_clipboard(&format!("{text} {url}")).await);
         });
     };
     view! {
-        <button type="button" class="link-button" on:click=tell aria-label=format!("{name} Bescheid geben")>
-            {move || if copied.get() { "Nachricht kopiert ✓" } else { "Bescheid geben" }}
+        <button type="button" class="link-button" on:click=tell aria-label=trf!("{name} Bescheid geben", "Let {name} know")>
+            {move || if copied.get() { tr("Nachricht kopiert ✓", "Message copied ✓") } else { tr("Bescheid geben", "Let them know") }}
         </button>
     }
 }
 
 /// Who is in the space and who is invited; inviting, taking someone out, and a new key.
 pub fn people_section<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
-    let words = app().words;
+    let words = app().words();
     let busy = RwSignal::new(false);
     let error = RwSignal::new(None::<String>);
     let done = RwSignal::new(None::<String>);
@@ -230,9 +235,9 @@ pub fn people_section<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
                 }
                 Err(e) => {
                     unsaved_shown.try_set(true);
-                    error.try_set(Some(format!(
+                    error.try_set(Some(trf!(
                         "Der neue Schlüssel ist noch nicht in deinem Konto ({e}). Lass diese Seite offen und versuch es \
-                         erneut – sonst öffnet nur dieses Gerät {}.",
+                         erneut – sonst öffnet nur dieses Gerät {}.", "The new key is not in your account yet ({e}). Leave this page open and try again – otherwise only this device can open {}.",
                         words.content
                     )));
                 }
@@ -252,19 +257,19 @@ pub fn people_section<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
                 let stays = staying(editor, removed.as_ref().map(|m| m.id.as_str())).await?;
                 let missing = stays.missing.join(", ");
                 let question = match &removed {
-                    Some(member) => format!(
+                    Some(member) => trf!(
                         "«{}» entfernen? {} bekommt einen neuen Schlüssel, alle anderen erhalten ihn von selbst. Was \
-                         schon gespeichert ist, könnte «{}» im Verlauf weiterhin lesen, Neues nicht mehr.",
+                         schon gespeichert ist, könnte «{}» im Verlauf weiterhin lesen, Neues nicht mehr.", "Remove “{}”? {} gets a new key, and everyone else receives it automatically. “{}” could still read in the history what is already saved, but nothing new.",
                         member.name, words.this_space, member.name
                     ),
-                    None => "Schlüssel erneuern? Alle, die dabei sind, bekommen den neuen von selbst.".to_owned(),
+                    None => tr("Schlüssel erneuern? Alle, die dabei sind, bekommen den neuen von selbst.", "Renew the key? All members receive the new one automatically.").to_owned(),
                 };
                 let warning = if missing.is_empty() {
                     String::new()
                 } else {
-                    format!(
+                    trf!(
                         " Achtung: {missing} kann den neuen Schlüssel nicht von selbst bekommen und ist danach draussen, \
-                         bis du neu einlädst."
+                         bis du neu einlädst.", " Caution: {missing} cannot receive the new key automatically and will be out until you invite them again."
                     )
                 };
                 if !confirm(&format!("{question}{warning}")) {
@@ -272,11 +277,11 @@ pub fn people_section<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
                 }
                 let new = renew(editor, stays, removed.as_ref().map(|m| m.id.clone())).await?;
                 let mut text = match &removed {
-                    Some(member) => format!("«{}» ist nicht mehr dabei.", member.name),
-                    None => "Der Schlüssel ist erneuert.".to_owned(),
+                    Some(member) => trf!("«{}» ist nicht mehr dabei.", "“{}” is no longer a member.", member.name),
+                    None => tr("Der Schlüssel ist erneuert.", "The key has been renewed.").to_owned(),
                 };
                 if !missing.is_empty() {
-                    text.push_str(&format!(" Lade neu ein, wer dabei bleiben soll: {missing}."));
+                    text.push_str(&trf!(" Lade neu ein, wer dabei bleiben soll: {missing}.", " Invite again whoever should stay: {missing}."));
                 }
                 Ok::<_, spaces_core::Error>(Some((new, text)))
             }
@@ -304,13 +309,13 @@ pub fn people_section<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
             .into_iter()
             .map(|member| {
                 let you = me.with_value(|me| me.as_deref() == Some(member.id.as_str()));
-                let (name, label) = (member.name.clone(), format!("{} entfernen", member.name));
+                let (name, label) = (member.name.clone(), trf!("{} entfernen", "Remove {}", member.name));
                 view! {
                     <li>
-                        <span class="person">{avatar(&name, member.picture.as_ref())} <span>{name.clone()}{you.then_some(" (du)")}</span></span>
+                        <span class="person">{avatar(&name, member.picture.as_ref())} <span>{name.clone()}{you.then_some(tr(" (du)", " (you)"))}</span></span>
                         {(!you).then(|| view! {
                             <button type="button" class="link-button" aria-label=label disabled=move || busy.get()
-                                on:click=move |_| change_key(Some(member.clone()))>"Entfernen"</button>
+                                on:click=move |_| change_key(Some(member.clone()))>{tr("Entfernen", "Remove")}</button>
                         })}
                     </li>
                 }
@@ -325,27 +330,27 @@ pub fn people_section<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
             .filter_map(|m| m.key.map(|key| (m.name, key)))
             .collect();
         (!others.is_empty()).then(|| {
-            const NOTE: &str = "Sieht die andere Person dieselben Emojis in derselben Reihenfolge, hat niemand unterwegs \
-                einen Schlüssel ausgetauscht. Vergleicht sie am besten, wenn ihr euch seht oder telefoniert.";
-            option_row("Prüfcodes", format!("Freiwillig. {NOTE}"), codes_button("Prüfcodes", others, NOTE))
+            let note = tr("Sieht die andere Person dieselben Emojis in derselben Reihenfolge, hat niemand unterwegs \
+                einen Schlüssel ausgetauscht. Vergleicht sie am besten, wenn ihr euch seht oder telefoniert.", "If the other person sees the same emojis in the same order, nobody has swapped a key on the way. It is best to compare them when you meet or talk on the phone.");
+            option_row(tr("Prüfcodes", "Check codes"), trf!("Freiwillig. {note}", "Optional. {note}"), codes_button(tr("Prüfcodes", "Check codes"), others, note))
         })
     };
     view! {
         <div class="stack">
-            <h2>"Wer dabei ist"</h2>
+            <h2>{tr("Wer dabei ist", "Members")}</h2>
             {move || if members.with(Vec::is_empty) {
-                view! { <p class="muted">"Noch niemand eingetragen: Wer " {words.content} " öffnet, erscheint hier."</p> }
+                view! { <p class="muted">{tr("Noch niemand eingetragen: Wer ", "Nobody here yet: whoever opens ")} {words.content} {tr(" öffnet, erscheint hier.", " appears here.")}</p> }
                     .into_any()
             } else {
                 view! { <ul class="people-list">{rows()}</ul> }.into_any()
             }}
-            {move || busy.get().then(|| view! { <p class="muted" role="status">"Einen Moment …"</p> })}
+            {move || busy.get().then(|| view! { <p class="muted" role="status">{tr("Einen Moment …", "One moment …")}</p> })}
             {move || done.get().map(|text| view! { <p class="banner" role="status">{text}</p> })}
             {move || error.get().map(|e| view! {
                 <div class="banner banner--error" role="alert">
                     <p>{e}</p>
                     {unsaved_shown.get().then(|| view! {
-                        <button type="button" class="button" on:click=move |_| save_key()>"Erneut versuchen"</button>
+                        <button type="button" class="button" on:click=move |_| save_key()>{tr("Erneut versuchen", "Try again")}</button>
                     })}
                 </div>
             })}
@@ -354,13 +359,13 @@ pub fn people_section<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
             <div>
                 {codes}
                 {option_row(
-                    "Schlüssel",
-                    "Erneuern ist selten nötig, zum Beispiel wenn jemand selbst gegangen ist, ein alter Einladungslink \
+                    tr("Schlüssel", "Key"),
+                    tr("Erneuern ist selten nötig, zum Beispiel wenn jemand selbst gegangen ist, ein alter Einladungslink \
                      herumliegt oder ein Gerät verloren ging. Wer dabei ist, bekommt den neuen Schlüssel von selbst. \
-                     Ältere Versionen im Verlauf bleiben mit dem alten Schlüssel verschlüsselt.",
+                     Ältere Versionen im Verlauf bleiben mit dem alten Schlüssel verschlüsselt.", "Renewing it is rarely needed, for example if someone has left by themselves, an old invitation link is lying around or a device was lost. The members receive the new key automatically. Older versions in the history stay encrypted with the old key."),
                     view! {
                         <button type="button" class="button button--ghost" disabled=move || busy.get()
-                            on:click=move |_| change_key(None)>"Schlüssel erneuern …"</button>
+                            on:click=move |_| change_key(None)>{tr("Schlüssel erneuern …", "Renew key …")}</button>
                     },
                 )}
             </div>
@@ -399,16 +404,16 @@ fn invited_list<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
         let id = entry.id.clone();
         let is_answered = Signal::derive(move || without_file.with(|l| l.contains(&id)));
         let (name, by) = (entry.name.clone(), entry.by.clone());
-        let label = format!("Einladung für {name} zurückziehen");
+        let label = trf!("Einladung für {name} zurückziehen", "Withdraw the invitation for {name}");
         view! {
             <li>
                 <span>
                     {name.clone()}
                     <span class="muted">
                         {move || if is_answered.get() {
-                            " – abgelehnt oder noch nicht geöffnet".to_owned()
+                            tr(" – abgelehnt oder noch nicht geöffnet", " – declined or not opened yet").to_owned()
                         } else {
-                            format!(" – eingeladen von {by}")
+                            trf!(" – eingeladen von {by}", " – invited by {by}")
                         }}
                     </span>
                 </span>
@@ -416,7 +421,7 @@ fn invited_list<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
                     {move || (!is_answered.get()).then(|| tell_button(name.clone()))}
                     <button type="button" class="link-button" aria-label=label disabled=move || busy.get()
                         on:click=move |_| take_back(entry.clone())>
-                        {move || if is_answered.get() { "Aus der Liste nehmen" } else { "Zurückziehen" }}
+                        {move || if is_answered.get() { tr("Aus der Liste nehmen", "Take off the list") } else { tr("Zurückziehen", "Withdraw") }}
                     </button>
                 </span>
             </li>
@@ -441,10 +446,11 @@ async fn invite_by_name<D: Doc>(
     let person = find_person(name).await?;
     let changed = person.trust == Trust::Changed || known.is_some_and(|key| *key != person.key);
     if changed
-        && !confirm(&format!(
+        && !confirm(&trf!(
             "Der Schlüssel von «{}» ist nicht mehr derselbe wie beim letzten Mal. Vielleicht hat ihn jemand \
              ausgetauscht, um mitzulesen; vielleicht wurde auch das Konto neu angelegt. Frag im Zweifel \
              zuerst nach. Trotzdem einladen?",
+            "The key of “{}” is no longer the same as last time. Perhaps someone swapped it to read along; perhaps the account was created again. If in doubt, ask first. Invite anyway?",
             person.name
         ))
     {
@@ -564,7 +570,7 @@ pub fn invite_card<D: Doc, O: SpaceDocument + 'static>(
                     })
                     .collect_view();
                 view! {
-                    <p class="muted">{format!("Aus «{}» in {other_title}:", group.space)}</p>
+                    <p class="muted">{trf!("Aus «{}» in {other_title}:", "From “{}” in {other_title}:", group.space)}</p>
                     <div class="invite-card__people">{boxes}</div>
                 }
             })
@@ -577,9 +583,9 @@ pub fn invite_card<D: Doc, O: SpaceDocument + 'static>(
             {rows}
             <div class="button-row">
                 <button type="button" class="button button--primary" disabled=move || busy.get() || nobody()
-                    on:click=move |_| send(&groups)>{move || if busy.get() { "Lade ein …" } else { "Einladen" }}</button>
+                    on:click=move |_| send(&groups)>{move || if busy.get() { tr("Lade ein …", "Inviting …") } else { tr("Einladen", "Invite") }}</button>
                 <button type="button" class="button button--ghost" disabled=move || busy.get()
-                    on:click=move |_| close()>"Nicht jetzt"</button>
+                    on:click=move |_| close()>{tr("Nicht jetzt", "Not now")}</button>
             </div>
         }
     };
@@ -589,7 +595,7 @@ pub fn invite_card<D: Doc, O: SpaceDocument + 'static>(
             InviteCard::Offer(groups) => offer(groups).into_any(),
             InviteCard::Done { invited, failed } => view! {
                 {(!invited.is_empty()).then(|| view! {
-                    <p role="status">"Eingeladen. Die Einladung steht auf der Startseite und in der App."</p>
+                    <p role="status">{tr("Eingeladen. Die Einladung steht auf der Startseite und in der App.", "Invited. The invitation is on the home screen and in the app.")}</p>
                     <ul class="people-list">
                         {invited.into_iter().map(|name| view! { <li><span>{name.clone()}</span>{tell_button(name)}</li> }).collect_view()}
                     </ul>
@@ -599,8 +605,8 @@ pub fn invite_card<D: Doc, O: SpaceDocument + 'static>(
                         {failed.into_iter().map(|text| view! { <p>{text}</p> }).collect_view()}
                     </div>
                 })}
-                <p class="muted">"Weitere lädst du in den Einstellungen ein (Zahnrad oben)."</p>
-                <button type="button" class="button" on:click=move |_| close()>"Fertig"</button>
+                <p class="muted">{tr("Weitere lädst du in den Einstellungen ein (Zahnrad oben).", "You can invite more people in the settings (gear at the top).")}</p>
+                <button type="button" class="button" on:click=move |_| close()>{tr("Fertig", "Done")}</button>
             }
             .into_any(),
         };
@@ -640,29 +646,29 @@ fn invite_form<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
     view! {
         <form class="stack" on:submit=submit>
             <label class="field">
-                <span class="field__label">"Jemanden einladen"</span>
+                <span class="field__label">{tr("Jemanden einladen", "Invite someone")}</span>
                 <span class="rename-row">
                     // Somebody else's name: password managers must not offer the person's own
                     // sign-in. They go by the words around a field and by its type.
                     <input type="search" name="invite-person" autocomplete="off" autocapitalize="none"
-                        spellcheck="false" placeholder="z. B. anna"
+                        spellcheck="false" placeholder=tr("z. B. anna", "e.g. anna")
                         data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other"
                         maxlength=MAX_USERNAME.to_string()
                         prop:value=move || name.get() on:input=move |ev| { name.set(event_target_value(&ev)); error.set(None); } />
                     <button type="submit" class="button" disabled=move || busy.get() || name.with(|n| n.trim().is_empty())>
-                        {move || if busy.get() { "Lade ein …" } else { "Einladen" }}
+                        {move || if busy.get() { tr("Lade ein …", "Inviting …") } else { tr("Einladen", "Invite") }}
                     </button>
                 </span>
             </label>
             {move || sent.get().map(|person| view! {
                 <p class="banner" role="status">
-                    "«" {person} "» ist eingeladen und sieht das auf der Startseite und in der App."
+                    {tr("«", "“")} {person} {tr("» ist eingeladen und sieht das auf der Startseite und in der App.", "” is invited and sees it on the home screen and in the app.")}
                 </p>
             })}
             {move || error.get().map(|e| view! { <p class="banner banner--error" role="alert">{e}</p> })}
             <p class="muted">
-                "Gib den Benutzernamen der Person ein. Die Einladung ist für sie verschlüsselt, nur sie kann sie öffnen. Deine eigenen Geräte brauchen "
-                "keine: Dort reicht die Anmeldung."
+                {tr("Gib den Benutzernamen der Person ein. Die Einladung ist für sie verschlüsselt, nur sie kann sie öffnen. Deine eigenen Geräte brauchen ", "Enter the person's username. The invitation is encrypted for them, and only they can open it. Your own devices do not need ")}
+                {tr("keine: Dort reicht die Anmeldung.", "one: signing in is enough there.")}
             </p>
         </form>
     }
@@ -672,9 +678,9 @@ fn invite_form<D: Doc>(editor: SpaceEditor<D>) -> impl IntoView {
 pub fn ask_for_invitation() -> impl IntoView {
     view! {
         <p class="muted">
-            "Bitte jemanden, der dabei ist, dich in den Einstellungen einzuladen"
-            {signed_in_user().map(|user| view! { ", mit deinem Benutzernamen " <strong>{user}</strong> })}
-            ". Die Einladung erscheint dann hier."
+            {tr("Bitte jemanden, der dabei ist, dich in den Einstellungen einzuladen", "Ask a member to invite you in the settings")}
+            {signed_in_user().map(|user| view! { {tr(", mit deinem Benutzernamen ", ", with your username ")} <strong>{user}</strong> })}
+            {tr(". Die Einladung erscheint dann hier.", ". The invitation will then appear here.")}
         </p>
     }
 }

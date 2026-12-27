@@ -3,6 +3,8 @@
 use crate::format::format_amount;
 use crate::math::{round_cents, sum};
 use crate::summary::BudgetSummary;
+use spaces_core::lang::tr;
+use spaces_core::trf;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct CheckResult {
@@ -22,39 +24,39 @@ pub fn run_checks(summary: &BudgetSummary) -> Vec<CheckResult> {
     vec![
         CheckResult {
             id: "income",
-            label: "Einkommen erfasst",
+            label: tr("Einkommen erfasst", "Income entered"),
             passed: income > 0.0,
             detail: if income > 0.0 {
-                format!("{} pro Monat", format_amount(income))
+                trf!("{} pro Monat", "{} per month", format_amount(income))
             } else {
-                "Noch kein Einkommen eingetragen".to_owned()
+                tr("Noch kein Einkommen eingetragen", "No income entered yet").to_owned()
             },
         },
         CheckResult {
             id: "within-budget",
-            label: "Ausgaben im Rahmen",
+            label: tr("Ausgaben im Rahmen", "Spending within budget"),
             passed: within_budget,
             detail: if within_budget {
-                format!("{} noch nicht verteilt", format_amount(unassigned))
+                trf!("{} noch nicht verteilt", "{} not allocated yet", format_amount(unassigned))
             } else {
-                format!("{} mehr ausgegeben als eingenommen", format_amount(-unassigned))
+                trf!("{} mehr ausgegeben als eingenommen", "{} more spent than earned", format_amount(-unassigned))
             },
         },
         CheckResult {
             id: "categories-filled",
-            label: "Alle Kategorien mit Betrag",
+            label: tr("Alle Kategorien mit Betrag", "All categories have an amount"),
             passed: empty.is_empty(),
             detail: if empty.is_empty() {
-                format!("{} Kategorien", categories.len())
+                trf!("{} Kategorien", "{} categories", categories.len())
             } else {
-                format!("Ohne Betrag: {}", empty.join(", "))
+                trf!("Ohne Betrag: {}", "Without an amount: {}", empty.join(", "))
             },
         },
         CheckResult {
             id: "reconciled",
-            label: "Summen stimmen",
+            label: tr("Summen stimmen", "Totals match"),
             passed: reconciled,
-            detail: "Kategorien + nicht verteilt = Einkommen".to_owned(),
+            detail: tr("Kategorien + nicht verteilt = Einkommen", "Categories + not allocated = income").to_owned(),
         },
     ]
 }
