@@ -208,8 +208,8 @@ pub const TOPICS: &[Topic] = &[
             ),
             text(
                 "Der Zugang",
-                "Dein Zugangslink enthält einen persönlichen GitHub-Token, der nur das Daten-Repository öffnet und \
-                 abläuft. Im Konto steht von ihm nur ein Fingerabdruck. Für die Anmeldung ohne Link liegt er \
+                "Dein Zugangslink enthält einen persönlichen GitHub-Token, der nur das Daten-Repository öffnet. Neue \
+                 Tokens laufen nicht ab, der Admin kann sie aber jederzeit sperren. Im Konto steht von ihm nur ein Fingerabdruck. Für die Anmeldung ohne Link liegt er \
                  zusätzlich auf der Website, verschlüsselt mit deinem Passkey. Auch den Namen dieser Datei \
                  errechnet die App aus dem Passkey, und die Website zeigt keine Liste ihrer Dateien.",
             ),
@@ -227,6 +227,12 @@ pub const TOPICS: &[Topic] = &[
                  nirgends gespeichert und nie gesendet. Wer einen Zugang hat, kann die Kontodatei aber lesen und \
                  darin Passwörter durchprobieren. Darum ist ein Passkey sicherer. Ist das Passwort entfernt, öffnet \
                  es ältere Versionen der Kontodatei im Verlauf weiterhin.",
+            ),
+            text(
+                "Fremde Bausteine",
+                "Die Apps bestehen auch aus frei verfügbaren Programmbibliotheken. Vor jeder Veröffentlichung und einmal pro \
+                 Woche wird automatisch geprüft, ob in einer davon eine Sicherheitslücke bekannt ist. Mit einer bekannten \
+                 Lücke wird in der Regel nichts veröffentlicht.",
             ),
             text(
                 "Wo die Grenzen sind",
@@ -252,8 +258,8 @@ pub const TOPICS: &[Topic] = &[
             ),
             text(
                 "Gleichzeitig arbeiten",
-                "Ihr könnt gleichzeitig ändern, die App führt alles zusammen. Ändert ihr genau dasselbe, gilt eine \
-                 der beiden Änderungen.",
+                "Ihr könnt gleichzeitig ändern, die App führt alles zusammen. Ändert ihr genau dasselbe, gilt die \
+                 neuere Änderung.",
             ),
             text(
                 "Jemanden ausschliessen",
@@ -270,6 +276,12 @@ pub const TOPICS: &[Topic] = &[
                 "Aktualisieren",
                 "Neue Versionen kommen von selbst, ohne App Store. Bist du gerade am Arbeiten, fragt die App zuerst. \
                  Was neu ist, steht unter «Neuigkeiten».",
+            ),
+            text(
+                "Welche Version habe ich?",
+                "Die Nummer steht ganz unten auf der Seite «Konto» (ohne Konto «Einstellungen»), zum Beispiel «Version 317 \
+                 vom 27.12.2026». Die Startseite und jede App haben ihre eigene, die Nummern dürfen sich also unterscheiden. \
+                 Ist dieselbe App auf einem Gerät älter, öffne sie dort mit Internet neu.",
             ),
             text(
                 "Etwas klappt nicht?",

@@ -18,8 +18,15 @@ pub const NEWS: &[News] = &[
         date: "2026-12-27",
         app: "Alle Apps",
         title: "Versionsnummer in den Einstellungen",
-        text: "Ganz unten in den Einstellungen steht klein, welche Version der App du hast. So siehst du, ob zwei Geräte \
-               gleich aktuell sind.",
+        text: "Ganz unten in den Einstellungen steht klein, welche Version du hast. Die Startseite und jede App haben \
+               ihre eigene Nummer. So siehst du, ob eine App auf zwei Geräten gleich aktuell ist.",
+    },
+    News {
+        date: "2026-12-26",
+        app: "Kochen und Backen und Budget und Finanzen",
+        title: "Neues vermischt sich nicht mit Gelöschtem",
+        text: "Hast du etwas gelöscht und gleich etwas Neues angelegt, während jemand das Gelöschte auf einem anderen Gerät \
+               noch bearbeitete, konnten sich die beiden vermischen. Das passierte selten und ist jetzt behoben.",
     },
     News {
         date: "2026-12-26",
@@ -121,6 +128,13 @@ pub const NEWS: &[News] = &[
     News {
         date: "2026-12-25",
         app: "Alle Apps",
+        title: "Reihenfolge bleibt, kein Fehlalarm",
+        text: "Verschiebst du Einträge, während ein anderes Gerät speichert, bleibt deine Reihenfolge jetzt erhalten. Und beim \
+               Öffnen warnt die App nicht mehr zu Unrecht vor einer älteren Version.",
+    },
+    News {
+        date: "2026-12-25",
+        app: "Alle Apps",
         title: "Grössere Reiter, wischbare Diagramme, grosse Rezeptkarten",
         text: "Die Reiter unten sind grösser und haben Symbole. Im Budget wischst du zwischen Fluss und Torte. In Kochen und \
                Backen wechselst du neben der Suche zwischen kleinen und grossen Karten. App-Symbole und dein Profilbild sind beim Öffnen sofort da.",
@@ -167,6 +181,13 @@ pub const NEWS: &[News] = &[
         title: "«Mehr» ist jetzt in den Einstellungen",
         text: "Leute einladen, umbenennen, Kopie herunterladen oder löschen findest du jetzt beim Zahnrad oben neben dem \
                Namen, zum Beispiel neben deinem Budget. Unten bleiben nur noch die Reiter mit deinem Inhalt.",
+    },
+    News {
+        date: "2026-12-25",
+        app: "Alle Apps",
+        title: "Neue Zugänge laufen nicht mehr ab",
+        text: "Wer neu einen Zugangslink bekommt, muss ihn nicht mehr erneuern. Hat dein Zugang noch ein Ablaufdatum, erinnert \
+               dich die App wie bisher rechtzeitig.",
     },
     News {
         date: "2026-12-25",
