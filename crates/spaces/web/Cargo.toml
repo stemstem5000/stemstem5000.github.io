@@ -33,6 +33,7 @@ features = [
   "DomRect",
   "DragEvent",
   "Element",
+  "Node",
   "NodeList",
   "Event",
   "EventTarget",

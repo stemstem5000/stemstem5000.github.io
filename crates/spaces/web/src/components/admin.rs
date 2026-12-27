@@ -22,6 +22,7 @@ use spaces_core::plain_name::{has_plain_name, only_removed_name, remove_plain_na
 use spaces_core::restore::{Removed, find_removed, restore_removed};
 use spaces_core::space::{SPACES_DIR, list_spaces, space_path};
 use spaces_core::store::read_all;
+use spaces_core::usage::{RECOMMENDED_MAX, format_share, format_size};
 use spaces_core::{DataStore, Error};
 use wasm_bindgen::JsCast;
 
@@ -556,6 +557,43 @@ async fn remove_account(app: &'static SpaceApp, username: &str) -> Result<(), Er
     }
     let _ = forget_person(&*store, username).await;
     Ok(())
+}
+
+/// How much of the room on GitHub the data repository takes.
+#[component]
+pub fn StorageUsage(app: &'static SpaceApp, shown: Shown) -> impl IntoView {
+    let used = RwSignal::new(None::<Result<f64, String>>);
+    Effect::new(move |_| {
+        shown.refresh.track();
+        used.set(None);
+        spawn_local(async move {
+            let found = async { open_account_store(app, &access(app)?).used_bytes().await }.await;
+            used.try_set(Some(found.map_err(|e| e.to_string())));
+        });
+    });
+    view! {
+        <section class="card stack">
+            <h2>"Speicher"</h2>
+            {move || match used.get() {
+                None => view! { <p class="muted">"Lade …"</p> }.into_any(),
+                Some(Err(e)) => view! { <p class="banner banner--error" role="alert">{e}</p> }.into_any(),
+                Some(Ok(bytes)) => {
+                    let share = (bytes / RECOMMENDED_MAX * 100.0).min(100.0);
+                    view! {
+                        <p class="usage__text">
+                            <strong>{format_size(bytes)}</strong> " von 10 GB belegt (" {format_share(bytes)} ")"
+                        </p>
+                        <div class="usage" aria-hidden="true"><span style:width=format!("{share:.2}%")></span></div>
+                        <p class="muted">
+                            "So gross ist " <code>{app.repo_name}</code> " samt Verlauf, darum wächst es mit jeder Speicherung. "
+                            "GitHub empfiehlt höchstens 10 GB und zählt nicht sofort nach."
+                        </p>
+                    }
+                    .into_any()
+                }
+            }}
+        </section>
+    }
 }
 
 /// The accounts in the data repository. Deleting one takes away its keyring,

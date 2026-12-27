@@ -19,6 +19,7 @@ mod lens;
 pub mod local_file;
 pub mod mode;
 pub mod offline;
+pub mod outside;
 pub mod passkey;
 pub mod pictures;
 pub mod slides;

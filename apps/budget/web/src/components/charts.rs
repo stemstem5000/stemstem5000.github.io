@@ -6,6 +6,7 @@ use budget_core::sankey::{Margin, SankeyOptions, layout, leaf_count};
 use budget_core::{BudgetSummary, Figures, Flow, FlowNode, FlowNodeKind, without_items};
 use leptos::html::Div;
 use leptos::prelude::*;
+use spaces_web::outside::forget_on_tap_outside;
 use spaces_web::slides::Slides;
 use spaces_web::tabs::slide_marker;
 use wasm_bindgen::JsCast;
@@ -256,6 +257,9 @@ fn slices_for(summary: &BudgetSummary) -> Vec<Slice> {
 #[component]
 fn PieChart(summary: Signal<BudgetSummary>) -> impl IntoView {
     let hover = RwSignal::new(None::<usize>);
+    // The slices only: a tap into the middle shows the income again.
+    let ring = NodeRef::<leptos::svg::G>::new();
+    forget_on_tap_outside(hover, move || ring.get_untracked().map(Into::into));
     move || {
         let s = summary.get();
         if s.unassigned < 0.0 {
@@ -269,7 +273,7 @@ fn PieChart(summary: Signal<BudgetSummary>) -> impl IntoView {
         }
         let slices = slices_for(&s);
         let radius = PIE_SIZE / 2.0;
-        let ring = Ring {
+        let shape = Ring {
             center_x: radius,
             center_y: radius,
             inner_radius: radius * 0.62,
@@ -279,7 +283,7 @@ fn PieChart(summary: Signal<BudgetSummary>) -> impl IntoView {
         let values: Vec<f64> = slices.iter().map(|slice| slice.value).collect();
         let income = s.income;
         let share = move |value: f64| format_percent(value / income);
-        let paths = segments(&values, &ring)
+        let paths = segments(&values, &shape)
             .into_iter()
             .zip(slices.clone())
             .enumerate()
@@ -325,7 +329,7 @@ fn PieChart(summary: Signal<BudgetSummary>) -> impl IntoView {
                 <div class="pie__chart">
                     <svg class="pie__svg" viewBox=format!("0 0 {PIE_SIZE} {PIE_SIZE}") height=PIE_SIZE role="img"
                         aria-label="Anteil der Kategorien am Einkommen">
-                        {paths}
+                        <g node_ref=ring>{paths}</g>
                     </svg>
                     <div class="pie__center" aria-hidden="true">{center}</div>
                 </div>

@@ -8,6 +8,7 @@ use finanzapp_core::{
 use leptos::html::Div;
 use leptos::prelude::*;
 
+use spaces_web::outside::forget_on_tap_outside;
 use spaces_web::slides::follow_slides;
 
 use super::info::Info;
@@ -95,6 +96,7 @@ fn YearFrame(
     let container = NodeRef::<Div>::new();
     let width = observe_width(container);
     let hover = RwSignal::new(None::<usize>);
+    forget_on_tap_outside(hover, move || container.get_untracked().map(Into::into));
     let count = years.len();
     let (low, high) = (lowest.clamp(ticks[0], 0.0), ticks[ticks.len() - 1]);
     let ticks: Vec<f64> = ticks.into_iter().filter(|tick| *tick >= low).collect();

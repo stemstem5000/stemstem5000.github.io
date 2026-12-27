@@ -23,7 +23,9 @@ use spaces_web::account::{note_app, signed_in_user};
 use spaces_web::browser::{app_url, location_hash, replace_url, scroll_to_top, window};
 use spaces_web::components::access::AccessCard;
 use spaces_web::components::account_pages::{RequestPage, SettingsPage, SignInPage};
-use spaces_web::components::admin::{AccessLinkForm, AccountOverview, AdminGate, Shown, ShownBar, SpaceOverview};
+use spaces_web::components::admin::{
+    AccessLinkForm, AccountOverview, AdminGate, Shown, ShownBar, SpaceOverview, StorageUsage,
+};
 use spaces_web::components::invitations::{load_waiting, waiting_cards};
 use spaces_web::components::login_gate::LoginGate;
 use spaces_web::components::start::AccountLink;
@@ -218,6 +220,7 @@ fn AdminContent(request: RwSignal<Option<SpaceRequest>>) -> impl IntoView {
             {choice(AdminTab::Access, "Zugang geben")}
         </nav>
         <div class="admin__page" hidden=move || tab.get() != AdminTab::Accounts>
+            <StorageUsage app=SPACE_APPS[0] shown=accounts />
             <ShownBar shown=accounts />
             <AccountOverview app=SPACE_APPS[0] shown=accounts />
         </div>

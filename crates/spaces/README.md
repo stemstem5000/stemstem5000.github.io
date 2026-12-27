@@ -167,7 +167,7 @@ Konto, bleibt die Datei liegen (die Id steht nur verschlüsselt im Konto).
 - **Menü** (`components/app_menu.rs`): Das App-Symbol oben links wechselt zwischen den Bereichen und führt zu den anderen Apps. Das Zahnrad
   daneben öffnet die Einstellungen des offenen Bereichs (`#bereich`), das Bild oben rechts das Konto. Einzeln installierte Apps führen nicht
   zu den anderen (`launch.rs`). «Home» und andere Apps ersetzen die offene im Verlauf, «Zurück» führt nicht wieder hinein.
-- **Adminbereich** (`components/admin.rs`, `#admin` im Hub): Konten, Bereiche aller Apps mit letzter Änderung (Namen nur bei
+- **Adminbereich** (`components/admin.rs`, `#admin` im Hub): Speicher des Daten-Repositorys (`usage.rs`), Konten, Bereiche aller Apps mit letzter Änderung (Namen nur bei
   denen im eigenen Konto), Zugangslinks. Vergessenes
   lässt sich löschen; «Gelöschte anzeigen» sucht im Verlauf danach und stellt es wieder her, so verschlüsselt, wie es war. Die Suche
   prüft die neusten 500 Commits des Ordners und davon höchstens 40 im Detail; Älteres steht im Git-Verlauf.

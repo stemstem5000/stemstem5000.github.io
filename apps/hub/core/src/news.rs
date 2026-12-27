@@ -16,6 +16,13 @@ pub struct News {
 pub const NEWS: &[News] = &[
     News {
         date: "2026-12-27",
+        app: "Budget und Finanzen",
+        title: "Diagramme: Zahlen wieder ausblenden",
+        text: "Tippst du am Telefon in ein Diagramm, zeigt es die Zahlen dazu. Tippst du daneben, verschwinden sie jetzt \
+               wieder.",
+    },
+    News {
+        date: "2026-12-27",
         app: "Alle Apps",
         title: "Neues Aussehen im Stil von iOS",
         text: "Reiter, Schalter, Knöpfe, Felder, Fenster und Menüs sehen jetzt aus wie auf dem iPhone. Die Markierung der \

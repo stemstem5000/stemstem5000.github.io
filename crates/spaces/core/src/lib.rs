@@ -33,6 +33,7 @@ pub mod store;
 #[cfg(feature = "test-support")]
 pub mod testing;
 pub mod tickets;
+pub mod usage;
 mod validation;
 
 pub use app::{AppMode, SpaceApp, Words};

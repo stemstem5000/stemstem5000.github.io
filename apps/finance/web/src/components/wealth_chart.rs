@@ -15,6 +15,7 @@ use web_sys::{ResizeObserver, ResizeObserverEntry};
 
 use super::scenarios::{description, name};
 use crate::browser::{format_chf, format_compact, today};
+use spaces_web::outside::forget_on_tap_outside;
 use spaces_web::slides::follow_slides;
 use spaces_web::tabs::slide_marker;
 
@@ -173,6 +174,7 @@ pub fn WealthChart(
     let width = observe_width(container);
     // The year pointed at, the same in the charts of all cases.
     let hover = RwSignal::new(None::<usize>);
+    forget_on_tap_outside(hover, move || container.get_untracked().map(Into::into));
     let series = Memo::new(move |_| evaluated.with(|(plan, _)| Scenario::CASES.map(|s| series_in(plan, s))));
     let cases = Memo::new(move |_| evaluated.with(|(plan, _)| Scenario::CASES.map(|s| chart_case(plan, s))));
     // Each case fills its chart; how far apart they are show the axis and the years at the milestones.

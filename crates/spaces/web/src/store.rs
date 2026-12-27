@@ -144,6 +144,29 @@ enum Backend {
 }
 
 impl Store {
+    /// The bytes the whole repository takes, history included, as GitHub last counted them.
+    pub async fn used_bytes(&self) -> Result<f64, Error> {
+        match &self.backend {
+            Backend::Github { token } => {
+                let response = call(token, &base_url(self.app), "GET", None).await?;
+                if response.status() == 404 {
+                    return Err(Error::Access);
+                }
+                if !response.ok() {
+                    return Err(failure(&response).await);
+                }
+                // In kilobytes.
+                let size = json_of(&response).await.and_then(|b| b["size"].as_f64());
+                size.map(|kb| kb * 1024.0).ok_or_else(|| Error::Remote("Unerwartete Antwort von GitHub".into()))
+            }
+            Backend::Browser { .. } => {
+                dev_offline(self.app)?;
+                let versions = dev_paths(self.app).into_iter().flat_map(|p| dev_versions(self.app, &p));
+                Ok(versions.map(|v| v.text.len() as f64).sum())
+            }
+        }
+    }
+
     fn signed(&self, message: &str) -> String {
         if self.names_person { sign_message(message, &load_person()) } else { message.to_owned() }
     }
