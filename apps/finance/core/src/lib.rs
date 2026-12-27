@@ -88,14 +88,15 @@ fn evaluate_retired(plan: &FinancialPlan, drawdown: Drawdown, as_of: CalendarDat
     }
 }
 
+use spaces_core::app::{DATA_REPO, OWNER};
 use spaces_core::{SpaceApp, Words};
 
 /// How this app keeps its shared spaces (crate spaces).
 pub const SPACE_APP: SpaceApp = SpaceApp {
     title: "Finanzen",
     storage_prefix: "finanzapp",
-    repo_owner: "stemstem5000",
-    repo_name: "app-data",
+    repo_owner: OWNER,
+    repo_name: DATA_REPO,
     data_dir: "finance",
     local_choice: true,
     words: Words {

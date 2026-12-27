@@ -22,14 +22,15 @@ pub use model::*;
 pub use spaces_core::dates::{self, IsoDate};
 pub use validation::{ValidationIssue, ValidationResult, validate_book, validate_book_value};
 
+use spaces_core::app::{DATA_REPO, OWNER};
 use spaces_core::{SpaceApp, Words};
 
 /// How this app keeps its shared spaces (crate spaces).
 pub const SPACE_APP: SpaceApp = SpaceApp {
     title: "Backen",
     storage_prefix: "backen-app",
-    repo_owner: "stemstem5000",
-    repo_name: "app-data",
+    repo_owner: OWNER,
+    repo_name: DATA_REPO,
     data_dir: "baking",
     local_choice: false,
     words: Words {

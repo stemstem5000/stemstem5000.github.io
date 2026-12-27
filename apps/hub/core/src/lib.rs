@@ -14,7 +14,7 @@ pub struct App {
     pub hint: &'static str,
     /// What it does, for the page about the apps.
     pub about: &'static str,
-    /// Address of the app.
+    /// Its path on the site.
     pub href: &'static str,
     /// Icon, relative to the site root (a file in `assets/icons/`).
     pub icon: &'static str,
@@ -26,35 +26,35 @@ pub const APPS: &[App] = &[
         name: "Budget",
         hint: "Monatsbudget, allein oder geteilt",
         about: "Stellt Einkommen und Ausgaben gegenüber und zeigt sofort, ob dein Budget aufgeht, wie viel noch frei ist und wohin das meiste Geld geht.",
-        href: "https://stemstem5000.github.io/budget/",
+        href: "/budget/",
         icon: "./icons/budget.png",
     },
     App {
         name: "Finanzen",
         hint: "Vermögen & Pension",
         about: "Zeigt, wie sich dein Vermögen entwickelt und ob es mit AHV und Pensionskasse fürs Alter reicht. Mit Szenarien für gute und schlechte Zeiten, auch wenn du schon pensioniert bist.",
-        href: "https://stemstem5000.github.io/finance/",
+        href: "/finance/",
         icon: "./icons/finanzplan.png",
     },
     App {
         name: "Kochen",
         hint: "Essensplan für den Haushalt",
         about: "Sammelt eure Gerichte und schlägt vor, was es wann zu essen gibt. Rezepte könnt ihr veröffentlichen und die der anderen nutzen.",
-        href: "https://stemstem5000.github.io/meals/",
+        href: "/meals/",
         icon: "./icons/mahlzeiten.png",
     },
     App {
         name: "Backen",
         hint: "Backrezepte sammeln",
         about: "Dein Rezeptbuch für Kuchen, Brot und Guetzli, mit Fotos, Kategorien und Notizen. Allein, gemeinsam oder mit veröffentlichten Rezepten der anderen.",
-        href: "https://stemstem5000.github.io/baking/",
+        href: "/baking/",
         icon: "./icons/backen.png",
     },
     App {
         name: "Einkaufen",
         hint: "Gemeinsame Einkaufsliste",
         about: "Eine Einkaufsliste für alle im Haushalt, sortiert nach Abteilung. Im Laden hakst du ab, auch ohne Empfang, und siehst, was die anderen noch dazuschreiben.",
-        href: "https://stemstem5000.github.io/shopping/",
+        href: "/shopping/",
         icon: "./icons/einkaufen.png",
     },
 ];

@@ -26,14 +26,15 @@ pub use suggest::{
 };
 pub use validation::{ValidationIssue, ValidationResult, validate_meal_plan, validate_meal_plan_value};
 
+use spaces_core::app::{DATA_REPO, OWNER};
 use spaces_core::{SpaceApp, Words};
 
 /// How this app keeps its shared spaces (crate spaces).
 pub const SPACE_APP: SpaceApp = SpaceApp {
     title: "Kochen",
     storage_prefix: "meal-plan-app",
-    repo_owner: "stemstem5000",
-    repo_name: "app-data",
+    repo_owner: OWNER,
+    repo_name: DATA_REPO,
     data_dir: "meals",
     local_choice: false,
     words: Words {

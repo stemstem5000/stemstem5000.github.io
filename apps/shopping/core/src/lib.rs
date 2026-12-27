@@ -25,14 +25,15 @@ pub use take::*;
 pub use validation::{ValidationIssue, ValidationResult, validate_list, validate_list_value};
 pub use view::*;
 
+use spaces_core::app::{DATA_REPO, OWNER};
 use spaces_core::{SpaceApp, Words};
 
 /// How this app keeps its shared spaces (crate spaces).
 pub const SPACE_APP: SpaceApp = SpaceApp {
     title: "Einkaufen",
     storage_prefix: "einkaufen-app",
-    repo_owner: "stemstem5000",
-    repo_name: "app-data",
+    repo_owner: OWNER,
+    repo_name: DATA_REPO,
     data_dir: "shopping",
     local_choice: false,
     words: Words {

@@ -7,6 +7,7 @@ use spaces_core::account::{
     open_published_login, parse_account_file, published_login, recover_account, recover_with_passkey, remove_password,
     renew_recovery_key, save_account, show_recovery_key, sign_in, sign_in_with, token_fingerprint, ways_in,
 };
+use spaces_core::app::OWNER;
 use spaces_core::crypto::{Crypto, decrypt_text, encrypt_text, new_kdf_params};
 use spaces_core::passkey::{
     NewPasskey, PasskeySecret, add_passkey, find_passkey_account, open_published_passkey, passkey_keys,
@@ -178,7 +179,7 @@ fn a_deleted_account_comes_back_and_still_opens() {
 #[test]
 fn only_listed_accounts_are_admins() {
     use spaces_core::account::is_admin;
-    assert!(is_admin("stemstem5000"));
+    assert!(is_admin(OWNER));
     assert!(!is_admin("anna"));
     assert!(!is_admin("StemStem5000"));
 }
@@ -287,7 +288,7 @@ fn a_new_username_moves_the_account() {
     assert!(block_on(load_account(&store, &crypto, "anna", phone.key)).unwrap().is_none());
     assert_eq!(block_on(find_account(&store, &crypto, "github_pat_anna")).unwrap().as_deref(), Some("anna.b"));
     assert!(block_on(load_account(&store, &crypto, "anna.b", phone.key)).unwrap().is_some());
-    assert!(block_on(change_username(&store, &crypto, "stemstem5000", PASSWORD, "x1", 1000)).is_err());
+    assert!(block_on(change_username(&store, &crypto, OWNER, PASSWORD, "x1", 1000)).is_err());
 }
 
 #[test]

@@ -1,5 +1,5 @@
 # Belongs into the private data repository `app-data`, as .github/workflows/login.yml
-# (see «Selbst betreiben» in the README of the website's repository).
+# (see docs/selbst-betreiben.md in the website's repository).
 #
 # Publishes the logins of the accounts on GitHub Pages, at
 # https://<name>.github.io/app-data/login/<login.name>.json, so a new browser

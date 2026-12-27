@@ -58,14 +58,15 @@ pub fn evaluate_budget(budget: &Budget) -> BudgetEvaluation {
     }
 }
 
+use spaces_core::app::{DATA_REPO, OWNER};
 use spaces_core::{SpaceApp, Words};
 
 /// How this app keeps its shared spaces (crate spaces).
 pub const SPACE_APP: SpaceApp = SpaceApp {
     title: "Budget",
     storage_prefix: "budget-app",
-    repo_owner: "stemstem5000",
-    repo_name: "app-data",
+    repo_owner: OWNER,
+    repo_name: DATA_REPO,
     data_dir: "budget",
     local_choice: true,
     words: Words {

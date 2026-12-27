@@ -2,6 +2,13 @@
 //! Plain data, so each app's core can define its own and the
 //! home screen can list the spaces of every app.
 
+/// The GitHub account that runs these apps: it owns the data repository, and the
+/// account of this name in the apps is the admin. The one thing to change in a
+/// copy of this repository (docs/selbst-betreiben.md).
+pub const OWNER: &str = "stemstem5000";
+/// The private repository with everyone's encrypted data, see also [`crate::account::LOGIN_PATH`].
+pub const DATA_REPO: &str = "app-data";
+
 /// How the app talks about a space, e.g. «Haushalt» in the meal planner.
 #[derive(Clone, Copy, Debug)]
 pub struct Words {

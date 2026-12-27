@@ -64,7 +64,7 @@ pub const MAX_USERNAME: usize = 30;
 /// website's repository) decides it. Anyone with a token can still read and
 /// remove files through GitHub directly: this keeps the admin pages from the
 /// curious and from mistakes, it is no lock.
-pub const ADMINS: [&str; 1] = ["stemstem5000"];
+pub const ADMINS: [&str; 1] = [crate::app::OWNER];
 
 /// Whether this account sees the admin area.
 pub fn is_admin(username: &str) -> bool {

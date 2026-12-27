@@ -43,7 +43,7 @@ Ein Cargo-Workspace mit [Leptos](https://leptos.dev) für die Oberfläche und [T
 | `crates/take-over/` | Zutaten auf die Einkaufsliste übernehmen |
 | `shared/` | gemeinsame Dateien der Website: Service Worker (`sw.js`), Laden neuer Versionen (`update.js`), Versionsnummern der Dateien (`cache-bust.sh`) und Styles |
 | `scripts/` | `build.sh` baut die ganze Website nach `dist/`, `build-app.sh` eine einzelne App |
-| `docs/app-data/` | was ins Daten-Repository gehört, wenn man die Apps selbst betreibt |
+| `docs/` | Anleitung zum Selbstbetreiben und was dafür ins Daten-Repository gehört |
 
 Zum Einlesen eignet sich Budget: Es ist die einfachste App mit allem, was die anderen auch haben. Das Datenmodell steht in
 `apps/budget/core/src/budget.rs`, die Anbindung an die gemeinsamen Bereiche in `shared.rs` daneben.
@@ -83,7 +83,7 @@ cargo clippy --workspace --target wasm32-unknown-unknown -- -D warnings
 **Online-Funktionen ohne GitHub:** Im Entwicklungs-Build ersetzt der Speicher des Browsers das Daten-Repository. Dieser Link
 gibt dem Browser den Zugang `dev`, danach legt man ein Konto an:
 `http://localhost:8080/#access=eyJ0IjoiZGV2In0`. Weitere Testpersonen bekommen Tokens, die mit `dev-` anfangen
-([Zugangslink bilden](#selbst-betreiben)). Im Release-Build gibt es das nicht.
+([Zugangslink bilden](docs/selbst-betreiben.md#3-der-erste-zugang)). Im Release-Build gibt es das nicht.
 
 ### Worauf man achten muss
 
@@ -121,19 +121,5 @@ hat; sonst kommt ihr letzter Build aus dem Zwischenspeicher.
 
 ## Selbst betreiben
 
-Die Apps erwarten, dass sie im Hauptordner einer Adresse liegen, bei GitHub also in einem Repository `<name>.github.io`.
-
-1. **Website:** dieses Repository als `<name>.github.io` übernehmen und unter Settings → Pages als Quelle «GitHub Actions» wählen.
-2. **Daten:** ein privates Repository `app-data` anlegen, [`docs/app-data/login.yml`](docs/app-data/login.yml) dort als
-   `.github/workflows/login.yml` ablegen und Pages ebenso einschalten. Darüber finden neue Geräte ihr verschlüsseltes Login. Pages für
-   ein privates Repository braucht einen bezahlten GitHub-Plan. Eine Regel gegen Force-Push schützt den Verlauf.
-3. **Namen ersetzen:** `repo_owner` im `core/src/lib.rs` jeder App, die Adressen in `apps/hub/core/src/lib.rs` und das
-   Admin-Konto `ADMINS` in `crates/spaces/core/src/account.rs`. Einige Tests nennen dieselben Namen.
-4. **Erster Zugang:** auf GitHub einen Fine-grained Token erstellen, der nur für `app-data` gilt («Contents: Read and write»), und daraus
-   einen Zugangslink bilden: `https://<name>.github.io/#access=` und dahinter die Ausgabe von
-
-   ```bash
-   printf '{"t":"TOKEN"}' | base64 | tr '+/' '-_' | tr -d '=\n'
-   ```
-
-   Damit das Konto mit dem Namen aus `ADMINS` anlegen. Alle weiteren Zugangslinks erstellt danach der Adminbereich (`#admin`).
+Ein Fork, eine geänderte Zeile und ein privates Repository für die Daten: [docs/selbst-betreiben.md](docs/selbst-betreiben.md) führt
+Schritt für Schritt durch. Die Daten einer Kopie sind von allen anderen getrennt.

@@ -8,8 +8,10 @@ use spaces_core::tickets::{
 };
 use spaces_core::{DataStore, MemoryStore};
 
-const ADMIN: &str = "stemstem5000";
-const ADMIN_FILE: &str = "tickets/admins/stemstem5000.json";
+const ADMIN: &str = spaces_core::app::OWNER;
+fn admin_file() -> String {
+    format!("tickets/admins/{ADMIN}.json")
+}
 const NOW: &str = "2026-12-21T10:00:00.000Z";
 const LATER: &str = "2026-12-21T11:00:00.000Z";
 
@@ -99,20 +101,20 @@ fn the_admins_key_is_made_once_and_a_replaced_one_comes_back() {
     let (store, crypto) = (MemoryStore::new(), TestCrypto::new());
     let first = admin(&store, &crypto).admin.unwrap();
     assert_eq!(admin(&store, &crypto).admin.unwrap(), first);
-    assert_eq!(store.versions(ADMIN_FILE).len(), 1);
+    assert_eq!(store.versions(&admin_file()).len(), 1);
 
     // Someone puts their own public key there.
-    let file = block_on(store.read(ADMIN_FILE)).unwrap().unwrap();
+    let file = block_on(store.read(&admin_file())).unwrap().unwrap();
     let (_, other) = block_on(crypto.generate_agreement_key()).unwrap();
     let forged = file.text.replace(&first.pair.public.x, &other.x).replace(&first.pair.public.y, &other.y);
-    block_on(store.write(ADMIN_FILE, &forged, Some(&file.sha), "x")).unwrap();
+    block_on(store.write(&admin_file(), &forged, Some(&file.sha), "x")).unwrap();
     assert_eq!(block_on(recipients(&store)).unwrap()[0].key, other);
     assert_eq!(admin(&store, &crypto).admin.unwrap(), first);
     assert_eq!(block_on(recipients(&store)).unwrap()[0].key, first.pair.public);
 
     // Or removes the file.
-    let file = block_on(store.read(ADMIN_FILE)).unwrap().unwrap();
-    block_on(store.remove(ADMIN_FILE, &file.sha, "x")).unwrap();
+    let file = block_on(store.read(&admin_file())).unwrap().unwrap();
+    block_on(store.remove(&admin_file(), &file.sha, "x")).unwrap();
     assert_eq!(admin(&store, &crypto).admin.unwrap(), first);
 }
 
