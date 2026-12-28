@@ -559,11 +559,15 @@ pub fn EventsCard(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluation
                 let when = if shock_years(plan).len() > 1 { "" } else { tr(" Verluste kommen im letzten Jahr vor der Pensionierung.", " Losses come in the last year before retirement.") };
                 (when, events_by_year(plan, shock_year, case).into_any())
             };
+            let signs = signs_explained(evaluation.drawdown.is_some());
             let cases = Scenario::EVENT_CASES.map(|s| name(s).trim_end_matches(tr(" Case", " case")).to_owned()).to_vec();
             Some(view! {
                 <section class="card">
                     <div class="card__head">
-                        <h2>{tr("Einzelereignisse", "Single events")}</h2>
+                        <h2>
+                            {tr("Einzelereignisse", "Single events")}
+                            <Info about=tr("Einzelereignisse", "Single events")>{signs}</Info>
+                        </h2>
                         <Switch label=tr("Szenario der Einzelereignisse", "Scenario of the single events") options=cases active=case on_choose=move |i| case.set(i) />
                     </div>
                     <p class="muted">{tr("Eine einzelne Sache geht schief. Oben rechts wählst du, wie es sonst läuft.", "One single thing goes wrong. At the top right you choose how things go otherwise.")} {when}</p>
@@ -573,6 +577,26 @@ pub fn EventsCard(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluation
             })
         })
     }
+}
+
+/// What ✓ and ! mean in the list, and how that differs from the share of the courses.
+fn signs_explained(retired: bool) -> String {
+    let signs = if retired {
+        tr(
+            "✓ heisst: Das Geld reicht bis zum geplanten Alter. ! heisst: Es geht vorher aus. ",
+            "✓ means: the money lasts until the planned age. ! means: it runs out before. ",
+        )
+    } else {
+        tr(
+            "✓ heisst: Dein Bedarf im Alter ist gedeckt. ! heisst: Es fehlt etwas. ",
+            "✓ means: what you need in retirement is covered. ! means: something is missing. ",
+        )
+    };
+    let steady = tr(
+        "Dafür rechnet die App jedes Jahr mit derselben Rendite, abgesehen vom Ereignis. «Reicht in … der Verläufe» rechnet mit guten und schlechten Börsenjahren und ist strenger. Darum kann ein ✓ dort stehen, obwohl es oben «Knapp» heisst.",
+        "For this the app assumes the same return every year, apart from the event. “Lasts in … of the courses” takes good and bad years in the markets and is stricter. That is why there can be a ✓ even though it says “Tight” above.",
+    );
+    format!("{signs}{steady}")
 }
 
 /// The returns and losses behind the scenarios: for looking up, so not on the page itself.

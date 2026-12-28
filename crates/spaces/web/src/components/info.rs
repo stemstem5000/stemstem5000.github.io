@@ -16,6 +16,9 @@ pub fn Info(
     /// What is explained, for screen readers.
     #[prop(into)]
     about: String,
+    /// What to tap instead of the «i», with the class of its button.
+    #[prop(optional, into)]
+    instead: Option<(String, AnyView)>,
     children: Children,
 ) -> impl IntoView {
     let id = format!("info-{}", NEXT_ID.fetch_add(1, Ordering::Relaxed));
@@ -26,9 +29,10 @@ pub fn Info(
             place_popover(&button, &bubble);
         }
     };
+    let (class, sign) = instead.unwrap_or_else(|| ("info".to_owned(), "i".into_any()));
     let is_mouse = |ev: &leptos::ev::PointerEvent| ev.pointer_type() == "mouse";
     view! {
-        <button type="button" class="info" node_ref=button aria-label=trf!("Erklärung: {about}", "Explanation: {about}")
+        <button type="button" class=class node_ref=button aria-label=trf!("Erklärung: {about}", "Explanation: {about}")
             popovertarget=id.clone() popovertargetaction="show"
             on:click=move |_| place()
             on:pointerenter=move |ev| if is_mouse(&ev) {
@@ -38,7 +42,7 @@ pub fn Info(
             on:pointerleave=move |ev| if is_mouse(&ev) && let Some(bubble) = bubble.get_untracked() {
                 hide_popover(&bubble);
             }>
-            "i"
+            {sign}
         </button>
         // Inside a label, a tap on the text must not lead to the input.
         <span id=id popover="auto" class="info__text" node_ref=bubble on:click=|ev| ev.prevent_default()>

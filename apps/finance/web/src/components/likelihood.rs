@@ -2,6 +2,7 @@
 //! markets, at the top of «Risiko».
 
 use finanzapp_core::chart::monotone_path;
+use finanzapp_core::likelihood::{CAREFUL, TIGHT};
 use finanzapp_core::{
     Asset, FinancialPlan, Lever, Leverage, Levers, Likelihood, PlanEvaluation, Range, Risk, Safety, broad_fund_return,
     levers, likelihood, middle_return, shown_name,
@@ -37,9 +38,47 @@ fn class(safety: Safety) -> &'static str {
     }
 }
 
-fn badge(safety: Safety) -> impl IntoView {
-    let sign = if safety == Safety::Safe { "✓" } else { "!" };
-    view! { <span class=class(safety)><span aria-hidden="true">{sign}</span> {label(safety)}</span> }
+fn sign(safety: Safety) -> &'static str {
+    if safety == Safety::Safe { "✓" } else { "!" }
+}
+
+/// The rating; a tap on it explains all three.
+fn badge(likely: &Likelihood) -> impl IntoView + use<> {
+    let (current, age) = (likely.safety(), likely.until_age);
+    let (safe, tight) = (format_whole_percent(CAREFUL), format_whole_percent(TIGHT));
+    let meaning = |safety: Safety| match safety {
+        Safety::Safe => trf!(
+            "In mindestens {safe} der Börsenverläufe, also auch in den meisten schlechten.",
+            "In at least {safe} of the courses of the markets, so also in most bad ones."
+        ),
+        Safety::Tight => trf!(
+            "In {tight} bis {safe}. Nach schlechten Jahren müsstest du etwas anpassen.",
+            "In {tight} to {safe}. After bad years you would have to adjust something."
+        ),
+        Safety::Uncertain => trf!(
+            "In weniger als {tight}. Es braucht gute Börsenjahre.",
+            "In less than {tight}. It takes good years in the markets."
+        ),
+    };
+    let levels = [Safety::Safe, Safety::Tight, Safety::Uncertain]
+        .map(|safety| {
+            view! {
+                <span class="safety-level">
+                    <span class=class(safety)><span aria-hidden="true">{sign(safety)}</span> {label(safety)}</span>
+                    {(safety == current).then(|| view! { <strong>{tr("Dein Plan", "Your plan")}</strong> })}
+                    <span class="safety-level__text">{meaning(safety)}</span>
+                </span>
+            }
+        })
+        .collect_view();
+    let shown = view! { <span aria-hidden="true">{sign(current)}</span> {label(current)} }.into_any();
+    view! {
+        <Info about=label(current) instead=(format!("{} safety--button", class(current)), shown)>
+            {trf!("So oft reicht dein Geld bis {age}:", "How often your money lasts until {age}:")}
+            {levels}
+            {tr("100% braucht es nicht, dafür müsstest du auf viel verzichten. Die Grenzen hat die App gewählt.", "You do not need 100%, for that you would have to go without a lot. The limits are chosen by the app.")}
+        </Info>
+    }
 }
 
 /// «In etwa 8 von 10 Börsenverläufen reicht dein Geld bis 95.»
@@ -278,13 +317,14 @@ pub fn LikelihoodCard(#[prop(into)] evaluated: Signal<Evaluated>) -> impl IntoVi
             .into_any();
         };
         let safety = likely.safety();
+        let rating = badge(&likely);
         let filled = likely.of_ten();
         let range = likely.at_retirement.zip(likely.retirement_age).map(|(range, age)| range_bar(range, age));
         view! {
             <section class="card">
                 <div class="card__head">
                     <h2>{tr("Wie sicher reicht dein Geld?", "How safe is your money?")} {explanation()}</h2>
-                    {badge(safety)}
+                    {rating}
                 </div>
                 <p class="likely__sentence">{sentence(&likely)}</p>
                 <div class=format!("likely__dots {}", class(safety).trim_start_matches("safety ")) aria-hidden="true">

@@ -24,8 +24,8 @@ pub fn news() -> Vec<News> {
             app: "Finanzen",
             title: tr("Was deinen Plan sicherer macht", "What makes your plan safer"),
             text: tr(
-                "Wenn du noch arbeitest, zeigt «Risiko» jetzt, was du tun kannst, damit dein Geld öfter reicht: mehr sparen, anders anlegen, länger arbeiten oder im Alter weniger brauchen. Bei jedem Punkt steht, wie viel er bringt.",
-                "If you still work, “Risk” now shows what you can do so that your money lasts more often: save more, invest differently, work longer or need less in retirement. For each you see how much it helps.",
+                "Wenn du noch arbeitest, zeigt «Risiko» jetzt, was du tun kannst, damit dein Geld öfter reicht: mehr sparen, anders anlegen, länger arbeiten oder im Alter weniger brauchen. Bei jedem Punkt steht, wie viel er bringt. Tippst du auf die Einstufung, zum Beispiel «Knapp», siehst du, was sie bedeutet.",
+                "If you still work, “Risk” now shows what you can do so that your money lasts more often: save more, invest differently, work longer or need less in retirement. For each you see how much it helps. Tap the rating, for example “Tight”, to see what it means.",
             ),
         },
         News {

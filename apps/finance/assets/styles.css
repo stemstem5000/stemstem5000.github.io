@@ -519,6 +519,11 @@ p.pension__next { padding: 10px 14px; }
 .safety--safe { --safety: var(--good); }
 .safety--tight { --safety: var(--series-4); }
 .safety--uncertain { --safety: var(--critical); }
+.safety--button { position: relative; border: 0; font-family: inherit; line-height: inherit; cursor: help; }
+.safety--button::after { content: ''; position: absolute; inset: -9px; }
+.safety-level { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; margin: 12px 0; }
+.info__text:has(.safety-level) { max-height: 65vh; }
+.safety-level__text { flex-basis: 100%; }
 .likely__sentence { margin: 4px 0 12px; font-size: 1.05rem; font-weight: 600; }
 .likely__dots { display: flex; gap: 5px; margin: 0 0 14px; }
 .likely__dots span { flex: 1; height: 10px; border-radius: 5px; background: var(--grid); }

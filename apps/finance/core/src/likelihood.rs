@@ -32,7 +32,7 @@ pub const RUNS: usize = 2_000;
 /// The share of the runs in which the money has to last for an amount to count as careful.
 pub const CAREFUL: f64 = 0.85;
 /// Below this share it is not just tight any more but uncertain.
-const TIGHT: f64 = 0.65;
+pub const TIGHT: f64 = 0.65;
 /// No plan reaches further.
 const MAX_YEARS: usize = 100;
 /// Rounding must not make a plan fail that uses up its last franc.
