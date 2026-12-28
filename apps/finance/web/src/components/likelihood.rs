@@ -259,7 +259,7 @@ fn explanation() -> impl IntoView {
                 "Assumed ups and downs per year: account none, mixed {}, stocks {}, single stocks {}, crypto {}. ",
                 percent(Risk::Mixed), percent(Risk::Stocks), percent(Risk::SingleStocks), percent(Risk::Crypto)
             )}
-            {tr("In einem schlechten Jahr fallen alle zusammen. ", "In a bad year all of them fall together. ")}
+            {tr("In einem schlechten Jahr fallen Fonds und Aktien zusammen, Krypto hängt nur teilweise mit ihnen zusammen. ", "In a bad year funds and stocks fall together, crypto follows them only in part. ")}
             {tr("Der Notgroschen bleibt unangetastet. Das ist eine Modellrechnung, keine Vorhersage.", "The emergency fund stays untouched. This is a model calculation, not a prediction.")}
         </Info>
     }
@@ -301,7 +301,7 @@ fn speculative_note(assets: &[Asset]) -> Option<impl IntoView + use<>> {
                 {tr("Sie schwanken viel stärker als ein breiter Fonds. Nach einem Verlust von 50% braucht es 100% Gewinn, um wieder am ", "They go up and down much more than a broad fund. After a loss of 50% it takes a gain of 100% to get back to the ")}
                 {tr("Anfang zu sein. Darum laufen die meisten Verläufe schlechter als deine Rendite und wenige viel besser; erst alle zusammen ", "start. So most courses do worse than your return and a few much better; only all of them together ")}
                 {tr("ergeben im Durchschnitt deine Rendite. Sonst sähe ein Plan sicherer aus, je mehr man spekuliert. ", "bring your return on average. Otherwise a plan would look safer the more you speculate. ")}
-                {tr("Fällt die Börse, fallen sie immer mit. Die Schwankungen sind Annahmen.", "When the markets fall, they always fall too. The ups and downs are assumptions.")}
+                {tr("Fällt die Börse, fallen einzelne Aktien immer mit, Krypto nur teilweise. Die Schwankungen sind Annahmen.", "When the markets fall, single stocks always fall too, crypto only in part. The ups and downs are assumptions.")}
                 {examples}
             </Info>
         </p>

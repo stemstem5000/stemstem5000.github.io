@@ -65,7 +65,8 @@ Online needs an access link from the admin; it is valid for all apps. Encryption
   balance 0 when loaded.
 - **Likelihood** (`core/src/likelihood.rs`): the plan runs through 2000 courses of the markets with good and bad years in random order, always the same
   ones, so the same plan gives the same figures. It shows in how many the money lasts until the planned age, the amount per month that lasts in 85 % of
-  them, and while working the range of the wealth at retirement. Only returns vary, all investments in the same direction. Assumed ups and downs per year:
+  them, and while working the range of the wealth at retirement. Only returns vary, all funds and shares in the same direction; crypto follows them in part (correlation 0.5, the cautious end of
+  what was measured since 2020). Assumed ups and downs per year:
   account 0 %, mixed 10, shares 15, single shares 30, crypto 60. The expected return is the middle of the courses; for single shares and crypto it is the
   average, so most courses do worse. Without a year of birth, retirement at 65 is assumed. The PK pension stays the same in francs.
 - **What makes it safer** (`core/src/levers.rs`, only while working and below 85 %): the same courses with one thing changed at a time: the smallest

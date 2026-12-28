@@ -2,9 +2,10 @@
 //! years in random order (a Monte Carlo simulation). With the same return every year a plan
 //! looks safer than it is: losses early in retirement hurt more than the average shows.
 //!
-//! - Only the returns vary. In every run a year is good or bad for all assets at once
+//! - Only the returns vary. In every run a year is good or bad for all funds and shares at once
 //!   (cautious: nothing makes up for the losses of the rest), and the more an asset
-//!   fluctuates ([`Risk::volatility`]), the more it moves.
+//!   fluctuates ([`Risk::volatility`]), the more it moves. Crypto follows the markets only in
+//!   part ([`CRYPTO_WITH_MARKETS`]).
 //! - The expected return is the middle: half of the runs do better, half worse. Single stocks
 //!   and crypto are different: there it is the average, and most runs do worse. Otherwise a few
 //!   runs with enormous gains would make a plan look better the more it speculates.
@@ -33,6 +34,10 @@ pub const RUNS: usize = 2_000;
 pub const CAREFUL: f64 = 0.85;
 /// Below this share it is not just tight any more but uncertain.
 pub const TIGHT: f64 = 0.65;
+/// How closely crypto follows the stock markets, from 0 (not at all) to 1 (always): the
+/// correlation. For Bitcoin it was 0.2 on average from 2014 to 2025, but between 0 and 0.6
+/// since 2020 and about 0.5 lately (CME Group, 2025). The cautious end of it is taken.
+pub const CRYPTO_WITH_MARKETS: f64 = 0.5;
 /// No plan reaches further.
 const MAX_YEARS: usize = 100;
 /// Rounding must not make a plan fail that uses up its last franc.
@@ -106,9 +111,13 @@ impl Likelihood {
 }
 
 /// Random numbers around 0 (normally distributed), a row of [`MAX_YEARS`] for each pair of runs.
-static NOISE: LazyLock<Vec<f64>> = LazyLock::new(|| {
+static MARKETS: LazyLock<Vec<f64>> = LazyLock::new(|| random_numbers(2_026));
+/// The part of the luck of crypto that has nothing to do with the markets.
+static CRYPTO_ALONE: LazyLock<Vec<f64>> = LazyLock::new(|| random_numbers(2_009));
+
+fn random_numbers(start: u64) -> Vec<f64> {
     // SplitMix64 with a fixed start: small, and the same on every device.
-    let mut state = 2_026_u64;
+    let mut state = start;
     let mut uniform = move || {
         state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = state;
@@ -120,11 +129,22 @@ static NOISE: LazyLock<Vec<f64>> = LazyLock::new(|| {
     (0..RUNS / 2 * MAX_YEARS)
         .map(|_| (-2.0 * uniform().ln()).sqrt() * (std::f64::consts::TAU * uniform()).cos())
         .collect()
-});
+}
 
-fn noise(run: usize, year: usize) -> f64 {
-    let value = NOISE[run / 2 * MAX_YEARS + year.min(MAX_YEARS - 1)];
-    if run.is_multiple_of(2) { value } else { -value }
+/// How good or bad a year of a run is.
+#[derive(Clone, Copy)]
+struct Luck {
+    markets: f64,
+    crypto: f64,
+}
+
+fn luck(run: usize, year: usize) -> Luck {
+    let index = run / 2 * MAX_YEARS + year.min(MAX_YEARS - 1);
+    let mirrored = if run.is_multiple_of(2) { 1.0 } else { -1.0 };
+    let markets = mirrored * MARKETS[index];
+    // What is left for its own luck, so that crypto fluctuates as much as before.
+    let own = (1.0 - CRYPTO_WITH_MARKETS * CRYPTO_WITH_MARKETS).sqrt();
+    Luck { markets, crypto: CRYPTO_WITH_MARKETS * markets + own * mirrored * CRYPTO_ALONE[index] }
 }
 
 /// A year of retirement: the need is `need_factor` times the need per month in today's money,
@@ -160,11 +180,13 @@ struct Step {
     /// The expected factor on its balance.
     growth: f64,
     volatility: f64,
+    /// Has the luck of crypto, not the one of the markets.
+    is_crypto: bool,
     /// Paid in after that.
     paid_in: f64,
     /// Topped up to this factor of the previous balance, if it brought less.
     at_least: f64,
-    /// A part does something else, at the same luck.
+    /// A part does something else, with the luck of the markets.
     moved: Option<Moved>,
 }
 
@@ -293,6 +315,7 @@ impl Simulation {
             Step {
                 growth: growth * cost_of_speculation(volatility),
                 volatility,
+                is_crypto: x.risk() == Risk::Crypto,
                 paid_in: 0.0,
                 at_least: 0.0,
                 moved: moved_in(x, year),
@@ -308,7 +331,14 @@ impl Simulation {
                             let growth = unexpected(x, year).unwrap_or(1.0);
                             let months = f64::from(remaining_contributions(x, as_of, now));
                             let paid_in = months * x.monthly_contribution;
-                            return Step { growth, volatility: 0.0, paid_in, at_least: 0.0, moved: None };
+                            return Step {
+                                growth,
+                                volatility: 0.0,
+                                is_crypto: false,
+                                paid_in,
+                                at_least: 0.0,
+                                moved: None,
+                            };
                         }
                         Step {
                             paid_in: annual_contribution(x) * contribution_indexation(plan, year),
@@ -323,7 +353,14 @@ impl Simulation {
         let retired_steps = years
             .clone()
             .map(|year| {
-                let still = |_: &Asset| Step { growth: 1.0, volatility: 0.0, paid_in: 0.0, at_least: 0.0, moved: None };
+                let still = |_: &Asset| Step {
+                    growth: 1.0,
+                    volatility: 0.0,
+                    is_crypto: false,
+                    paid_in: 0.0,
+                    at_least: 0.0,
+                    moved: None,
+                };
                 plan.assets.iter().map(|x| if year == now { still(x) } else { step(x, year) }).collect()
             })
             .collect();
@@ -372,7 +409,7 @@ impl Simulation {
         }
 
         let (totals, untouched) =
-            (0..RUNS).map(|run| course.run(plan, |step, year| step.factor(noise(run, year)))).unzip();
+            (0..RUNS).map(|run| course.run(plan, |step, year| step.factor(luck(run, year)))).unzip();
         let (average_total, _) = course.run(plan, |step, _| step.average());
         Some(Self {
             course,
@@ -557,9 +594,25 @@ impl Step {
         self.moved.map_or(own, |m| (1.0 - m.share) * own + m.share * average(1.0 + m.expected_return, m.volatility))
     }
 
-    fn factor(&self, noise: f64) -> f64 {
+    fn factor(&self, luck: Luck) -> f64 {
+        let noise = if self.is_crypto { luck.crypto } else { luck.markets };
         let own = if self.volatility == 0.0 { self.growth } else { self.growth * (self.volatility * noise).exp() };
-        self.moved
-            .map_or(own, |m| (1.0 - m.share) * own + m.share * (1.0 + m.expected_return) * (m.volatility * noise).exp())
+        self.moved.map_or(own, |m| {
+            (1.0 - m.share) * own + m.share * (1.0 + m.expected_return) * (m.volatility * luck.markets).exp()
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn crypto_fluctuates_fully_and_follows_the_markets_in_part() {
+        let years: Vec<Luck> = (0..RUNS).flat_map(|run| (0..MAX_YEARS).map(move |year| luck(run, year))).collect();
+        let average = |of: fn(&Luck) -> f64| sum(years.iter().map(of)) / years.len() as f64;
+        assert!((average(|l| l.markets * l.markets) - 1.0).abs() < 0.02);
+        assert!((average(|l| l.crypto * l.crypto) - 1.0).abs() < 0.02);
+        assert!((average(|l| l.markets * l.crypto) - CRYPTO_WITH_MARKETS).abs() < 0.02);
     }
 }

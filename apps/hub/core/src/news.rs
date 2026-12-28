@@ -24,8 +24,8 @@ pub fn news() -> Vec<News> {
             app: "Finanzen",
             title: tr("Krypto oder Welt-ETF", "Crypto or world ETF"),
             text: tr(
-                "Hast du Krypto im Plan, vergleicht die Übersicht jetzt Rendite und Sicherheit: behalten, Gewinne mitnehmen, nur neues Geld in den ETF oder alles umschichten. Diese Karte ersetzt das Umschichten in Anleihen.",
-                "If your plan contains crypto, the overview now compares return and safety: keep it, take gains, save only into the ETF or move everything. This card replaces moving into bonds.",
+                "Hast du Krypto im Plan, vergleicht die Übersicht jetzt Rendite und Sicherheit: behalten, Gewinne mitnehmen, nur neues Geld in den ETF oder alles umschichten. Diese Karte ersetzt das Umschichten in Anleihen. Krypto schwankt in den Börsenverläufen neu nur noch teilweise mit den Aktien mit.",
+                "If your plan contains crypto, the overview now compares return and safety: keep it, take gains, save only into the ETF or move everything. This card replaces moving into bonds. In the courses of the markets, crypto now follows stocks only in part.",
             ),
         },
         News {
