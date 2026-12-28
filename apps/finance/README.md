@@ -87,7 +87,7 @@ Online needs an access link from the admin; it is valid for all apps. Encryption
     at 7 % (`WORLD_ETF_RETURN`; bear 5 %, bull 9 %).
   - «Womit gerechnet wird» shows returns and losses per investment in a window. Without a choice the app recognises crypto by name (Bitcoin, BTC, ETH …) and
     estimates the rest from category and return; single shares you choose yourself.
-- **Crypto or world ETF** (`core/src/crypto_strategy.rs`, on the overview, only with crypto): keep it, take gains (whatever is above 20, 10 or 5 % of the
+- **Crypto or world ETF** (`core/src/crypto_strategy.rs`, on the overview, only with crypto): keep it, take gains (whatever is above 30, 20, 10 or 5 % of the
   investments at the beginning of a year goes into the ETF), save only into the ETF from now on, or move everything, all through the same courses of the
   markets. Shown are the average, the middle and the best 5 % of the wealth at retirement (in retirement what is left at the end) and how often the money
   lasts, plus in how many courses crypto beats the ETF and which return it would need for half of them. The ETF brings what the largest fund in the plan is

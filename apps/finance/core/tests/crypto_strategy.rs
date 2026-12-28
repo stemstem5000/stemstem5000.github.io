@@ -45,7 +45,7 @@ fn of(comparison: &CryptoComparison, strategy: CryptoStrategy) -> CryptoOutcome 
 #[test]
 fn only_the_strategies_that_apply() {
     let names = |plan: &FinancialPlan| compare(plan).outcomes.iter().map(|o| o.strategy).collect::<Vec<_>>();
-    let limits = [Keep, AtMost(0.2), AtMost(0.1), AtMost(0.05)];
+    let limits = [Keep, AtMost(0.3), AtMost(0.2), AtMost(0.1), AtMost(0.05)];
     assert_eq!(compare_crypto(&plan(2056.0, vec![etf(1_000.0, 500.0)]), JANUARY), None);
     let both = plan(2056.0, vec![bitcoin(50_000.0, 300.0), etf(50_000.0, 300.0)]);
     assert_eq!(names(&both), [&limits[..], &[NewMoneyToFund, AllToFund]].concat());
@@ -92,9 +92,11 @@ fn keeping_brings_more_on_average_and_the_fund_is_safer() {
 fn a_lower_limit_takes_more_gains_and_is_between_keeping_and_moving_all() {
     for plan in [plan(2046.0, vec![bitcoin(100_000.0, 500.0), etf(100_000.0, 500.0)]), retired(200_000.0)] {
         let comparison = compare(&plan);
-        let lasts = [Keep, AtMost(0.2), AtMost(0.1), AtMost(0.05), AllToFund].map(|s| of(&comparison, s).lasts);
-        assert!(lasts.windows(2).all(|w| w[1] >= w[0] - 0.01) && lasts[2] > lasts[0] + 0.05, "{lasts:?}");
-        let averages = [Keep, AtMost(0.2), AtMost(0.1), AtMost(0.05), AllToFund].map(|s| of(&comparison, s).average);
+        let lasts =
+            [Keep, AtMost(0.3), AtMost(0.2), AtMost(0.1), AtMost(0.05), AllToFund].map(|s| of(&comparison, s).lasts);
+        assert!(lasts.windows(2).all(|w| w[1] >= w[0] - 0.01) && lasts[3] > lasts[0] + 0.05, "{lasts:?}");
+        let averages =
+            [Keep, AtMost(0.3), AtMost(0.2), AtMost(0.1), AtMost(0.05), AllToFund].map(|s| of(&comparison, s).average);
         assert!(averages.iter().rev().is_sorted(), "{averages:?}");
     }
 }

@@ -8,7 +8,7 @@ use crate::likelihood::{Change, Moved, RUNS, Simulation};
 use crate::plan::{Asset, AssetCategory, CalendarDate, FinancialPlan, Risk};
 
 /// Limits to compare for taking gains, as a share of what is invested.
-const LIMITS: [f64; 3] = [0.2, 0.1, 0.05];
+const LIMITS: [f64; 4] = [0.3, 0.2, 0.1, 0.05];
 /// Nobody should count on more than this per year.
 const HIGHEST_RETURN: f64 = 1.0;
 
