@@ -181,6 +181,7 @@ struct Course {
     needs: Vec<NeedOfYear>,
     /// Prices at retirement compared with today.
     prices: f64,
+    limit: Option<Limit>,
 }
 
 /// The likelihood for a (validated) plan; None without a need to cover or money to do it with.
@@ -191,7 +192,7 @@ pub fn likelihood(plan: &FinancialPlan, as_of: CalendarDate) -> Option<Likelihoo
 /// [`likelihood`] with some years that are not as expected, like a crash. A year in which an
 /// asset loses is taken as it is; the years after it fluctuate again.
 pub(crate) fn likelihood_with(plan: &FinancialPlan, as_of: CalendarDate, unexpected: GrowthOf) -> Option<Likelihood> {
-    Some(Simulation::of(plan, as_of, unexpected, &|_, _| None)?.likelihood())
+    Some(Simulation::of(plan, as_of, unexpected, Change::Nothing)?.likelihood())
 }
 
 /// The part of an asset that is invested differently during a year.
@@ -202,29 +203,65 @@ pub(crate) struct Moved {
     pub volatility: f64,
 }
 
-/// Which part of an asset is moved in a year, if any. The current year stays as it is.
-pub(crate) type MovedOf<'a> = &'a dyn Fn(&Asset, i32) -> Option<Moved>;
+/// What is done differently from the plan. The current year stays as it is.
+#[derive(Clone, Copy)]
+pub(crate) enum Change<'a> {
+    Nothing,
+    /// Which part of an asset is moved in a year, if any.
+    Moved(&'a dyn Fn(&Asset, i32) -> Option<Moved>),
+    /// Crypto above this share of what can be spent goes into the asset with the index `fund`
+    /// at the beginning of every year.
+    CryptoAtMost {
+        share: f64,
+        fund: usize,
+    },
+}
+
+/// [`Change::CryptoAtMost`] for the assets of a plan.
+struct Limit {
+    share: f64,
+    fund: usize,
+    crypto: Vec<bool>,
+}
+
+impl Limit {
+    fn apply(&self, balances: &mut [f64], spendable: &[bool]) {
+        let total = sum(balances.iter().zip(spendable).filter(|(_, s)| **s).map(|(b, _)| *b));
+        let crypto = sum(balances.iter().zip(&self.crypto).filter(|(_, c)| **c).map(|(b, _)| *b));
+        let excess = crypto - total * self.share;
+        if excess > 0.0 {
+            let left = 1.0 - excess / crypto;
+            balances.iter_mut().zip(&self.crypto).filter(|(_, c)| **c).for_each(|(b, _)| *b *= left);
+            balances[self.fund] += excess;
+        }
+    }
+}
 
 /// All runs of a plan, before anything is counted.
 pub(crate) struct Simulation {
     course: Course,
     /// By run: what there would be to spend in each year of retirement if nothing were taken out.
     untouched: Vec<Vec<f64>>,
+    /// The average of `totals` over endless runs. The runs themselves would not tell it: with
+    /// crypto it depends on a few that are too rare. Not for [`Change::CryptoAtMost`].
+    pub(crate) average_total: f64,
     /// By run: the wealth at retirement in today's money.
-    totals: Vec<f64>,
+    pub(crate) totals: Vec<f64>,
     need: f64,
     pensions_monthly: f64,
     /// The first year of retirement, or of the plan in retirement.
-    start: i32,
+    pub(crate) start: i32,
     /// The year of birth, or the assumed one.
-    born: i32,
-    until_age: i32,
+    pub(crate) born: i32,
+    pub(crate) until_age: i32,
+    /// Prices at the end of the plan compared with today.
+    end_prices: f64,
     retired: bool,
     age_assumed: bool,
 }
 
 impl Simulation {
-    pub(crate) fn of(plan: &FinancialPlan, as_of: CalendarDate, unexpected: GrowthOf, moved: MovedOf) -> Option<Self> {
+    pub(crate) fn of(plan: &FinancialPlan, as_of: CalendarDate, unexpected: GrowthOf, change: Change) -> Option<Self> {
         let a = &plan.assumptions;
         let now = a.current_year();
         let retired = a.is_retired();
@@ -240,6 +277,14 @@ impl Simulation {
             (average_monthly_salary(a) * a.target_replacement_rate, pensions.average_monthly())
         };
 
+        let moved_in = |x: &Asset, year: i32| if let Change::Moved(of) = change { of(x, year) } else { None };
+        let limit = if let Change::CryptoAtMost { share, fund } = change {
+            // From the pillar 3a nothing can be taken out for it.
+            let crypto = |x: &Asset| x.risk() == Risk::Crypto && x.category == AssetCategory::Free;
+            Some(Limit { share, fund, crypto: plan.assets.iter().map(crypto).collect() })
+        } else {
+            None
+        };
         let step = |x: &Asset, year: i32| {
             let special = unexpected(x, year);
             let growth = special.unwrap_or(1.0 + x.expected_return);
@@ -250,7 +295,7 @@ impl Simulation {
                 volatility,
                 paid_in: 0.0,
                 at_least: 0.0,
-                moved: moved(x, year),
+                moved: moved_in(x, year),
             }
         };
         let working = (now..if retired { now } else { start })
@@ -317,6 +362,7 @@ impl Simulation {
             retired: retired_steps,
             needs,
             prices: growth_factor(a.inflation, f64::from(start - now)),
+            limit,
         };
 
         let has_money =
@@ -325,7 +371,9 @@ impl Simulation {
             return None;
         }
 
-        let (totals, untouched) = (0..RUNS).map(|run| course.run(run, plan)).unzip();
+        let (totals, untouched) =
+            (0..RUNS).map(|run| course.run(plan, |step, year| step.factor(noise(run, year)))).unzip();
+        let (average_total, _) = course.run(plan, |step, _| step.average());
         Some(Self {
             course,
             untouched,
@@ -335,9 +383,29 @@ impl Simulation {
             start,
             born,
             until_age,
+            end_prices: growth_factor(a.inflation, f64::from(born + until_age - now)),
+            average_total,
             retired,
             age_assumed: birth_year.is_none(),
         })
+    }
+
+    /// By run: what there would be to spend at the end if nothing were taken out.
+    pub(crate) fn untouched_at_end(&self) -> impl Iterator<Item = f64> {
+        self.untouched.iter().map(|untouched| untouched.last().copied().unwrap_or_default())
+    }
+
+    /// By run: what is left at the end of the plan in today's money.
+    pub(crate) fn left_at_end(&self) -> Vec<f64> {
+        let left = |untouched: &Vec<f64>| {
+            let taken = |(need, available): (&NeedOfYear, &f64)| {
+                let withdrawal = need.withdrawal(self.need);
+                if withdrawal > 0.0 { withdrawal / available } else { 0.0 }
+            };
+            let share = 1.0 - sum(self.course.needs.iter().zip(untouched).map(taken));
+            untouched.last().map_or(0.0, |last| (last * share).max(0.0) / self.end_prices)
+        };
+        self.untouched.iter().map(left).collect()
     }
 
     pub(crate) fn need(&self) -> f64 {
@@ -427,17 +495,19 @@ fn highest(start: f64, holds: impl Fn(f64) -> bool) -> f64 {
 }
 
 impl Course {
-    /// One run: the wealth at retirement in today's money, and what there would be to spend at
+    /// One run, with the factor of a step in a year: the wealth at retirement in today's money, and what there would be to spend at
     /// the start of each year of retirement if nothing were taken out.
     ///
     /// That is enough to know for any need whether the money lasts: withdrawals are taken from
     /// all assets in proportion, so what is left after them is a share of these amounts.
-    fn run(&self, run: usize, plan: &FinancialPlan) -> (f64, Vec<f64>) {
+    fn run(&self, plan: &FinancialPlan, factor_of: impl Fn(&Step, usize) -> f64) -> (f64, Vec<f64>) {
         let mut balances = self.balances.clone();
         for (year, steps) in self.working.iter().enumerate() {
-            let noise = noise(run, year);
+            if let Some(limit) = self.limit.as_ref().filter(|_| year > 0) {
+                limit.apply(&mut balances, &self.spendable);
+            }
             for (balance, step) in balances.iter_mut().zip(steps) {
-                let factor = step.factor(noise).max(step.at_least);
+                let factor = factor_of(step, year).max(step.at_least);
                 *balance = *balance * factor + step.paid_in;
             }
         }
@@ -455,8 +525,11 @@ impl Course {
             .enumerate()
             .map(|(year, steps)| {
                 let available = sum(balances.iter().zip(&self.spendable).filter(|(_, s)| **s).map(|(b, _)| *b));
-                let noise = noise(run, self.working.len() + year);
-                balances.iter_mut().zip(steps).for_each(|(balance, step)| *balance *= step.factor(noise));
+                let year = self.working.len() + year;
+                if let Some(limit) = self.limit.as_ref().filter(|_| year > 0) {
+                    limit.apply(&mut balances, &self.spendable);
+                }
+                balances.iter_mut().zip(steps).for_each(|(balance, step)| *balance *= factor_of(step, year));
                 available
             })
             .collect();
@@ -477,6 +550,13 @@ impl Course {
 }
 
 impl Step {
+    /// The average of [`Step::factor`]: with ups and downs it is above the middle.
+    fn average(&self) -> f64 {
+        let average = |middle: f64, volatility: f64| middle * (volatility * volatility / 2.0).exp();
+        let own = average(self.growth, self.volatility);
+        self.moved.map_or(own, |m| (1.0 - m.share) * own + m.share * average(1.0 + m.expected_return, m.volatility))
+    }
+
     fn factor(&self, noise: f64) -> f64 {
         let own = if self.volatility == 0.0 { self.growth } else { self.growth * (self.volatility * noise).exp() };
         self.moved

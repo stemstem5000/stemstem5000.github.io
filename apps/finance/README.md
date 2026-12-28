@@ -37,7 +37,7 @@ Online needs an access link from the admin; it is valid for all apps. Encryption
 - **Retirement year**: follows from the year of birth (at 65) until someone enters another one in the assumptions.
 - **Evaluation**: at the top, whether the pension gap is closed: how many percent of the need are covered (AHV + PK and own wealth as bars) and, if not,
   how much additional saving per month or wealth would close it. The same statement is a line above the inputs and changes while typing. Below it key
-  figures, the scenarios and moving from crypto to a world ETF.
+  figures, the scenarios and crypto compared with a world ETF.
   - «Projektion» shows the way there: development of wealth, the investments today and at retirement in every scenario, growth per year (saving and
     return), the path to the goal as a curve and, in a window, all numbers as a table; in retirement, who covers the need.
   - «Risiko» (risk) shows how likely the money lasts and what single events do to it.
@@ -86,10 +86,11 @@ Online needs an access link from the admin; it is valid for all apps. Encryption
     at 7 % (`WORLD_ETF_RETURN`; bear 5 %, bull 9 %).
   - «Womit gerechnet wird» shows returns and losses per investment in a window. Without a choice the app recognises crypto by name (Bitcoin, BTC, ETH …) and
     estimates the rest from category and return; single shares you choose yourself.
-- **From crypto to a world ETF** (`core/src/crypto_exit.rs`, on the overview, only with crypto): never, step by step in the last 5 or 10 years before
-  retirement, only what is newly saved, or everything now, all through the same courses of the markets: the wealth at retirement in a bad, middle and
-  good course and how often the money lasts; in retirement the careful withdrawal instead of the wealth. The ETF brings what the largest fund in the plan
-  is expected to, at most 7 %. Without taxes and fees.
+- **Crypto or world ETF** (`core/src/crypto_strategy.rs`, on the overview, only with crypto): keep it, take gains (whatever is above 20, 10 or 5 % of the
+  investments at the beginning of a year goes into the ETF), save only into the ETF from now on, or move everything, all through the same courses of the
+  markets. Shown are the average, the middle and the best 5 % of the wealth at retirement (in retirement what is left at the end) and how often the money
+  lasts, plus in how many courses crypto beats the ETF and which return it would need for half of them. The ETF brings what the largest fund in the plan is
+  expected to, at most 7 %. Without taxes and fees, and without a verdict: crypto brings more on average, the ETF in most courses.
 - **Without a connection**: a service worker (`assets/sw.js`) keeps the app on the device. Online plans the device has opened before open from an encrypted
   copy; changes are sent once the connection is back. To try it in a debug build: `localStorage.setItem('finanzapp:dev-offline', '1')` makes the storage
   answer like an unreachable GitHub; the service worker runs at `127.0.0.1`, not at `localhost`.

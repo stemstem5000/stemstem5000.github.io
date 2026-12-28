@@ -5,7 +5,7 @@ pub mod bridge;
 pub mod capital_tax;
 pub mod chart;
 pub mod checks;
-pub mod crypto_exit;
+pub mod crypto_strategy;
 pub mod drawdown;
 pub mod emergency_fund;
 pub mod levers;
@@ -26,7 +26,7 @@ pub mod wizard;
 pub mod yearly_limits;
 
 pub use checks::{CheckKind, CheckResult, run_checks, run_drawdown_checks};
-pub use crypto_exit::{CryptoExit, crypto_exits};
+pub use crypto_strategy::{CryptoComparison, CryptoOutcome, CryptoStrategy, compare_crypto};
 pub use drawdown::{Drawdown, DrawdownRow, OLDEST_AGE, Trend, YearFlows, draw_down, need_monthly, withdrawal_monthly};
 pub use emergency_fund::{
     EMERGENCY_FUND_ID, EMERGENCY_FUND_NAME, emergency_fund_id, emergency_fund_return, is_blank, shown_name,

@@ -2,8 +2,7 @@
 //! differently, work longer or live on less. Every lever is the plan run once more with one thing
 //! changed, so it shows what the model says and is no advice.
 
-use crate::crypto_exit::share_moved;
-use crate::likelihood::{CAREFUL, Moved, Simulation};
+use crate::likelihood::{CAREFUL, Change, Moved, Simulation};
 use crate::pensions::average_monthly_salary;
 use crate::plan::{Asset, AssetCategory, CalendarDate, FinancialPlan, Risk};
 use crate::scenarios::WORLD_ETF_RETURN;
@@ -91,7 +90,7 @@ pub fn levers(plan: &FinancialPlan, as_of: CalendarDate) -> Option<Levers> {
     if plan.assumptions.is_retired() {
         return None;
     }
-    let simulate = |plan: &FinancialPlan| Simulation::of(plan, as_of, &|_, _| None, &|_, _| None);
+    let simulate = |plan: &FinancialPlan| Simulation::of(plan, as_of, &|_, _| None, Change::Nothing);
     let usual = simulate(plan)?;
     let today = usual.lasts();
     if today >= CAREFUL {
@@ -199,7 +198,7 @@ fn moved(
     anything.then_some(plan)
 }
 
-fn fund(plan: &FinancialPlan, category: AssetCategory) -> Asset {
+pub(crate) fn fund(plan: &FinancialPlan, category: AssetCategory) -> Asset {
     Asset {
         id: "more".to_owned(),
         name: String::new(),
@@ -223,12 +222,13 @@ fn half_to_bonds(plan: &FinancialPlan, as_of: CalendarDate) -> Option<Leverage> 
     }
     let moved = |asset: &Asset, year: i32| {
         (asset.risk() != Risk::Account).then(|| Moved {
-            share: 0.5 * share_moved(year, last_year, years),
+            // The same step every year.
+            share: 0.5 * (f64::from(years - (last_year - year)) / f64::from(years)).clamp(0.0, 1.0),
             expected_return: BOND_RETURN,
             volatility: BOND_VOLATILITY,
         })
     };
-    let simulation = Simulation::of(plan, as_of, &|_, _| None, &moved)?;
+    let simulation = Simulation::of(plan, as_of, &|_, _| None, Change::Moved(&moved))?;
     Some(Leverage { lever: Lever::HalfToBonds { years }, lasts: simulation.lasts() })
 }
 

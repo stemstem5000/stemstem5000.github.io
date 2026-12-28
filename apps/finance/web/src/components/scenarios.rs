@@ -1,12 +1,12 @@
 //! «Szenarien»: the plan as bear, base and bull case and without investing, single events
-//! going wrong, and when to move from crypto to a world ETF.
+//! going wrong, and crypto compared with a world ETF.
 
 use finanzapp_core::scenarios::{HIGHER_INFLATION, RECOVERY_YEARS, WORLD_ETF_RETURN};
 use finanzapp_core::shown_name;
 use finanzapp_core::{
-    Asset, CryptoExit, FinancialPlan, OLDEST_AGE, Outcome, PlanEvaluation, Risk, Scenario, Shock, Trend,
-    broad_fund_return, chance_of_event, crypto_exits, emergency_fund_return, run_event, run_scenario, run_shock,
-    shock_years,
+    Asset, CryptoComparison, CryptoStrategy, FinancialPlan, OLDEST_AGE, Outcome, PlanEvaluation, Risk, Scenario, Shock,
+    Trend, broad_fund_return, chance_of_event, compare_crypto, emergency_fund_return, run_event, run_scenario,
+    run_shock, shock_years,
 };
 use leptos::html::Div;
 use leptos::prelude::*;
@@ -377,89 +377,83 @@ fn events_by_year(plan: &FinancialPlan, chosen: RwSignal<Option<i32>>, case: RwS
     }
 }
 
-fn exit_name(exit: CryptoExit) -> String {
-    match exit {
-        CryptoExit::Never => tr("Nie, wie heute", "Never, as today").into(),
-        CryptoExit::LastYears(years) => trf!("In den letzten {years} Jahren", "In the last {years} years"),
-        CryptoExit::NewMoney => tr("Nur neues Geld", "Only new money").into(),
-        CryptoExit::Now => tr("Alles jetzt", "Everything now").into(),
+fn strategy_name(strategy: CryptoStrategy) -> String {
+    match strategy {
+        CryptoStrategy::Keep => tr("Behalten", "Keep").into(),
+        CryptoStrategy::AtMost(share) => trf!("Höchstens {}", "At most {}", format_whole_percent(share)),
+        CryptoStrategy::NewMoneyToFund => tr("Neues Geld in ETF", "New money to ETF").into(),
+        CryptoStrategy::AllToFund => tr("Alles in ETF", "Everything to ETF").into(),
     }
 }
 
-/// «Krypto in Welt-ETF»: what becomes of the plan depending on when crypto is moved.
+/// «Krypto oder Welt-ETF»: what keeping crypto, taking gains or moving to a fund brings and
+/// costs. Return and safety side by side, without a verdict.
 fn crypto_card(plan: &FinancialPlan) -> Option<AnyView> {
-    let exits = crypto_exits(plan, today());
-    let (_, never) = exits.first()?;
-    let (until_age, retirement_age) = (never.until_age, never.retirement_age);
-    let usual = never.lasts;
-    let (best, most) = exits.iter().map(|(exit, l)| (*exit, l.lasts)).max_by(|a, b| a.1.total_cmp(&b.1))?;
-    // Less than a point is chance, not a reason to do anything.
-    let conclusion = if most - usual < 0.01 {
-        tr("Bei dir macht es kaum einen Unterschied.", "For you it makes hardly any difference.").to_owned()
-    } else {
-        trf!(
-            "Am meisten hilft «{}»: Dein Geld reicht in {} statt {} der Börsenverläufe.",
-            "“{}” helps most: your money lasts in {} instead of {} of the courses of the markets.",
-            exit_name(best),
-            format_whole_percent(most),
-            format_whole_percent(usual)
-        )
-    };
+    let CryptoComparison { outcomes, beats_fund, break_even, expected_return, until_age, retirement_age } =
+        compare_crypto(plan, today())?;
+    let working = retirement_age.is_some();
     let thousands = |amount: f64| format_amount((amount / 1000.0).round());
-    let rows = exits
-        .iter()
-        .map(|(exit, likely)| {
-            let figures = match likely.at_retirement {
-                Some(r) => [r.low, r.middle, r.high]
-                    .map(|amount| view! { <td class="num">{thousands(amount)}</td> })
-                    .collect_view()
-                    .into_any(),
-                None => {
-                    let careful = ((likely.careful_monthly - likely.pensions_monthly).max(0.0) / 10.0).floor() * 10.0;
-                    view! { <td class="num">{format_chf(careful)}</td> }.into_any()
-                }
-            };
+    let rows = outcomes
+        .into_iter()
+        .map(|o| {
             view! {
                 <tr>
-                    <td>{exit_name(*exit)}</td>
-                    {figures}
-                    <td class="num"><strong>{format_whole_percent(likely.lasts)}</strong></td>
+                    <td>{strategy_name(o.strategy)}</td>
+                    {o.average.map(|average| view! { <td class="num">{thousands(average)}</td> })}
+                    <td class="num">{thousands(o.middle)}</td>
+                    <td class="num">{thousands(o.best)}</td>
+                    <td class="num"><strong>{format_whole_percent(o.lasts)}</strong></td>
                 </tr>
             }
         })
         .collect_view();
-    let heads = if retirement_age.is_some() {
-        view! {
-            <th class="num">{tr("Schlecht", "Bad")}</th>
-            <th class="num">{tr("Mitte", "Middle")}</th>
-            <th class="num">{tr("Gut", "Good")}</th>
-        }
-        .into_any()
-    } else {
-        view! { <th class="num">{tr("Vorsichtig pro Monat", "Careful per month")}</th> }.into_any()
+    let end_age = retirement_age.unwrap_or(until_age);
+    let wins = trf!(
+        "Bis {end_age} bringt Krypto in {} der Börsenverläufe mehr als der ETF.",
+        "Until {end_age} crypto brings more than the ETF in {} of the courses of the markets.",
+        format_whole_percent(beats_fund)
+    );
+    let needed = break_even.map(|needed| {
+        trf!(
+            "Für die Hälfte bräuchte es rund {} Rendite pro Jahr, du rechnest mit {}.",
+            "For half of them it would take a return of about {} per year, you assume {}.",
+            format_whole_percent(needed),
+            format_percent(expected_return)
+        )
+    });
+    let amounts = match retirement_age {
+        Some(age) => trf!(
+            "Dein ganzes Vermögen mit {age}, in 1000 Franken und heutiger Kaufkraft:",
+            "Your whole wealth at {age}, in 1000 francs and today's purchasing power:"
+        ),
+        None => trf!(
+            "Was mit {until_age} übrig bleibt, in 1000 Franken und heutiger Kaufkraft:",
+            "What is left at {until_age}, in 1000 francs and today's purchasing power:"
+        ),
     };
     let fund_return = format_percent(broad_fund_return(plan));
     let volatility = format_whole_percent(Risk::Crypto.volatility());
-    let title = tr("Krypto in Welt-ETF umschichten", "Moving crypto to a world ETF");
+    let title = tr("Krypto oder Welt-ETF", "Crypto or world ETF");
     Some(view! {
         <section class="card">
             <h2>{title} <Info about=title>
-                {retirement_age.is_some().then(|| tr("Schlecht: In 1 von 10 Börsenverläufen hast du weniger. Gut: In 1 von 10 hast du mehr. ", "Bad: in 1 of 10 courses of the markets you have less. Good: in 1 of 10 you have more. "))}
-                {retirement_age.is_none().then(|| tr("Vorsichtig: So viel könntest du pro Monat entnehmen, damit es in 85% der Verläufe reicht. ", "Careful: this much you could withdraw per month so that it lasts in 85% of the courses. "))}
-                {trf!("Der ETF bringt hier {fund_return} pro Jahr, wie der grösste Fonds in deinem Plan, höchstens aber 7%. Krypto schwankt um {volatility}. ", "The ETF brings {fund_return} per year here, like the largest fund in your plan, but at most 7%. Crypto goes up and down by {volatility}. ")}
-                {tr("Darum läuft Krypto meistens schlechter und selten viel besser. Steuern und Gebühren sind nicht dabei. ", "That is why crypto mostly does worse and rarely much better. Taxes and fees are not included. ")}
-                {tr("Das ist eine Modellrechnung, keine Anlageempfehlung.", "This is a model calculation, not investment advice.")}
+                {tr("«Höchstens 10%» heisst Gewinne mitnehmen: Ist Krypto am Jahresanfang mehr als 10% deiner Anlagen (ohne Notgroschen), geht der Rest in den ETF. ", "“At most 10%” means taking gains: if crypto is more than 10% of your investments (without the emergency fund) at the beginning of a year, the rest goes into the ETF. ")}
+                {working.then(|| tr("Der Schnitt zählt auch seltene, riesige Gewinne mit. ", "The average also counts rare, enormous gains. "))}
+                {tr("Mitte: Die Hälfte der Verläufe liegt darunter. Beste 5%: So viel ist es mindestens in 1 von 20 Verläufen. ", "Middle: half of the courses are below. Best 5%: it is at least this much in 1 of 20 courses. ")}
+                {trf!("Der ETF bringt hier {fund_return} pro Jahr, wie dein grösster Fonds, höchstens aber 7%. Krypto schwankt um {volatility}. ", "The ETF brings {fund_return} per year here, like your largest fund, but at most 7%. Crypto goes up and down by {volatility}. ")}
+                {tr("Ohne Steuern und Gebühren. Keine Anlageempfehlung.", "Without taxes and fees. Not investment advice.")}
             </Info></h2>
-            <p class="likely__sentence">{conclusion}</p>
-            {retirement_age.map(|age| view! {
-                <p class="muted">{trf!("Dein ganzes Vermögen mit {age}, in 1000 Franken und heutiger Kaufkraft, je nachdem, wann du Krypto umschichtest:", "Your whole wealth at {age}, in 1000 francs and today's purchasing power, depending on when you move crypto:")}</p>
-            })}
+            <p>{tr("Krypto bringt die Chance auf sehr viel mehr, der ETF mehr Sicherheit. Mit einer Obergrenze nimmst du Gewinne mit und bleibst trotzdem dabei.", "Crypto brings the chance of very much more, the ETF more safety. With a limit you take gains and still stay in.")}</p>
+            <p>{wins} " " {needed}</p>
+            <p class="muted">{amounts}</p>
             <div class="table-scroll">
                 <table class="table shift-table">
                     <thead>
                         <tr>
-                            <th>{tr("Umschichten", "Move")}</th>
-                            {heads}
+                            <th>{tr("Krypto", "Crypto")}</th>
+                            {working.then(|| view! { <th class="num">{tr("Schnitt", "Average")}</th> })}
+                            <th class="num">{tr("Mitte", "Middle")}</th>
+                            <th class="num">{tr("Beste 5%", "Best 5%")}</th>
                             <th class="num">{trf!("Reicht bis {until_age}", "Lasts until {until_age}")}</th>
                         </tr>
                     </thead>
@@ -495,7 +489,7 @@ fn AssumptionsButton(plan: FinancialPlan, shown: RwSignal<bool>) -> impl IntoVie
     }
 }
 
-/// On the overview: the cases, and when to move from crypto to a world ETF.
+/// On the overview: the cases, and crypto compared with a world ETF.
 #[component]
 pub fn ScenariosCard(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluation)>) -> impl IntoView {
     // Outside the content, so the choices stay when the figures change.
