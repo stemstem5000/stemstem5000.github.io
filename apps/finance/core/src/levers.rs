@@ -2,10 +2,11 @@
 //! differently, work longer or live on less. Every lever is the plan run once more with one thing
 //! changed, so it shows what the model says and is no advice.
 
-use crate::likelihood::{CAREFUL, Simulation};
+use crate::crypto_exit::share_moved;
+use crate::likelihood::{CAREFUL, Moved, Simulation};
 use crate::pensions::average_monthly_salary;
 use crate::plan::{Asset, AssetCategory, CalendarDate, FinancialPlan, Risk};
-use crate::scenarios::{Move, Shift, WORLD_ETF_RETURN, chance_of_shift, shift_periods};
+use crate::scenarios::WORLD_ETF_RETURN;
 use crate::wizard::{DEFAULT_RETIREMENT_AGE, retirement_year_of};
 
 /// Years worked longer.
@@ -20,6 +21,14 @@ const SAVING_STEP: f64 = 50.0;
 const NOTICEABLE: f64 = 0.02;
 /// Of the ways to invest differently only the best ones are shown.
 const MOST_MOVES: usize = 2;
+
+/// What Swiss bonds of good quality in francs are assumed to bring per year: about their yield
+/// in autumn 2026 (funds on the SBI AAA-BBB: 1 %).
+pub const BOND_RETURN: f64 = 0.01;
+/// How much bonds go up and down per year: 3 % in calm years, more when interest rates move.
+const BOND_VOLATILITY: f64 = 0.04;
+/// Bonds are bought in the last years before retirement.
+const BOND_YEARS: i32 = 5;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Lever {
@@ -143,13 +152,18 @@ fn moves(plan: &FinancialPlan) -> Vec<(Lever, FinancialPlan)> {
     let is_speculative = |a: &Asset| a.risk().volatility() > Risk::Stocks.volatility();
     let fund = |category| fund(plan, category);
     [
-        (Lever::ContributionsToFund, moved(plan, |a| a.risk() != Risk::Stocks, 0.0, fund)),
+        (Lever::ContributionsToFund, contributions_to_fund(plan, |a| a.risk() != Risk::Stocks)),
         (Lever::AccountsToFund, moved(plan, is_calm, 1.0, fund)),
         (Lever::SpeculationToFund, moved(plan, is_speculative, 1.0, fund)),
     ]
     .into_iter()
     .filter_map(|(lever, plan)| Some((lever, plan?)))
     .collect()
+}
+
+/// The plan with the contributions of some assets in a broad fund; what is there stays.
+pub(crate) fn contributions_to_fund(plan: &FinancialPlan, is_from: impl Fn(&Asset) -> bool) -> Option<FinancialPlan> {
+    moved(plan, is_from, 0.0, |category| fund(plan, category))
 }
 
 /// The plan with a share of the balances and all contributions of some assets moved. The
@@ -201,9 +215,21 @@ fn fund(plan: &FinancialPlan, category: AssetCategory) -> Asset {
 
 /// Not from now on: until shortly before retirement the money is to bring a return.
 fn half_to_bonds(plan: &FinancialPlan, as_of: CalendarDate) -> Option<Leverage> {
-    let years = *shift_periods(plan).first()?;
-    let likely = chance_of_shift(plan, Shift { what: Move::ToBonds(0.5), years }, as_of)?;
-    Some(Leverage { lever: Lever::HalfToBonds { years }, lasts: likely.lasts })
+    let a = &plan.assumptions;
+    let last_year = a.retirement_year() - 1;
+    let years = (last_year - a.current_year()).min(BOND_YEARS);
+    if years < 1 {
+        return None;
+    }
+    let moved = |asset: &Asset, year: i32| {
+        (asset.risk() != Risk::Account).then(|| Moved {
+            share: 0.5 * share_moved(year, last_year, years),
+            expected_return: BOND_RETURN,
+            volatility: BOND_VOLATILITY,
+        })
+    };
+    let simulation = Simulation::of(plan, as_of, &|_, _| None, &moved)?;
+    Some(Leverage { lever: Lever::HalfToBonds { years }, lasts: simulation.lasts() })
 }
 
 fn work_longer(plan: &FinancialPlan) -> Option<(Lever, FinancialPlan)> {

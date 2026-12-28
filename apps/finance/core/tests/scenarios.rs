@@ -323,51 +323,6 @@ fn the_world_etf_after_crypto_follows_the_case() {
     assert_eq!(Scenario::EVENT_CASES.map(|c| (c.world_etf_return() * 100.0).round()), [5.0, 7.0, 9.0]);
 }
 
-fn shifted(plan: &FinancialPlan, share: f64, years: i32) -> (f64, f64) {
-    let surplus = |outcome| match outcome {
-        Outcome::Working { surplus_monthly, .. } => surplus_monthly,
-        other => panic!("{other:?}"),
-    };
-    let outcome = run_shift(plan, Shift { what: Move::ToBonds(share), years }, JANUARY);
-    (surplus(outcome.usual), surplus(outcome.crash))
-}
-
-#[test]
-fn without_moving_anything_the_plan_stays_the_same() {
-    let plan = test_plan();
-    let (usual, crash) = shifted(&plan, 0.0, 5);
-    assert_close(usual, surplus(&plan, Scenario::Base), 6);
-    assert_close(crash, surplus(&plan, Scenario::Crash), 6);
-}
-
-#[test]
-fn moving_to_safety_costs_return_and_softens_the_crash() {
-    // Half is safe in the end, over two years: a quarter in 2027, a half in 2028.
-    let (usual, crash) = shifted(&worker(2029.0), 0.5, 2);
-    let first = 300_000.0 * (0.25 * 1.01 + 0.75 * 1.05);
-    let monthly = |wealth: f64| wealth * 0.04 / 12.0 - 1_000.0;
-    assert_close(usual, monthly(first * (0.5 * 1.01 + 0.5 * 1.05)), 6);
-    assert_close(crash, monthly(first * (0.5 * 0.95 + 0.5 * 0.6)), 6);
-
-    let plan = test_plan();
-    let all: Vec<_> = [0.0, 0.25, 0.5, 0.75].map(|share| shifted(&plan, share, 10)).to_vec();
-    assert!(all.windows(2).all(|w| w[1].0 < w[0].0 && w[1].1 > w[0].1), "{all:?}");
-    // Longer means more return missed.
-    assert!(shifted(&plan, 0.5, 10).0 < shifted(&plan, 0.5, 5).0);
-}
-
-#[test]
-fn there_is_a_period_to_move_in_only_with_time_and_something_that_fluctuates() {
-    assert_eq!(shift_periods(&worker(2056.0)), [5, 10]);
-    assert_eq!(shift_periods(&worker(2034.0)), [5, 7]);
-    assert_eq!(shift_periods(&worker(2029.0)), [2]);
-    assert!(shift_periods(&worker(2027.0)).is_empty());
-    assert!(shift_periods(&retired(300_000.0, 0.05, 95.0)).is_empty());
-    let mut account = worker(2056.0);
-    account.assets[0].risk = Some(Risk::Account);
-    assert!(shift_periods(&account).is_empty());
-}
-
 #[test]
 fn the_figures_of_a_case_follow_its_returns() {
     let plan = test_plan();

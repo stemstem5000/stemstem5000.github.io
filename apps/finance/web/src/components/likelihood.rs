@@ -2,8 +2,8 @@
 //! markets, at the top of «Risiko».
 
 use finanzapp_core::chart::monotone_path;
+use finanzapp_core::levers::BOND_RETURN;
 use finanzapp_core::likelihood::{CAREFUL, TIGHT};
-use finanzapp_core::scenarios::BOND_RETURN;
 use finanzapp_core::{
     Asset, FinancialPlan, Lever, Leverage, Levers, Likelihood, PlanEvaluation, Range, Risk, Safety, broad_fund_return,
     levers, likelihood, middle_return, shown_name,

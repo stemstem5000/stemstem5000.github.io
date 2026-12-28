@@ -3,8 +3,7 @@
 
 use crate::drawdown::{Drawdown, Trend, draw_down_with};
 use crate::emergency_fund::emergency_fund_return;
-use crate::levers::broad_fund_return;
-use crate::likelihood::{Likelihood, Moved, Simulation, likelihood_with};
+use crate::likelihood::{Likelihood, likelihood_with};
 use crate::plan::{Amounts, Asset, AssetCategory, CalendarDate, FinancialPlan, Risk};
 use crate::projection::{Projection, project_wealth_with};
 use crate::summary::{PlanSummary, summarize_plan};
@@ -17,15 +16,6 @@ pub const RECOVERY_YEARS: i32 = 6;
 /// What a broad world ETF is assumed to bring per year: the savings for crypto go there once
 /// it is worthless. About the long-term average of the stock market.
 pub const WORLD_ETF_RETURN: f64 = 0.07;
-
-/// What Swiss bonds of good quality in francs are assumed to bring per year: about their yield
-/// in autumn 2026 (funds on the SBI AAA-BBB: 1 %).
-pub const BOND_RETURN: f64 = 0.01;
-/// How much bonds go up and down per year: 3 % in calm years, more when interest rates move.
-pub const BOND_VOLATILITY: f64 = 0.04;
-/// What bonds lose in a stock market crash. A rounded assumption; it was more in 2022, when
-/// interest rates rose, and nothing in 2008.
-pub const BOND_CRASH_LOSS: f64 = 0.05;
 
 /// The account that holds everything not in the pillar 3a or in cash, if nothing is invested.
 pub fn savings_account_name() -> &'static str {
@@ -362,132 +352,4 @@ pub fn chance_of_event(
     }
     let shock = Shock { scenario, case, year };
     likelihood_with(&plan, as_of, &|asset, year| shock.growth(asset, year))
-}
-
-/// What is invested differently.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Move {
-    /// This share of everything that fluctuates goes into bonds.
-    ToBonds(f64),
-    /// All crypto goes into a broad fund.
-    CryptoToFund,
-}
-
-/// Where the moved part of an asset goes.
-struct Target {
-    share: f64,
-    expected_return: f64,
-    volatility: f64,
-    crash_loss: f64,
-}
-
-impl Move {
-    /// The moves to compare for a plan, beginning with none.
-    pub fn options(plan: &FinancialPlan) -> Vec<Move> {
-        let crypto = plan.assets.iter().any(|a| a.risk() == Risk::Crypto && has_money(a));
-        [0.0, 0.25, 0.5, 0.75].map(Move::ToBonds).into_iter().chain(crypto.then_some(Move::CryptoToFund)).collect()
-    }
-
-    fn target(self, asset: &Asset, fund_return: f64) -> Option<Target> {
-        match self {
-            Move::ToBonds(share) => (asset.risk() != Risk::Account).then_some(Target {
-                share,
-                expected_return: BOND_RETURN,
-                volatility: BOND_VOLATILITY,
-                crash_loss: BOND_CRASH_LOSS,
-            }),
-            Move::CryptoToFund => (asset.risk() == Risk::Crypto).then(|| Target {
-                share: 1.0,
-                expected_return: fund_return,
-                volatility: Risk::Stocks.volatility(),
-                crash_loss: Risk::Stocks.crash_loss(),
-            }),
-        }
-    }
-}
-
-fn has_money(asset: &Asset) -> bool {
-    asset.balance > 0.0 || asset.monthly_contribution > 0.0
-}
-
-/// Investing a part differently: step by step before retirement, the same step every year, so
-/// that all of it is moved in the last year; in retirement at once. It stays that way.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Shift {
-    pub what: Move,
-    /// Over how many years, the last one being the last before retirement.
-    pub years: i32,
-}
-
-impl Shift {
-    /// How much of the move is done during `year`.
-    fn done(self, year: i32, last_year: i32) -> f64 {
-        let steps = self.years - (last_year - year);
-        (f64::from(steps) / f64::from(self.years.max(1))).clamp(0.0, 1.0)
-    }
-}
-
-/// Whether there is anything to move: money in something that fluctuates.
-pub fn can_shift(plan: &FinancialPlan) -> bool {
-    plan.assets.iter().any(|a| a.risk() != Risk::Account && has_money(a))
-}
-
-/// How likely the money lasts in a (validated) plan with a part invested differently, before
-/// retirement as in [`run_shift`] or in retirement from now on.
-pub fn chance_of_shift(plan: &FinancialPlan, shift: Shift, as_of: CalendarDate) -> Option<Likelihood> {
-    let a = &plan.assumptions;
-    let last_year = a.retirement_year() - 1;
-    let fund_return = broad_fund_return(plan);
-    let moved = |asset: &Asset, year: i32| {
-        let Target { share, expected_return, volatility, .. } = shift.what.target(asset, fund_return)?;
-        let done = if a.is_retired() { 1.0 } else { shift.done(year, last_year) };
-        Some(Moved { share: share * done, expected_return, volatility })
-    };
-    Some(Simulation::of(plan, as_of, &|_, _| None, &moved)?.likelihood())
-}
-
-/// What moving a part does to the end of working life.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ShiftOutcome {
-    /// Everything goes as expected.
-    pub usual: Outcome,
-    /// A crash in the last year before retirement.
-    pub crash: Outcome,
-}
-
-/// The periods to choose from for [`Shift::years`]: five or ten years, or what is left until
-/// retirement if that is less. Empty in retirement, without a full year before it, and
-/// without anything that fluctuates.
-pub fn shift_periods(plan: &FinancialPlan) -> Vec<i32> {
-    let a = &plan.assumptions;
-    let left = a.retirement_year() - 1 - a.current_year();
-    if a.is_retired() || left < 1 || !can_shift(plan) {
-        return Vec::new();
-    }
-    let mut periods = [5, 10].map(|years: i32| years.min(left)).to_vec();
-    periods.dedup();
-    periods
-}
-
-/// How a (validated) plan of working life ends when a part is invested differently before
-/// retirement, with and without a crash in the last year.
-pub fn run_shift(plan: &FinancialPlan, shift: Shift, as_of: CalendarDate) -> ShiftOutcome {
-    let plan = plan_under(plan, Scenario::Base);
-    let fund_return = broad_fund_return(&plan);
-    let last_year = plan.assumptions.retirement_year() - 1;
-    let end = |crash: bool| {
-        let growth = |asset: &Asset, year: i32| {
-            if asset.risk() == Risk::Account || year == plan.assumptions.current_year() {
-                return None;
-            }
-            let in_crash = crash && year == last_year;
-            let brings = |expected: f64, loss: f64| if in_crash { -loss } else { expected };
-            let own = brings(asset.expected_return, asset.risk().crash_loss());
-            let Some(target) = shift.what.target(asset, fund_return) else { return Some(1.0 + own) };
-            let moved = target.share * shift.done(year, last_year);
-            Some(1.0 + moved * brings(target.expected_return, target.crash_loss) + (1.0 - moved) * own)
-        };
-        working_outcome(&plan, &project_wealth_with(&plan, as_of, &growth))
-    };
-    ShiftOutcome { usual: end(false), crash: end(true) }
 }

@@ -37,7 +37,7 @@ Online needs an access link from the admin; it is valid for all apps. Encryption
 - **Retirement year**: follows from the year of birth (at 65) until someone enters another one in the assumptions.
 - **Evaluation**: at the top, whether the pension gap is closed: how many percent of the need are covered (AHV + PK and own wealth as bars) and, if not,
   how much additional saving per month or wealth would close it. The same statement is a line above the inputs and changes while typing. Below it key
-  figures, the scenarios and moving to safety before retirement.
+  figures, the scenarios and moving from crypto to a world ETF.
   - «Projektion» shows the way there: development of wealth, the investments today and at retirement in every scenario, growth per year (saving and
     return), the path to the goal as a curve and, in a window, all numbers as a table; in retirement, who covers the need.
   - «Risiko» (risk) shows how likely the money lasts and what single events do to it.
@@ -70,7 +70,7 @@ Online needs an access link from the admin; it is valid for all apps. Encryption
   average, so most courses do worse. Without a year of birth, retirement at 65 is assumed. The PK pension stays the same in francs.
 - **What makes it safer** (`core/src/levers.rs`, only while working and below 85 %): the same courses with one thing changed at a time: the smallest
   additional saving that reaches 85 % (at most 30 % of the net salary), the two best ways to invest differently (saving rates, accounts or crypto and
-  single shares into a broad fund, or half into bonds in the last five years), working two years longer, and living on less. The fund brings what the largest
+  single shares into a broad fund, or half into bonds in the last five years, with 1 % a year), working two years longer, and living on less. The fund brings what the largest
   one in the plan is expected to, at most 7 %. The emergency fund stays, pillar 3a stays pillar 3a. Only what helps by 2 points or more is shown.
 - **Scenarios** (`core/src/scenarios.rs`): the return you enter is the base case. The overview compares it with, and «Risiko» with the single events:
   - «Nur sparen» (only saving): nothing is invested; everything free is in an account with the interest of the emergency fund, pillar 3a stays and earns
@@ -86,11 +86,10 @@ Online needs an access link from the admin; it is valid for all apps. Encryption
     at 7 % (`WORLD_ETF_RETURN`; bear 5 %, bull 9 %).
   - «Womit gerechnet wird» shows returns and losses per investment in a window. Without a choice the app recognises crypto by name (Bitcoin, BTC, ETH …) and
     estimates the rest from category and return; single shares you choose yourself.
-- **Shifting into bonds** (`run_shift` and `chance_of_shift` in `core/src/scenarios.rs`): a quarter, half or three quarters of the volatile investments
-  goes into bonds, or all crypto into a broad fund. While working, step by step in the last 5 or 10 years: covered need in a normal course and with a
-  crash in the last year, and in how many courses of the markets the money lasts. In retirement from now on: how often it lasts until the planned age and
-  ten years before, and the careful withdrawal. Bonds bring 1 % (`BOND_RETURN`, about the yield of good bonds in francs in autumn 2026), go up and down by
-  4 % and lose 5 % in the crash. Without taxes and fees.
+- **From crypto to a world ETF** (`core/src/crypto_exit.rs`, on the overview, only with crypto): never, step by step in the last 5 or 10 years before
+  retirement, only what is newly saved, or everything now, all through the same courses of the markets: the wealth at retirement in a bad, middle and
+  good course and how often the money lasts; in retirement the careful withdrawal instead of the wealth. The ETF brings what the largest fund in the plan
+  is expected to, at most 7 %. Without taxes and fees.
 - **Without a connection**: a service worker (`assets/sw.js`) keeps the app on the device. Online plans the device has opened before open from an encrypted
   copy; changes are sent once the connection is back. To try it in a debug build: `localStorage.setItem('finanzapp:dev-offline', '1')` makes the storage
   answer like an unreachable GitHub; the service worker runs at `127.0.0.1`, not at `localhost`.

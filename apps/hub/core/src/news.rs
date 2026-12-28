@@ -22,10 +22,10 @@ pub fn news() -> Vec<News> {
         News {
             date: "2026-12-28",
             app: "Finanzen",
-            title: tr("Aktienfonds und Anleihen", "Stock funds and bonds"),
+            title: tr("Wann Krypto umschichten?", "When to move crypto?"),
             text: tr(
-                "Auf der Übersicht siehst du, was es bringt, vor oder in der Pension einen Teil in Anleihen umzuschichten, oder Krypto in einen Fonds: wie oft dein Geld dann reicht.",
-                "On the overview you see what it brings to move a part into bonds before or in retirement, or crypto into a fund: how often your money then lasts.",
+                "Hast du Krypto im Plan, vergleicht die Übersicht jetzt, wann sich der Wechsel in einen Welt-ETF lohnt: nie, vor der Pensionierung, nur mit neuem Geld oder jetzt. Diese Karte ersetzt das Umschichten in Anleihen.",
+                "If your plan contains crypto, the overview now compares when it pays to move to a world ETF: never, before retirement, only with new money or now. This card replaces moving into bonds.",
             ),
         },
         News {
