@@ -51,7 +51,8 @@
 .tab-lens > svg { position: absolute; }
 .tab-lens__glass { overflow: hidden; }
 .tab-lens__tabs { position: absolute; transform-origin: 0 0; }
-.tabs .tab-lens .tab { position: absolute; background: none; transition: none; }
+/* Centred like the buttons it copies, which are wider than their text in some rows. */
+.tabs .tab-lens .tab { position: absolute; background: none; transition: none; text-align: center; }
 .tab-lens__rim {
   border-radius: 999px; opacity: var(--lift, 0);
   background: linear-gradient(rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04) 40%, rgba(255, 255, 255, 0.12));
