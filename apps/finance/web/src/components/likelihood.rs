@@ -3,7 +3,8 @@
 
 use finanzapp_core::chart::monotone_path;
 use finanzapp_core::{
-    Asset, FinancialPlan, Likelihood, PlanEvaluation, Range, Risk, Safety, likelihood, middle_return, shown_name,
+    Asset, FinancialPlan, Lever, Leverage, Levers, Likelihood, PlanEvaluation, Range, Risk, Safety, broad_fund_return,
+    levers, likelihood, middle_return, shown_name,
 };
 use leptos::prelude::*;
 use spaces_core::lang::tr;
@@ -113,31 +114,93 @@ fn age_chart(by_age: Vec<(i32, f64)>) -> impl IntoView {
     }
 }
 
-/// What is needed and what would be careful: in retirement what is taken from the wealth, as
-/// it is entered there, in working life everything one lives on.
+/// In retirement: what is taken from the wealth, as it is entered there, and what would be careful.
 fn amounts(likely: &Likelihood) -> impl IntoView + use<> {
-    let working = likely.at_retirement.is_some();
-    let amount = |monthly: f64| if working { monthly } else { (monthly - likely.pensions_monthly).max(0.0) };
+    let amount = |monthly: f64| (monthly - likely.pensions_monthly).max(0.0);
     let (need, careful) = (amount(likely.need_monthly), (amount(likely.careful_monthly) / 10.0).floor() * 10.0);
-    let (need_label, careful_label) = if working {
-        (tr("Dein Bedarf", "What you need"), tr("Vorsichtig wären", "Careful would be"))
-    } else {
-        (tr("Du entnimmst", "You withdraw"), tr("Vorsichtig wären", "Careful would be"))
-    };
     let per_month = tr(" pro Monat", " per month");
     view! {
         <ul class="likely__amounts">
-            <li><span>{need_label}</span> <span>{format_chf(need)} {per_month}</span></li>
-            <li><span>{careful_label}</span> <strong>{format_chf(careful)} {per_month}</strong></li>
+            <li><span>{tr("Du entnimmst", "You withdraw")}</span> <span>{format_chf(need)} {per_month}</span></li>
+            <li><span>{tr("Vorsichtig wären", "Careful would be")}</span> <strong>{format_chf(careful)} {per_month}</strong></li>
         </ul>
         <p class="muted likely__note">
-            {if working {
-                tr("Mit AHV und PK, in heutiger Kaufkraft. Der vorsichtige Betrag reicht in 85% der Verläufe.", "With AHV and PK, in today's purchasing power. The careful amount lasts in 85% of the courses.")
-            } else {
-                tr("Aus dem Vermögen, zusätzlich zu AHV und PK. Der vorsichtige Betrag reicht in 85% der Verläufe.", "From your wealth, on top of AHV and PK. The careful amount lasts in 85% of the courses.")
-            }}
+            {tr("Aus dem Vermögen, zusätzlich zu AHV und PK. Der vorsichtige Betrag reicht in 85% der Verläufe.", "From your wealth, on top of AHV and PK. The careful amount lasts in 85% of the courses.")}
         </p>
     }
+}
+
+fn lever_text(lever: Lever) -> String {
+    match lever {
+        Lever::SaveMore { monthly } => {
+            trf!("{} pro Monat mehr sparen", "Save {} more per month", format_chf(monthly))
+        }
+        Lever::ContributionsToFund => {
+            tr("Gleich viel sparen, aber alles in einen breiten Fonds", "Save the same, but all into a broad fund")
+                .into()
+        }
+        Lever::AccountsToFund => {
+            tr("Geld auf Konten in einen breiten Fonds", "Move money in accounts to a broad fund").into()
+        }
+        Lever::SpeculationToFund => {
+            tr("Krypto und einzelne Aktien in einen breiten Fonds", "Move crypto and single stocks to a broad fund")
+                .into()
+        }
+        Lever::HalfToAccount => tr("Die Hälfte der Fonds auf ein Konto", "Move half of the funds to an account").into(),
+        Lever::WorkLonger { years, until_age } => {
+            trf!("{years} Jahre länger arbeiten, bis {until_age}", "Work {years} years longer, until {until_age}")
+        }
+        Lever::LiveOnLess { monthly, instead_of } => trf!(
+            "Im Alter von {} statt {} pro Monat leben",
+            "In retirement, live on {} instead of {} per month",
+            format_chf(monthly),
+            format_chf(instead_of)
+        ),
+    }
+}
+
+/// While working: what makes the plan safer, and by how much.
+fn levers_list(plan: &FinancialPlan) -> Option<impl IntoView + use<>> {
+    let Levers { today: lasts_today, helpful } = levers(plan, today())?;
+    let title = tr("Was es sicherer macht", "What makes it safer");
+    if helpful.is_empty() {
+        return Some(
+            view! {
+                <p class="likely__text">{tr("Dein Geld reicht in mindestens 85% der Verläufe. Dafür musst du nichts ändern.", "Your money lasts in at least 85% of the courses. You need not change anything for that.")}</p>
+            }
+            .into_any(),
+        );
+    }
+    let rows = helpful
+        .into_iter()
+        .map(|Leverage { lever, lasts }| {
+            view! { <li><span>{lever_text(lever)}</span> <strong>{format_whole_percent(lasts)}</strong></li> }
+        })
+        .collect_view();
+    // Not safe yet, so it must not look like the 85% it is rounded to.
+    let lasts_today = format_whole_percent(lasts_today.min(0.84));
+    let fund_return = format_percent(broad_fund_return(plan));
+    Some(
+        view! {
+            <h3>
+                {title}
+                <Info about=title>
+                    {tr("Jede Zeile rechnet deinen Plan mit nur dieser einen Änderung neu durch. Gezeigt wird, was spürbar hilft. ", "Each line runs through your plan again with only this one change. Shown is what helps noticeably. ")}
+                    {tr("Der Sparbetrag ist der kleinste, mit dem es in 85% der Verläufe reicht, höchstens aber 30% vom Lohn. Er ist meist höher als auf der ", "The amount to save is the smallest one with which it lasts in 85% of the courses, but at most 30% of your salary. It is mostly higher than on the ")}
+                    {tr("Übersicht, weil er auch schlechte Börsenjahre auffängt. ", "overview, as it also makes up for bad years in the markets. ")}
+                    {trf!("Ein breiter Fonds bringt hier {fund_return} pro Jahr und schwankt wie Aktien, ein Konto bringt 0.5%. ", "A broad fund brings {fund_return} per year here and goes up and down like stocks, an account brings 0.5%. ")}
+                    {tr("Der Notgroschen bleibt, wo er ist, und die Säule 3a bleibt Säule 3a. ", "The emergency fund stays where it is, and the Säule 3a stays Säule 3a. ")}
+                    {tr("Das sind Wirkungen in der Modellrechnung, keine Anlageempfehlung.", "These are effects in the model calculation, not investment advice.")}
+                </Info>
+            </h3>
+            <p class="likely__text">{tr("So oft reicht dein Geld, wenn du nur das änderst:", "How often your money lasts if you change only this:")}</p>
+            <ul class="likely__amounts likely__levers">
+                <li><span>{tr("Wie heute", "As it is today")}</span> <span>{lasts_today}</span></li>
+                {rows}
+            </ul>
+        }
+        .into_any(),
+    )
 }
 
 fn explanation() -> impl IntoView {
@@ -230,7 +293,11 @@ pub fn LikelihoodCard(#[prop(into)] evaluated: Signal<Evaluated>) -> impl IntoVi
                 {likely.age_assumed.then(|| view! {
                     <p class="muted likely__note">{tr("Ohne Geburtsjahr rechnet die App damit, dass du mit 65 aufhörst. Du trägst es unter «Plan» ein.", "Without your year of birth the app assumes that you stop at 65. You enter it under “Plan”.")}</p>
                 })}
-                {amounts(&likely)}
+                {if likely.at_retirement.is_some() {
+                    evaluated.with(|(plan, _)| levers_list(plan)).into_any()
+                } else {
+                    amounts(&likely).into_any()
+                }}
                 {evaluated.with(|(plan, _)| speculative_note(&plan.assets))}
                 {range}
                 {age_chart(likely.by_age.clone())}

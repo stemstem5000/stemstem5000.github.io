@@ -68,6 +68,10 @@ Online needs an access link from the admin; it is valid for all apps. Encryption
   them, and while working the range of the wealth at retirement. Only returns vary, all investments in the same direction. Assumed ups and downs per year:
   account 0 %, mixed 10, shares 15, single shares 30, crypto 60. The expected return is the middle of the courses; for single shares and crypto it is the
   average, so most courses do worse. Without a year of birth, retirement at 65 is assumed. The PK pension stays the same in francs.
+- **What makes it safer** (`core/src/levers.rs`, only while working and below 85 %): the same courses with one thing changed at a time: the smallest
+  additional saving that reaches 85 % (at most 30 % of the net salary), the two best ways to invest differently (saving rates, accounts or crypto and
+  single shares into a broad fund, or half of the funds to an account), working two years longer, and living on less. The fund brings what the largest
+  one in the plan is expected to, at most 7 %. The emergency fund stays, pillar 3a stays pillar 3a. Only what helps by 2 points or more is shown.
 - **Scenarios** (`core/src/scenarios.rs`): the return you enter is the base case. The overview compares it with, and «Risiko» with the single events:
   - «Nur sparen» (only saving): nothing is invested; everything free is in an account with the interest of the emergency fund, pillar 3a stays and earns
     the same, liquidity stays as it is.

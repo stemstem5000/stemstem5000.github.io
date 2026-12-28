@@ -20,6 +20,15 @@ pub struct News {
 pub fn news() -> Vec<News> {
     let mut news = vec![
         News {
+            date: "2026-12-28",
+            app: "Finanzen",
+            title: tr("Was deinen Plan sicherer macht", "What makes your plan safer"),
+            text: tr(
+                "Wenn du noch arbeitest, zeigt «Risiko» jetzt, was du tun kannst, damit dein Geld öfter reicht: mehr sparen, anders anlegen, länger arbeiten oder im Alter weniger brauchen. Bei jedem Punkt steht, wie viel er bringt.",
+                "If you still work, “Risk” now shows what you can do so that your money lasts more often: save more, invest differently, work longer or need less in retirement. For each you see how much it helps.",
+            ),
+        },
+        News {
             date: "2026-12-27",
             app: "Finanzen",
             title: tr("Neuer Reiter «Risiko»", "New tab “Risk”"),

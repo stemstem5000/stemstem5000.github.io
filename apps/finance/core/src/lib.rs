@@ -7,6 +7,7 @@ pub mod chart;
 pub mod checks;
 pub mod drawdown;
 pub mod emergency_fund;
+pub mod levers;
 pub mod likelihood;
 pub mod math;
 pub mod merge;
@@ -29,6 +30,7 @@ pub use emergency_fund::{
     EMERGENCY_FUND_ID, EMERGENCY_FUND_NAME, emergency_fund_id, emergency_fund_return, is_blank, shown_name,
     with_emergency_fund,
 };
+pub use levers::{Lever, Leverage, Levers, broad_fund_return, levers};
 pub use likelihood::{Likelihood, Range, Safety, likelihood, middle_return};
 pub use pensions::Pensions;
 pub use plan::*;
