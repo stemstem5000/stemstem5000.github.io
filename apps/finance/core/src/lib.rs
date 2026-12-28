@@ -41,8 +41,8 @@ pub use projection::{
 };
 pub use returns::{AssetPerformance, Performance, PerformanceSummary, YearResult, average_rate, compute_performance};
 pub use scenarios::{
-    Course, Outcome, Scenario, Shift, ShiftOutcome, Shock, case_assets, case_summary, chance_of_event, run_event,
-    run_scenario, run_shift, run_shock, scenario_course, shift_periods, shock_years,
+    Course, Move, Outcome, Scenario, Shift, ShiftOutcome, Shock, can_shift, case_assets, case_summary, chance_of_event,
+    chance_of_shift, run_event, run_scenario, run_shift, run_shock, scenario_course, shift_periods, shock_years,
 };
 pub use summary::{PlanSummary, summarize_plan};
 pub use validation::{ValidationIssue, ValidationResult, describe_path, validate_plan, validate_plan_value};

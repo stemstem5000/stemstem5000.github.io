@@ -164,6 +164,8 @@ struct Step {
     paid_in: f64,
     /// Topped up to this factor of the previous balance, if it brought less.
     at_least: f64,
+    /// A part does something else, at the same luck.
+    moved: Option<Moved>,
 }
 
 /// The plan as a table of years, ready to be run many times.
@@ -189,8 +191,19 @@ pub fn likelihood(plan: &FinancialPlan, as_of: CalendarDate) -> Option<Likelihoo
 /// [`likelihood`] with some years that are not as expected, like a crash. A year in which an
 /// asset loses is taken as it is; the years after it fluctuate again.
 pub(crate) fn likelihood_with(plan: &FinancialPlan, as_of: CalendarDate, unexpected: GrowthOf) -> Option<Likelihood> {
-    Some(Simulation::of(plan, as_of, unexpected)?.likelihood())
+    Some(Simulation::of(plan, as_of, unexpected, &|_, _| None)?.likelihood())
 }
+
+/// The part of an asset that is invested differently during a year.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Moved {
+    pub share: f64,
+    pub expected_return: f64,
+    pub volatility: f64,
+}
+
+/// Which part of an asset is moved in a year, if any. The current year stays as it is.
+pub(crate) type MovedOf<'a> = &'a dyn Fn(&Asset, i32) -> Option<Moved>;
 
 /// All runs of a plan, before anything is counted.
 pub(crate) struct Simulation {
@@ -211,7 +224,7 @@ pub(crate) struct Simulation {
 }
 
 impl Simulation {
-    pub(crate) fn of(plan: &FinancialPlan, as_of: CalendarDate, unexpected: GrowthOf) -> Option<Self> {
+    pub(crate) fn of(plan: &FinancialPlan, as_of: CalendarDate, unexpected: GrowthOf, moved: MovedOf) -> Option<Self> {
         let a = &plan.assumptions;
         let now = a.current_year();
         let retired = a.is_retired();
@@ -232,7 +245,13 @@ impl Simulation {
             let growth = special.unwrap_or(1.0 + x.expected_return);
             // The loss is what happens that year, nothing on top of it.
             let volatility = if special.is_some_and(|g| g < 1.0) { 0.0 } else { x.risk().volatility() };
-            Step { growth: growth * cost_of_speculation(volatility), volatility, paid_in: 0.0, at_least: 0.0 }
+            Step {
+                growth: growth * cost_of_speculation(volatility),
+                volatility,
+                paid_in: 0.0,
+                at_least: 0.0,
+                moved: moved(x, year),
+            }
         };
         let working = (now..if retired { now } else { start })
             .map(|year| {
@@ -244,7 +263,7 @@ impl Simulation {
                             let growth = unexpected(x, year).unwrap_or(1.0);
                             let months = f64::from(remaining_contributions(x, as_of, now));
                             let paid_in = months * x.monthly_contribution;
-                            return Step { growth, volatility: 0.0, paid_in, at_least: 0.0 };
+                            return Step { growth, volatility: 0.0, paid_in, at_least: 0.0, moved: None };
                         }
                         Step {
                             paid_in: annual_contribution(x) * contribution_indexation(plan, year),
@@ -259,7 +278,7 @@ impl Simulation {
         let retired_steps = years
             .clone()
             .map(|year| {
-                let still = |_: &Asset| Step { growth: 1.0, volatility: 0.0, paid_in: 0.0, at_least: 0.0 };
+                let still = |_: &Asset| Step { growth: 1.0, volatility: 0.0, paid_in: 0.0, at_least: 0.0, moved: None };
                 plan.assets.iter().map(|x| if year == now { still(x) } else { step(x, year) }).collect()
             })
             .collect();
@@ -348,7 +367,7 @@ impl Simulation {
         highest(self.need, |need| self.lasts_with(need) >= CAREFUL)
     }
 
-    fn likelihood(mut self) -> Likelihood {
+    pub(crate) fn likelihood(mut self) -> Likelihood {
         // In which year of retirement the money runs out, by run.
         let mut short = vec![0_usize; self.course.needs.len()];
         for untouched in &self.untouched {
@@ -459,6 +478,8 @@ impl Course {
 
 impl Step {
     fn factor(&self, noise: f64) -> f64 {
-        if self.volatility == 0.0 { self.growth } else { self.growth * (self.volatility * noise).exp() }
+        let own = if self.volatility == 0.0 { self.growth } else { self.growth * (self.volatility * noise).exp() };
+        self.moved
+            .map_or(own, |m| (1.0 - m.share) * own + m.share * (1.0 + m.expected_return) * (m.volatility * noise).exp())
     }
 }

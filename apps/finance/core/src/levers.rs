@@ -5,7 +5,7 @@
 use crate::likelihood::{CAREFUL, Simulation};
 use crate::pensions::average_monthly_salary;
 use crate::plan::{Asset, AssetCategory, CalendarDate, FinancialPlan, Risk};
-use crate::scenarios::{SAFE_RETURN, WORLD_ETF_RETURN};
+use crate::scenarios::{Move, Shift, WORLD_ETF_RETURN, chance_of_shift, shift_periods};
 use crate::wizard::{DEFAULT_RETIREMENT_AGE, retirement_year_of};
 
 /// Years worked longer.
@@ -34,8 +34,11 @@ pub enum Lever {
     AccountsToFund,
     /// Crypto and single stocks go into a broad fund, contributions too.
     SpeculationToFund,
-    /// Half of what is in funds goes to an account, contributions too.
-    HalfToAccount,
+    /// Half of what fluctuates goes into bonds step by step in the last years before retirement
+    /// and stays there.
+    HalfToBonds {
+        years: i32,
+    },
     WorkLonger {
         years: i32,
         until_age: i32,
@@ -79,7 +82,7 @@ pub fn levers(plan: &FinancialPlan, as_of: CalendarDate) -> Option<Levers> {
     if plan.assumptions.is_retired() {
         return None;
     }
-    let simulate = |plan: &FinancialPlan| Simulation::of(plan, as_of, &|_, _| None);
+    let simulate = |plan: &FinancialPlan| Simulation::of(plan, as_of, &|_, _| None, &|_, _| None);
     let usual = simulate(plan)?;
     let today = usual.lasts();
     if today >= CAREFUL {
@@ -90,8 +93,12 @@ pub fn levers(plan: &FinancialPlan, as_of: CalendarDate) -> Option<Levers> {
 
     let mut helpful: Vec<Leverage> = save_more(plan, &usual, simulate).into_iter().filter(helps).collect();
 
-    let mut moves: Vec<Leverage> =
-        moves(plan).into_iter().map(|(lever, plan)| Leverage { lever, lasts: lasts_in(&plan) }).filter(helps).collect();
+    let mut moves: Vec<Leverage> = moves(plan)
+        .into_iter()
+        .map(|(lever, plan)| Leverage { lever, lasts: lasts_in(&plan) })
+        .chain(half_to_bonds(plan, as_of))
+        .filter(helps)
+        .collect();
     moves.sort_by(|a, b| b.lasts.total_cmp(&a.lasts));
     moves.truncate(MOST_MOVES);
     helpful.extend(moves);
@@ -134,26 +141,23 @@ fn save_more(
 fn moves(plan: &FinancialPlan) -> Vec<(Lever, FinancialPlan)> {
     let is_calm = |a: &Asset| a.risk() == Risk::Account;
     let is_speculative = |a: &Asset| a.risk().volatility() > Risk::Stocks.volatility();
-    let is_fund = |a: &Asset| matches!(a.risk(), Risk::Mixed | Risk::Stocks);
     let fund = |category| fund(plan, category);
     [
-        (Lever::ContributionsToFund, moved(plan, |a| a.risk() != Risk::Stocks, 0.0, 1.0, fund)),
-        (Lever::AccountsToFund, moved(plan, is_calm, 1.0, 1.0, fund)),
-        (Lever::SpeculationToFund, moved(plan, is_speculative, 1.0, 1.0, fund)),
-        (Lever::HalfToAccount, moved(plan, is_fund, 0.5, 0.5, account)),
+        (Lever::ContributionsToFund, moved(plan, |a| a.risk() != Risk::Stocks, 0.0, fund)),
+        (Lever::AccountsToFund, moved(plan, is_calm, 1.0, fund)),
+        (Lever::SpeculationToFund, moved(plan, is_speculative, 1.0, fund)),
     ]
     .into_iter()
     .filter_map(|(lever, plan)| Some((lever, plan?)))
     .collect()
 }
 
-/// The plan with a share of the balances and of the contributions of some assets moved. The
+/// The plan with a share of the balances and all contributions of some assets moved. The
 /// emergency fund stays, and the pillar 3a stays pillar 3a. None if there is nothing to move.
 fn moved(
     plan: &FinancialPlan,
     is_from: impl Fn(&Asset) -> bool,
     of_balance: f64,
-    of_contributions: f64,
     to: impl Fn(AssetCategory) -> Asset,
 ) -> Option<FinancialPlan> {
     let mut plan = plan.clone();
@@ -164,7 +168,7 @@ fn moved(
         for asset in plan.assets.iter_mut().filter(|a| a.category == category && is_from(a)) {
             // Chosen first: the estimate is not to change with the asset.
             asset.risk = Some(asset.risk());
-            let (balance, monthly) = (asset.balance * of_balance, asset.monthly_contribution * of_contributions);
+            let (balance, monthly) = (asset.balance * of_balance, asset.monthly_contribution);
             asset.balance -= balance;
             asset.monthly_contribution -= monthly;
             anything |= balance > 0.0 || monthly > 0.0;
@@ -181,7 +185,7 @@ fn moved(
     anything.then_some(plan)
 }
 
-fn empty(category: AssetCategory, expected_return: f64, risk: Risk) -> Asset {
+fn fund(plan: &FinancialPlan, category: AssetCategory) -> Asset {
     Asset {
         id: "more".to_owned(),
         name: String::new(),
@@ -189,18 +193,17 @@ fn empty(category: AssetCategory, expected_return: f64, risk: Risk) -> Asset {
         balance: 0.0,
         monthly_contribution: 0.0,
         contribution_day: None,
-        expected_return,
+        expected_return: broad_fund_return(plan),
         unit_price: None,
-        risk: Some(risk),
+        risk: Some(Risk::Stocks),
     }
 }
 
-fn fund(plan: &FinancialPlan, category: AssetCategory) -> Asset {
-    empty(category, broad_fund_return(plan), Risk::Stocks)
-}
-
-fn account(category: AssetCategory) -> Asset {
-    empty(category, SAFE_RETURN, Risk::Account)
+/// Not from now on: until shortly before retirement the money is to bring a return.
+fn half_to_bonds(plan: &FinancialPlan, as_of: CalendarDate) -> Option<Leverage> {
+    let years = *shift_periods(plan).first()?;
+    let likely = chance_of_shift(plan, Shift { what: Move::ToBonds(0.5), years }, as_of)?;
+    Some(Leverage { lever: Lever::HalfToBonds { years }, lasts: likely.lasts })
 }
 
 fn work_longer(plan: &FinancialPlan) -> Option<(Lever, FinancialPlan)> {

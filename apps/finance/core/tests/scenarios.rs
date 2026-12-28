@@ -328,7 +328,7 @@ fn shifted(plan: &FinancialPlan, share: f64, years: i32) -> (f64, f64) {
         Outcome::Working { surplus_monthly, .. } => surplus_monthly,
         other => panic!("{other:?}"),
     };
-    let outcome = run_shift(plan, Shift { share, years }, JANUARY);
+    let outcome = run_shift(plan, Shift { what: Move::ToBonds(share), years }, JANUARY);
     (surplus(outcome.usual), surplus(outcome.crash))
 }
 
@@ -344,10 +344,10 @@ fn without_moving_anything_the_plan_stays_the_same() {
 fn moving_to_safety_costs_return_and_softens_the_crash() {
     // Half is safe in the end, over two years: a quarter in 2027, a half in 2028.
     let (usual, crash) = shifted(&worker(2029.0), 0.5, 2);
-    let first = 300_000.0 * (0.25 * 1.005 + 0.75 * 1.05);
+    let first = 300_000.0 * (0.25 * 1.01 + 0.75 * 1.05);
     let monthly = |wealth: f64| wealth * 0.04 / 12.0 - 1_000.0;
-    assert_close(usual, monthly(first * (0.5 * 1.005 + 0.5 * 1.05)), 6);
-    assert_close(crash, monthly(first * (0.5 * 1.005 + 0.5 * 0.6)), 6);
+    assert_close(usual, monthly(first * (0.5 * 1.01 + 0.5 * 1.05)), 6);
+    assert_close(crash, monthly(first * (0.5 * 0.95 + 0.5 * 0.6)), 6);
 
     let plan = test_plan();
     let all: Vec<_> = [0.0, 0.25, 0.5, 0.75].map(|share| shifted(&plan, share, 10)).to_vec();

@@ -22,6 +22,15 @@ pub fn news() -> Vec<News> {
         News {
             date: "2026-12-28",
             app: "Finanzen",
+            title: tr("Aktienfonds und Anleihen", "Stock funds and bonds"),
+            text: tr(
+                "Auf der Übersicht siehst du, was es bringt, vor oder in der Pension einen Teil in Anleihen umzuschichten, oder Krypto in einen Fonds: wie oft dein Geld dann reicht.",
+                "On the overview you see what it brings to move a part into bonds before or in retirement, or crypto into a fund: how often your money then lasts.",
+            ),
+        },
+        News {
+            date: "2026-12-28",
+            app: "Finanzen",
             title: tr("Was deinen Plan sicherer macht", "What makes your plan safer"),
             text: tr(
                 "Wenn du noch arbeitest, zeigt «Risiko» jetzt, was du tun kannst, damit dein Geld öfter reicht: mehr sparen, anders anlegen, länger arbeiten oder im Alter weniger brauchen. Bei jedem Punkt steht, wie viel er bringt. Tippst du auf die Einstufung, zum Beispiel «Knapp», siehst du, was sie bedeutet.",

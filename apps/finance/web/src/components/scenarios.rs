@@ -1,11 +1,14 @@
 //! «Szenarien»: the plan as bear, base and bull case and without investing, single events
-//! going wrong, and moving to safety before retirement.
+//! going wrong, and moving into bonds before and in retirement.
 
-use finanzapp_core::scenarios::{HIGHER_INFLATION, RECOVERY_YEARS, SAFE_RETURN, WORLD_ETF_RETURN};
+use finanzapp_core::scenarios::{
+    BOND_CRASH_LOSS, BOND_RETURN, BOND_VOLATILITY, HIGHER_INFLATION, RECOVERY_YEARS, WORLD_ETF_RETURN,
+};
 use finanzapp_core::shown_name;
 use finanzapp_core::{
-    Asset, FinancialPlan, OLDEST_AGE, Outcome, PlanEvaluation, Risk, Scenario, Shift, Shock, Trend, chance_of_event,
-    emergency_fund_return, run_event, run_scenario, run_shift, run_shock, shift_periods, shock_years,
+    Asset, FinancialPlan, Likelihood, Move, OLDEST_AGE, Outcome, PlanEvaluation, Risk, Scenario, Shift, Shock, Trend,
+    broad_fund_return, can_shift, chance_of_event, chance_of_shift, emergency_fund_return, run_event, run_scenario,
+    run_shift, run_shock, shift_periods, shock_years,
 };
 use leptos::html::Div;
 use leptos::prelude::*;
@@ -376,14 +379,12 @@ fn events_by_year(plan: &FinancialPlan, chosen: RwSignal<Option<i32>>, case: RwS
     }
 }
 
-/// The shares to compare that are safe in the last year before retirement.
-fn safe_shares() -> [(f64, &'static str); 4] {
-    [
-        (0.0, tr("Nichts", "Nothing")),
-        (0.25, tr("Ein Viertel", "A quarter")),
-        (0.5, tr("Die Hälfte", "Half")),
-        (0.75, tr("Drei Viertel", "Three quarters")),
-    ]
+fn move_name(what: Move) -> String {
+    match what {
+        Move::ToBonds(0.0) => tr("Nichts", "Nothing").into(),
+        Move::ToBonds(share) => trf!("{} Anleihen", "{} bonds", format_whole_percent(share)),
+        Move::CryptoToFund => tr("Krypto in Fonds", "Crypto into fund").into(),
+    }
 }
 
 fn working_figures(outcome: Outcome) -> (f64, f64) {
@@ -416,41 +417,46 @@ fn shift_cell(outcome: Outcome, unchanged: Outcome, is_first: bool) -> impl Into
     }
 }
 
-/// «Vor der Pensionierung umschichten»: what moving to safety costs if all goes well, and what
-/// it saves in a crash at the end.
+/// What bonds and a fund are assumed to do, for the explanations.
+fn assumed(plan: &FinancialPlan) -> String {
+    trf!(
+        "Anleihen bringen in dieser Rechnung {} pro Jahr, etwa so viel wie zurzeit gute Anleihen in Franken, und schwanken um {}. Ein breiter Fonds bringt {}. ",
+        "In this calculation bonds bring {} per year, about what good bonds in francs yield at the moment, and go up and down by {}. A broad fund brings {}. ",
+        format_percent(BOND_RETURN),
+        format_whole_percent(BOND_VOLATILITY),
+        format_percent(broad_fund_return(plan))
+    )
+}
+
+/// «Umschichten vor der Pensionierung»: what moving to bonds costs if all goes well, what it
+/// saves in a crash at the end, and how often the money lasts.
 fn shift_card(plan: &FinancialPlan, active: RwSignal<usize>) -> Option<AnyView> {
     let periods = shift_periods(plan);
     let last_period = *periods.last()?;
     let options: Vec<String> = periods.iter().map(|years| trf!("{years} Jahre", "{years} years")).collect();
     let switch = (periods.len() > 1)
         .then(|| view! { <Switch label=tr("Über wie viele Jahre", "Over how many years") options active on_choose=move |i| active.set(i) /> });
+    let title = tr("Umschichten vor der Pensionierung", "Moving to safety before retirement");
+    let assumed = assumed(plan);
+    let until_age = plan.assumptions.plan_until_age();
     let plan = plan.clone();
     let content = move || {
         let years = periods.get(active.get()).copied().unwrap_or(last_period);
-        let outcomes = safe_shares().map(|(share, label)| (label, run_shift(&plan, Shift { share, years }, today())));
-        let unchanged = outcomes[0].1;
-        let half = outcomes[2].1;
-        let cost = working_figures(unchanged.usual).1 - working_figures(half.usual).1;
-        let gain = working_figures(half.crash).1 - working_figures(unchanged.crash).1;
-        // Not for assets that bring less than what is safe, or that lose nothing worth mentioning.
-        let conclusion = (cost >= 0.5 && gain >= 0.5).then(|| {
-            view! {
-                <p class="shift__conclusion">
-                    {tr("Die Hälfte umschichten kostet dich ", "Moving half costs you ")} <strong>{format_chf(cost)} {tr(" pro Monat", " per month")}</strong>
-                    {tr(", wenn alles normal läuft. Kommt am Schluss ein Crash, hast du dafür ", " if everything goes as normal. If a crash comes at the end, you then have ")}
-                    <strong>{format_chf(gain)} {tr(" pro Monat", " per month")}</strong> {tr(" mehr.", " more.")}
-                </p>
-            }
-        });
-        let rows = outcomes
+        let outcome = |what| run_shift(&plan, Shift { what, years }, today());
+        let unchanged = outcome(Move::ToBonds(0.0));
+        let rows = Move::options(&plan)
             .into_iter()
             .enumerate()
-            .map(|(i, (label, outcome))| {
+            .map(|(i, what)| {
+                let outcome = outcome(what);
+                let lasts =
+                    chance_of_shift(&plan, Shift { what, years }, today()).map(|l| format_whole_percent(l.lasts));
                 view! {
                     <tr>
-                        <td>{label}</td>
+                        <td>{move_name(what)}</td>
                         {shift_cell(outcome.usual, unchanged.usual, i == 0)}
                         {shift_cell(outcome.crash, unchanged.crash, i == 0)}
+                        <td class="num"><strong>{lasts}</strong></td>
                     </tr>
                 }
             })
@@ -459,16 +465,16 @@ fn shift_card(plan: &FinancialPlan, active: RwSignal<usize>) -> Option<AnyView> 
         view! {
             <p class="muted">
                 {if years == 1 { trf!("Du verschiebst {first} einen Teil", "In {first} you move part of") } else { trf!("Du verschiebst ab {first} jedes Jahr einen Teil", "Every year from {first} you move part of") }}
-                {tr(" deiner schwankenden Anlagen in sichere, zum Beispiel aufs Konto oder in Obligationen. Was bringt das?", " your more volatile investments into safe ones, for example into an account or bonds. What does that bring?")}
+                {tr(" deiner Aktienfonds und anderen schwankenden Anlagen in Anleihen und lässt es danach so. Was bringt das?", " your stock funds and other volatile investments into bonds and leave it that way. What does that bring?")}
             </p>
-            {conclusion}
             <div class="table-scroll">
                 <table class="table shift-table">
                     <thead>
                         <tr>
-                            <th>{tr("Am Schluss sicher", "Safe at the end")}</th>
+                            <th>{tr("Am Schluss", "At the end")}</th>
                             <th class="num">{tr("Ohne Crash", "Without a crash")}</th>
                             <th class="num">{tr("Mit Crash", "With a crash")}</th>
+                            <th class="num">{trf!("Reicht bis {until_age}", "Lasts until {until_age}")}</th>
                         </tr>
                     </thead>
                     <tbody>{rows}</tbody>
@@ -479,16 +485,76 @@ fn shift_card(plan: &FinancialPlan, active: RwSignal<usize>) -> Option<AnyView> 
     Some(view! {
         <section class="card">
             <div class="card__head">
-                <h2>{tr("Umschichten vor der Pensionierung", "Moving to safety before retirement")} <Info about=tr("Umschichten vor der Pensionierung", "Moving to safety before retirement")>
-                    {tr("Prozent: wie viel deines Bedarfs gedeckt ist. Darunter der Unterschied pro Monat zu «Nichts», in heutiger ", "Percentages: how much of what you need is covered. Below, the difference per month to “Nothing”, in today's ")}
-                    {tr("Kaufkraft. Sichere Anlagen bringen in dieser Rechnung ", "purchasing power. In this calculation safe investments bring ")} {format_percent(SAFE_RETURN)}
-                    {tr(" pro Jahr und verlieren im Crash nichts. Der Crash kommt im letzten Jahr vor der Pensionierung. Umgeschichtet ", " per year and lose nothing in a crash. The crash comes in the last year before retirement. The money is moved ")}
-                    {tr("wird in gleichen Schritten. Steuern und Gebühren sind nicht dabei. Auch nach der Pensionierung bleibt Geld ", "in equal steps. Taxes and fees are not included. Even after retirement money stays ")}
-                    {tr("lange angelegt, ein Teil des Verlusts kann sich also noch erholen.", "invested for a long time, so part of the loss can still recover.")}
+                <h2>{title} <Info about=title>
+                    {tr("Ohne und mit Crash: wie viel deines Bedarfs gedeckt ist, darunter der Unterschied pro Monat zu «Nichts», in heutiger ", "Without and with a crash: how much of what you need is covered, below it the difference per month to “Nothing”, in today's ")}
+                    {tr("Kaufkraft. Der Crash kommt im letzten Jahr vor der Pensionierung, Anleihen verlieren dann ", "purchasing power. The crash comes in the last year before retirement, bonds then lose ")} {format_loss(BOND_CRASH_LOSS)}
+                    {tr(". «Reicht bis»: in wie vielen Börsenverläufen das Geld so lange reicht, wie unter «Risiko». ", ". “Lasts until”: in how many courses of the markets the money lasts that long, as under “Risk”. ")}
+                    {assumed} {tr("Steuern und Gebühren sind nicht dabei.", "Taxes and fees are not included.")}
                 </Info></h2>
                 {switch}
             </div>
             {content}
+        </section>
+    }.into_any())
+}
+
+/// In retirement: how to divide the money between stock funds and bonds from now on.
+fn mix_card(plan: &FinancialPlan) -> Option<AnyView> {
+    if !can_shift(plan) {
+        return None;
+    }
+    let chances: Vec<(Move, Likelihood)> = Move::options(plan)
+        .into_iter()
+        .filter_map(|what| Some((what, chance_of_shift(plan, Shift { what, years: 0 }, today())?)))
+        .collect();
+    let (_, unchanged) = chances.first()?;
+    let (until_age, first_age) = (unchanged.until_age, unchanged.by_age.first()?.0);
+    // Bonds help early and cost later, so an age on the way is shown, too.
+    let on_the_way = Some(until_age - 10).filter(|age| *age >= first_age + 5);
+    let assumed = assumed(plan);
+    let title = tr("Aktienfonds und Anleihen", "Stock funds and bonds");
+    let rows = chances
+        .iter()
+        .map(|(what, likely)| {
+            let at = on_the_way.map(|age| {
+                let share = likely.by_age.iter().find(|(a, _)| *a == age).map(|(_, share)| format_whole_percent(*share));
+                view! { <td class="num"><strong>{share}</strong></td> }
+            });
+            let careful = ((likely.careful_monthly - likely.pensions_monthly).max(0.0) / 10.0).floor() * 10.0;
+            view! {
+                <tr>
+                    <td>{if *what == Move::ToBonds(0.0) { tr("Wie heute", "As it is today").into() } else { move_name(*what) }}</td>
+                    {at}
+                    <td class="num"><strong>{format_whole_percent(likely.lasts)}</strong></td>
+                    <td class="num">{format_chf(careful)}</td>
+                </tr>
+            }
+        })
+        .collect_view();
+    Some(view! {
+        <section class="card">
+            <h2>{title} <Info about=title>
+                {tr("Prozent: in wie vielen Börsenverläufen dein Geld so lange reicht, wie unter «Risiko». «Vorsichtig»: so viel könntest du pro Monat ", "Percentages: in how many courses of the markets your money lasts that long, as under “Risk”. “Careful”: this much you could withdraw per month ")}
+                {tr("entnehmen, damit es in 85% der Verläufe reicht. Die Aufteilung bleibt jedes Jahr gleich. ", "so that it lasts in 85% of the courses. The division stays the same every year. ")}
+                {assumed} {tr("Der Notgroschen bleibt. Steuern und Gebühren sind nicht dabei. Das ist keine Anlageempfehlung.", "The emergency fund stays. Taxes and fees are not included. This is not investment advice.")}
+            </Info></h2>
+            <p class="muted">
+                {tr("Was, wenn du ab jetzt einen Teil deiner schwankenden Anlagen in Anleihen hältst? Anleihen schützen vor schlechten ", "What if you keep part of your volatile investments in bonds from now on? Bonds protect from bad ")}
+                {tr("Börsenjahren am Anfang, bringen aber über die Jahre weniger.", "years in the markets at the start, but bring less over the years.")}
+            </p>
+            <div class="table-scroll">
+                <table class="table shift-table">
+                    <thead>
+                        <tr>
+                            <th></th>
+                            {on_the_way.map(|age| view! { <th class="num">{trf!("Reicht bis {age}", "Lasts until {age}")}</th> })}
+                            <th class="num">{trf!("Reicht bis {until_age}", "Lasts until {until_age}")}</th>
+                            <th class="num">{tr("Vorsichtig pro Monat", "Careful per month")}</th>
+                        </tr>
+                    </thead>
+                    <tbody>{rows}</tbody>
+                </table>
+            </div>
         </section>
     }.into_any())
 }
@@ -518,7 +584,7 @@ fn AssumptionsButton(plan: FinancialPlan, shown: RwSignal<bool>) -> impl IntoVie
     }
 }
 
-/// On the overview: the cases, and moving to safety before retirement.
+/// On the overview: the cases, and moving into bonds before or in retirement.
 #[component]
 pub fn ScenariosCard(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluation)>) -> impl IntoView {
     // Outside the content, so the choices stay when the figures change.
@@ -535,7 +601,7 @@ pub fn ScenariosCard(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluat
                     {case_list(plan)}
                     <AssumptionsButton plan=plan.clone() shown=show_assumptions />
                 </section>
-                {shift_card(plan, shift_period)}
+                {if plan.assumptions.is_retired() { mix_card(plan) } else { shift_card(plan, shift_period) }}
             })
         })
     }

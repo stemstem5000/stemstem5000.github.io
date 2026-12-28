@@ -373,8 +373,8 @@ p.pension__next { padding: 10px 14px; }
 .scenario__bar > i { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -2px; background: var(--text-primary); }
 .scenarios__note { margin: 4px 0 0; font-size: 0.8rem; }
 .card__head .tabs--case { flex: none; }
-.shift__conclusion { margin: 0 0 12px; }
-.shift-table :is(th, td):first-child { white-space: normal; }
+.shift-table th, .shift-table td:first-child, .shift-table .cell-detail { white-space: normal; }
+.shift-table th { vertical-align: bottom; }
 .shift--enough { color: var(--good); }
 .shift--short { color: var(--critical); }
 .card--gain { border: 2px solid var(--good); }

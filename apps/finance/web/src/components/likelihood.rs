@@ -3,6 +3,7 @@
 
 use finanzapp_core::chart::monotone_path;
 use finanzapp_core::likelihood::{CAREFUL, TIGHT};
+use finanzapp_core::scenarios::BOND_RETURN;
 use finanzapp_core::{
     Asset, FinancialPlan, Lever, Leverage, Levers, Likelihood, PlanEvaluation, Range, Risk, Safety, broad_fund_return,
     levers, likelihood, middle_return, shown_name,
@@ -185,7 +186,10 @@ fn lever_text(lever: Lever) -> String {
             tr("Krypto und einzelne Aktien in einen breiten Fonds", "Move crypto and single stocks to a broad fund")
                 .into()
         }
-        Lever::HalfToAccount => tr("Die Hälfte der Fonds auf ein Konto", "Move half of the funds to an account").into(),
+        Lever::HalfToBonds { years } => trf!(
+            "In den letzten {years} Jahren vor der Pensionierung die Hälfte in Anleihen",
+            "Move half into bonds in the last {years} years before retirement"
+        ),
         Lever::WorkLonger { years, until_age } => {
             trf!("{years} Jahre länger arbeiten, bis {until_age}", "Work {years} years longer, until {until_age}")
         }
@@ -219,6 +223,7 @@ fn levers_list(plan: &FinancialPlan) -> Option<impl IntoView + use<>> {
     // Not safe yet, so it must not look like the 85% it is rounded to.
     let lasts_today = format_whole_percent(lasts_today.min(0.84));
     let fund_return = format_percent(broad_fund_return(plan));
+    let bond_return = format_percent(BOND_RETURN);
     Some(
         view! {
             <h3>
@@ -227,7 +232,7 @@ fn levers_list(plan: &FinancialPlan) -> Option<impl IntoView + use<>> {
                     {tr("Jede Zeile rechnet deinen Plan mit nur dieser einen Änderung neu durch. Gezeigt wird, was spürbar hilft. ", "Each line runs through your plan again with only this one change. Shown is what helps noticeably. ")}
                     {tr("Der Sparbetrag ist der kleinste, mit dem es in 85% der Verläufe reicht, höchstens aber 30% vom Lohn. Er ist meist höher als auf der ", "The amount to save is the smallest one with which it lasts in 85% of the courses, but at most 30% of your salary. It is mostly higher than on the ")}
                     {tr("Übersicht, weil er auch schlechte Börsenjahre auffängt. ", "overview, as it also makes up for bad years in the markets. ")}
-                    {trf!("Ein breiter Fonds bringt hier {fund_return} pro Jahr und schwankt wie Aktien, ein Konto bringt 0.5%. ", "A broad fund brings {fund_return} per year here and goes up and down like stocks, an account brings 0.5%. ")}
+                    {trf!("Ein breiter Fonds bringt hier {fund_return} pro Jahr und schwankt wie Aktien, Anleihen bringen {bond_return}. ", "A broad fund brings {fund_return} per year here and goes up and down like stocks, bonds bring {bond_return}. ")}
                     {tr("Der Notgroschen bleibt, wo er ist, und die Säule 3a bleibt Säule 3a. ", "The emergency fund stays where it is, and the Säule 3a stays Säule 3a. ")}
                     {tr("Das sind Wirkungen in der Modellrechnung, keine Anlageempfehlung.", "These are effects in the model calculation, not investment advice.")}
                 </Info>

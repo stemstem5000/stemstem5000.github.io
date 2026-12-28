@@ -63,7 +63,7 @@ fn money_in_an_account_for_decades_helps_more_in_a_fund() {
     let all = share(&levers, |l| l == Lever::AccountsToFund).unwrap();
     let contributions = share(&levers, |l| l == Lever::ContributionsToFund).unwrap();
     assert!(all > contributions && contributions > levers.today, "{levers:?}");
-    assert_eq!(share(&levers, |l| l == Lever::HalfToAccount), None);
+    assert_eq!(share(&levers, |l| matches!(l, Lever::HalfToBonds { .. })), None);
 
     // As if it were entered that way; without a fund in the plan it is a world ETF.
     let fund = asset("etf", "ETF", AssetCategory::Free, 100_000.0, 800.0, 0.07);
@@ -79,16 +79,16 @@ fn much_crypto_is_better_in_a_fund() {
 }
 
 #[test]
-fn shortly_before_retirement_less_in_funds_can_help() {
+fn bonds_in_the_last_years_before_retirement_can_help() {
     let mut plan = working(vec![etf(420_000.0, 0.0)]);
-    plan.assumptions.birth_year = Some(1962.0);
-    plan.assumptions.retirement_year = 2027.0;
+    plan.assumptions.birth_year = Some(1967.0);
+    plan.assumptions.retirement_year = 2032.0;
     plan.assumptions.plan_until_age = Some(80.0);
     plan.assets[0].expected_return = 0.02;
     plan.assets[0].risk = Some(Risk::Stocks);
     let helps = (0..12).any(|i| {
         plan.assets[0].balance = 300_000.0 + 25_000.0 * f64::from(i);
-        share(&found(&plan), |l| l == Lever::HalfToAccount).is_some()
+        share(&found(&plan), |l| matches!(l, Lever::HalfToBonds { .. })).is_some()
     });
     assert!(helps);
 }

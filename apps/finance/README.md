@@ -70,7 +70,7 @@ Online needs an access link from the admin; it is valid for all apps. Encryption
   average, so most courses do worse. Without a year of birth, retirement at 65 is assumed. The PK pension stays the same in francs.
 - **What makes it safer** (`core/src/levers.rs`, only while working and below 85 %): the same courses with one thing changed at a time: the smallest
   additional saving that reaches 85 % (at most 30 % of the net salary), the two best ways to invest differently (saving rates, accounts or crypto and
-  single shares into a broad fund, or half of the funds to an account), working two years longer, and living on less. The fund brings what the largest
+  single shares into a broad fund, or half into bonds in the last five years), working two years longer, and living on less. The fund brings what the largest
   one in the plan is expected to, at most 7 %. The emergency fund stays, pillar 3a stays pillar 3a. Only what helps by 2 points or more is shown.
 - **Scenarios** (`core/src/scenarios.rs`): the return you enter is the base case. The overview compares it with, and «Risiko» with the single events:
   - «Nur sparen» (only saving): nothing is invested; everything free is in an account with the interest of the emergency fund, pillar 3a stays and earns
@@ -86,9 +86,11 @@ Online needs an access link from the admin; it is valid for all apps. Encryption
     at 7 % (`WORLD_ETF_RETURN`; bear 5 %, bull 9 %).
   - «Womit gerechnet wird» shows returns and losses per investment in a window. Without a choice the app recognises crypto by name (Bitcoin, BTC, ETH …) and
     estimates the rest from category and return; single shares you choose yourself.
-- **Shifting to safety before retirement** (`run_shift` in `core/src/scenarios.rs`, only while working): what it costs and brings to move a quarter, half or
-  three quarters of the volatile investments into safe ones step by step in the last 5 or 10 years: covered need in a normal course and with a crash in the
-  last year. Safe investments earn 0.5 % (`SAFE_RETURN`, an assumption). Without taxes and fees.
+- **Shifting into bonds** (`run_shift` and `chance_of_shift` in `core/src/scenarios.rs`): a quarter, half or three quarters of the volatile investments
+  goes into bonds, or all crypto into a broad fund. While working, step by step in the last 5 or 10 years: covered need in a normal course and with a
+  crash in the last year, and in how many courses of the markets the money lasts. In retirement from now on: how often it lasts until the planned age and
+  ten years before, and the careful withdrawal. Bonds bring 1 % (`BOND_RETURN`, about the yield of good bonds in francs in autumn 2026), go up and down by
+  4 % and lose 5 % in the crash. Without taxes and fees.
 - **Without a connection**: a service worker (`assets/sw.js`) keeps the app on the device. Online plans the device has opened before open from an encrypted
   copy; changes are sent once the connection is back. To try it in a debug build: `localStorage.setItem('finanzapp:dev-offline', '1')` makes the storage
   answer like an unreachable GitHub; the service worker runs at `127.0.0.1`, not at `localhost`.
