@@ -1305,15 +1305,14 @@ async fn take_token<C: Crypto>(crypto: &C, account: &mut Account<C::Key>, login:
 }
 
 /// Checks the recovery key before the browser makes a passkey: gives the
-/// account's id and the ids of its passkeys, which that takes.
+/// account's id, which that takes.
 pub async fn check_recovery_key(
     store: &impl DataStore,
     crypto: &impl Crypto,
     username: &str,
     recovery_key: &str,
-) -> Result<(String, Vec<String>), Error> {
-    let keyring = open_with_recovery(store, crypto, username, recovery_key).await?.account.keyring;
-    Ok((keyring.account_id, keyring.passkeys.into_iter().map(|p| p.credential).collect()))
+) -> Result<String, Error> {
+    Ok(open_with_recovery(store, crypto, username, recovery_key).await?.account.keyring.account_id)
 }
 
 /// Opens the account with the recovery key and gives it a new passkey, after

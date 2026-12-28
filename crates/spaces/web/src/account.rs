@@ -277,25 +277,22 @@ pub struct Recovery {
     username: String,
     recovery_key: String,
     account_id: String,
-    existing: Vec<String>,
 }
 
 /// Before [`recover_by_passkey`], which has to follow a tap of its own.
 pub async fn check_recovery(username: &str, recovery_key: &str) -> Result<Recovery, Error> {
-    let (account_id, existing) = check_recovery_key(&*store()?, &WebCrypto, username, recovery_key).await?;
-    Ok(Recovery {
-        username: normalize_username(username)?,
-        recovery_key: recovery_key.to_owned(),
-        account_id,
-        existing,
-    })
+    let account_id = check_recovery_key(&*store()?, &WebCrypto, username, recovery_key).await?;
+    Ok(Recovery { username: normalize_username(username)?, recovery_key: recovery_key.to_owned(), account_id })
 }
 
 /// Signs this device in with the recovery key and a new passkey. The username.
+/// One of the account's passkeys may still be in the password manager without
+/// opening the account anymore (its secret changed), so none is excluded: the
+/// new one takes its place there.
 pub async fn recover_by_passkey(recovery: &Recovery) -> Result<String, Error> {
     let (store, login) = (store()?, own_login()?);
-    let Recovery { username, recovery_key, account_id, existing } = recovery;
-    let created = passkey::create(account_id, username, existing).await?;
+    let Recovery { username, recovery_key, account_id } = recovery;
+    let created = passkey::create(account_id, username, &[]).await?;
     let result = async {
         let new = new_passkey(&created, passkey::device_name()).await?;
         recover_with_passkey(&*store, &WebCrypto, username, recovery_key, &new, login).await

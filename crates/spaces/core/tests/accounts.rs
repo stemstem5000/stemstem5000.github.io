@@ -608,8 +608,8 @@ fn an_account_goes_on_without_its_password() {
     assert!(block_on(recover_account(&store, &crypto, "anna.b", &code, PASSWORD, "github_pat_anna", 1000)).is_err());
     // All passkeys lost: the recovery key brings a new one, also with a new token.
     assert!(block_on(check_recovery_key(&store, &crypto, "anna.b", "FALSCH")).is_err());
-    let (id, existing) = block_on(check_recovery_key(&store, &crypto, "anna.b", &code)).unwrap();
-    assert_eq!((id, existing), (account.keyring.account_id.clone(), vec!["cred-2".to_owned()]));
+    let id = block_on(check_recovery_key(&store, &crypto, "anna.b", &code)).unwrap();
+    assert_eq!(id, account.keyring.account_id);
     let tablet = passkey(&crypto, 3);
     let back = block_on(recover_with_passkey(&store, &crypto, "anna.b", &code, &tablet, "github_pat_neu")).unwrap();
     assert!(!back.has_password() && back.key == account.key && back.keyring.get("budget", ID).is_some());
