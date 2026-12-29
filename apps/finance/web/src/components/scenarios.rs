@@ -793,6 +793,23 @@ fn signs_explained(retired: bool) -> String {
     format!("{signs}{steady}")
 }
 
+/// The loss in a crash next to the usual ups and downs: for crypto the two are close enough to
+/// look like a mistake.
+fn crash_explained(assets: &[Asset]) -> Option<String> {
+    let usual: Vec<String> = Risk::ALL
+        .into_iter()
+        .filter(|risk| risk.volatility() > 0.0 && assets.iter().any(|a| a.risk() == *risk))
+        .map(|risk| format!("{} {}", risk.label(), format_whole_percent(risk.volatility())))
+        .collect();
+    (!usual.is_empty()).then(|| {
+        trf!(
+            "«Crash» ist der Verlust in einem einzigen, sehr schlechten Jahr. Die übliche Schwankung pro Jahr ist etwas anderes, mit ihr rechnen die Börsenverläufe unter «Risiko»: {}.",
+            "“Crash” is the loss in one single, very bad year. The usual ups and downs per year are something else; the courses of the markets under “Risk” use them: {}.",
+            usual.join(", ")
+        )
+    })
+}
+
 /// The returns and losses behind the scenarios: for looking up, so not on the page itself.
 #[component]
 fn AssumptionsDialog(
@@ -806,6 +823,7 @@ fn AssumptionsDialog(
             <div class="close-year stack">
                 <h2>{tr("Womit gerechnet wird", "How it is calculated")}</h2>
                 {assets.with_value(|assets| assumptions_table(assets))}
+                {assets.with_value(|assets| crash_explained(assets)).map(|text| view! { <p class="muted">{text}</p> })}
                 <p class="muted">
                     {tr("Bei «Nur sparen» liegt alles, was du frei angelegt hast, auf einem Konto mit dem Zins deines Notgroschens. ", "With “Saving only”, everything you have invested freely is in an account with the interest of your emergency fund. ")}
                     {tr("Die Säule 3a bleibt, bringt aber nur denselben Zins. ", "The pillar 3a stays, but only brings the same interest. ")}
