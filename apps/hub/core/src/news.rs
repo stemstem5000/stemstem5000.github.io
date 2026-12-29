@@ -24,8 +24,8 @@ pub fn news() -> Vec<News> {
             app: "Finanzen",
             title: tr("Alle Börsenverläufe als Kurve", "All courses of the markets as a curve"),
             text: tr(
-                "«Risiko» zeigt jetzt als Glockenkurve, von wie viel du in jedem durchgespielten Verlauf leben könntest und wo dein Plan liegt. Darunter steht, wie viel von deinem Bedarf fast sicher ist. Du kannst auf das Vermögen bei der Pensionierung wechseln und 2000, 5000 oder 10’000 Verläufe rechnen lassen. Eine zweite Karte zeigt pro Anlage neben dem Base Case einen schlechten und einen guten Verlauf. Deine erwartete Rendite gilt jetzt auch bei Krypto und einzelnen Aktien als Mitte; vorher rechnete die App dort strenger.",
-                "“Risk” now shows as a bell curve how much you could live on in every course run through, and where your plan is. Below it says how much of what you need is nearly certain. You can switch to the wealth at retirement and choose 2000, 5000 or 10’000 courses. A second card shows for each investment a bad and a good course next to the base case. Your expected return is now the middle for crypto and single stocks, too; before, the app was stricter there.",
+                "«Risiko» zeigt jetzt als Glockenkurve, von wie viel du in jedem durchgespielten Verlauf leben könntest und wo dein Plan liegt. Darunter steht, wie viel von deinem Bedarf fast sicher ist. Du kannst auf das Vermögen bei der Pensionierung wechseln. Eine zweite Karte zeigt pro Anlage neben dem Base Case einen schlechten und einen guten Verlauf. Deine erwartete Rendite gilt jetzt auch bei Krypto und einzelnen Aktien als Mitte; vorher rechnete die App dort strenger.",
+                "“Risk” now shows as a bell curve how much you could live on in every course run through, and where your plan is. Below it says how much of what you need is nearly certain. You can switch to the wealth at retirement. A second card shows for each investment a bad and a good course next to the base case. Your expected return is now the middle for crypto and single stocks, too; before, the app was stricter there.",
             ),
         },
         News {

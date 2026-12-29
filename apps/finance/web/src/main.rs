@@ -25,7 +25,6 @@ use spaces_web::mode::is_online;
 use spaces_web::state::{Spaces, active_space, take_link_from_url};
 
 use browser::{load_setting, store_setting, today};
-use components::bell::RUNS_SETTING;
 use components::shared_workspace::SharedWorkspace;
 use components::start_screen::StartScreen;
 use components::wizard::NewClientWizard;
@@ -147,8 +146,5 @@ fn main() {
     console_error_panic_hook::set_once();
     spaces_web::configure(&finanzapp_core::SPACE_APP);
     browser::install_unload_warning();
-    if let Some(runs) = load_setting(RUNS_SETTING).and_then(|runs| runs.parse().ok()) {
-        finanzapp_core::set_runs(runs);
-    }
     leptos::mount::mount_to_body(|| view! { <AppShell><App /></AppShell><LoginGate only_online=true /> });
 }

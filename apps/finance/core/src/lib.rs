@@ -36,9 +36,7 @@ pub use emergency_fund::{
 };
 pub use fund_comparison::{COMPARED, FundComparison, FundOutcome, FundStrategy, compare_with_fund};
 pub use levers::{Lever, Leverage, Levers, broad_fund_return, levers};
-pub use likelihood::{
-    Likelihood, RUN_CHOICES, Range, Runs, Safety, all_runs, likelihood, runs, set_runs, share_at_least,
-};
+pub use likelihood::{Likelihood, RUNS, Range, Runs, Safety, all_runs, likelihood, share_at_least};
 pub use pensions::Pensions;
 pub use plan::*;
 pub use plan_edits::*;

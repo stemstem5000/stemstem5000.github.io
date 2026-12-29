@@ -15,7 +15,6 @@
 //!   the need as in [`crate::drawdown`]. The PK pension stays the same in francs there, too.
 //! - The pillar 3a is taxed when it is drawn, and cash stays untouched as a reserve.
 
-use std::cell::Cell;
 use std::sync::LazyLock;
 
 use crate::capital_tax::{PayoutTax, payout_tax_today};
@@ -29,26 +28,11 @@ use crate::projection::{
 };
 use crate::wizard::DEFAULT_RETIREMENT_AGE;
 
-/// How many runs of the plan there can be; the first is the usual one. They come in pairs that
-/// mirror each other, which keeps the middle steady. More runs begin with the same ones.
-pub const RUN_CHOICES: [usize; 3] = [2_000, 5_000, 10_000];
-const MOST_RUNS: usize = RUN_CHOICES[RUN_CHOICES.len() - 1];
-
-thread_local! {
-    /// Like the language a setting of the device, so that every figure is based on the same runs.
-    static RUNS: Cell<usize> = const { Cell::new(RUN_CHOICES[0]) };
-}
-
-pub fn runs() -> usize {
-    RUNS.get()
-}
-
-/// Changes nothing for a number that is not one of [`RUN_CHOICES`].
-pub fn set_runs(runs: usize) {
-    if RUN_CHOICES.contains(&runs) {
-        RUNS.set(runs);
-    }
-}
+/// How many times the plan is run through. The runs come in pairs that mirror each other,
+/// which keeps the middle steady.
+pub const RUNS: usize = 10_000;
+/// The first runs are enough to find the middle of an asset, and much faster.
+const RUNS_FOR_MIDDLE: usize = 2_000;
 /// The share of the runs in which the money has to last for an amount to count as careful.
 pub const CAREFUL: f64 = 0.85;
 /// Below this share it is not just tight any more but uncertain.
@@ -161,22 +145,11 @@ struct Numbers {
     crypto_alone: Vec<f64>,
 }
 
-impl Numbers {
-    fn of(runs: usize) -> Self {
-        Self { markets: random_numbers(2_026, runs), crypto_alone: random_numbers(2_009, runs) }
-    }
-}
-
-static NUMBERS: LazyLock<Numbers> = LazyLock::new(|| Numbers::of(RUN_CHOICES[0]));
-/// Begins with the same ones; only calculated for those who want more runs.
-static MORE_NUMBERS: LazyLock<Numbers> = LazyLock::new(|| Numbers::of(MOST_RUNS));
-
-fn numbers(runs: usize) -> &'static Numbers {
-    if runs <= RUN_CHOICES[0] { &NUMBERS } else { &MORE_NUMBERS }
-}
+static NUMBERS: LazyLock<Numbers> =
+    LazyLock::new(|| Numbers { markets: random_numbers(2_026), crypto_alone: random_numbers(2_009) });
 
 /// Random numbers around 0, normally distributed.
-fn random_numbers(start: u64, runs: usize) -> Vec<f64> {
+fn random_numbers(start: u64) -> Vec<f64> {
     // SplitMix64 with a fixed start: small, and the same on every device.
     let mut state = start;
     let mut uniform = move || {
@@ -187,7 +160,7 @@ fn random_numbers(start: u64, runs: usize) -> Vec<f64> {
         // Never 0, which has no logarithm.
         (((z ^ (z >> 31)) >> 11) as f64 + 0.5) / (1_u64 << 53) as f64
     };
-    (0..runs / 2 * MAX_YEARS)
+    (0..RUNS / 2 * MAX_YEARS)
         .map(|_| (-2.0 * uniform().ln()).sqrt() * (std::f64::consts::TAU * uniform()).cos())
         .collect()
 }
@@ -270,18 +243,16 @@ fn share_of_growth(balance: f64, paid_in: &[f64], growth: f64, volatility: f64, 
     let start = balance + paid_in[0];
     let later = &paid_in[1..];
     let base = later.iter().fold(start, |balance, paid_in| balance * growth + paid_in);
-    // The usual runs are enough for the middle, and they are the first ones of every choice.
-    let runs = RUN_CHOICES[0];
-    let ups_and_downs: Vec<f64> = (0..runs)
+    let ups_and_downs: Vec<f64> = (0..RUNS_FOR_MIDDLE)
         .flat_map(|run| (1..=later.len()).map(move |year| luck(&NUMBERS, run, year)))
         .map(|luck| growth * (volatility * if is_crypto { luck.crypto } else { luck.markets }).exp())
         .collect();
-    let mut ends = vec![0.0; runs];
+    let mut ends = vec![0.0; RUNS_FOR_MIDDLE];
     let mut middle = |share: f64| {
         for (end, factors) in ends.iter_mut().zip(ups_and_downs.chunks(later.len())) {
             *end = factors.iter().zip(later).fold(start, |balance, (f, paid_in)| balance * f * share + paid_in);
         }
-        *ends.select_nth_unstable_by(runs / 2, f64::total_cmp).1
+        *ends.select_nth_unstable_by(RUNS_FOR_MIDDLE / 2, f64::total_cmp).1
     };
     let (mut low, mut high) = (0.5, 1.0);
     for _ in 0..14 {
@@ -510,10 +481,8 @@ impl Simulation {
             return None;
         }
 
-        let runs = runs();
-        let numbers = numbers(runs);
         let (totals, untouched) =
-            (0..runs).map(|run| course.run(plan, |step, year| step.factor(luck(numbers, run, year)))).unzip();
+            (0..RUNS).map(|run| course.run(plan, |step, year| step.factor(luck(&NUMBERS, run, year)))).unzip();
         Some(Self {
             course,
             untouched,
@@ -722,11 +691,7 @@ mod tests {
     #[test]
     fn crypto_fluctuates_fully_and_follows_the_markets_in_part() {
         let years: Vec<Luck> =
-            (0..MOST_RUNS).flat_map(|run| (0..MAX_YEARS).map(move |year| luck(&MORE_NUMBERS, run, year))).collect();
-        assert!(years[..NUMBERS.markets.len()].iter().zip(0..).all(|(l, i)| {
-            let first = luck(&NUMBERS, i / MAX_YEARS, i % MAX_YEARS);
-            (first.markets, first.crypto) == (l.markets, l.crypto)
-        }));
+            (0..RUNS).flat_map(|run| (0..MAX_YEARS).map(move |year| luck(&NUMBERS, run, year))).collect();
         let average = |of: fn(&Luck) -> f64| sum(years.iter().map(of)) / years.len() as f64;
         assert!((average(|l| l.markets * l.markets) - 1.0).abs() < 0.02);
         assert!((average(|l| l.crypto * l.crypto) - 1.0).abs() < 0.02);

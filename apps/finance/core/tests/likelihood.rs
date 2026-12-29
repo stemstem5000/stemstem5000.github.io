@@ -180,7 +180,7 @@ fn the_single_runs_add_up_to_the_likelihood() {
     fixed.assumptions.withdrawal_stays_same = true;
     for plan in [working(), retired(300_000.0, Risk::Stocks, 1_500.0), fixed] {
         let (likely, runs) = (chance(&plan), all_runs(&plan, JANUARY).unwrap());
-        assert_eq!(runs.monthly.len(), 2_000);
+        assert_eq!(runs.monthly.len(), RUNS);
         assert!(runs.monthly.is_sorted());
         assert_eq!(share_at_least(&runs.monthly, likely.need_monthly), likely.lasts);
         // The careful amount is the one that 85 % of the runs allow, rounded down to ten francs.
@@ -191,19 +191,4 @@ fn the_single_runs_add_up_to_the_likelihood() {
             assert_eq!(share_at_least(&wealth, range.low), 0.9);
         }
     }
-}
-
-#[test]
-fn more_runs_give_nearly_the_same_figures() {
-    let usual = chance(&working());
-    for runs in RUN_CHOICES {
-        set_runs(runs);
-        let likely = chance(&working());
-        assert_eq!(all_runs(&working(), JANUARY).unwrap().monthly.len(), runs);
-        assert!((likely.lasts - usual.lasts).abs() < 0.03, "{runs}: {} {}", likely.lasts, usual.lasts);
-        assert!(compare_with_fund(&working(), Risk::Crypto, JANUARY).is_some());
-    }
-    set_runs(3);
-    assert_eq!(runs(), 10_000);
-    set_runs(RUN_CHOICES[0]);
 }

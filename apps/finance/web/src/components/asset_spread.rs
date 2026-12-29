@@ -10,12 +10,8 @@ use super::info::Info;
 use crate::browser::{format_amount, format_percent, format_whole_percent, today};
 
 #[component]
-pub fn AssetSpreadCard(
-    #[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluation)>,
-    runs: RwSignal<usize>,
-) -> impl IntoView {
+pub fn AssetSpreadCard(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluation)>) -> impl IntoView {
     move || {
-        runs.track();
         let (assets, year) =
             evaluated.with(|(plan, _)| (asset_spreads(plan, today()), plan.assumptions.retirement_year()));
         if assets.is_empty() {

@@ -104,18 +104,15 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
             <ScenariosCard evaluated=plan.evaluated />
         }
         .into_any(),
-        PlanView::Risk => {
-            let runs = RwSignal::new(finanzapp_core::runs());
-            view! {
+        PlanView::Risk => view! {
             <CloseYearDialog plan />
             <ChecksPanel checks issues on_show_issue year_over on_close_year />
-            <LikelihoodCard evaluated=plan.evaluated runs />
-            <AssetSpreadCard evaluated=plan.evaluated runs />
-            <EventsCard evaluated=plan.evaluated runs />
-            <FundCards evaluated=plan.evaluated runs />
+            <LikelihoodCard evaluated=plan.evaluated />
+            <AssetSpreadCard evaluated=plan.evaluated />
+            <EventsCard evaluated=plan.evaluated />
+            <FundCards evaluated=plan.evaluated />
         }
-        .into_any()
-        }
+        .into_any(),
         PlanView::Inputs => view! {
             <CloseYearDialog plan />
             <RetirementNotice plan />

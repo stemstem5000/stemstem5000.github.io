@@ -5,8 +5,8 @@ use finanzapp_core::chart::monotone_path;
 use finanzapp_core::levers::BOND_RETURN;
 use finanzapp_core::likelihood::{CAREFUL, TIGHT};
 use finanzapp_core::{
-    FinancialPlan, Lever, Leverage, Levers, Likelihood, PlanEvaluation, Risk, Safety, broad_fund_return, levers,
-    likelihood, runs,
+    FinancialPlan, Lever, Leverage, Levers, Likelihood, PlanEvaluation, RUNS, Risk, Safety, broad_fund_return, levers,
+    likelihood,
 };
 use leptos::prelude::*;
 use spaces_core::lang::tr;
@@ -20,11 +20,8 @@ use crate::browser::{format_amount, format_chf, format_percent, format_whole_per
 type Evaluated = (FinancialPlan, PlanEvaluation);
 
 /// The likelihood of the plan, calculated anew only when the plan changes.
-fn likelihood_of(evaluated: Signal<Evaluated>, runs: RwSignal<usize>) -> Memo<Option<Likelihood>> {
-    Memo::new(move |_| {
-        runs.track();
-        evaluated.with(|(plan, _)| likelihood(plan, today()))
-    })
+fn likelihood_of(evaluated: Signal<Evaluated>) -> Memo<Option<Likelihood>> {
+    Memo::new(move |_| evaluated.with(|(plan, _)| likelihood(plan, today())))
 }
 
 fn label(safety: Safety) -> &'static str {
@@ -231,7 +228,7 @@ fn levers_list(plan: &FinancialPlan) -> Option<impl IntoView + use<>> {
 
 fn explanation() -> impl IntoView {
     let percent = |risk: Risk| format_whole_percent(risk.volatility());
-    let runs = format_amount(runs() as f64);
+    let runs = format_amount(RUNS as f64);
     view! {
         <Info about=tr("Wie sicher reicht dein Geld?", "How safe is your money?")>
             {trf!("Die App spielt {runs} mögliche Börsenverläufe durch, mit guten und schlechten Jahren in zufälliger Reihenfolge. Das ist ", "The app runs through {runs} possible courses of the markets, with good and bad years in random order. This is ")}
@@ -251,8 +248,8 @@ fn explanation() -> impl IntoView {
 
 /// The first card under «Risiko».
 #[component]
-pub fn LikelihoodCard(#[prop(into)] evaluated: Signal<Evaluated>, runs: RwSignal<usize>) -> impl IntoView {
-    let likely = likelihood_of(evaluated, runs);
+pub fn LikelihoodCard(#[prop(into)] evaluated: Signal<Evaluated>) -> impl IntoView {
+    let likely = likelihood_of(evaluated);
     // Out here, so the choice stays when the figures change.
     let shows_wealth = RwSignal::new(false);
     move || {
@@ -272,7 +269,7 @@ pub fn LikelihoodCard(#[prop(into)] evaluated: Signal<Evaluated>, runs: RwSignal
                     {rating}
                 </div>
                 <p class="likely__sentence">{sentence(&likely)}</p>
-                {evaluated.with(|(plan, _)| view! { <BellCurve plan=plan.clone() likely=likely.clone() runs shows_wealth /> })}
+                {evaluated.with(|(plan, _)| view! { <BellCurve plan=plan.clone() likely=likely.clone() shows_wealth /> })}
                 {likely.age_assumed.then(|| view! {
                     <p class="muted likely__note">{tr("Ohne Geburtsjahr rechnet die App damit, dass du mit 65 aufhörst. Du trägst es unter «Plan» ein.", "Without your year of birth the app assumes that you stop at 65. You enter it under “Plan”.")}</p>
                 })}

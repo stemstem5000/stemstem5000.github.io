@@ -63,7 +63,7 @@ Online needs an access link from the admin; it is valid for all apps. Encryption
   to 5 years. Not calculated: capital from the Pensionskasse, married couples, municipalities, church tax.
 - **Emergency fund** («Notgroschen», `core/src/emergency_fund.rs`): a fixed part of every plan, without renaming or removing. Plans without one get one with
   balance 0 when loaded.
-- **Likelihood** (`core/src/likelihood.rs`): the plan runs through 2000 courses of the markets with good and bad years in random order, always the same
+- **Likelihood** (`core/src/likelihood.rs`): the plan runs through 10,000 courses of the markets with good and bad years in random order, always the same
   ones, so the same plan gives the same figures. It shows in how many the money lasts until the planned age, the amount per month that lasts in 85 % of
   them, and while working the range of the wealth at retirement. Only returns vary, all funds and shares in the same direction; crypto follows them in part (correlation 0.5, the cautious end of
   what was measured since 2020). Assumed ups and downs per year:
@@ -71,11 +71,9 @@ Online needs an access link from the admin; it is valid for all apps. Encryption
   investment, also for crypto and single shares: people take it from forecasts. So the result depends on the forecast being right. Without a year of birth, retirement at 65 is assumed. The PK pension stays the same in francs.
   - All courses are drawn as a bell curve (`density` in `core/src/chart.rs`): what could be lived on per month in each of them, with the need as a line, or
     the wealth at retirement. On the axis every doubling is equally wide; only
-    there it is a bell, and the middle of the courses is in the middle of the picture.
+    there it is a bell. While working it starts at about AHV and PK, which are there in every course, otherwise where the first courses end.
   - Below the curve: how often the money lasts with a little less or more than the need (in retirement than the
     withdrawal), and how much of it there is in 95 % of the courses.
-  - 2000, 5000 or 10,000 courses can be chosen; it applies to every likelihood in the app and is a setting of the device. More courses begin with the same
-    ones.
 - **What makes it safer** (`core/src/levers.rs`, only while working and below 85 %): the same courses with one thing changed at a time: the smallest
   additional saving that reaches 85 % (at most 30 % of the net salary), the two best ways to invest differently (saving rates, accounts or crypto and
   single shares into a broad fund, or half into bonds in the last five years, with 1 % a year), working two years longer, and living on less. The fund brings what the largest

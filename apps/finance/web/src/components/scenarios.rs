@@ -704,12 +704,8 @@ fn AssumptionsButton(plan: FinancialPlan, shown: RwSignal<bool>) -> impl IntoVie
 
 /// Under «Risiko»: crypto and single stocks compared with a world ETF, for those who have some.
 #[component]
-pub fn FundCards(
-    #[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluation)>,
-    runs: RwSignal<usize>,
-) -> impl IntoView {
+pub fn FundCards(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluation)>) -> impl IntoView {
     move || {
-        runs.track();
         evaluated.with(|(plan, evaluation)| {
             is_comparable(evaluation).then(|| COMPARED.map(|kind| fund_card(plan, kind)).into_iter().collect_view())
         })
@@ -741,16 +737,12 @@ pub fn ScenariosCard(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluat
 
 /// Under «Risiko»: single events going wrong.
 #[component]
-pub fn EventsCard(
-    #[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluation)>,
-    runs: RwSignal<usize>,
-) -> impl IntoView {
+pub fn EventsCard(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluation)>) -> impl IntoView {
     // Outside the content, so the choices stay when the figures change.
     let shock_year = RwSignal::new(None::<i32>);
     let case = RwSignal::new(1);
     let show_assumptions = RwSignal::new(false);
     move || {
-        runs.track();
         evaluated.with(|(plan, evaluation)| {
             if !is_comparable(evaluation) {
                 return None;
