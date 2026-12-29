@@ -9,6 +9,7 @@ pub mod checks;
 pub mod drawdown;
 pub mod emergency_fund;
 pub mod fund_comparison;
+pub mod gap_coverage;
 pub mod levers;
 pub mod likelihood;
 pub mod math;
@@ -35,6 +36,7 @@ pub use emergency_fund::{
     with_emergency_fund,
 };
 pub use fund_comparison::{COMPARED, FundComparison, FundOutcome, FundStrategy, compare_with_fund};
+pub use gap_coverage::{GapChance, GapCoverage, MOST_TIMES, gap_coverage};
 pub use levers::{Lever, Leverage, Levers, broad_fund_return, levers};
 pub use likelihood::{Likelihood, RUNS, Range, Runs, Safety, all_runs, likelihood, share_at_least};
 pub use pensions::Pensions;

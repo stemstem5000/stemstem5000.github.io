@@ -22,6 +22,15 @@ pub fn news() -> Vec<News> {
         News {
             date: "2026-12-29",
             app: "Finanzen",
+            title: tr("Wie oft dein Vermögen die Lücke deckt", "How many times your wealth covers the gap"),
+            text: tr(
+                "Die Übersicht zeigt neu, welche Lücke AHV und PK lassen, wie oft dein Vermögen sie deckt und in wie vielen Börsenverläufen das klappt. «150% gedeckt» kann nämlich heissen, dass dein Vermögen doppelt so viel bringt wie nötig.",
+                "The overview now shows the gap that AHV and PK leave, how many times your wealth covers it, and in how many market courses that works out. “150% covered” can mean that your wealth brings twice what is necessary.",
+            ),
+        },
+        News {
+            date: "2026-12-29",
+            app: "Finanzen",
             title: tr("Alle Börsenverläufe als Kurve", "All courses of the markets as a curve"),
             text: tr(
                 "«Risiko» zeigt jetzt als Glockenkurve, von wie viel du in jedem durchgespielten Verlauf leben könntest und wo dein Plan liegt. Darunter steht, wie viel von deinem Bedarf fast sicher ist. Du kannst auf das Vermögen bei der Pensionierung wechseln. Eine zweite Karte zeigt pro Anlage neben dem Base Case einen schlechten und einen guten Verlauf. Deine erwartete Rendite gilt jetzt auch bei Krypto und einzelnen Aktien als Mitte; vorher rechnete die App dort strenger.",

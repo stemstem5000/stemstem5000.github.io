@@ -5,8 +5,8 @@ use finanzapp_core::capital_tax::PayoutTax;
 use finanzapp_core::shown_name;
 use finanzapp_core::summary::AssetSummary;
 use finanzapp_core::{
-    Asset, CheckKind, CheckResult, Performance, PerformanceSummary, PlanSummary, Projection, RowKind, YearGrowth,
-    YearResult,
+    Asset, CheckKind, CheckResult, GapCoverage, Performance, PerformanceSummary, PlanSummary, Projection, RowKind,
+    YearGrowth, YearResult,
 };
 use leptos::prelude::*;
 use spaces_core::lang::tr;
@@ -77,10 +77,62 @@ pub fn payout_tax_line(tax: Option<PayoutTax>, then: Option<(f64, i32)>) -> Opti
     })
 }
 
+/// How many times the own wealth closes the gap that AHV and PK leave, and in how many runs.
+fn gap_line(gap: GapCoverage) -> impl IntoView {
+    let open = format_chf(gap.gap_monthly);
+    let percent = format_whole_percent(gap.times);
+    let is_once = gap.times == 1.0;
+    let covers = if gap.times < 1.0 {
+        trf!("Dein Vermögen deckt davon {percent}.", "Your wealth covers {percent} of it.")
+    } else if gap.is_more {
+        trf!("Dein Vermögen deckt sie mehr als {}-mal.", "Your wealth covers it more than {} times.", gap.times)
+    } else if is_once {
+        tr("Dein Vermögen deckt sie gerade.", "Your wealth just covers it.").to_owned()
+    } else {
+        trf!("Dein Vermögen deckt sie {}-mal.", "Your wealth covers it {} times.", gap.times)
+    };
+    let chance = gap.chance.map(|chance| {
+        let (once, often) = (format_whole_percent(chance.once), format_whole_percent(chance.times));
+        if is_once {
+            trf!(
+                "In {once} der Börsenverläufe deckt es sie ganz.",
+                "In {once} of the market courses it covers all of it."
+            )
+        } else if gap.times < 1.0 {
+            trf!(
+                "In {once} der Börsenverläufe deckt es sie ganz, in {often} mindestens zu {percent}.",
+                "In {once} of the market courses it covers all of it, in {often} at least {percent}."
+            )
+        } else {
+            trf!(
+                "In {once} der Börsenverläufe deckt es sie ganz, in {often} mindestens {}-mal.",
+                "In {once} of the market courses it covers all of it, in {often} at least {} times.",
+                gap.times
+            )
+        }
+    });
+    view! {
+        <p class="pension__gap">
+            {trf!("AHV und PK lassen eine Lücke von {open} pro Monat. ", "AHV and PK leave a gap of {open} per month. ")} <strong>{covers}</strong> " " {chance} " "
+            <Info about=tr("Deckung der Lücke", "How the gap is covered")>
+                {tr("AHV und PK bekommst du ohnehin, dein Vermögen muss nur den Rest deines Bedarfs decken. ", "You get AHV and PK anyway, your wealth only has to cover the rest of what you need. ")}
+                {tr("Darum heisst «150% gedeckt» oft, dass es viel mehr als das Nötige bringt. ", "So “150% covered” often means that it brings much more than necessary. ")}
+                {tr("Wie oft es die Lücke deckt, rechnet die App mit deiner erwarteten Rendite in jedem Jahr und deiner Entnahmerate. ", "How many times it covers the gap is calculated with your expected return every year and your withdrawal rate. ")}
+                {tr("Die Prozentzahlen der Börsenverläufe kommen aus «Risiko»: Dort wechseln gute und schlechte Jahre, und das Geld muss bis zum geplanten Alter reichen.", "The percentages of the market courses come from “Risk”: good and bad years alternate there, and the money has to last until the planned age.")}
+            </Info>
+        </p>
+    }
+}
+
 /// The answer to «reicht es?» first: whether the pension gap is closed, how much of the
 /// need is covered, and what would close a remaining gap.
 #[component]
-pub fn PensionStatus(summary: PlanSummary, retirement_year: i32, target_replacement_rate: f64) -> impl IntoView {
+pub fn PensionStatus(
+    summary: PlanSummary,
+    retirement_year: i32,
+    target_replacement_rate: f64,
+    gap: Option<GapCoverage>,
+) -> impl IntoView {
     let p = summary.pension;
     if p.required_monthly <= 0.0 {
         return view! {
@@ -223,6 +275,7 @@ pub fn PensionStatus(summary: PlanSummary, retirement_year: i32, target_replacem
                     <li><span class="legend__swatch coverage__part--gap"></span>{tr("Lücke ", "Gap ")} <strong>{format_chf(difference)}</strong></li>
                 })}
             </ul>
+            {gap.map(gap_line)}
             {bridge}
             {payout_tax_line(p.payout_tax, Some((p.pillar3a_nominal, retirement_year)))}
             {next}

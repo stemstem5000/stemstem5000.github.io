@@ -2,8 +2,8 @@
 
 use finanzapp_core::storage::{Revision, latest_revision};
 use finanzapp_core::{
-    Course, Scenario, case_assets, case_summary, describe_path, emergency_fund_id, scenario_course, year_to_close,
-    yearly_growth,
+    Course, Scenario, case_assets, case_summary, describe_path, emergency_fund_id, gap_coverage, scenario_course,
+    year_to_close, yearly_growth,
 };
 use leptos::prelude::*;
 use spaces_core::lang::tr;
@@ -97,7 +97,8 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
                     <DrawdownKpis drawdown wealth=summary.with(|s| s.wealth.current) />
                 }.into_any(),
                 None => view! {
-                    <PensionStatus summary=summary.get() retirement_year=retirement_year() target_replacement_rate=target_rate() />
+                    <PensionStatus summary=summary.get() retirement_year=retirement_year() target_replacement_rate=target_rate()
+                        gap=plan.evaluated.with(|(p, e)| gap_coverage(p, &e.summary.pension, today())) />
                     <KpiTiles summary=summary.get() retirement_year=retirement_year() />
                 }.into_any(),
             }}

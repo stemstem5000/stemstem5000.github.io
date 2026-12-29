@@ -94,6 +94,9 @@ Online needs an access link from the admin; it is valid for all apps. Encryption
     estimates the rest from category and return; single shares you choose yourself.
 - **Return and ups and downs** (`core/src/asset_spread.rs`, under «Risiko», while working): what each investment that fluctuates is worth at retirement with
   its balance and saving rate, in the base case and in a bad (1 in 10 ends lower), middle and good course.
+- **Covering the gap** (`core/src/gap_coverage.rs`, on the overview while working): how many times the own wealth closes the gap that AHV and PK leave, since
+  they are paid anyway. At most «more than 5 times», as a small gap makes the figure huge. With it the share of the courses under «Likelihood» in which
+  the money lasts for the whole gap, and for that many times the gap.
 - **Moving into bonds** (`core/src/shift.rs`, on the overview, for everyone with something that fluctuates): a quarter, half or three quarters go into bonds
   (1 % a year, ups and downs 4 %, 5 % loss in a crash). Before retirement in equal steps over the last 5 or 10 years, with the need covered with and
   without a crash in the last year; in retirement from now on, with the careful amount. Both show how often the money lasts.

@@ -342,6 +342,7 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 .pension__coverage-label { font-size: 0.8rem; color: var(--text-secondary); }
 .pension__legend strong { color: var(--text-primary); font-weight: 600; font-variant-numeric: tabular-nums; }
 .pension__share { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.pension__gap { margin: 0; }
 .pension__next { margin: 0; padding: 12px 14px; border-radius: 10px; background: var(--page); font-size: 0.92rem; }
 .pension__next p { margin: 0 0 6px; }
 .pension__next ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
