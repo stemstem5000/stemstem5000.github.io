@@ -375,6 +375,8 @@ p.pension__next { padding: 10px 14px; }
 .card__head .tabs--case { flex: none; }
 .shift-table th, .shift-table td:first-child, .shift-table .cell-detail { white-space: normal; }
 .shift-table th { vertical-align: bottom; }
+.shift--enough { color: var(--good); }
+.shift--short { color: var(--critical); }
 .card--gain { border: 2px solid var(--good); }
 .card--loss { border: 2px solid var(--critical); }
 /* When the loss comes, as wide as the card. */
@@ -523,15 +525,29 @@ p.pension__next { padding: 10px 14px; }
 .info__text:has(.safety-level) { max-height: 65vh; }
 .safety-level__text { flex-basis: 100%; }
 .likely__sentence { margin: 4px 0 12px; font-size: 1.05rem; font-weight: 600; }
-.likely__dots { display: flex; gap: 5px; margin: 0 0 14px; }
-.likely__dots span { flex: 1; height: 10px; border-radius: 5px; background: var(--grid); }
-.likely__dots .likely__dot--lasts { background: var(--safety); }
 .likely__text { margin: 0 0 10px; font-size: 0.9rem; }
 .likely__note { margin: 6px 0 0; font-size: 0.8rem; }
-.likely__strict { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
-.likely__range { position: relative; height: 10px; border-radius: 5px; background: var(--grid); }
-.likely__range > span { position: absolute; top: 0; bottom: 0; border-radius: 5px; background: var(--accent); }
-.likely__range > i { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--text-primary); box-shadow: 0 0 0 1px var(--surface-1); }
+.bell__text { margin-top: 14px; }
+/* All runs as a bell curve */
+.bell { margin: 0 0 18px; }
+.bell .chart { margin-top: 12px; }
+.bell__area { fill: var(--grid); }
+.bell__area--good { fill: var(--good); fill-opacity: 0.28; }
+.bell__area--short { fill: var(--critical); fill-opacity: 0.22; }
+.bell__area--usual { fill: var(--accent); fill-opacity: 0.28; }
+.bell__line { fill: none; stroke: var(--text-secondary); stroke-width: 2; }
+.bell__mark { stroke: var(--text-primary); stroke-width: 2; }
+.bell__label { fill: var(--text-primary); font-size: 12px; font-weight: 600; }
+.bell .legend__swatch--good { background: color-mix(in srgb, var(--good) 45%, var(--surface-1)); }
+.bell .legend__swatch--short { background: color-mix(in srgb, var(--critical) 40%, var(--surface-1)); }
+.bell .legend__swatch--usual { background: color-mix(in srgb, var(--accent) 45%, var(--surface-1)); }
+.bell__certain { margin: 14px 0 0; font-weight: 600; }
+.bell__step { stroke: var(--text-primary); stroke-width: 1; stroke-opacity: 0.4; }
+.bell__steps { list-style: none; display: flex; gap: 4px; margin: 0; padding: 0; font-variant-numeric: tabular-nums; }
+.bell__steps li { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px; border-radius: 10px; font-size: 0.8rem; color: var(--text-secondary); }
+.bell__steps strong { font-size: 0.95rem; color: var(--text-primary); }
+.bell__steps .bell__plan { background: color-mix(in srgb, var(--text-primary) 8%, transparent); }
+.bell__runs { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin-top: 12px; font-size: 0.85rem; color: var(--text-secondary); }
 .likely__amounts { list-style: none; margin: 0; padding: 0; font-variant-numeric: tabular-nums; }
 .likely__amounts li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 8px 0; border-top: 1px solid var(--grid); }
 .likely__levers li { flex-wrap: nowrap; gap: 16px; }

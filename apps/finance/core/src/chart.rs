@@ -26,6 +26,27 @@ pub fn signed_ticks(min: f64, max: f64, count: usize) -> Vec<f64> {
     (-steps(-min)..=up).map(|i| f64::from(i) * step).collect()
 }
 
+/// How closely sorted values lie together at `count` places from `from` to `to`, as a smooth
+/// curve whose area is their share of 1: the bell of many results.
+pub fn density(sorted: &[f64], from: f64, to: f64, count: usize) -> Vec<(f64, f64)> {
+    let n = sorted.len();
+    if n < 2 || to <= from || count < 2 {
+        return Vec::new();
+    }
+    let quantile = |share: f64| sorted[((n - 1) as f64 * share) as usize];
+    // Silverman's rule with the middle half, which a few enormous values do not widen.
+    let spread = (quantile(0.75) - quantile(0.25)) / 1.34;
+    let step = (to - from) / (count - 1) as f64;
+    let width = (1.1 * spread * (n as f64).powf(-0.2)).max(step);
+    let height = |x: f64| {
+        let near = &sorted[sorted.partition_point(|v| *v < x - 4.0 * width)..];
+        let sum: f64 =
+            near.iter().take_while(|v| **v <= x + 4.0 * width).map(|v| (-((x - v) / width).powi(2) / 2.0).exp()).sum();
+        sum / (n as f64 * width * std::f64::consts::TAU.sqrt())
+    };
+    (0..count).map(|i| from + step * i as f64).map(|x| (x, height(x))).collect()
+}
+
 fn sign(x: f64) -> f64 {
     if x < 0.0 { -1.0 } else { 1.0 }
 }
@@ -101,6 +122,22 @@ mod tests {
         assert_eq!(signed_ticks(-30.0, 90.0, 5), vec![-40.0, -20.0, 0.0, 20.0, 40.0, 60.0, 80.0, 100.0]);
         assert_eq!(signed_ticks(-90.0, 0.0, 5).last(), Some(&0.0));
         assert_eq!(signed_ticks(0.0, 0.0, 5), vec![0.0, 1.0]);
+    }
+
+    #[test]
+    fn the_density_is_a_bell_with_an_area_of_one() {
+        // Evenly spread shares of a logistic distribution around 100.
+        let values: Vec<f64> =
+            (1..1000).map(|i| f64::from(i) / 1000.0).map(|p| 100.0 + 5.0 * (p / (1.0 - p)).ln()).collect();
+        let curve = density(&values, 40.0, 160.0, 121);
+        let area: f64 = curve.iter().map(|(_, height)| height).sum();
+        assert!((area - 1.0).abs() < 0.01, "{area}");
+        let top = curve.iter().max_by(|a, b| a.1.total_cmp(&b.1)).unwrap();
+        assert!((top.0 - 100.0).abs() <= 1.0);
+        assert!((curve[40].1 - curve[80].1).abs() < 1e-4);
+        assert!(density(&[5.0], 0.0, 10.0, 11).is_empty());
+        // All the same: a narrow peak instead of nothing.
+        assert!(density(&[5.0; 10], 0.0, 10.0, 11).iter().all(|(_, height)| height.is_finite()));
     }
 
     #[test]

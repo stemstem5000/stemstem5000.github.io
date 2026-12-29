@@ -43,10 +43,11 @@ fn saving_the_amount_shown_makes_the_plan_safe_and_less_does_not() {
     assert_eq!(levers.today, chance(&plan));
     let Lever::SaveMore { monthly } = levers.helpful[0].lever else { panic!("{levers:?}") };
 
-    // Really entered into the plan it is the same as shown.
+    // Really entered into the plan it is as shown, up to a few runs: the middle is kept at the
+    // base case for each asset, and there it is one asset instead of two.
     let with = |more: f64| chance(&working(vec![etf(60_000.0, 500.0 + more)]));
-    assert_eq!(with(monthly), levers.helpful[0].lasts);
-    assert!(with(monthly) >= 0.85 && with(monthly - 50.0) < 0.85, "{monthly}");
+    assert!((with(monthly) - levers.helpful[0].lasts).abs() < 0.003);
+    assert!(with(monthly) >= 0.848 && with(monthly - 50.0) < 0.85, "{monthly}");
 }
 
 #[test]
@@ -71,11 +72,16 @@ fn money_in_an_account_for_decades_helps_more_in_a_fund() {
 }
 
 #[test]
-fn much_crypto_is_better_in_a_fund() {
-    let mut crypto = asset("btc", "Bitcoin", AssetCategory::Free, 80_000.0, 800.0, 0.08);
-    crypto.risk = Some(Risk::Crypto);
-    let levers = found(&working(vec![crypto, etf(1_000.0, 0.0)]));
-    assert!(share(&levers, |l| l == Lever::SpeculationToFund).unwrap() > levers.today + 0.1, "{levers:?}");
+fn crypto_goes_into_a_fund_only_if_less_is_expected_of_it() {
+    let with = |expected| {
+        let mut crypto = asset("btc", "Bitcoin", AssetCategory::Free, 80_000.0, 800.0, expected);
+        crypto.risk = Some(Risk::Crypto);
+        let levers = found(&working(vec![crypto, etf(1_000.0, 0.0)]));
+        share(&levers, |l| l == Lever::SpeculationToFund).map(|lasts| lasts - levers.today)
+    };
+    assert!(with(0.0).unwrap() > 0.1, "{:?}", with(0.0));
+    // Whoever trusts a high forecast is not told that the fund is safer.
+    assert_eq!(with(0.15), None);
 }
 
 #[test]

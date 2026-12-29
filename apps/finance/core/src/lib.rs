@@ -1,13 +1,14 @@
 //! Finanzen (a Finanzplan): calculations, validation and file format, without any user interface.
 //! Everything here is plain Rust and tested with `cargo test`.
 
+pub mod asset_spread;
 pub mod bridge;
 pub mod capital_tax;
 pub mod chart;
 pub mod checks;
-pub mod crypto_strategy;
 pub mod drawdown;
 pub mod emergency_fund;
+pub mod fund_comparison;
 pub mod levers;
 pub mod likelihood;
 pub mod math;
@@ -19,21 +20,25 @@ pub mod projection;
 pub mod returns;
 pub mod scenarios;
 pub mod shared;
+pub mod shift;
 pub mod storage;
 pub mod summary;
 pub mod validation;
 pub mod wizard;
 pub mod yearly_limits;
 
+pub use asset_spread::{AssetSpread, asset_spreads};
 pub use checks::{CheckKind, CheckResult, run_checks, run_drawdown_checks};
-pub use crypto_strategy::{CryptoComparison, CryptoOutcome, CryptoStrategy, compare_crypto};
 pub use drawdown::{Drawdown, DrawdownRow, OLDEST_AGE, Trend, YearFlows, draw_down, need_monthly, withdrawal_monthly};
 pub use emergency_fund::{
     EMERGENCY_FUND_ID, EMERGENCY_FUND_NAME, emergency_fund_id, emergency_fund_return, is_blank, shown_name,
     with_emergency_fund,
 };
+pub use fund_comparison::{COMPARED, FundComparison, FundOutcome, FundStrategy, compare_with_fund};
 pub use levers::{Lever, Leverage, Levers, broad_fund_return, levers};
-pub use likelihood::{Likelihood, Range, Safety, likelihood, middle_return};
+pub use likelihood::{
+    Likelihood, RUN_CHOICES, Range, Runs, Safety, all_runs, likelihood, runs, set_runs, share_at_least,
+};
 pub use pensions::Pensions;
 pub use plan::*;
 pub use plan_edits::*;
@@ -46,6 +51,7 @@ pub use scenarios::{
     Course, Outcome, Scenario, Shock, case_assets, case_summary, chance_of_event, run_event, run_scenario, run_shock,
     scenario_course, shock_years,
 };
+pub use shift::{BOND_SHARES, Shift, ShiftOutcome, can_shift, chance_of_shift, run_shift, shift_periods};
 pub use summary::{PlanSummary, summarize_plan};
 pub use validation::{ValidationIssue, ValidationResult, describe_path, validate_plan, validate_plan_value};
 pub use wizard::*;

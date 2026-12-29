@@ -12,6 +12,7 @@ use spaces_web::components::app_menu::AppMenu;
 use spaces_web::components::start::AccountLink;
 use spaces_web::history::{History, history_buttons, keep_mine};
 
+use super::asset_spread::AssetSpreadCard;
 use super::close_year::CloseYearDialog;
 use super::likelihood::LikelihoodCard;
 use super::overview::{
@@ -22,7 +23,7 @@ use super::plan_form::{HistoryCard, PlanForm};
 use super::retirement::{
     DrawdownBadge, DrawdownKpis, DrawdownStatus, DrawdownTable, RetiredAssetsTable, RetirementNotice,
 };
-use super::scenarios::{EventsCard, ScenariosCard};
+use super::scenarios::{EventsCard, FundCards, ScenariosCard};
 use super::wealth_chart::{BASE, CaseTabs, WealthChart};
 use super::yearly_charts::{GoalCard, GrowthCard, NeedCard};
 use crate::browser::{confirm, focus_field, format_date_time, today};
@@ -103,13 +104,18 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
             <ScenariosCard evaluated=plan.evaluated />
         }
         .into_any(),
-        PlanView::Risk => view! {
+        PlanView::Risk => {
+            let runs = RwSignal::new(finanzapp_core::runs());
+            view! {
             <CloseYearDialog plan />
             <ChecksPanel checks issues on_show_issue year_over on_close_year />
-            <LikelihoodCard evaluated=plan.evaluated />
-            <EventsCard evaluated=plan.evaluated />
+            <LikelihoodCard evaluated=plan.evaluated runs />
+            <AssetSpreadCard evaluated=plan.evaluated runs />
+            <EventsCard evaluated=plan.evaluated runs />
+            <FundCards evaluated=plan.evaluated runs />
         }
-        .into_any(),
+        .into_any()
+        }
         PlanView::Inputs => view! {
             <CloseYearDialog plan />
             <RetirementNotice plan />

@@ -94,28 +94,18 @@ fn the_plan_is_in_the_middle_of_what_may_come() {
 }
 
 #[test]
-fn speculating_does_not_make_a_plan_safer() {
-    let with = |risk| chance(&retired(400_000.0, risk, 1_300.0)).lasts;
-    let shares = [Risk::Mixed, Risk::Stocks, Risk::SingleStocks, Risk::Crypto].map(with);
-    assert!(shares.iter().rev().is_sorted(), "{shares:?}");
-}
-
-#[test]
-fn only_what_is_speculative_does_worse_in_the_middle() {
-    let middle = |risk| middle_return(&retired(100_000.0, risk, 0.0).assets[0]);
-    assert_close(middle(Risk::Mixed), 0.04, 9);
-    assert_close(middle(Risk::Stocks), 0.04, 9);
-    assert!(middle(Risk::SingleStocks) < 0.04 && middle(Risk::Crypto) < middle(Risk::SingleStocks));
-
-    // It is what the middle run really brings: the wealth of the last years of saving.
-    let mut plan = working();
-    plan.assumptions.retirement_year = 2028.0;
-    plan.assumptions.inflation = 0.0;
-    plan.history.clear();
-    plan.assets = vec![asset("btc", "Bitcoin", AssetCategory::Free, 100_000.0, 0.0, 0.1)];
-    plan.assets[0].risk = Some(Risk::Crypto);
-    let after_a_year = chance(&plan).at_retirement.unwrap().middle;
-    assert!((after_a_year / 100_000.0 - 1.0 - middle_return(&plan.assets[0])).abs() < 0.01, "{after_a_year}");
+fn the_expected_return_is_the_middle_whatever_the_risk() {
+    for risk in [Risk::Mixed, Risk::Stocks, Risk::SingleStocks, Risk::Crypto] {
+        let mut plan = working();
+        plan.assumptions.retirement_year = 2028.0;
+        plan.assumptions.inflation = 0.0;
+        plan.history.clear();
+        plan.assets = vec![asset("x", "X", AssetCategory::Free, 100_000.0, 0.0, 0.1)];
+        plan.assets[0].risk = Some(risk);
+        // One year of growth.
+        let middle = chance(&plan).at_retirement.unwrap().middle;
+        assert!((middle / 110_000.0 - 1.0).abs() < 0.01, "{risk:?}: {middle}");
+    }
 }
 
 #[test]
@@ -182,4 +172,38 @@ fn events_make_it_less_likely() {
             assert!(of(Some(event)) < usual, "{event:?}: {} {usual}", of(Some(event)));
         }
     }
+}
+
+#[test]
+fn the_single_runs_add_up_to_the_likelihood() {
+    let mut fixed = retired(300_000.0, Risk::Stocks, 1_500.0);
+    fixed.assumptions.withdrawal_stays_same = true;
+    for plan in [working(), retired(300_000.0, Risk::Stocks, 1_500.0), fixed] {
+        let (likely, runs) = (chance(&plan), all_runs(&plan, JANUARY).unwrap());
+        assert_eq!(runs.monthly.len(), 2_000);
+        assert!(runs.monthly.is_sorted());
+        assert_eq!(share_at_least(&runs.monthly, likely.need_monthly), likely.lasts);
+        // The careful amount is the one that 85 % of the runs allow, rounded down to ten francs.
+        let careful = runs.monthly[runs.monthly.len() * 15 / 100];
+        assert!((-1.0..=11.0).contains(&(careful - likely.careful_monthly)), "{careful} {}", likely.careful_monthly);
+        assert_eq!(runs.at_retirement.is_some(), likely.at_retirement.is_some());
+        if let Some((wealth, range)) = runs.at_retirement.zip(likely.at_retirement) {
+            assert_eq!(share_at_least(&wealth, range.low), 0.9);
+        }
+    }
+}
+
+#[test]
+fn more_runs_give_nearly_the_same_figures() {
+    let usual = chance(&working());
+    for runs in RUN_CHOICES {
+        set_runs(runs);
+        let likely = chance(&working());
+        assert_eq!(all_runs(&working(), JANUARY).unwrap().monthly.len(), runs);
+        assert!((likely.lasts - usual.lasts).abs() < 0.03, "{runs}: {} {}", likely.lasts, usual.lasts);
+        assert!(compare_with_fund(&working(), Risk::Crypto, JANUARY).is_some());
+    }
+    set_runs(3);
+    assert_eq!(runs(), 10_000);
+    set_runs(RUN_CHOICES[0]);
 }

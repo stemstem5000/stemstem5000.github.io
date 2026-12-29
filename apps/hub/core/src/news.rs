@@ -20,6 +20,24 @@ pub struct News {
 pub fn news() -> Vec<News> {
     let mut news = vec![
         News {
+            date: "2026-12-29",
+            app: "Finanzen",
+            title: tr("Alle Börsenverläufe als Kurve", "All courses of the markets as a curve"),
+            text: tr(
+                "«Risiko» zeigt jetzt als Glockenkurve, von wie viel du in jedem durchgespielten Verlauf leben könntest und wo dein Plan liegt. Darunter steht, wie viel von deinem Bedarf fast sicher ist. Du kannst auf das Vermögen bei der Pensionierung wechseln und 2000, 5000 oder 10’000 Verläufe rechnen lassen. Eine zweite Karte zeigt pro Anlage neben dem Base Case einen schlechten und einen guten Verlauf. Deine erwartete Rendite gilt jetzt auch bei Krypto und einzelnen Aktien als Mitte; vorher rechnete die App dort strenger.",
+                "“Risk” now shows as a bell curve how much you could live on in every course run through, and where your plan is. Below it says how much of what you need is nearly certain. You can switch to the wealth at retirement and choose 2000, 5000 or 10’000 courses. A second card shows for each investment a bad and a good course next to the base case. Your expected return is now the middle for crypto and single stocks, too; before, the app was stricter there.",
+            ),
+        },
+        News {
+            date: "2026-12-29",
+            app: "Finanzen",
+            title: tr("Umschichten ist zurück", "Moving into bonds is back"),
+            text: tr(
+                "Die Übersicht zeigt wieder für alle, was es bringt und kostet, vor oder nach der Pensionierung einen Teil in Anleihen zu halten. Der Vergleich von Krypto mit einem Welt-ETF ist jetzt unter «Risiko», neu auch für einzelne Aktien.",
+                "The overview again shows everyone what it brings and costs to keep part of the money in bonds before or after retirement. The comparison of crypto with a world ETF is now under “Risk”, and also there for single stocks.",
+            ),
+        },
+        News {
             date: "2026-12-28",
             app: "Finanzen",
             title: tr("Krypto oder Welt-ETF", "Crypto or world ETF"),

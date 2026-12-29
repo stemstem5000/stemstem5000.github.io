@@ -6,15 +6,16 @@
 //!   (cautious: nothing makes up for the losses of the rest), and the more an asset
 //!   fluctuates ([`Risk::volatility`]), the more it moves. Crypto follows the markets only in
 //!   part ([`CRYPTO_WITH_MARKETS`]).
-//! - The expected return is the middle: half of the runs do better, half worse. Single stocks
-//!   and crypto are different: there it is the average, and most runs do worse. Otherwise a few
-//!   runs with enormous gains would make a plan look better the more it speculates.
+//! - The expected return is the middle for every asset: half of the runs do better, half worse.
+//!   With contributions, too: see [`keep_middle_at_base`]. People take it from forecasts, which say the same for funds, stocks and crypto. The risk
+//!   shows only in how far apart the runs end, so it matters that the forecast is right.
 //! - The random numbers are always the same ones, so the same plan gives the same figures,
 //!   and two plans differ only by what is different about them.
 //! - Working life goes on into retirement: saving as in [`crate::projection`], then living on
 //!   the need as in [`crate::drawdown`]. The PK pension stays the same in francs there, too.
 //! - The pillar 3a is taxed when it is drawn, and cash stays untouched as a reserve.
 
+use std::cell::Cell;
 use std::sync::LazyLock;
 
 use crate::capital_tax::{PayoutTax, payout_tax_today};
@@ -28,8 +29,26 @@ use crate::projection::{
 };
 use crate::wizard::DEFAULT_RETIREMENT_AGE;
 
-/// Runs of the plan; they come in pairs that mirror each other, which keeps the middle steady.
-pub const RUNS: usize = 2_000;
+/// How many runs of the plan there can be; the first is the usual one. They come in pairs that
+/// mirror each other, which keeps the middle steady. More runs begin with the same ones.
+pub const RUN_CHOICES: [usize; 3] = [2_000, 5_000, 10_000];
+const MOST_RUNS: usize = RUN_CHOICES[RUN_CHOICES.len() - 1];
+
+thread_local! {
+    /// Like the language a setting of the device, so that every figure is based on the same runs.
+    static RUNS: Cell<usize> = const { Cell::new(RUN_CHOICES[0]) };
+}
+
+pub fn runs() -> usize {
+    RUNS.get()
+}
+
+/// Changes nothing for a number that is not one of [`RUN_CHOICES`].
+pub fn set_runs(runs: usize) {
+    if RUN_CHOICES.contains(&runs) {
+        RUNS.set(runs);
+    }
+}
 /// The share of the runs in which the money has to last for an amount to count as careful.
 pub const CAREFUL: f64 = 0.85;
 /// Below this share it is not just tight any more but uncertain.
@@ -95,6 +114,31 @@ pub struct Likelihood {
     pub age_assumed: bool,
 }
 
+/// What comes out of every single run, sorted from the worst to the best, in today's money.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Runs {
+    /// What could be lived on per month so that the money just lasts, pensions included.
+    pub monthly: Vec<f64>,
+    /// The wealth at retirement with cash; in working life only.
+    pub at_retirement: Option<Vec<f64>>,
+}
+
+/// All runs of a (validated) plan one by one; None where there is no [`likelihood`].
+pub fn all_runs(plan: &FinancialPlan, as_of: CalendarDate) -> Option<Runs> {
+    let simulation = Simulation::of(plan, as_of, &|_, _| None, Change::Nothing)?;
+    let sorted = |mut amounts: Vec<f64>| {
+        amounts.sort_by(f64::total_cmp);
+        amounts
+    };
+    let monthly = simulation.untouched.iter().map(|untouched| simulation.affordable(untouched)).collect();
+    Some(Runs { monthly: sorted(monthly), at_retirement: (!simulation.retired).then(|| sorted(simulation.totals)) })
+}
+
+/// The share of the sorted amounts that are at least `amount`.
+pub fn share_at_least(sorted: &[f64], amount: f64) -> f64 {
+    (sorted.len() - sorted.partition_point(|a| *a < amount)) as f64 / sorted.len().max(1) as f64
+}
+
 impl Likelihood {
     pub fn safety(&self) -> Safety {
         match self.lasts {
@@ -110,12 +154,29 @@ impl Likelihood {
     }
 }
 
-/// Random numbers around 0 (normally distributed), a row of [`MAX_YEARS`] for each pair of runs.
-static MARKETS: LazyLock<Vec<f64>> = LazyLock::new(|| random_numbers(2_026));
-/// The part of the luck of crypto that has nothing to do with the markets.
-static CRYPTO_ALONE: LazyLock<Vec<f64>> = LazyLock::new(|| random_numbers(2_009));
+/// The random numbers of all runs, by pair of runs a row of [`MAX_YEARS`].
+struct Numbers {
+    markets: Vec<f64>,
+    /// The part of the luck of crypto that has nothing to do with the markets.
+    crypto_alone: Vec<f64>,
+}
 
-fn random_numbers(start: u64) -> Vec<f64> {
+impl Numbers {
+    fn of(runs: usize) -> Self {
+        Self { markets: random_numbers(2_026, runs), crypto_alone: random_numbers(2_009, runs) }
+    }
+}
+
+static NUMBERS: LazyLock<Numbers> = LazyLock::new(|| Numbers::of(RUN_CHOICES[0]));
+/// Begins with the same ones; only calculated for those who want more runs.
+static MORE_NUMBERS: LazyLock<Numbers> = LazyLock::new(|| Numbers::of(MOST_RUNS));
+
+fn numbers(runs: usize) -> &'static Numbers {
+    if runs <= RUN_CHOICES[0] { &NUMBERS } else { &MORE_NUMBERS }
+}
+
+/// Random numbers around 0, normally distributed.
+fn random_numbers(start: u64, runs: usize) -> Vec<f64> {
     // SplitMix64 with a fixed start: small, and the same on every device.
     let mut state = start;
     let mut uniform = move || {
@@ -126,7 +187,7 @@ fn random_numbers(start: u64) -> Vec<f64> {
         // Never 0, which has no logarithm.
         (((z ^ (z >> 31)) >> 11) as f64 + 0.5) / (1_u64 << 53) as f64
     };
-    (0..RUNS / 2 * MAX_YEARS)
+    (0..runs / 2 * MAX_YEARS)
         .map(|_| (-2.0 * uniform().ln()).sqrt() * (std::f64::consts::TAU * uniform()).cos())
         .collect()
 }
@@ -138,13 +199,13 @@ struct Luck {
     crypto: f64,
 }
 
-fn luck(run: usize, year: usize) -> Luck {
+fn luck(numbers: &Numbers, run: usize, year: usize) -> Luck {
     let index = run / 2 * MAX_YEARS + year.min(MAX_YEARS - 1);
     let mirrored = if run.is_multiple_of(2) { 1.0 } else { -1.0 };
-    let markets = mirrored * MARKETS[index];
+    let markets = mirrored * numbers.markets[index];
     // What is left for its own luck, so that crypto fluctuates as much as before.
     let own = (1.0 - CRYPTO_WITH_MARKETS * CRYPTO_WITH_MARKETS).sqrt();
-    Luck { markets, crypto: CRYPTO_WITH_MARKETS * markets + own * mirrored * CRYPTO_ALONE[index] }
+    Luck { markets, crypto: CRYPTO_WITH_MARKETS * markets + own * mirrored * numbers.crypto_alone[index] }
 }
 
 /// A year of retirement: the need is `need_factor` times the need per month in today's money,
@@ -162,19 +223,6 @@ impl NeedOfYear {
     }
 }
 
-/// What the ups and downs of a single stock or crypto cost in the middle, as a factor per
-/// year: with it a few large gains and many losses are the expected return on average.
-fn cost_of_speculation(volatility: f64) -> f64 {
-    let usual = Risk::Stocks.volatility();
-    if volatility > usual { ((usual * usual - volatility * volatility) / 2.0).exp() } else { 1.0 }
-}
-
-/// The return per year in the middle of the runs: the expected one, but less for single stocks
-/// and crypto, whose average comes from a few large gains.
-pub fn middle_return(asset: &Asset) -> f64 {
-    (1.0 + asset.expected_return) * cost_of_speculation(asset.risk().volatility()) - 1.0
-}
-
 /// What an asset does in a year, the same in every run.
 struct Step {
     /// The expected factor on its balance.
@@ -188,6 +236,59 @@ struct Step {
     at_least: f64,
     /// A part does something else, with the luck of the markets.
     moved: Option<Moved>,
+}
+
+/// Lowers the growth of an asset in working life so that the middle of the runs is the base
+/// case, which is what the expected return stands for. Without it contributions would lift the
+/// middle, for crypto by half: those bought in bad years gain more than the others lose.
+fn keep_middle_at_base(working: &mut [Vec<Step>], index: usize, asset: &Asset) {
+    let paid_in: Vec<f64> = working.iter().map(|steps| steps[index].paid_in).collect();
+    let is_crypto = asset.risk() == Risk::Crypto;
+    let share = |expected: f64, volatility: f64, is_crypto: bool| {
+        share_of_growth(asset.balance, &paid_in, 1.0 + expected, volatility, is_crypto)
+    };
+    let own = share(asset.expected_return, asset.risk().volatility(), is_crypto);
+    let moved = working.iter().find_map(|steps| steps[index].moved);
+    let moved = moved.map_or(1.0, |m| share(m.expected_return, m.volatility, false));
+    for step in working.iter_mut().skip(1).map(|steps| &mut steps[index]) {
+        // A year that is not as expected has no ups and downs and stays as it is.
+        if step.volatility > 0.0 {
+            step.growth *= own;
+        }
+        if let Some(m) = &mut step.moved {
+            m.expected_return = (1.0 + m.expected_return) * moved - 1.0;
+        }
+    }
+}
+
+/// The factor on `growth` with which the middle of the runs ends where a steady growth does.
+/// The first year is the current one, without growth.
+fn share_of_growth(balance: f64, paid_in: &[f64], growth: f64, volatility: f64, is_crypto: bool) -> f64 {
+    if volatility == 0.0 || paid_in.len() < 2 || paid_in.iter().all(|p| *p <= 0.0) {
+        return 1.0;
+    }
+    let start = balance + paid_in[0];
+    let later = &paid_in[1..];
+    let base = later.iter().fold(start, |balance, paid_in| balance * growth + paid_in);
+    // The usual runs are enough for the middle, and they are the first ones of every choice.
+    let runs = RUN_CHOICES[0];
+    let ups_and_downs: Vec<f64> = (0..runs)
+        .flat_map(|run| (1..=later.len()).map(move |year| luck(&NUMBERS, run, year)))
+        .map(|luck| growth * (volatility * if is_crypto { luck.crypto } else { luck.markets }).exp())
+        .collect();
+    let mut ends = vec![0.0; runs];
+    let mut middle = |share: f64| {
+        for (end, factors) in ends.iter_mut().zip(ups_and_downs.chunks(later.len())) {
+            *end = factors.iter().zip(later).fold(start, |balance, (f, paid_in)| balance * f * share + paid_in);
+        }
+        *ends.select_nth_unstable_by(runs / 2, f64::total_cmp).1
+    };
+    let (mut low, mut high) = (0.5, 1.0);
+    for _ in 0..14 {
+        let share = f64::midpoint(low, high);
+        if middle(share) > base { high = share } else { low = share }
+    }
+    high
 }
 
 /// The plan as a table of years, ready to be run many times.
@@ -231,29 +332,30 @@ pub(crate) enum Change<'a> {
     Nothing,
     /// Which part of an asset is moved in a year, if any.
     Moved(&'a dyn Fn(&Asset, i32) -> Option<Moved>),
-    /// Crypto above this share of what can be spent goes into the asset with the index `fund`
-    /// at the beginning of every year.
-    CryptoAtMost {
+    /// Assets of this kind above this share of what can be spent go into the asset with the
+    /// index `fund` at the beginning of every year.
+    AtMost {
+        kind: Risk,
         share: f64,
         fund: usize,
     },
 }
 
-/// [`Change::CryptoAtMost`] for the assets of a plan.
+/// [`Change::AtMost`] for the assets of a plan.
 struct Limit {
     share: f64,
     fund: usize,
-    crypto: Vec<bool>,
+    limited: Vec<bool>,
 }
 
 impl Limit {
     fn apply(&self, balances: &mut [f64], spendable: &[bool]) {
         let total = sum(balances.iter().zip(spendable).filter(|(_, s)| **s).map(|(b, _)| *b));
-        let crypto = sum(balances.iter().zip(&self.crypto).filter(|(_, c)| **c).map(|(b, _)| *b));
-        let excess = crypto - total * self.share;
+        let limited = sum(balances.iter().zip(&self.limited).filter(|(_, c)| **c).map(|(b, _)| *b));
+        let excess = limited - total * self.share;
         if excess > 0.0 {
-            let left = 1.0 - excess / crypto;
-            balances.iter_mut().zip(&self.crypto).filter(|(_, c)| **c).for_each(|(b, _)| *b *= left);
+            let left = 1.0 - excess / limited;
+            balances.iter_mut().zip(&self.limited).filter(|(_, c)| **c).for_each(|(b, _)| *b *= left);
             balances[self.fund] += excess;
         }
     }
@@ -264,9 +366,6 @@ pub(crate) struct Simulation {
     course: Course,
     /// By run: what there would be to spend in each year of retirement if nothing were taken out.
     untouched: Vec<Vec<f64>>,
-    /// The average of `totals` over endless runs. The runs themselves would not tell it: with
-    /// crypto it depends on a few that are too rare. Not for [`Change::CryptoAtMost`].
-    pub(crate) average_total: f64,
     /// By run: the wealth at retirement in today's money.
     pub(crate) totals: Vec<f64>,
     need: f64,
@@ -300,10 +399,10 @@ impl Simulation {
         };
 
         let moved_in = |x: &Asset, year: i32| if let Change::Moved(of) = change { of(x, year) } else { None };
-        let limit = if let Change::CryptoAtMost { share, fund } = change {
+        let limit = if let Change::AtMost { kind, share, fund } = change {
             // From the pillar 3a nothing can be taken out for it.
-            let crypto = |x: &Asset| x.risk() == Risk::Crypto && x.category == AssetCategory::Free;
-            Some(Limit { share, fund, crypto: plan.assets.iter().map(crypto).collect() })
+            let limited = |x: &Asset| x.risk() == kind && x.category == AssetCategory::Free;
+            Some(Limit { share, fund, limited: plan.assets.iter().map(limited).collect() })
         } else {
             None
         };
@@ -313,7 +412,7 @@ impl Simulation {
             // The loss is what happens that year, nothing on top of it.
             let volatility = if special.is_some_and(|g| g < 1.0) { 0.0 } else { x.risk().volatility() };
             Step {
-                growth: growth * cost_of_speculation(volatility),
+                growth,
                 volatility,
                 is_crypto: x.risk() == Risk::Crypto,
                 paid_in: 0.0,
@@ -321,7 +420,7 @@ impl Simulation {
                 moved: moved_in(x, year),
             }
         };
-        let working = (now..if retired { now } else { start })
+        let mut working: Vec<Vec<Step>> = (now..if retired { now } else { start })
             .map(|year| {
                 plan.assets
                     .iter()
@@ -349,6 +448,9 @@ impl Simulation {
                     .collect()
             })
             .collect();
+        for (index, asset) in plan.assets.iter().enumerate() {
+            keep_middle_at_base(&mut working, index, asset);
+        }
         let years = start..=born + until_age;
         let retired_steps = years
             .clone()
@@ -408,9 +510,10 @@ impl Simulation {
             return None;
         }
 
+        let runs = runs();
+        let numbers = numbers(runs);
         let (totals, untouched) =
-            (0..RUNS).map(|run| course.run(plan, |step, year| step.factor(luck(run, year)))).unzip();
-        let (average_total, _) = course.run(plan, |step, _| step.average());
+            (0..runs).map(|run| course.run(plan, |step, year| step.factor(luck(numbers, run, year)))).unzip();
         Some(Self {
             course,
             untouched,
@@ -421,7 +524,6 @@ impl Simulation {
             born,
             until_age,
             end_prices: growth_factor(a.inflation, f64::from(born + until_age - now)),
-            average_total,
             retired,
             age_assumed: birth_year.is_none(),
         })
@@ -430,6 +532,10 @@ impl Simulation {
     /// By run: what there would be to spend at the end if nothing were taken out.
     pub(crate) fn untouched_at_end(&self) -> impl Iterator<Item = f64> {
         self.untouched.iter().map(|untouched| untouched.last().copied().unwrap_or_default())
+    }
+
+    fn share_of(&self, runs: usize) -> f64 {
+        runs as f64 / self.untouched.len() as f64
     }
 
     /// By run: what is left at the end of the plan in today's money.
@@ -455,7 +561,7 @@ impl Simulation {
     }
 
     pub(crate) fn lasts_with(&self, need: f64) -> f64 {
-        share_of(self.untouched.iter().filter(|untouched| self.course.runs_out(untouched, need).is_none()).count())
+        self.share_of(self.untouched.iter().filter(|untouched| self.course.runs_out(untouched, need).is_none()).count())
     }
 
     /// The share with `factor` times the difference `other` makes. `other` is the same plan with
@@ -465,7 +571,23 @@ impl Simulation {
             let between: Vec<f64> = untouched.iter().zip(more).map(|(a, b)| a + (b - a) * factor).collect();
             self.course.runs_out(&between, self.need).is_none()
         };
-        share_of(self.untouched.iter().zip(&other.untouched).filter(|pair| lasts(*pair)).count())
+        self.share_of(self.untouched.iter().zip(&other.untouched).filter(|pair| lasts(*pair)).count())
+    }
+
+    /// The most that can be lived on per month in one run. At least the need exactly if the
+    /// money lasts in it, so that counting these amounts gives the likelihood.
+    fn affordable(&self, untouched: &[f64]) -> f64 {
+        let lasts = |need: f64| self.course.runs_out(untouched, need).is_none();
+        let (mut inside, mut outside) = (0.0, self.need);
+        while lasts(outside) && outside < 1e9 {
+            inside = outside;
+            outside *= 2.0;
+        }
+        while outside - inside > 0.5 {
+            let middle = f64::midpoint(inside, outside);
+            if lasts(middle) { inside = middle } else { outside = middle }
+        }
+        inside
     }
 
     pub(crate) fn careful_monthly(&self) -> f64 {
@@ -480,36 +602,33 @@ impl Simulation {
                 short[year] += 1;
             }
         }
-        let mut lasting = RUNS;
+        let mut lasting = self.untouched.len();
         let by_age = (self.start - self.born..)
             .zip(short)
             .map(|(age, short)| {
                 lasting -= short;
-                (age, share_of(lasting))
+                (age, self.share_of(lasting))
             })
             .collect();
         self.totals.sort_by(f64::total_cmp);
         let totals = &self.totals;
+        let runs = totals.len();
         Likelihood {
-            lasts: share_of(lasting),
+            lasts: self.share_of(lasting),
             until_age: self.until_age,
             by_age,
             need_monthly: self.need,
             pensions_monthly: self.pensions_monthly,
             careful_monthly: self.careful_monthly(),
             at_retirement: (!self.retired).then(|| Range {
-                low: totals[RUNS / 10],
-                middle: f64::midpoint(totals[RUNS / 2 - 1], totals[RUNS / 2]),
-                high: totals[RUNS - 1 - RUNS / 10],
+                low: totals[runs / 10],
+                middle: f64::midpoint(totals[runs / 2 - 1], totals[runs / 2]),
+                high: totals[runs - 1 - runs / 10],
             }),
             retirement_age: (!self.retired).then_some(self.start - self.born),
             age_assumed: self.age_assumed,
         }
     }
-}
-
-fn share_of(runs: usize) -> f64 {
-    runs as f64 / RUNS as f64
 }
 
 /// The highest amount that `holds`, rounded down to ten francs.
@@ -587,13 +706,6 @@ impl Course {
 }
 
 impl Step {
-    /// The average of [`Step::factor`]: with ups and downs it is above the middle.
-    fn average(&self) -> f64 {
-        let average = |middle: f64, volatility: f64| middle * (volatility * volatility / 2.0).exp();
-        let own = average(self.growth, self.volatility);
-        self.moved.map_or(own, |m| (1.0 - m.share) * own + m.share * average(1.0 + m.expected_return, m.volatility))
-    }
-
     fn factor(&self, luck: Luck) -> f64 {
         let noise = if self.is_crypto { luck.crypto } else { luck.markets };
         let own = if self.volatility == 0.0 { self.growth } else { self.growth * (self.volatility * noise).exp() };
@@ -609,7 +721,12 @@ mod tests {
 
     #[test]
     fn crypto_fluctuates_fully_and_follows_the_markets_in_part() {
-        let years: Vec<Luck> = (0..RUNS).flat_map(|run| (0..MAX_YEARS).map(move |year| luck(run, year))).collect();
+        let years: Vec<Luck> =
+            (0..MOST_RUNS).flat_map(|run| (0..MAX_YEARS).map(move |year| luck(&MORE_NUMBERS, run, year))).collect();
+        assert!(years[..NUMBERS.markets.len()].iter().zip(0..).all(|(l, i)| {
+            let first = luck(&NUMBERS, i / MAX_YEARS, i % MAX_YEARS);
+            (first.markets, first.crypto) == (l.markets, l.crypto)
+        }));
         let average = |of: fn(&Luck) -> f64| sum(years.iter().map(of)) / years.len() as f64;
         assert!((average(|l| l.markets * l.markets) - 1.0).abs() < 0.02);
         assert!((average(|l| l.crypto * l.crypto) - 1.0).abs() < 0.02);

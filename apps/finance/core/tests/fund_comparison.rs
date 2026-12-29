@@ -1,7 +1,7 @@
 mod common;
 
 use common::{assert_close, asset, test_plan};
-use finanzapp_core::CryptoStrategy::*;
+use finanzapp_core::FundStrategy::*;
 use finanzapp_core::*;
 
 const JANUARY: CalendarDate = CalendarDate { year: 2026, month: 1, day: 1 };
@@ -33,12 +33,12 @@ fn retired(crypto: f64) -> FinancialPlan {
     plan
 }
 
-fn compare(plan: &FinancialPlan) -> CryptoComparison {
+fn compare(plan: &FinancialPlan) -> FundComparison {
     validate_plan(plan).expect("valid");
-    compare_crypto(plan, JANUARY).expect("crypto")
+    compare_with_fund(plan, Risk::Crypto, JANUARY).expect("crypto")
 }
 
-fn of(comparison: &CryptoComparison, strategy: CryptoStrategy) -> CryptoOutcome {
+fn of(comparison: &FundComparison, strategy: FundStrategy) -> FundOutcome {
     *comparison.outcomes.iter().find(|o| o.strategy == strategy).unwrap()
 }
 
@@ -46,7 +46,7 @@ fn of(comparison: &CryptoComparison, strategy: CryptoStrategy) -> CryptoOutcome 
 fn only_the_strategies_that_apply() {
     let names = |plan: &FinancialPlan| compare(plan).outcomes.iter().map(|o| o.strategy).collect::<Vec<_>>();
     let limits = [Keep, AtMost(0.3), AtMost(0.2), AtMost(0.1), AtMost(0.05)];
-    assert_eq!(compare_crypto(&plan(2056.0, vec![etf(1_000.0, 500.0)]), JANUARY), None);
+    assert_eq!(compare_with_fund(&plan(2056.0, vec![etf(1_000.0, 500.0)]), Risk::Crypto, JANUARY), None);
     let both = plan(2056.0, vec![bitcoin(50_000.0, 300.0), etf(50_000.0, 300.0)]);
     assert_eq!(names(&both), [&limits[..], &[NewMoneyToFund, AllToFund]].concat());
     let not_saving = plan(2056.0, vec![bitcoin(50_000.0, 0.0), etf(50_000.0, 300.0)]);
@@ -69,35 +69,21 @@ fn keeping_is_the_plan_and_all_in_the_fund_is_a_plan_without_crypto() {
 }
 
 #[test]
-fn the_average_of_a_single_year_is_the_one_of_the_formula() {
-    let mut plan = plan(2028.0, vec![bitcoin(100_000.0, 0.0)]);
-    plan.assumptions.inflation = 0.0;
-    let comparison = compare(&plan);
-    // One year of growth. Crypto is lowered so that it brings its return like a fund does.
-    let bonus = (0.15_f64 * 0.15 / 2.0).exp();
-    assert_close(of(&comparison, Keep).average.unwrap(), 110_000.0 * bonus, 3);
-    assert_close(of(&comparison, AllToFund).average.unwrap(), 107_000.0 * bonus, 3);
-}
-
-#[test]
-fn keeping_brings_more_on_average_and_the_fund_is_safer() {
+fn keeping_brings_more_in_the_middle_and_the_fund_is_better_in_a_bad_course() {
     let comparison = compare(&plan(2046.0, vec![bitcoin(100_000.0, 500.0), etf(100_000.0, 500.0)]));
     let (keep, all) = (of(&comparison, Keep), of(&comparison, AllToFund));
-    assert!(keep.average > all.average && keep.best > all.best, "{comparison:?}");
-    assert!(keep.middle < all.middle && keep.lasts < all.lasts, "{comparison:?}");
-    assert!(comparison.beats_fund < 0.5);
+    assert!(keep.middle > all.middle && keep.high > all.high, "{comparison:?}");
+    assert!(keep.low < all.low, "{comparison:?}");
+    assert!(comparison.beats_fund > 0.5);
 }
 
 #[test]
-fn a_lower_limit_takes_more_gains_and_is_between_keeping_and_moving_all() {
+fn a_lower_limit_gives_up_the_best_courses() {
     for plan in [plan(2046.0, vec![bitcoin(100_000.0, 500.0), etf(100_000.0, 500.0)]), retired(200_000.0)] {
         let comparison = compare(&plan);
-        let lasts =
-            [Keep, AtMost(0.3), AtMost(0.2), AtMost(0.1), AtMost(0.05), AllToFund].map(|s| of(&comparison, s).lasts);
-        assert!(lasts.windows(2).all(|w| w[1] >= w[0] - 0.01) && lasts[3] > lasts[0] + 0.05, "{lasts:?}");
-        let averages =
-            [Keep, AtMost(0.3), AtMost(0.2), AtMost(0.1), AtMost(0.05), AllToFund].map(|s| of(&comparison, s).average);
-        assert!(averages.iter().rev().is_sorted(), "{averages:?}");
+        let high =
+            [Keep, AtMost(0.3), AtMost(0.2), AtMost(0.1), AtMost(0.05), AllToFund].map(|s| of(&comparison, s).high);
+        assert!(high.iter().rev().is_sorted(), "{high:?}");
     }
 }
 
@@ -108,28 +94,27 @@ fn a_limit_that_is_never_reached_changes_nothing() {
     coin.expected_return = -0.9;
     let comparison = compare(&plan(2046.0, vec![coin, etf(200_000.0, 500.0)]));
     let (keep, limited) = (of(&comparison, Keep), of(&comparison, AtMost(0.2)));
-    assert_eq!((keep.lasts, keep.middle, keep.best), (limited.lasts, limited.middle, limited.best));
+    assert_eq!((keep.lasts, keep.middle, keep.high), (limited.lasts, limited.middle, limited.high));
 }
 
 #[test]
-fn at_the_break_even_crypto_wins_half_of_the_runs() {
-    let with = |expected| {
-        let mut coin = bitcoin(50_000.0, 300.0);
-        coin.expected_return = expected;
-        compare(&plan(2046.0, vec![coin, etf(50_000.0, 300.0)]))
-    };
-    let needed = with(0.1).break_even.unwrap();
-    assert!((0.15..0.3).contains(&needed), "{needed}");
-    assert!(with(needed).beats_fund >= 0.5 && with(needed - 0.01).beats_fund < 0.5);
+fn the_same_return_wins_about_half_of_the_runs() {
+    let mut coin = bitcoin(50_000.0, 0.0);
+    coin.expected_return = 0.06;
+    let beats = compare(&plan(2046.0, vec![coin, etf(50_000.0, 300.0)])).beats_fund;
+    assert!((beats - 0.5).abs() < 0.03, "{beats}");
 }
 
 #[test]
-fn crypto_is_compared_until_retirement_like_the_amounts() {
-    let mut only_crypto = plan(2036.0, vec![bitcoin(50_000.0, 0.0)]);
-    only_crypto.assumptions.birth_year = Some(1971.0);
-    let sooner = compare(&only_crypto).beats_fund;
-    only_crypto.assumptions.birth_year = Some(1991.0);
-    only_crypto.assumptions.retirement_year = 2056.0;
-    // The longer it takes, the more the ups and downs cost.
-    assert!(compare(&only_crypto).beats_fund < sooner - 0.05);
+fn single_stocks_are_compared_on_their_own() {
+    let mut stock = asset("stock", "Meine Firma", AssetCategory::Free, 100_000.0, 200.0, 0.09);
+    stock.risk = Some(Risk::SingleStocks);
+    let plan = plan(2046.0, vec![stock, bitcoin(20_000.0, 0.0), etf(100_000.0, 500.0)]);
+    validate_plan(&plan).expect("valid");
+    let of_kind = |kind| compare_with_fund(&plan, kind, JANUARY).expect("comparable");
+    let (stocks, crypto) = (of_kind(Risk::SingleStocks), of_kind(Risk::Crypto));
+    assert_eq!((stocks.kind, crypto.kind), (Risk::SingleStocks, Risk::Crypto));
+    // Keeping is the same plan, whatever it is compared with.
+    assert_eq!(of(&stocks, Keep), of(&crypto, Keep));
+    assert!(of(&stocks, AllToFund).low > of(&stocks, Keep).low);
 }

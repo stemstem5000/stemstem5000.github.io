@@ -5,22 +5,26 @@ use finanzapp_core::chart::monotone_path;
 use finanzapp_core::levers::BOND_RETURN;
 use finanzapp_core::likelihood::{CAREFUL, TIGHT};
 use finanzapp_core::{
-    Asset, FinancialPlan, Lever, Leverage, Levers, Likelihood, PlanEvaluation, Range, Risk, Safety, broad_fund_return,
-    levers, likelihood, middle_return, shown_name,
+    FinancialPlan, Lever, Leverage, Levers, Likelihood, PlanEvaluation, Risk, Safety, broad_fund_return, levers,
+    likelihood, runs,
 };
 use leptos::prelude::*;
 use spaces_core::lang::tr;
 use spaces_core::trf;
 
+use super::bell::BellCurve;
 use super::info::Info;
 use super::yearly_charts::{Scale, YearFrame};
-use crate::browser::{format_chf, format_percent, format_whole_percent, today};
+use crate::browser::{format_amount, format_chf, format_percent, format_whole_percent, today};
 
 type Evaluated = (FinancialPlan, PlanEvaluation);
 
 /// The likelihood of the plan, calculated anew only when the plan changes.
-fn likelihood_of(evaluated: Signal<Evaluated>) -> Memo<Option<Likelihood>> {
-    Memo::new(move |_| evaluated.with(|(plan, _)| likelihood(plan, today())))
+fn likelihood_of(evaluated: Signal<Evaluated>, runs: RwSignal<usize>) -> Memo<Option<Likelihood>> {
+    Memo::new(move |_| {
+        runs.track();
+        evaluated.with(|(plan, _)| likelihood(plan, today()))
+    })
 }
 
 fn label(safety: Safety) -> &'static str {
@@ -98,28 +102,6 @@ fn sentence(likely: &Likelihood) -> String {
             "In etwa {n} von 10 Börsenverläufen reicht dein Geld bis {age}.",
             "In about {n} of 10 courses of the markets your money lasts until {age}."
         ),
-    }
-}
-
-/// Amounts this uncertain are shown in thousands.
-fn format_rough(amount: f64) -> String {
-    format_chf((amount / 1000.0).round() * 1000.0)
-}
-
-fn range_bar(range: Range, age: i32) -> impl IntoView {
-    let place = move |amount: f64| format!("{:.2}%", (amount / range.high.max(1.0) * 100.0).clamp(0.0, 100.0));
-    let width = format!("{:.2}%", ((range.high - range.low) / range.high.max(1.0) * 100.0).clamp(0.0, 100.0));
-    view! {
-        <h3>{trf!("Vermögen mit {age}", "Wealth at {age}")}</h3>
-        <p class="likely__text">
-            {tr("In 8 von 10 Verläufen liegt es zwischen ", "In 8 of 10 courses it is between ")} <strong>{format_rough(range.low)}</strong>
-            {tr(" und ", " and ")} <strong>{format_rough(range.high)}</strong> {tr(", in heutiger Kaufkraft.", ", in today's purchasing power.")}
-        </p>
-        <div class="likely__range" aria-hidden="true">
-            <span style:left=place(range.low) style:width=width></span>
-            <i style:left=place(range.middle)></i>
-        </div>
-        <p class="muted likely__note">{trf!("Der Strich ist die Mitte: {}", "The line is the middle: {}", format_rough(range.middle))}</p>
     }
 }
 
@@ -249,9 +231,10 @@ fn levers_list(plan: &FinancialPlan) -> Option<impl IntoView + use<>> {
 
 fn explanation() -> impl IntoView {
     let percent = |risk: Risk| format_whole_percent(risk.volatility());
+    let runs = format_amount(runs() as f64);
     view! {
         <Info about=tr("Wie sicher reicht dein Geld?", "How safe is your money?")>
-            {tr("Die App spielt 2000 mögliche Börsenverläufe durch, mit guten und schlechten Jahren in zufälliger Reihenfolge. Das ist ", "The app runs through 2000 possible courses of the markets, with good and bad years in random order. This is ")}
+            {trf!("Die App spielt {runs} mögliche Börsenverläufe durch, mit guten und schlechten Jahren in zufälliger Reihenfolge. Das ist ", "The app runs through {runs} possible courses of the markets, with good and bad years in random order. This is ")}
             {tr("strenger als «gedeckt» auf der Übersicht, wo jedes Jahr dieselbe Rendite kommt: Verluste kurz nach der Pensionierung schaden mehr, als der ", "stricter than “covered” on the overview, where every year brings the same return: losses soon after retirement hurt more than the ")}
             {tr("Durchschnitt zeigt. Auch verliert die PK-Rente hier jedes Jahr etwas Kaufkraft, weil sie meist nicht angepasst wird. ", "average shows. Also, the PK pension loses some purchasing power every year here, as it is mostly not adjusted. ")}
             {trf!(
@@ -259,59 +242,19 @@ fn explanation() -> impl IntoView {
                 "Assumed ups and downs per year: account none, mixed {}, stocks {}, single stocks {}, crypto {}. ",
                 percent(Risk::Mixed), percent(Risk::Stocks), percent(Risk::SingleStocks), percent(Risk::Crypto)
             )}
+            {tr("Deine erwartete Rendite ist bei jeder Anlage die Mitte, auch bei Krypto und einzelnen Aktien: Die Hälfte der Verläufe läuft besser, die Hälfte schlechter. Das Ergebnis ist also nur so gut wie diese Prognose. ", "Your expected return is the middle for every investment, also for crypto and single stocks: half of the courses do better, half worse. So the result is only as good as this forecast. ")}
             {tr("In einem schlechten Jahr fallen Fonds und Aktien zusammen, Krypto hängt nur teilweise mit ihnen zusammen. ", "In a bad year funds and stocks fall together, crypto follows them only in part. ")}
             {tr("Der Notgroschen bleibt unangetastet. Das ist eine Modellrechnung, keine Vorhersage.", "The emergency fund stays untouched. This is a model calculation, not a prediction.")}
         </Info>
     }
 }
 
-/// How single stocks and crypto are treated, with what it means for those in the plan; nothing
-/// without any.
-fn speculative_note(assets: &[Asset]) -> Option<impl IntoView + use<>> {
-    let has_money = |a: &&Asset| a.balance > 0.0 || a.monthly_contribution > 0.0;
-    let speculative: Vec<&Asset> =
-        assets.iter().filter(has_money).filter(|a| a.risk().volatility() > Risk::Stocks.volatility()).collect();
-    if speculative.is_empty() {
-        return None;
-    }
-    let examples = speculative
-        .into_iter()
-        .map(|asset| {
-            view! {
-                <br />
-                {trf!(
-                    "«{}»: Schwankung {} pro Jahr. Du erwartest {} Rendite, in der Mitte der Verläufe sind es {}.",
-                    "“{}”: goes up and down by {} per year. You expect a return of {}, in the middle of the courses it is {}.",
-                    shown_name(&asset.name),
-                    format_whole_percent(asset.risk().volatility()),
-                    format_percent(asset.expected_return),
-                    format_whole_percent(middle_return(asset))
-                )}
-            }
-        })
-        .collect_view();
-    let title = tr(
-        "Krypto und einzelne Aktien sind strenger gerechnet",
-        "Crypto and single stocks are calculated more strictly",
-    );
-    Some(view! {
-        <p class="muted likely__note likely__strict">
-            {title}
-            <Info about=title>
-                {tr("Sie schwanken viel stärker als ein breiter Fonds. Nach einem Verlust von 50% braucht es 100% Gewinn, um wieder am ", "They go up and down much more than a broad fund. After a loss of 50% it takes a gain of 100% to get back to the ")}
-                {tr("Anfang zu sein. Darum laufen die meisten Verläufe schlechter als deine Rendite und wenige viel besser; erst alle zusammen ", "start. So most courses do worse than your return and a few much better; only all of them together ")}
-                {tr("ergeben im Durchschnitt deine Rendite. Sonst sähe ein Plan sicherer aus, je mehr man spekuliert. ", "bring your return on average. Otherwise a plan would look safer the more you speculate. ")}
-                {tr("Fällt die Börse, fallen einzelne Aktien immer mit, Krypto nur teilweise. Die Schwankungen sind Annahmen.", "When the markets fall, single stocks always fall too, crypto only in part. The ups and downs are assumptions.")}
-                {examples}
-            </Info>
-        </p>
-    })
-}
-
 /// The first card under «Risiko».
 #[component]
-pub fn LikelihoodCard(#[prop(into)] evaluated: Signal<Evaluated>) -> impl IntoView {
-    let likely = likelihood_of(evaluated);
+pub fn LikelihoodCard(#[prop(into)] evaluated: Signal<Evaluated>, runs: RwSignal<usize>) -> impl IntoView {
+    let likely = likelihood_of(evaluated, runs);
+    // Out here, so the choice stays when the figures change.
+    let shows_wealth = RwSignal::new(false);
     move || {
         let Some(likely) = likely.get() else {
             return view! {
@@ -321,10 +264,7 @@ pub fn LikelihoodCard(#[prop(into)] evaluated: Signal<Evaluated>) -> impl IntoVi
             }
             .into_any();
         };
-        let safety = likely.safety();
         let rating = badge(&likely);
-        let filled = likely.of_ten();
-        let range = likely.at_retirement.zip(likely.retirement_age).map(|(range, age)| range_bar(range, age));
         view! {
             <section class="card">
                 <div class="card__head">
@@ -332,9 +272,7 @@ pub fn LikelihoodCard(#[prop(into)] evaluated: Signal<Evaluated>) -> impl IntoVi
                     {rating}
                 </div>
                 <p class="likely__sentence">{sentence(&likely)}</p>
-                <div class=format!("likely__dots {}", class(safety).trim_start_matches("safety ")) aria-hidden="true">
-                    {(0..10).map(|i| view! { <span class:likely__dot--lasts=i < filled></span> }).collect_view()}
-                </div>
+                {evaluated.with(|(plan, _)| view! { <BellCurve plan=plan.clone() likely=likely.clone() runs shows_wealth /> })}
                 {likely.age_assumed.then(|| view! {
                     <p class="muted likely__note">{tr("Ohne Geburtsjahr rechnet die App damit, dass du mit 65 aufhörst. Du trägst es unter «Plan» ein.", "Without your year of birth the app assumes that you stop at 65. You enter it under “Plan”.")}</p>
                 })}
@@ -343,8 +281,6 @@ pub fn LikelihoodCard(#[prop(into)] evaluated: Signal<Evaluated>) -> impl IntoVi
                 } else {
                     amounts(&likely).into_any()
                 }}
-                {evaluated.with(|(plan, _)| speculative_note(&plan.assets))}
-                {range}
                 {age_chart(likely.by_age.clone())}
             </section>
         }

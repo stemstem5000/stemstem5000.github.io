@@ -37,10 +37,10 @@ Online needs an access link from the admin; it is valid for all apps. Encryption
 - **Retirement year**: follows from the year of birth (at 65) until someone enters another one in the assumptions.
 - **Evaluation**: at the top, whether the pension gap is closed: how many percent of the need are covered (AHV + PK and own wealth as bars) and, if not,
   how much additional saving per month or wealth would close it. The same statement is a line above the inputs and changes while typing. Below it key
-  figures, the scenarios and crypto compared with a world ETF.
+  figures, the scenarios and moving a part into bonds.
   - «Projektion» shows the way there: development of wealth, the investments today and at retirement in every scenario, growth per year (saving and
     return), the path to the goal as a curve and, in a window, all numbers as a table; in retirement, who covers the need.
-  - «Risiko» (risk) shows how likely the money lasts and what single events do to it.
+  - «Risiko» (risk) shows how likely the money lasts, what single events do to it, and crypto and single shares compared with a world ETF.
   - «Rendite» shows the return achieved from the history (Modified Dietz), plus the current year until today, with today's balances and the planned
     saving rates of the past months. With the optional «Einzahlungstag» (deposit day) per investment, the current month counts as paid in from that day,
     and deposits are weighted accordingly. Only closed years count towards the average.
@@ -67,8 +67,15 @@ Online needs an access link from the admin; it is valid for all apps. Encryption
   ones, so the same plan gives the same figures. It shows in how many the money lasts until the planned age, the amount per month that lasts in 85 % of
   them, and while working the range of the wealth at retirement. Only returns vary, all funds and shares in the same direction; crypto follows them in part (correlation 0.5, the cautious end of
   what was measured since 2020). Assumed ups and downs per year:
-  account 0 %, mixed 10, shares 15, single shares 30, crypto 60. The expected return is the middle of the courses; for single shares and crypto it is the
-  average, so most courses do worse. Without a year of birth, retirement at 65 is assumed. The PK pension stays the same in francs.
+  account 0 %, mixed 10, shares 15, single shares 30, crypto 60. The expected return is the middle of the courses for every
+  investment, also for crypto and single shares: people take it from forecasts. So the result depends on the forecast being right. Without a year of birth, retirement at 65 is assumed. The PK pension stays the same in francs.
+  - All courses are drawn as a bell curve (`density` in `core/src/chart.rs`): what could be lived on per month in each of them, with the need as a line, or
+    the wealth at retirement. On the axis every doubling is equally wide; only
+    there it is a bell, and the middle of the courses is in the middle of the picture.
+  - Below the curve: how often the money lasts with a little less or more than the need (in retirement than the
+    withdrawal), and how much of it there is in 95 % of the courses.
+  - 2000, 5000 or 10,000 courses can be chosen; it applies to every likelihood in the app and is a setting of the device. More courses begin with the same
+    ones.
 - **What makes it safer** (`core/src/levers.rs`, only while working and below 85 %): the same courses with one thing changed at a time: the smallest
   additional saving that reaches 85 % (at most 30 % of the net salary), the two best ways to invest differently (saving rates, accounts or crypto and
   single shares into a broad fund, or half into bonds in the last five years, with 1 % a year), working two years longer, and living on less. The fund brings what the largest
@@ -87,11 +94,16 @@ Online needs an access link from the admin; it is valid for all apps. Encryption
     at 7 % (`WORLD_ETF_RETURN`; bear 5 %, bull 9 %).
   - «Womit gerechnet wird» shows returns and losses per investment in a window. Without a choice the app recognises crypto by name (Bitcoin, BTC, ETH …) and
     estimates the rest from category and return; single shares you choose yourself.
-- **Crypto or world ETF** (`core/src/crypto_strategy.rs`, on the overview, only with crypto): keep it, take gains (whatever is above 30, 20, 10 or 5 % of the
-  investments at the beginning of a year goes into the ETF), save only into the ETF from now on, or move everything, all through the same courses of the
-  markets. Shown are the average, the middle and the best 5 % of the wealth at retirement (in retirement what is left at the end) and how often the money
-  lasts, plus in how many courses crypto beats the ETF and which return it would need for half of them. The ETF brings what the largest fund in the plan is
-  expected to, at most 7 %. Without taxes and fees, and without a verdict: crypto brings more on average, the ETF in most courses.
+- **Return and ups and downs** (`core/src/asset_spread.rs`, under «Risiko», while working): what each investment that fluctuates is worth at retirement with
+  its balance and saving rate, in the base case and in a bad (1 in 10 ends lower), middle and good course.
+- **Moving into bonds** (`core/src/shift.rs`, on the overview, for everyone with something that fluctuates): a quarter, half or three quarters go into bonds
+  (1 % a year, ups and downs 4 %, 5 % loss in a crash). Before retirement in equal steps over the last 5 or 10 years, with the need covered with and
+  without a crash in the last year; in retirement from now on, with the careful amount. Both show how often the money lasts.
+- **Crypto or single shares against a world ETF** (`core/src/fund_comparison.rs`, under «Risiko», a card each, only with such assets): keep them, take gains
+  (whatever is above 30, 20, 10 or 5 % of the investments at the beginning of a year goes into the ETF), save only into the ETF from now on, or move
+  everything, all through the same courses of the markets. Shown are a bad, the middle and a good course of the wealth at retirement (in retirement
+  what is left at the end) and how often the money lasts, plus in how many courses they beat the ETF. The
+  ETF brings what the largest fund in the plan is expected to, at most 7 %. Without taxes and fees, and without a verdict.
 - **Without a connection**: a service worker (`assets/sw.js`) keeps the app on the device. Online plans the device has opened before open from an encrypted
   copy; changes are sent once the connection is back. To try it in a debug build: `localStorage.setItem('finanzapp:dev-offline', '1')` makes the storage
   answer like an unreachable GitHub; the service worker runs at `127.0.0.1`, not at `localhost`.

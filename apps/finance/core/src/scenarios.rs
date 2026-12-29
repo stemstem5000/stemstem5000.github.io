@@ -148,7 +148,7 @@ pub enum Course {
 }
 
 /// The plan with the assumptions of a scenario, apart from the crash.
-fn plan_under(plan: &FinancialPlan, scenario: Scenario) -> FinancialPlan {
+pub(crate) fn plan_under(plan: &FinancialPlan, scenario: Scenario) -> FinancialPlan {
     let mut plan = plan.clone();
     let account_return = emergency_fund_return(&plan.assets);
     for asset in &mut plan.assets {
@@ -256,7 +256,7 @@ pub fn run_shock(plan: &FinancialPlan, shock: Shock, as_of: CalendarDate) -> Out
     working_outcome(&plan, &projection)
 }
 
-fn working_outcome(plan: &FinancialPlan, projection: &Projection) -> Outcome {
+pub(crate) fn working_outcome(plan: &FinancialPlan, projection: &Projection) -> Outcome {
     let pension = summarize_plan(plan, projection).pension;
     Outcome::Working { coverage: pension.coverage, surplus_monthly: pension.surplus_monthly }
 }

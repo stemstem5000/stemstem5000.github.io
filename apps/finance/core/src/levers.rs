@@ -25,7 +25,7 @@ const MOST_MOVES: usize = 2;
 /// in autumn 2026 (funds on the SBI AAA-BBB: 1 %).
 pub const BOND_RETURN: f64 = 0.01;
 /// How much bonds go up and down per year: 3 % in calm years, more when interest rates move.
-const BOND_VOLATILITY: f64 = 0.04;
+pub const BOND_VOLATILITY: f64 = 0.04;
 /// Bonds are bought in the last years before retirement.
 const BOND_YEARS: i32 = 5;
 
