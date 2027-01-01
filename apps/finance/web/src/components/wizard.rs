@@ -15,12 +15,14 @@ use finanzapp_core::{
 };
 use leptos::prelude::*;
 
+use super::asset_picker::{AssetPicker, PickerTab};
 use super::number_field::NumberField;
 use super::overview::StatusIcon;
 use super::plan_form::{without_pension_fund_info, without_pension_fund_label};
 use super::retirement::DrawdownStatus;
 use super::risk_field::RiskField;
 use crate::browser::{format_amount, format_chf, format_percent, today};
+use finanzapp_core::market::Pick;
 
 #[derive(Clone, Default, PartialEq)]
 struct SavingsDraft {
@@ -51,6 +53,8 @@ struct Draft {
     emergency_fund: SavingsDraft,
     has_pillar3a: Option<bool>,
     pillar3a: SavingsDraft,
+    /// The chosen plan of a provider, if any.
+    pillar3a_plan: Option<Pick>,
     investments: Vec<InvestmentDraft>,
     next_key: u32,
     withdrawal_rate: Option<f64>,
@@ -79,6 +83,7 @@ impl Draft {
             emergency_fund: SavingsDraft { balance: zero, monthly_contribution: zero, expected_return: zero },
             has_pillar3a: None,
             pillar3a: SavingsDraft::default(),
+            pillar3a_plan: None,
             investments: Vec::new(),
             next_key: 1,
             withdrawal_rate: Some(DEFAULT_WITHDRAWAL_RATE),
@@ -169,11 +174,15 @@ fn to_retired_answers(d: &Draft) -> Option<RetiredAnswers> {
 
 /// The plan from the answers; None while some are missing.
 fn to_plan(d: &Draft, current_year: i32) -> Option<FinancialPlan> {
-    if d.is_retired() {
-        Some(retired_plan_from_wizard(&to_retired_answers(d)?, current_year))
+    let mut plan = if d.is_retired() {
+        retired_plan_from_wizard(&to_retired_answers(d)?, current_year)
     } else {
-        Some(plan_from_wizard(&to_answers(d)?, current_year))
+        plan_from_wizard(&to_answers(d)?, current_year)
+    };
+    if let Some(pick) = &d.pillar3a_plan {
+        plan.assets.iter_mut().filter(|a| a.category == AssetCategory::Pillar3a).for_each(|a| pick.apply(a));
     }
+    Some(plan)
 }
 
 fn to_answers(d: &Draft) -> Option<WizardAnswers> {
@@ -554,6 +563,7 @@ fn step_emergency_fund(draft: RwSignal<Draft>) -> impl IntoView {
 
 fn step_pillar3a(draft: RwSignal<Draft>) -> impl IntoView {
     let has = move || draft.with(|d| d.has_pillar3a);
+    let choosing = RwSignal::new(false);
     let year = today().year;
     // The income was asked in an earlier step.
     let (without_fund, max) = draft.with_untracked(|d| {
@@ -569,6 +579,20 @@ fn step_pillar3a(draft: RwSignal<Draft>) -> impl IntoView {
         {choice(tr("Säule 3a vorhanden?", "Do you have a pillar 3a?"), [(true, tr("Ja, habe ich", "Yes, I do")), (false, tr("Nein", "No"))], has,
             move |value| draft.update(|d| d.has_pillar3a = Some(value)))}
         <Show when=move || has() == Some(true)>
+            <div class="asset-row__list">
+                <button type="button" class="button" on:click=move |_| choosing.set(true)>
+                    {move || draft.with(|d| d.pillar3a_plan.as_ref().map(|p| p.name.clone()))
+                        .unwrap_or_else(|| tr("Anbieter und Plan wählen …", "Choose provider and plan …").to_owned())}
+                </button>
+                <span class="field__hint">{tr("Freiwillig. Die Kosten sind dann schon eingetragen. Mehrere Pläne ergänzt du später unter «Plan».", "Optional. The costs are then filled in already. You add further plans later under “Plan”.")}</span>
+            </div>
+            <Show when=move || choosing.get()>
+                <AssetPicker tabs=&[PickerTab::Pillar3a] on_close=move |()| choosing.set(false)
+                    on_pick=move |pick: Pick| draft.update(|d| {
+                        d.pillar3a.expected_return = d.pillar3a.expected_return.or(Some(pick.suggested_return));
+                        d.pillar3a_plan = Some(pick);
+                    }) />
+            </Show>
             {savings_fields(draft, |d| Some(&mut d.pillar3a), tr("Erwartete Rendite p.a.", "Expected return per year"), SavingsHints {
                 balance: Some(tr("Zusammen über alle deine 3a-Konten und -Depots.", "All your 3a accounts and securities accounts together.")),
                 monthly_contribution: Some(trf!("{who} höchstens {} pro Jahr ({year}), also rund {} pro Monat.", "{who} at most {} per year ({year}), so about {} per month.",
@@ -599,13 +623,14 @@ fn find_investment(d: &mut Draft, key: u32) -> Option<&mut InvestmentDraft> {
 }
 
 fn step_investments(draft: RwSignal<Draft>) -> impl IntoView {
-    let add = move |_| {
+    let choosing = RwSignal::new(false);
+    let add = move |pick: Pick| {
         draft.update(|d| {
             d.investments.push(InvestmentDraft {
                 key: d.next_key,
-                name: String::new(),
-                savings: SavingsDraft::default(),
-                risk: None,
+                name: pick.name,
+                savings: SavingsDraft { expected_return: Some(pick.suggested_return), ..SavingsDraft::default() },
+                risk: pick.risk,
             });
             d.next_key += 1;
         })
@@ -646,7 +671,11 @@ fn step_investments(draft: RwSignal<Draft>) -> impl IntoView {
                 }
             }
         />
-        <button type="button" class="button" on:click=add>
+        <Show when=move || choosing.get()>
+            <AssetPicker tabs=&[PickerTab::Etfs, PickerTab::Coins, PickerTab::Own] own_category=AssetCategory::Free
+                on_pick=add on_close=move |()| choosing.set(false) />
+        </Show>
+        <button type="button" class="button" on:click=move |_| choosing.set(true)>
             {move || if draft.with(|d| d.investments.is_empty()) { tr("+ Anlage hinzufügen", "+ Add investment") } else { tr("+ Weitere Anlage hinzufügen", "+ Add another investment") }}
         </button>
     }

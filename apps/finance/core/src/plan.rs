@@ -152,9 +152,6 @@ pub struct Asset {
     /// Optional current unit price (e.g. BTC price) to project its development.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unit_price: Option<f64>,
-    /// How many units there are, e.g. 0.25 bitcoin; with the price they give the balance.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub units: Option<f64>,
     /// How strongly it fluctuates; None: estimated, see [`Asset::risk`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub risk: Option<Risk>,

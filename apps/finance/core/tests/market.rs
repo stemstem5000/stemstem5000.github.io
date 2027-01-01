@@ -38,46 +38,42 @@ fn the_price_is_read_and_anything_else_refused() {
 }
 
 #[test]
-fn units_and_price_make_the_balance() {
-    let mut btc = asset("btc", "Bitcoin", AssetCategory::Free, 5_000.0, 0.0, 0.1);
-    btc.units = Some(0.25);
-    value_units(&mut btc);
-    assert_eq!(btc.balance, 5_000.0);
-    btc.unit_price = Some(42_699.73);
-    value_units(&mut btc);
-    assert_eq!(btc.balance, 10_675.0);
-    btc.units = Some(f64::NAN);
-    value_units(&mut btc);
-    assert_eq!(btc.balance, 10_675.0);
-}
-
-#[test]
-fn units_are_checked_and_left_out_of_the_file_if_not_entered() {
-    let mut plan = common::test_plan();
-    assert!(!serde_json::to_string(&plan).unwrap().contains("units"));
-    plan.assets[0].units = Some(0.5);
-    assert!(serde_json::to_string(&plan).unwrap().contains("\"units\":0.5"));
-    assert!(validate_plan(&plan).is_ok());
-    for wrong in [-1.0, f64::NAN] {
-        plan.assets[0].units = Some(wrong);
-        assert!(validate_plan(&plan).is_err());
-    }
-}
-
-#[test]
-fn every_fund_fills_in_a_valid_investment() {
-    for (i, fund) in FUNDS.iter().enumerate() {
-        assert!(FUNDS[..i].iter().all(|f| f.isin != fund.isin && f.name != fund.name), "{}", fund.name);
-        assert!(fund.isin.len() == 12 && coin_of(fund.name).is_none() && !is_crypto_name(fund.name));
+fn everything_in_the_lists_makes_a_valid_investment() {
+    let plans = PROVIDERS.iter().flat_map(|p| p.plans.iter().map(|plan| p.pick(plan)));
+    let picks: Vec<Pick> = FUNDS
+        .iter()
+        .map(Fund::pick)
+        .chain(COINS.iter().map(Coin::pick))
+        .chain(plans)
+        .chain([Pick::pillar3a_account(), Pick::own("Mein Fonds", AssetCategory::Free)])
+        .collect();
+    for (i, pick) in picks.iter().enumerate() {
+        assert!(picks[..i].iter().all(|other| other.name != pick.name), "{} twice", pick.name);
         let mut plan = common::test_plan();
-        let before = plan.assets[0].expected_return;
-        fund.apply(&mut plan.assets[0]);
-        assert!(validate_plan(&plan).is_ok(), "{}", fund.name);
-        assert_eq!(Fund::of(&plan.assets[0]), Some(fund));
-        assert_eq!(Fund::from_isin(fund.isin), Some(fund));
-        assert_eq!(plan.assets[0].expected_return, before);
+        let id = pick.add_to(&mut plan);
+        assert!(validate_plan(&plan).is_ok(), "{pick:?}");
+        let asset = plan.assets.last().unwrap();
+        assert_eq!((asset.id.as_str(), asset.name.as_str()), (id.as_str(), pick.name.as_str()));
+        assert!(pick.costs.is_none_or(|costs| (0.0005..0.02).contains(&costs)), "{pick:?}");
+        assert_eq!(pick.costs.is_some(), facts_of(&pick.name).is_some(), "{}", pick.name);
+        assert_eq!(pick_named(&pick.name), pick.costs.map(|_| pick.clone()), "{}", pick.name);
     }
-    let mut asset = asset("a", "ETF", AssetCategory::Free, 1.0, 0.0, 0.06);
-    Fund::from_isin("CH0008899764").unwrap().apply(&mut asset);
-    assert_eq!((asset.costs, asset.risk), (Some(0.0035), Some(Risk::Stocks)));
+    assert!(FUNDS.iter().all(|f| f.isin.len() == 12 && coin_of(f.name).is_none() && !is_crypto_name(f.name)));
+    for coin in COINS {
+        assert_eq!(coin_of(coin.name), Some(coin.symbol));
+        assert!(is_crypto_name(coin.name), "{}", coin.name);
+    }
+}
+
+#[test]
+fn choosing_keeps_what_the_person_entered() {
+    let mut etf = asset("a", "ETF", AssetCategory::Free, 1_000.0, 50.0, 0.06);
+    etf.unit_price = Some(12.0);
+    let viac = PROVIDERS.iter().find(|p| p.name == "VIAC").unwrap();
+    let plan = viac.plans.iter().find(|p| p.name == "Global 100").unwrap();
+    viac.pick(plan).apply(&mut etf);
+    assert_eq!((etf.name.as_str(), etf.category), ("VIAC Global 100", AssetCategory::Pillar3a));
+    assert_eq!((etf.costs, etf.risk, etf.unit_price), (Some(0.004), Some(Risk::Stocks), None));
+    assert_eq!((etf.balance, etf.monthly_contribution, etf.expected_return), (1_000.0, 50.0, 0.06));
+    assert_eq!(viac.costs(), (0.40, 0.43));
 }

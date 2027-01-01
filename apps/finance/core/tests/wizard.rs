@@ -104,3 +104,13 @@ fn takes_over_being_self_employed_without_a_pension_fund() {
     let answers = WizardAnswers { without_pension_fund: true, ..answers() };
     assert!(plan_from_wizard(&answers, 2026).assumptions.without_pension_fund);
 }
+
+#[test]
+fn an_investment_from_the_list_brings_its_costs() {
+    let named = |name: &str| InvestmentAnswer { name: name.to_owned(), savings: no_savings(), risk: None };
+    let fund = &market::FUNDS[0];
+    let answers = WizardAnswers { investments: vec![named(fund.name), named("Mein Fonds")], ..answers() };
+    let plan = plan_from_wizard(&answers, 2027);
+    assert_eq!((plan.assets[0].costs, plan.assets[0].risk), (fund.pick().costs, Some(Risk::Stocks)));
+    assert_eq!((plan.assets[1].costs, plan.assets[1].risk), (None, None));
+}

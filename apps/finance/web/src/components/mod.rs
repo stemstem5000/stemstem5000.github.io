@@ -1,3 +1,4 @@
+pub mod asset_picker;
 pub mod asset_spread;
 pub mod bell;
 pub mod close_year;

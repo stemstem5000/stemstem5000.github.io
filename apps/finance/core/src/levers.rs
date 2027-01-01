@@ -209,7 +209,6 @@ pub(crate) fn fund(plan: &FinancialPlan, category: AssetCategory) -> Asset {
         expected_return: broad_fund_return(plan),
         costs: None,
         unit_price: None,
-        units: None,
         risk: Some(Risk::Stocks),
     }
 }

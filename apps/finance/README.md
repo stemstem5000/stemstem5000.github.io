@@ -57,10 +57,11 @@ Online needs an access link from the admin; it is valid for all apps. Encryption
   estimated PK pension is 6 % lower per year before 65 and comes at 58 at the earliest; whoever stops earlier receives it from 60. Wealth is reserved for
   the missing pensions, without return; the withdrawal rate applies to the rest. If that is not enough, what counts is what is possible per month until 65.
   Not calculated: AHV contributions without a salary.
-- **Price of a coin** (`core/src/market.rs`): an investment named after a coin can have a number of units. A button then asks Coinbase for the price in
-  francs (`api.coinbase.com`, public, no key) and sets the balance. Only on a click; the request contains the coin, nothing of the plan.
-- **List of ETFs** (`core/src/market.rs`): common ETFs fill in name, TER and risk, never the return. The list is part of the app; when renewing it,
-  change `funds_checked` too.
+- **Choosing an investment** (`core/src/market.rs`, `web/src/components/asset_picker.rs`): when adding one you choose a common ETF, a coin or a plan of a
+  pillar 3a provider, or enter an own one. A choice fills in name, category, costs and risk, and suggests a careful return for a new investment. The lists
+  are part of the app; when renewing them, change `costs_checked` too.
+- **Price of a coin**: for investments named after a coin the app asks Coinbase for the price in francs when the plan is opened (`api.coinbase.com`, public,
+  no key). The request contains the coin, nothing of the plan, and the price is not saved. There is no price for ETFs: no free source allows a page to ask.
 - **Tax on wealth** (`core/src/wealth_tax.rs`, optional): deducted every year until retirement from what is freely invested, with the amounts of the federal
   tax calculator (2026, main town of the canton, single, no church tax). The pillar 3a does not count. In retirement nothing is deducted, as the need
   includes taxes. Not calculated: debts, property, married couples, municipalities.

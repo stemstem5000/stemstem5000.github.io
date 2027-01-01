@@ -56,7 +56,6 @@ pub fn with_emergency_fund(mut plan: FinancialPlan) -> FinancialPlan {
         expected_return: 0.0,
         costs: None,
         unit_price: None,
-        units: None,
         risk: None,
     });
     plan

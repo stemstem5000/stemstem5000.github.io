@@ -3,7 +3,6 @@
 use finanzapp_core::CalendarDate;
 use finanzapp_core::market::parse_price;
 use js_sys::{Array, Date, Function, Intl, Object, Reflect};
-use spaces_core::lang::tr;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
 
@@ -55,18 +54,16 @@ pub fn describe_js_error(error: &JsValue) -> String {
     }
 }
 
-/// The price of a coin in francs right now, from Coinbase. The request says which coin, nothing
-/// about the plan. The error is a message for the page.
-pub async fn fetch_coin_price(symbol: &str) -> Result<f64, &'static str> {
-    let offline = tr("Coinbase ist nicht erreichbar. Bist du online?", "Coinbase cannot be reached. Are you online?");
-    let unknown = tr("Coinbase liefert gerade keinen Kurs.", "Coinbase does not have a price at the moment.");
+/// The price of a coin in francs right now, from Coinbase; None if there is no answer. The
+/// request says which coin, nothing about the plan.
+pub async fn fetch_coin_price(symbol: &str) -> Option<f64> {
     let init = web_sys::RequestInit::new();
     init.set_credentials(web_sys::RequestCredentials::Omit);
     let url = format!("https://api.coinbase.com/v2/prices/{symbol}-CHF/spot");
-    let response = JsFuture::from(window().fetch_with_str_and_init(&url, &init)).await.map_err(|_| offline)?;
+    let response = JsFuture::from(window().fetch_with_str_and_init(&url, &init)).await.ok()?;
     let response: web_sys::Response = response.unchecked_into();
-    let text = JsFuture::from(response.text().map_err(|_| unknown)?).await.map_err(|_| offline)?;
-    text.as_string().as_deref().and_then(parse_price).ok_or(unknown)
+    let text = JsFuture::from(response.text().ok()?).await.ok()?;
+    parse_price(&text.as_string()?)
 }
 
 // ---------------------------------------------------------------------------

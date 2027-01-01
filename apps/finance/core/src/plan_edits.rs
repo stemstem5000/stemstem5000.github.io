@@ -1,11 +1,11 @@
 //! Edit operations on a plan. They keep cross-references consistent
 //! (e.g. removing an asset also removes it from all snapshots).
 
-use spaces_core::ids::new_id;
 use spaces_core::lang::tr;
 
 use crate::drawdown::{pensions_monthly, planned_withdrawals, withdrawal_monthly};
 use crate::emergency_fund::{emergency_fund_id, with_emergency_fund};
+use crate::market::Pick;
 use crate::pensions::{average_monthly_salary, estimated_ahv_monthly, estimated_pension_fund_monthly};
 use crate::plan::{Amounts, Asset, AssetCategory, Assumptions, CalendarDate, FinancialPlan, Phase, YearEndSnapshot};
 use crate::validation::is_contribution_day;
@@ -138,20 +138,7 @@ pub fn asset_mut<'a>(plan: &'a mut FinancialPlan, id: &str) -> Option<&'a mut As
 }
 
 pub fn add_asset(plan: &mut FinancialPlan) {
-    let id = new_id("asset");
-    plan.assets.push(Asset {
-        id,
-        name: tr("Neue Anlage", "New investment").to_owned(),
-        category: AssetCategory::Free,
-        balance: 0.0,
-        monthly_contribution: 0.0,
-        contribution_day: None,
-        expected_return: 0.05,
-        costs: None,
-        unit_price: None,
-        units: None,
-        risk: None,
-    });
+    Pick::own(tr("Neue Anlage", "New investment"), AssetCategory::Free).add_to(plan);
 }
 
 /// Removes an asset with its recorded values; the emergency fund always stays.

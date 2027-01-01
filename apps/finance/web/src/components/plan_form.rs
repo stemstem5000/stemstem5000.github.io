@@ -5,29 +5,27 @@
 
 use finanzapp_core::capital_tax::{CANTONS, PAYOUT_YEARS};
 use finanzapp_core::drawdown::ahv_to_come;
-use finanzapp_core::market::{FUNDS, Fund, FundKind, coin_of, funds_checked, value_units};
+use finanzapp_core::market::{Pick, coin_of, facts_of};
 use finanzapp_core::pensions::{estimated_ahv_monthly, estimated_pension_fund_monthly};
 use finanzapp_core::shown_name;
 use finanzapp_core::wealth_tax::wealth_tax_today;
 use finanzapp_core::{
     Asset, AssetCategory, AssumptionField, Assumptions, DEFAULT_INFLATION, DEFAULT_PLAN_UNTIL_AGE,
     DEFAULT_RETIREMENT_AGE, DEFAULT_TARGET_REPLACEMENT_RATE, DEFAULT_WITHDRAWAL_RATE, EMERGENCY_FUND_NAME,
-    FinancialPlan, Risk, add_asset, add_past_year, asset_mut, emergency_fund_id, evaluate_plan, is_crypto_name,
-    need_monthly, next_past_year, remove_asset, remove_snapshot, resume_work, set_birth_year, set_retirement_year,
-    set_snapshot_balance, set_snapshot_contribution, withdrawal_monthly,
+    FinancialPlan, Risk, add_past_year, asset_mut, emergency_fund_id, evaluate_plan, need_monthly, next_past_year,
+    remove_asset, remove_snapshot, resume_work, set_birth_year, set_retirement_year, set_snapshot_balance,
+    set_snapshot_contribution, withdrawal_monthly,
 };
 use leptos::prelude::*;
-use leptos::task::spawn_local;
 use spaces_core::lang::tr;
 use spaces_core::trf;
 
+use super::asset_picker::{AssetPicker, PickerTab};
 use super::info::Info;
 use super::number_field::NumberField;
 use super::retirement::switch_to_retirement;
 use super::risk_field::RiskField;
-use crate::browser::{
-    confirm, fetch_coin_price, format_amount, format_chf, format_costs, format_percent, format_price, today,
-};
+use crate::browser::{confirm, format_amount, format_chf, format_costs, format_percent, format_price, today};
 use crate::draft::PlanDraft;
 
 fn error_at(editor: PlanDraft, path: String) -> Signal<Option<String>> {
@@ -775,9 +773,6 @@ fn asset_line(asset: &Asset, fixed: bool, working: bool) -> String {
             .unwrap_or_default();
         parts.push(trf!("{} pro Monat{day}", "{} per month{day}", format_chf(asset.monthly_contribution)));
     }
-    if let (Some(units), Some(coin)) = (asset.units.filter(|u| u.is_finite()), coin_of(&asset.name)) {
-        parts.push(format!("{units} {coin}"));
-    }
     parts.push(trf!("Rendite {}", "Return {}", rate_text(asset.expected_return)));
     if let Some(costs) = asset.costs.filter(|costs| *costs > 0.0) {
         parts.push(trf!("Kosten {}", "Costs {}", format_costs(costs)));
@@ -787,11 +782,11 @@ fn asset_line(asset: &Asset, fixed: bool, working: bool) -> String {
 
 /// An asset: its balance is always there to update, everything else shows as text until «Bearbeiten».
 #[component]
-fn AssetRow(editor: PlanDraft, id: String) -> impl IntoView {
+fn AssetRow(editor: PlanDraft, id: String, open: bool) -> impl IntoView {
     // The emergency fund is a fixed part of the plan: no name, category, price or removing.
     let fixed = editor.draft.with_untracked(|p| emergency_fund_id(p) == Some(id.as_str()));
     let asset = AssetHandle::new(editor, id);
-    let (editing, invalid) = editing_state(editor, false, move |path| asset.is_detail(path));
+    let (editing, invalid) = editing_state(editor, open, move |path| asset.is_detail(path));
     let name = Signal::derive(move || {
         if fixed {
             return shown_name(EMERGENCY_FUND_NAME).to_owned();
@@ -815,13 +810,17 @@ fn AssetRow(editor: PlanDraft, id: String) -> impl IntoView {
                         })}
                     </h4>
                     <p>{move || asset.with(|a| asset_line(a, fixed, working.get()))}</p>
+                    {move || {
+                        let coin = asset.with(|a| coin_of(&a.name)).flatten()?;
+                        let price = editor.prices.with(|prices| prices.get(coin).copied())?;
+                        Some(view! { <p>{trf!("Kurs heute: CHF {}", "Price today: CHF {}", format_price(price))}</p> })
+                    }}
                 </div>
                 <NumberField label=tr("Stand heute", "Balance today") unit="CHF" value=asset.read(|a| Some(a.balance))
                     error=asset.error("balance") path=asset.path("balance")
                     on_change=asset.write(|a, v| a.balance = v.unwrap_or(f64::NAN)) />
                 <EditButton about=name editing invalid />
             </div>
-            {(!fixed).then(|| view! { <CoinPrice asset /> })}
             <Show when=move || editing.get()>
                 <AssetDetails asset fixed working />
             </Show>
@@ -829,93 +828,20 @@ fn AssetRow(editor: PlanDraft, id: String) -> impl IntoView {
     }
 }
 
-/// Asks for the price of a coin and sets the balance with it, for those with a number of units.
-/// Only when asked: nothing leaves the app by itself, and the plan does not change unnoticed.
+/// Chooses from the lists what the asset is; balance, savings and return stay.
 #[component]
-fn CoinPrice(asset: AssetHandle) -> impl IntoView {
-    let coin = Memo::new(move |_| asset.with(|a| coin_of(&a.name).filter(|_| a.units.is_some())).flatten());
-    let asking = RwSignal::new(false);
-    let message = RwSignal::new(String::new());
-    let ask = move |_| {
-        let Some(coin) = coin.get_untracked() else { return };
-        asking.set(true);
-        message.set(String::new());
-        spawn_local(async move {
-            let price = fetch_coin_price(coin).await;
-            // The row may be gone or about another coin by now.
-            if coin_now(asset) != Some(coin) {
-                asking.try_set(false);
-                return;
-            }
-            asking.set(false);
-            message.set(match price {
-                Ok(price) => {
-                    asset.update(|a| {
-                        a.unit_price = Some(price);
-                        value_units(a);
-                    });
-                    trf!("1 {coin} = CHF {}, von Coinbase", "1 {coin} = CHF {}, from Coinbase", format_price(price))
-                }
-                Err(text) => text.to_owned(),
-            });
-        });
-    };
+fn ChooseFromList(asset: AssetHandle) -> impl IntoView {
+    let choosing = RwSignal::new(false);
     view! {
-        <Show when=move || coin.get().is_some()>
-            <div class="asset-row__price">
-                <button type="button" class="button" disabled=move || asking.get() on:click=ask>
-                    {move || if asking.get() { tr("Wird abgefragt …", "Asking …") } else { tr("Stand mit aktuellem Kurs", "Balance at current price") }}
-                </button>
-                <span role="status">{move || message.get()}</span>
-            </div>
-        </Show>
-    }
-}
-
-/// The coin of an asset outside of the page's updates; None once the asset is gone.
-fn coin_now(asset: AssetHandle) -> Option<&'static str> {
-    let id = asset.id.try_get_value()?;
-    asset.editor.draft.try_with_untracked(|p| p.assets.iter().find(|a| a.id == id).and_then(|a| coin_of(&a.name)))?
-}
-
-/// A common ETF from the list instead of typing its name and costs.
-#[component]
-fn FundSelect(asset: AssetHandle) -> impl IntoView {
-    let chosen = Memo::new(move |_| asset.with(Fund::of).flatten().map(|f| f.isin));
-    let offered = Memo::new(move |_| {
-        asset.with(|a| a.category != AssetCategory::Cash && !is_crypto_name(&a.name)).unwrap_or_default()
-    });
-    view! {
-        <Show when=move || offered.get()>
-            <div class="field asset-row__fund">
-                <span class="field__label">
-                    {tr("ETF aus der Liste", "ETF from the list")}
-                    <Info about=tr("ETF aus der Liste", "ETF from the list")>
-                        {tr("Füllt Name, Kosten und Einstufung aus. Die Rendite trägst du selbst ein. Die Liste zeigt verbreitete ETFs und ist keine Empfehlung. Fehlt deiner, gib ihn von Hand ein.", "Fills in name, costs and classification. You enter the return yourself. The list shows common ETFs and is not a recommendation. If yours is missing, enter it by hand.")}
-                    </Info>
-                </span>
-                <select aria-label=tr("ETF aus der Liste", "ETF from the list") on:change=move |ev| {
-                    if let Some(fund) = Fund::from_isin(&event_target_value(&ev)) {
-                        asset.update(|a| fund.apply(a));
-                    }
-                }>
-                    <option value="" disabled=move || chosen.get().is_some() prop:selected=move || chosen.get().is_none()>
-                        {tr("Auswählen …", "Choose …")}
-                    </option>
-                    {FundKind::ALL.map(|kind| view! {
-                        <optgroup label=kind.label()>
-                            {FUNDS.iter().filter(|f| f.kind == kind).map(|f| view! {
-                                <option value=f.isin prop:selected=move || chosen.get() == Some(f.isin)>{f.name}</option>
-                            }).collect_view()}
-                        </optgroup>
-                    }).collect_view()}
-                </select>
-                {move || chosen.get().and_then(Fund::from_isin).map(|f| view! {
-                    <span class="field__hint">
-                        {trf!("ISIN {} · TER {}% (Stand {})", "ISIN {} · TER {}% (as of {})", f.isin, f.ter, funds_checked())}
-                    </span>
-                })}
-            </div>
+        <div class="asset-row__list">
+            <button type="button" class="button" on:click=move |_| choosing.set(true)>
+                {tr("Aus der Liste wählen …", "Choose from the list …")}
+            </button>
+            {move || asset.with(|a| facts_of(&a.name)).flatten().map(|facts| view! { <span class="field__hint">{facts}</span> })}
+        </div>
+        <Show when=move || choosing.get()>
+            <AssetPicker tabs=&[PickerTab::Etfs, PickerTab::Coins, PickerTab::Pillar3a]
+                on_pick=move |pick: Pick| asset.update(|a| pick.apply(a)) on_close=move |()| choosing.set(false) />
         </Show>
     }
 }
@@ -945,29 +871,19 @@ fn AssetDetails(asset: AssetHandle, fixed: bool, working: Memo<bool>) -> impl In
                 on_change=asset.write(|a, v| a.contribution_day = v) />
         })
     };
-    let coin = Memo::new(move |_| asset.with(|a| coin_of(&a.name)).flatten());
-    // Stays while a number is entered, so an invalid one is never hidden.
-    let has_units = Memo::new(move |_| coin.get().is_some() || asset.with(|a| a.units.is_some()).unwrap_or_default());
-    let units = move || {
-        has_units.get().then(|| view! {
-            <NumberField label=tr("Anzahl", "Number") unit=coin.get().unwrap_or_default() optional=true placeholder=tr("z. B. 0.25", "e.g. 0.25")
-                info=tr("Wie viel du davon hast. Dann erscheint der Knopf «Stand mit aktuellem Kurs»: Er fragt den Kurs bei Coinbase ab und rechnet deinen Stand aus. Coinbase sieht dabei deine IP-Adresse und die Währung, aber nicht, wie viel du hast.", "How much of it you have. The button “Balance at current price” then appears: it asks Coinbase for the price and works out your balance. Coinbase sees your IP address and the currency, but not how much you have.")
-                value=asset.read(|a| a.units) error=asset.error("units") path=asset.path("units")
-                on_change=asset.write(|a, v| {
-                    a.units = v;
-                    value_units(a);
-                }) />
-        })
-    };
+    // Only for own investments: the app asks for the price of a coin itself. One entered
+    // before stays visible, also while it is being changed.
+    let has_price = Memo::new(move |shown: Option<&bool>| {
+        let own = |a: &Asset| a.unit_price.is_some() || (coin_of(&a.name).is_none() && facts_of(&a.name).is_none());
+        let typed = shown == Some(&true) && asset.with(|a| coin_of(&a.name).is_none()).unwrap_or_default();
+        working.get() && (typed || asset.with(own).unwrap_or_default())
+    });
     let price = move || {
-        (working.get() || has_units.get()).then(|| view! {
+        has_price.get().then(|| view! {
             <NumberField label=tr("Kurs (optional)", "Price (optional)") unit="CHF" optional=true
-                    info=tr("Preis pro Stück, z. B. für Bitcoin. Die Auswertung zeigt dann den Kurs bei der Pensionierung.", "Price per unit, e.g. for Bitcoin. The results then show the price at retirement.")
+                    info=tr("Preis pro Stück. Die Auswertung zeigt dann den Kurs bei der Pensionierung. Auf deinen Stand hat er keinen Einfluss.", "Price per unit. The results then show the price at retirement. It does not affect your balance.")
                     value=asset.read(|a| a.unit_price) error=asset.error("unitPrice") path=asset.path("unitPrice")
-                    on_change=asset.write(|a, v| {
-                        a.unit_price = v;
-                        value_units(a);
-                    }) />
+                    on_change=asset.write(|a, v| a.unit_price = v) />
         })
     };
     let identity = move || {
@@ -1006,7 +922,7 @@ fn AssetDetails(asset: AssetHandle, fixed: bool, working: Memo<bool>) -> impl In
     };
     view! {
         <div class="asset-row__fields">
-            {(!fixed).then(|| view! { <FundSelect asset /> })}
+            {(!fixed).then(|| view! { <ChooseFromList asset /> })}
             {(!fixed).then(identity)}
             {saving}
             {contribution_day}
@@ -1021,7 +937,6 @@ fn AssetDetails(asset: AssetHandle, fixed: bool, working: Memo<bool>) -> impl In
                     chosen=Signal::derive(move || risk.get().and_then(|(chosen, _)| chosen))
                     estimate=Signal::derive(move || risk.get().map_or(Risk::Account, |(_, estimate)| estimate))
                     on_change=move |chosen| asset.update(|a| a.risk = chosen) />
-                {units}
                 {price}
                 <button type="button" class="button button--ghost button--danger asset-row__remove" on:click=remove>
                     {tr("Anlage entfernen", "Remove investment")}
@@ -1034,11 +949,13 @@ fn AssetDetails(asset: AssetHandle, fixed: bool, working: Memo<bool>) -> impl In
 #[component]
 fn AssetsSection(editor: PlanDraft) -> impl IntoView {
     let draft = editor.draft;
-    // A new asset opens with its name ready to be entered.
-    let add = move |_| {
-        draft.update(add_asset);
+    let choosing = RwSignal::new(false);
+    // The new asset opens, with its balance ready to be entered.
+    let added = RwSignal::new(None::<String>);
+    let add = move |pick: Pick| {
+        added.set(draft.try_update(|p| pick.add_to(p)));
         let index = draft.with_untracked(|p| p.assets.len() - 1);
-        editor.show_field.set(Some(format!("assets.{index}.name")));
+        editor.show_field.set(Some(format!("assets.{index}.balance")));
     };
     view! {
         <div class="asset-list">
@@ -1051,7 +968,10 @@ fn AssetsSection(editor: PlanDraft) -> impl IntoView {
                     ids
                 })
                 key=|id| id.clone()
-                children=move |id| view! { <AssetRow editor id /> }
+                children=move |id| {
+                    let open = added.with_untracked(|added| added.as_ref() == Some(&id));
+                    view! { <AssetRow editor id open /> }
+                }
             />
             {move || draft.with(|p| p.pillar3a_excess().filter(|_| !p.assumptions.is_retired()).map(|excess| view! {
                 <p class="form-note" role="status">
@@ -1066,7 +986,10 @@ fn AssetsSection(editor: PlanDraft) -> impl IntoView {
                     {tr(". Mehr lässt sich nicht einzahlen: Senke die Sparrate oder spare den Rest frei an.", ". You cannot pay in more: lower the savings or invest the rest freely.")}
                 </p>
             }))}
-            <button type="button" class="button" on:click=add>{tr("+ Anlage hinzufügen", "+ Add investment")}</button>
+            <button type="button" class="button" on:click=move |_| choosing.set(true)>{tr("+ Anlage hinzufügen", "+ Add investment")}</button>
+            <Show when=move || choosing.get()>
+                <AssetPicker tabs=PickerTab::ALL on_pick=add on_close=move |()| choosing.set(false) />
+            </Show>
         </div>
     }
 }

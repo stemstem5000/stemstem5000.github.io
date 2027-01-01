@@ -22,10 +22,10 @@ pub fn news() -> Vec<News> {
         News {
             date: "2027-01-01",
             app: "Finanzen",
-            title: tr("Kryptokurse und ETF-Liste", "Crypto prices and a list of ETFs"),
+            title: tr("Anlagen aus der Liste wählen", "Choose investments from a list"),
             text: tr(
-                "Gib unter «Plan» bei Bitcoin und anderen Kryptowährungen an, wie viel du davon hast. Dann holt ein Knopf den aktuellen Kurs und rechnet deinen Stand aus. Verbreitete ETFs wählst du neu aus einer Liste, die Name und Kosten ausfüllt.",
-                "Under “Plan”, enter how much you have of Bitcoin and other cryptocurrencies. A button then gets the current price and works out your balance. You can now choose common ETFs from a list that fills in name and costs.",
+                "Fügst du unter «Plan» eine Anlage hinzu, wählst du neu aus verbreiteten ETFs, Kryptowährungen und den Plänen der 3a-Anbieter. Name und Kosten sind dann ausgefüllt, und bei Krypto holt die App den Kurs selbst. Was nicht dabei ist, erfasst du wie bisher selbst.",
+                "When you add an investment under “Plan”, you now choose from common ETFs, cryptocurrencies and the plans of the pillar 3a providers. Name and costs are then filled in, and for crypto the app gets the price itself. You still enter yourself what is not there.",
             ),
         },
         News {

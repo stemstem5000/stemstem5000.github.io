@@ -234,9 +234,6 @@ pub(crate) fn check_plan(plan: &FinancialPlan, prefix: &str, issues: &mut Issues
         if let Some(costs) = asset.costs {
             issues.number(at("costs"), costs, &COSTS);
         }
-        if let Some(units) = asset.units {
-            issues.number(at("units"), units, &AMOUNT);
-        }
         if let Some(price) = asset.unit_price {
             if !price.is_finite() {
                 issues.add(at("unitPrice"), tr("Muss eine Zahl sein", "Must be a number"));
@@ -382,7 +379,6 @@ pub fn describe_path(plan: &FinancialPlan, path: &str) -> String {
                 "contributionDay" => tr("Einzahlungstag", "Day of payment"),
                 "expectedReturn" => tr("Rendite p.a.", "Return per year"),
                 "costs" => tr("Kosten p.a.", "Costs per year"),
-                "units" => tr("Anzahl", "Number"),
                 "risk" => tr("Schwankung", "Risk"),
                 "unitPrice" => tr("Kurs", "Price"),
                 other => other,

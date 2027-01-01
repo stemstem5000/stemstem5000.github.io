@@ -15,7 +15,7 @@ fn issues(found: Vec<crate::ValidationIssue>) -> Vec<ValidationIssue> {
 impl SpaceDocument for FinancialPlan {
     const FILE_FORMAT: &'static str = "finance-plan-space";
     const CONTENT_KEY: &'static str = "plan";
-    /// 3: the costs and units of an asset, and the tax on wealth.
+    /// 3: the costs of an asset, and the tax on wealth.
     const VERSION: u64 = 3;
 
     fn validate(value: Value) -> Result<Self, Vec<ValidationIssue>> {

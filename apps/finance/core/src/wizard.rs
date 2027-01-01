@@ -2,6 +2,7 @@
 //! The current year comes from the clock; the retirement year from birth year and age.
 
 use crate::emergency_fund::{EMERGENCY_FUND_ID, EMERGENCY_FUND_NAME};
+use crate::market::pick_named;
 use crate::plan::{Asset, AssetCategory, Assumptions, FinancialPlan, Phase, Risk};
 use crate::plan_edits::create_empty_plan;
 use spaces_core::lang::tr;
@@ -75,7 +76,6 @@ fn asset(id: String, name: &str, category: AssetCategory, savings: &SavingsAnswe
         expected_return: savings.expected_return,
         costs: None,
         unit_price: None,
-        units: None,
         risk: None,
     }
 }
@@ -90,8 +90,10 @@ fn assets_from(
         assets.push(asset("3a".to_owned(), tr("Säule 3a", "Pillar 3a"), AssetCategory::Pillar3a, pillar3a));
     }
     for (index, investment) in investments.iter().enumerate() {
+        let listed = pick_named(&investment.name);
         assets.push(Asset {
-            risk: investment.risk,
+            risk: investment.risk.or(listed.as_ref().and_then(|pick| pick.risk)),
+            costs: listed.and_then(|pick| pick.costs),
             ..asset(format!("anlage-{}", index + 1), &investment.name, AssetCategory::Free, &investment.savings)
         });
     }

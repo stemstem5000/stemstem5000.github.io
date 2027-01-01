@@ -17,7 +17,6 @@ pub fn asset(id: &str, name: &str, category: AssetCategory, balance: f64, monthl
         expected_return: expected,
         costs: None,
         unit_price: None,
-        units: None,
         risk: None,
     }
 }
