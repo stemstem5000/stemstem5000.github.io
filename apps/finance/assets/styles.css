@@ -570,6 +570,8 @@ body .info__text { white-space: pre-line; }
 .bell__area--usual { fill: var(--accent); fill-opacity: 0.28; }
 .bell__line { fill: none; stroke: var(--text-secondary); stroke-width: 2; }
 .bell__mark { stroke: var(--text-primary); stroke-width: 2; }
+.bell__case { stroke: var(--text-secondary); stroke-width: 1.5; stroke-dasharray: 3 3; }
+.bell__case-name { fill: var(--text-secondary); font-size: 12px; font-weight: 600; paint-order: stroke; stroke: var(--surface-1); stroke-width: 3; }
 .bell__label { fill: var(--text-primary); font-size: 12px; font-weight: 600; }
 .bell .legend__swatch--good { background: color-mix(in srgb, var(--good) 45%, var(--surface-1)); }
 .bell .legend__swatch--short { background: color-mix(in srgb, var(--critical) 40%, var(--surface-1)); }
@@ -578,7 +580,6 @@ body .info__text { white-space: pre-line; }
 .bell__steps { list-style: none; display: flex; gap: 4px; margin: 0; padding: 0; font-variant-numeric: tabular-nums; }
 .bell__steps li { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px; border-radius: 10px; font-size: 0.8rem; color: var(--text-secondary); }
 .bell__steps strong { font-size: 0.95rem; color: var(--text-primary); }
-.bell__steps .bell__plan { background: color-mix(in srgb, var(--text-primary) 8%, transparent); }
 .likely__amounts { list-style: none; margin: 0; padding: 0; font-variant-numeric: tabular-nums; }
 .likely__amounts li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 8px 0; border-top: 1px solid var(--grid); }
 .likely__levers li { flex-wrap: nowrap; gap: 16px; }

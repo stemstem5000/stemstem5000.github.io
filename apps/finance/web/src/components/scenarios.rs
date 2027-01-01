@@ -22,6 +22,17 @@ use super::modal::Modal;
 use super::overview::StatusIcon;
 use crate::browser::{format_amount, format_chf, format_percent, format_whole_percent, today};
 
+/// For switches, tables and charts.
+pub fn short_name(scenario: Scenario) -> &'static str {
+    match scenario {
+        Scenario::SavingOnly => tr("Sparen", "Saving"),
+        Scenario::Bear => "Bear",
+        Scenario::Base => "Base",
+        Scenario::Bull => "Bull",
+        _ => name(scenario),
+    }
+}
+
 pub fn name(scenario: Scenario) -> &'static str {
     match scenario {
         Scenario::SavingOnly => tr("Nur sparen", "Saving only"),
@@ -124,7 +135,7 @@ fn assumptions_table(assets: &[Asset]) -> impl IntoView + use<> {
                 <thead>
                     <tr>
                         <th>{tr("Rendite p.a.", "Return per year")}</th>
-                        {Scenario::CASES.map(|s| view! { <th class="num">{name(s).trim_end_matches(tr(" Case", " case"))}</th> }).collect_view()}
+                        {Scenario::CASES.map(|s| view! { <th class="num">{short_name(s)}</th> }).collect_view()}
                         <th class="num">{tr("Crash", "Crash")}</th>
                     </tr>
                 </thead>
@@ -424,25 +435,23 @@ fn fund_card(plan: &FinancialPlan, kind: Risk) -> Option<AnyView> {
         <section class="card">
             <h2>{title} <Info about=title>
                 {limit}
-                {tr("Schlecht und gut: Je 1 von 10 Verläufen endet noch tiefer oder noch höher. Mitte: Die Hälfte liegt darunter. ", "Bad and good: 1 in 10 courses each ends even lower or even higher. Middle: half are below. ")}
+                {tr("Tief und hoch: Je 1 von 10 Börsenverläufen endet noch tiefer oder noch höher. Mitte: Die Hälfte liegt darunter. Das sind nicht Bear und Bull Case, dort ist die Rendite jedes Jahr gleich. ", "Low and high: 1 in 10 courses of the markets each ends even lower or even higher. Middle: half are below. These are not the bear and bull case, where the return is the same every year. ")}
+                {crypto.then(|| tr("Dass Krypto auf null fallen kann, ist nicht eingerechnet, denn wie wahrscheinlich das ist, weiss niemand. Was es für dich hiesse, steht unter «Einzelereignisse». ", "That crypto may fall to zero is not included, as nobody knows how likely it is. What it would mean for you is under “Single events”. "))}
                 {tr("Alles hängt daran, ob deine erwartete Rendite stimmt. ", "Everything depends on whether your expected return is right. ")}
                 {trf!("Der ETF bringt hier {fund_return} pro Jahr, wie dein grösster Fonds, höchstens aber 7%. ", "The ETF brings {fund_return} per year here, like your largest fund, but at most 7%. ")} {ups_and_downs}
                 {tr("Nach den Kosten, die du unter «Plan» einträgst, ohne Steuern auf Erträge. Keine Anlageempfehlung.", "After the costs you enter under “Plan”, without taxes on income from it. Not investment advice.")}
             </Info></h2>
             <p>{intro}</p>
             <p>{wins}</p>
-            {crypto.then(|| view! {
-                <p class="muted">{tr("Deine erwartete Rendite gilt hier als Base Case. Dass Krypto auf null fallen kann, ist in den Prozenten nicht eingerechnet, denn wie wahrscheinlich das ist, weiss niemand. Was es für dich hiesse, steht unter «Einzelereignisse».", "Your expected return is the base case here. That crypto may fall to zero is not included in the percentages, as nobody knows how likely it is. What it would mean for you is under “Single events”.")}</p>
-            })}
             <p class="muted">{amounts}</p>
             <div class="table-scroll">
                 <table class="table shift-table">
                     <thead>
                         <tr>
                             <th>{column}</th>
-                            <th class="num">{tr("Schlecht", "Bad")}</th>
+                            <th class="num">{tr("Tief", "Low")}</th>
                             <th class="num">{tr("Mitte", "Middle")}</th>
-                            <th class="num">{tr("Gut", "Good")}</th>
+                            <th class="num">{tr("Hoch", "High")}</th>
                             <th class="num">{trf!("Reicht bis {until_age}", "Lasts until {until_age}")}</th>
                         </tr>
                     </thead>
@@ -700,7 +709,7 @@ pub fn EventsCard(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluation
                 (when, events_by_year(plan, shock_year, case).into_any())
             };
             let signs = signs_explained(evaluation.drawdown.is_some());
-            let cases = Scenario::EVENT_CASES.map(|s| name(s).trim_end_matches(tr(" Case", " case")).to_owned()).to_vec();
+            let cases = Scenario::EVENT_CASES.map(|s| short_name(s).to_owned()).to_vec();
             Some(view! {
                 <section class="card">
                     <div class="card__head">

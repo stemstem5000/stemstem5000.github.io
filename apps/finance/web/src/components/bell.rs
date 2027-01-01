@@ -2,16 +2,17 @@
 //! month in each of them, or how much wealth there is at retirement.
 
 use finanzapp_core::chart::density;
-use finanzapp_core::{FinancialPlan, Likelihood, NEARLY_CERTAIN, all_runs, share_at_least};
+use finanzapp_core::{FinancialPlan, Likelihood, NEARLY_CERTAIN, SteadyEnd, all_runs, share_at_least, steady_ends};
 use leptos::html::Div;
 use leptos::prelude::*;
 use spaces_core::lang::tr;
 use spaces_core::trf;
 use spaces_web::outside::forget_on_tap_outside;
 
-use super::scenarios::Switch;
+use super::likelihood::age_chart;
+use super::scenarios::{Switch, short_name};
 use super::wealth_chart::{observe_width, tooltip_position};
-use crate::browser::{format_amount, format_chf, format_compact, format_whole_percent};
+use crate::browser::{format_amount, format_chf, format_compact, format_percent, format_whole_percent};
 
 const HEIGHT: f64 = 210.0;
 /// Room for the label of the line above the curve.
@@ -23,12 +24,34 @@ const POINTS: usize = 121;
 const LEFT_OUT: f64 = 0.02;
 /// On the left so few that what the curve starts with is still there in 100 % of the runs.
 const LEFT_OUT_BELOW: f64 = 0.004;
-/// What to compare with the plan, in percent of what it needs.
-const STEPS: [u32; 5] = [90, 95, 100, 105, 110];
-/// The same if even the lowest of them is not nearly certain.
-const WIDE_STEPS: [u32; 5] = [80, 90, 100, 110, 120];
 /// Room a label below the axis needs.
 const LABEL_WIDTH: f64 = 58.0;
+/// The height of a row of names of the cases above the curve, and about the width of a character.
+const NAME_ROW: f64 = 16.0;
+const NAME_CHARACTER: f64 = 7.0;
+
+/// Where a case ends with the same return every year.
+#[derive(Clone, PartialEq)]
+struct CaseMark {
+    name: &'static str,
+    amount: f64,
+}
+
+/// Places names of these widths, centred at `places` from left to right: for each its middle and
+/// its row, counted from the curve, so that none covers another or is cut off.
+fn place_names(places: &[(f64, f64)], width: f64) -> Vec<(f64, usize)> {
+    let mut ends: Vec<f64> = Vec::new();
+    places
+        .iter()
+        .map(|(x, name)| {
+            let middle = x.clamp(name / 2.0, (width - name / 2.0).max(name / 2.0));
+            let row = ends.iter().position(|end| middle - name / 2.0 > *end).unwrap_or(ends.len());
+            ends.resize(ends.len().max(row + 1), 0.0);
+            ends[row] = middle + name / 2.0 + 4.0;
+            (middle, row)
+        })
+        .collect()
+}
 
 /// One of the two curves, ready to be drawn.
 #[derive(Clone, PartialEq)]
@@ -38,23 +61,15 @@ struct Bell {
     curve: Vec<(f64, f64)>,
     mark: f64,
     mark_label: String,
+    /// From left to right.
+    cases: Vec<CaseMark>,
     /// The areas from left to right: up to where, and their class.
     areas: Vec<(f64, &'static str)>,
     /// Swatch and text.
     legend: Vec<(&'static str, String)>,
     wealth: bool,
-    steps: Vec<Step>,
     /// How much of the need is nearly certain, in words.
     certain: Option<String>,
-}
-
-/// A little less or more than the plan needs.
-#[derive(Clone, PartialEq)]
-struct Step {
-    percent: u32,
-    amount: f64,
-    /// The share of the runs in which the money lasts with it.
-    lasts: f64,
 }
 
 /// AHV and PK as the least there is per month, while working. In retirement the curve shows what
@@ -67,7 +82,7 @@ impl Bell {
     /// The curve over an axis on which every doubling is equally wide: gains multiply, so only
     /// there it is a bell. It starts at `floor`, what there is in any case, or where the first
     /// runs end: further left there would be nothing to see. None if all runs end the same, as without anything that fluctuates.
-    fn curve_of(amounts: &[f64], mark: f64, floor: Option<f64>) -> Option<Vec<(f64, f64)>> {
+    fn curve_of(amounts: &[f64], mark: f64, floor: Option<f64>, cases: &[CaseMark]) -> Option<Vec<(f64, f64)>> {
         let last = amounts.len().checked_sub(1)?;
         let at = |share: f64| amounts[(last as f64 * share) as usize];
         let (low, middle, high) = (at(LEFT_OUT_BELOW), at(0.5), at(1.0 - LEFT_OUT));
@@ -75,23 +90,19 @@ impl Bell {
             return None;
         }
         // At least a fiftieth of the middle: there is no zero on this axis.
-        let from = floor.map_or(low, |floor| floor.min(low)).max(middle / 50.0).min(mark / 1.1);
-        let to = high.max(1.1 * mark);
+        let marks = || cases.iter().map(|case| case.amount).chain([mark]);
+        let from = floor.map_or(low, |floor| floor.min(low)).max(middle / 50.0);
+        let from = marks().fold(from, |from, mark| from.min(mark / 1.1));
+        let to = marks().fold(high, |to, mark| to.max(1.1 * mark));
         let logs: Vec<f64> = amounts.iter().map(|amount| amount.max(0.01).ln()).collect();
         let curve = density(&logs, from.ln(), to.ln(), POINTS);
         (!curve.is_empty()).then(|| curve.into_iter().map(|(log, height)| (log.exp(), height)).collect())
     }
 
     /// Per month, with what the plan needs as the line: right of it the money lasts.
-    fn per_month(amounts: Vec<f64>, need: f64, likely: &Likelihood) -> Option<Self> {
-        let curve = Self::curve_of(&amounts, need, pensions_of(likely))?;
+    fn per_month(amounts: Vec<f64>, need: f64, likely: &Likelihood, cases: Vec<CaseMark>) -> Option<Self> {
+        let curve = Self::curve_of(&amounts, need, pensions_of(likely), &cases)?;
         let (lasts, short) = (format_whole_percent(likely.lasts), format_whole_percent(1.0 - likely.lasts));
-        let is_certain = share_at_least(&amounts, need * f64::from(STEPS[0]) / 100.0) >= NEARLY_CERTAIN;
-        let steps = if is_certain { STEPS } else { WIDE_STEPS }.map(|percent| {
-            let amount = need * f64::from(percent) / 100.0;
-            let lasts = if percent == 100 { likely.lasts } else { share_at_least(&amounts, amount) };
-            Step { percent, amount, lasts }
-        });
         // Rounded down, so that it is never less than this share of the runs.
         let least = amounts[((1.0 - NEARLY_CERTAIN) * amounts.len() as f64) as usize];
         let percent = (least / need * 100.0).floor();
@@ -109,9 +120,9 @@ impl Bell {
         };
         Some(Self {
             certain: Some(certain),
-            steps: steps.to_vec(),
             curve,
             amounts,
+            cases,
             mark: need,
             mark_label: trf!("Dein Plan: {}", "Your plan: {}", format_chf(need)),
             areas: vec![(need, "bell__area bell__area--short"), (f64::INFINITY, "bell__area bell__area--good")],
@@ -124,16 +135,16 @@ impl Bell {
     }
 
     /// The wealth at retirement, with the middle as the line and 8 of 10 runs in colour.
-    fn wealth(amounts: Vec<f64>, likely: &Likelihood) -> Option<Self> {
+    fn wealth(amounts: Vec<f64>, likely: &Likelihood, cases: Vec<CaseMark>) -> Option<Self> {
         let range = likely.at_retirement?;
-        let curve = Self::curve_of(&amounts, range.middle, None)?;
+        let curve = Self::curve_of(&amounts, range.middle, None, &cases)?;
         let rough = |amount: f64| format_chf((amount / 1000.0).round() * 1000.0);
         let (low, high) = (rough(range.low), rough(range.high));
         Some(Self {
             certain: None,
-            steps: Vec::new(),
             curve,
             amounts,
+            cases,
             mark: range.middle,
             mark_label: trf!("Mitte: {}", "Middle: {}", rough(range.middle)),
             areas: vec![
@@ -195,19 +206,20 @@ fn BellChart(bell: Bell) -> impl IntoView {
             }
         })
         .collect_view();
-    let steps = (!bell.steps.is_empty()).then(|| {
-        let columns = bell.steps.iter().map(|step| {
+    let cases = (!bell.cases.is_empty()).then(|| {
+        let columns = bell.cases.iter().map(|case| {
+            let amount = if bell.wealth { (case.amount / 1000.0).round() * 1000.0 } else { (case.amount / 10.0).round() * 10.0 };
             view! {
-                <li class:bell__plan=step.percent == 100>
-                    <span>{format!("{}%", step.percent)}</span>
-                    <span>{format_amount(step.amount)}</span>
-                    <strong>{format_whole_percent(step.lasts)}</strong>
+                <li>
+                    <span>{case.name}</span>
+                    <span>{format_amount(amount)}</span>
+                    <strong>{format_whole_percent(share_at_least(&bell.amounts, case.amount))}</strong>
                 </li>
             }
         });
         let columns = columns.collect_view();
         view! {
-            <p class="likely__text bell__text">{tr("Etwas weniger oder mehr als dein Plan (100%): Betrag pro Monat und wie oft das Geld reicht.", "A little less or more than your plan (100%): amount per month and how often the money lasts.")}</p>
+            <p class="likely__text bell__text">{tr("Die Fälle der Übersicht, mit jedes Jahr gleicher Rendite: Betrag und in wie vielen Verläufen es mindestens so viel ist.", "The cases of the overview, with the same return every year: amount and in how many courses it is at least that much.")}</p>
             <ul class="bell__steps">{columns}</ul>
         }
     });
@@ -217,16 +229,25 @@ fn BellChart(bell: Bell) -> impl IntoView {
     let width = move || width.get().max(200.0);
     let x = move |amount: f64| SIDE + (width() - 2.0 * SIDE) * (amount / from).ln() / (to / from).ln();
     let amount_at = move |point: usize| from * (to / from).powf(point as f64 / (POINTS - 1) as f64);
-    let floor = HEIGHT - BOTTOM;
+    // The names of the cases stand in as many rows as they need, between the label and the curve.
+    let names = Memo::new(move |_| {
+        let places = bell.with_value(|bell| {
+            bell.cases.iter().map(|c| (x(c.amount), c.name.chars().count() as f64 * NAME_CHARACTER)).collect::<Vec<_>>()
+        });
+        place_names(&places, width())
+    });
+    let extra = move || names.with(|names| names.iter().map(|(_, row)| row + 1).max().unwrap_or(0)) as f64 * NAME_ROW;
     let start_label = bell.with_value(|bell| {
         let digits = if bell.wealth { 1000.0 } else { 10.0 };
         bell.format_tick((from / digits).round() * digits)
     });
 
     let svg = move || {
+        let (top, height) = (TOP + extra(), HEIGHT + extra());
+        let floor = height - BOTTOM;
         bell.with_value(|bell| {
             let highest = bell.curve.iter().map(|(_, height)| *height).fold(0.0, f64::max);
-            let y = |height: f64| floor - (floor - TOP) * height / highest;
+            let y = |value: f64| floor - (floor - top) * value / highest;
             let point = |(amount, height): (f64, f64)| format!("{:.2},{:.2}", x(amount), y(height));
             let mut start = from;
             let areas = bell
@@ -237,9 +258,9 @@ fn BellChart(bell: Bell) -> impl IntoView {
                     start = right;
                     let inside = bell.curve.iter().copied().filter(|(amount, _)| *amount > left && *amount < right);
                     let edge = |amount| (amount, bell.height_at(amount));
-                    let top = std::iter::once(edge(left)).chain(inside).chain([edge(right)]).map(point);
-                    let top = top.collect::<Vec<_>>().join("L");
-                    view! { <path class=*class d=format!("M{:.2},{floor}L{top}L{:.2},{floor}Z", x(left), x(right))></path> }
+                    let outline = std::iter::once(edge(left)).chain(inside).chain([edge(right)]).map(point);
+                    let outline = outline.collect::<Vec<_>>().join("L");
+                    view! { <path class=*class d=format!("M{:.2},{floor}L{outline}L{:.2},{floor}Z", x(left), x(right))></path> }
                 })
                 .collect_view();
             let line = bell.curve.iter().copied().map(point).collect::<Vec<_>>().join("L");
@@ -257,7 +278,7 @@ fn BellChart(bell: Bell) -> impl IntoView {
                     fits
                 })
                 .map(|tick| {
-                    view! { <text class="chart__tick" x=x(tick) y=HEIGHT - 8.0 text-anchor="middle">{bell.format_tick(tick)}</text> }
+                    view! { <text class="chart__tick" x=x(tick) y=height - 8.0 text-anchor="middle">{bell.format_tick(tick)}</text> }
                 })
                 .collect_view();
             let mark = x(bell.mark);
@@ -266,8 +287,19 @@ fn BellChart(bell: Bell) -> impl IntoView {
                 0.65.. => ("end", mark + 1.0),
                 _ => ("middle", mark),
             };
+            let (case_lines, case_names) = names.with(|names| {
+                let lines = bell.cases.iter().zip(names).map(|(case, (_, row))| {
+                    let (at, from) = (x(case.amount), top - 2.0 - *row as f64 * NAME_ROW);
+                    view! { <line class="bell__case" x1=at x2=at y1=from y2=floor></line> }
+                });
+                let labels = bell.cases.iter().zip(names).map(|(case, (middle, row))| {
+                    let y = top - 6.0 - *row as f64 * NAME_ROW;
+                    view! { <text class="bell__case-name" x=*middle y=y text-anchor="middle">{case.name}</text> }
+                });
+                (lines.collect_view(), labels.collect_view())
+            });
             view! {
-                <svg class="chart__svg" width=width() height=HEIGHT viewBox=format!("0 0 {} {HEIGHT}", width())
+                <svg class="chart__svg" width=width() height=height viewBox=format!("0 0 {} {height}", width())
                     role="img" aria-label=label.clone()
                     on:mousemove=move |ev| {
                         let share = (f64::from(ev.offset_x()) - SIDE) / (width() - 2.0 * SIDE);
@@ -278,11 +310,13 @@ fn BellChart(bell: Bell) -> impl IntoView {
                     <path class="bell__line" d=format!("M{line}")></path>
                     <line class="chart__axis" x1=SIDE x2=width() - SIDE y1=floor y2=floor></line>
                     {move || hover.get().map(amount_at).map(|amount| view! {
-                        <line class="chart__cursor" x1=x(amount) x2=x(amount) y1=TOP y2=floor></line>
+                        <line class="chart__cursor" x1=x(amount) x2=x(amount) y1=top y2=floor></line>
                     })}
+                    {case_lines}
                     <line class="bell__mark" x1=mark x2=mark y1=TOP - 6.0 y2=floor></line>
+                    {case_names}
                     <text class="bell__label" x=label_x y=TOP - 12.0 text-anchor=anchor>{bell.mark_label.clone()}</text>
-                    <text class="chart__tick" x=SIDE y=HEIGHT - 8.0 text-anchor="start">{start_label.clone()}</text>
+                    <text class="chart__tick" x=SIDE y=height - 8.0 text-anchor="start">{start_label.clone()}</text>
                     {ticks}
                 </svg>
             }
@@ -297,36 +331,60 @@ fn BellChart(bell: Bell) -> impl IntoView {
         <div class="chart" node_ref=container>{svg} {tip}</div>
         <ul class="legend">{legend}</ul>
         {certain}
-        {steps}
+        {cases}
     }
 }
 
-/// The curve with the choice of what it shows.
+/// What the first card under «Risiko» shows.
+#[derive(Clone, Copy, PartialEq)]
+pub enum RunsView {
+    PerMonth,
+    /// The wealth at retirement, only while working.
+    Wealth,
+    ByAge,
+}
+
+/// The runs as a curve or by age, with the choice between them.
 #[component]
-pub fn BellCurve(
-    plan: FinancialPlan,
-    likely: Likelihood,
-    /// While working: the wealth at retirement instead of the amount per month.
-    shows_wealth: RwSignal<bool>,
-) -> impl IntoView {
-    let all = all_runs(&plan, crate::browser::today())?;
+pub fn BellCurve(plan: FinancialPlan, likely: Likelihood, view: RwSignal<RunsView>) -> impl IntoView {
+    let by_age = likely.by_age.clone();
+    let Some(all) = all_runs(&plan, crate::browser::today()) else { return age_chart(by_age).into_any() };
     // In retirement what is taken from the wealth, as it is entered there.
     let pensions = if likely.retirement_age.is_none() { likely.pensions_monthly } else { 0.0 };
+    let ends = steady_ends(&plan, crate::browser::today());
+    let marks = |amount_of: &dyn Fn(&SteadyEnd) -> Option<f64>| -> Vec<CaseMark> {
+        let mark = |end: &SteadyEnd| {
+            let name = short_name(end.case);
+            amount_of(end).filter(|amount| *amount >= 1.0).map(|amount| CaseMark { name, amount })
+        };
+        let mut marks: Vec<CaseMark> = ends.iter().filter_map(mark).collect();
+        marks.sort_by(|a, b| a.amount.total_cmp(&b.amount));
+        marks
+    };
+    let monthly_marks = marks(&|end| Some(end.monthly - pensions));
+    let wealth_marks = marks(&|end| end.at_retirement);
     let monthly = all.monthly.iter().map(|amount| (amount - pensions).max(0.0)).collect();
-    let per_month = Bell::per_month(monthly, (likely.need_monthly - pensions).max(0.0), &likely);
-    let wealth = all.at_retirement.and_then(|amounts| Bell::wealth(amounts, &likely));
-    let bells = StoredValue::new((per_month?, wealth));
+    let per_month = Bell::per_month(monthly, (likely.need_monthly - pensions).max(0.0), &likely, monthly_marks);
+    let wealth = all.at_retirement.and_then(|amounts| Bell::wealth(amounts, &likely, wealth_marks));
+    let Some(per_month) = per_month else { return age_chart(by_age).into_any() };
+    let bells = StoredValue::new((per_month, wealth));
     let has_wealth = bells.with_value(|(_, wealth)| wealth.is_some());
-    let showing = move || has_wealth && shows_wealth.get();
-
-    let switch = likely.retirement_age.filter(|_| has_wealth).map(|age| {
-        let options = vec![tr("Pro Monat", "Per month").to_owned(), trf!("Vermögen mit {age}", "Wealth at {age}")];
-        view! {
-            <Switch label=tr("Was die Kurve zeigt", "What the curve shows") options wide=true
-                active=Signal::derive(move || usize::from(shows_wealth.get())) on_choose=move |i| shows_wealth.set(i == 1) />
-        }
-    });
+    let mut choices = vec![(RunsView::PerMonth, tr("Pro Monat", "Per month").to_owned())];
+    if has_wealth {
+        choices.push((RunsView::Wealth, tr("Vermögen", "Wealth").to_owned()));
+    }
+    choices.push((RunsView::ByAge, tr("Nach Alter", "By age").to_owned()));
+    let (views, options): (Vec<_>, Vec<_>) = choices.into_iter().unzip();
+    let views = StoredValue::new(views);
+    // The plan may have retired since the choice.
+    let active = move || views.with_value(|views| views.iter().position(|v| *v == view.get()).unwrap_or(0));
+    let shown = Memo::new(move |_| views.with_value(|views| views[active()]));
+    let switch = view! {
+        <Switch label=tr("Was gezeigt wird", "What is shown") options wide=true active=Signal::derive(active)
+            on_choose=move |i| view.set(views.with_value(|views| views[i])) />
+    };
     let retired = likely.retirement_age.is_none();
+    let rate = (!retired).then(|| format_percent(plan.assumptions.withdrawal_rate));
     let until_age = likely.until_age;
     let start = pensions_of(&likely).map(|pensions| {
         let pensions = format_chf((pensions / 10.0).round() * 10.0);
@@ -336,7 +394,7 @@ pub fn BellCurve(
         )
     });
     let text = move || {
-        if showing() {
+        if shown.get() == RunsView::Wealth {
             tr("So viel Vermögen hast du bei der Pensionierung, in heutiger Kaufkraft. Je höher die Kurve, desto mehr Verläufe enden dort.", "This is how much wealth you have at retirement, in today's purchasing power. The higher the curve, the more courses end there.").to_owned()
         } else if retired {
             trf!(
@@ -353,16 +411,38 @@ pub fn BellCurve(
     };
     let chart = move || {
         let bell = bells.with_value(|(per_month, wealth)| {
-            if showing() { wealth.clone() } else { None }.unwrap_or_else(|| per_month.clone())
+            if shown.get() == RunsView::Wealth { wealth.clone() } else { None }.unwrap_or_else(|| per_month.clone())
         });
         view! { <BellChart bell /> }
     };
-    Some(view! {
-        <div class="bell">
-            {switch}
-            <p class="likely__text bell__text">{text}</p>
-            {chart}
-            <p class="muted likely__note">{tr("Zur Skala: Jede Verdoppelung ist gleich breit. Rechts liegen die Beträge also viel weiter auseinander als links.", "About the scale: every doubling is equally wide. So the amounts are much further apart on the right than on the left.")}</p>
-        </div>
-    })
+    let compared = move || {
+        let rate = rate.clone().filter(|_| shown.get() == RunsView::PerMonth)?;
+        Some(view! {
+            <p class="muted likely__note">
+                {trf!("Die Beträge pro Monat sind andere als auf der Übersicht: Dort entnimmst du jedes Jahr {rate} des Vermögens bei der Pensionierung, hier wird es bis {until_age} ganz aufgebraucht.", "The amounts per month differ from the overview: there you withdraw {rate} of the wealth at retirement every year, here it is used up completely by {until_age}.")}
+            </p>
+        })
+    };
+    let content = move || {
+        if shown.get() == RunsView::ByAge {
+            return age_chart(by_age.clone()).into_any();
+        }
+        view! { <p class="likely__text bell__text">{text()}</p> {chart()} {compared()} }.into_any()
+    };
+    view! { <div class="bell">{switch} {content}</div> }.into_any()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::place_names;
+
+    #[test]
+    fn names_move_up_where_they_would_cover_each_other() {
+        // The first two are too close, the last one is at the edge.
+        assert_eq!(
+            place_names(&[(100.0, 60.0), (130.0, 30.0), (200.0, 30.0), (295.0, 30.0)], 300.0),
+            [(100.0, 0), (130.0, 1), (200.0, 0), (285.0, 0)]
+        );
+        assert_eq!(place_names(&[(5.0, 60.0)], 300.0), [(30.0, 0)]);
+    }
 }

@@ -13,10 +13,10 @@ use spaces_web::components::app_menu::AppMenu;
 use spaces_web::components::start::AccountLink;
 use spaces_web::history::{History, history_buttons, keep_mine};
 
-use super::asset_spread::AssetSpreadCard;
+use super::asset_cases::AssetCasesCard;
 use super::cases::CaseStatus;
 use super::close_year::CloseYearDialog;
-use super::likelihood::LikelihoodCard;
+use super::likelihood::{LikelihoodCard, SaferCard};
 use super::overview::{
     AllFigures, AssetSummaryTable, AssetsCard, ChecksPanel, PensionBadge, ProjectionTable, ReturnsView, ShownIssue,
 };
@@ -97,7 +97,8 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
             <CloseYearDialog plan />
             <ChecksPanel checks issues on_show_issue year_over on_close_year />
             <LikelihoodCard evaluated=plan.evaluated />
-            <AssetSpreadCard evaluated=plan.evaluated />
+            <SaferCard evaluated=plan.evaluated />
+            <AssetCasesCard evaluated=plan.evaluated />
             <EventsCard evaluated=plan.evaluated />
             <FundCards evaluated=plan.evaluated />
         }

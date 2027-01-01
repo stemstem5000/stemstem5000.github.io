@@ -1,7 +1,7 @@
 //! Finanzen (a Finanzplan): calculations, validation and file format, without any user interface.
 //! Everything here is plain Rust and tested with `cargo test`.
 
-pub mod asset_spread;
+pub mod asset_cases;
 pub mod bridge;
 pub mod capital_tax;
 pub mod chart;
@@ -30,7 +30,7 @@ pub mod wealth_tax;
 pub mod wizard;
 pub mod yearly_limits;
 
-pub use asset_spread::{AssetSpread, asset_spreads};
+pub use asset_cases::{AssetCases, asset_cases};
 pub use checks::{CheckKind, CheckResult, run_checks, run_drawdown_checks};
 pub use drawdown::{Drawdown, DrawdownRow, OLDEST_AGE, Trend, YearFlows, draw_down, need_monthly, withdrawal_monthly};
 pub use emergency_fund::{
@@ -42,7 +42,9 @@ pub use gap_coverage::{
     GapCoverage, IncomeChance, IncomeLevel, MOST_TIMES, NEARLY_CERTAIN, gap_coverage, income_chances,
 };
 pub use levers::{Lever, Leverage, Levers, broad_fund_return, levers};
-pub use likelihood::{Likelihood, RUNS, Range, Runs, Safety, all_runs, likelihood, share_at_least};
+pub use likelihood::{
+    Likelihood, RUNS, Range, Runs, Safety, SteadyEnd, all_runs, likelihood, share_at_least, steady_ends,
+};
 pub use pensions::Pensions;
 pub use plan::*;
 pub use plan_edits::*;

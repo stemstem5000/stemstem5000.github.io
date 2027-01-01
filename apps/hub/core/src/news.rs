@@ -22,6 +22,15 @@ pub fn news() -> Vec<News> {
         News {
             date: "2027-01-01",
             app: "Finanzen",
+            title: tr("«Risiko» einfacher", "“Risk” is simpler"),
+            text: tr(
+                "Die Kurve zeigt neu, wo Sparen, Bear, Base und Bull liegen und wie viele Börsenverläufe mindestens so gut sind. Auch die Tabelle pro Anlage zeigt diese vier Fälle, und die Seite ist kürzer.",
+                "The curve now shows where saving, bear, base and bull are and how many market courses are at least that good. The table by investment shows these four cases too, and the page is shorter.",
+            ),
+        },
+        News {
+            date: "2027-01-01",
+            app: "Finanzen",
             title: tr("Übersicht neu geordnet", "A tidier overview"),
             text: tr(
                 "«Nur sparen», Bear, Base und Bull Case stehen jetzt ganz oben. Tippst du einen Fall an, zeigen die Karte und dein Vermögen seine Zahlen. Darunter siehst du auf einen Blick, wie sicher welcher Betrag pro Monat ist.",

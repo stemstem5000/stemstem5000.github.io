@@ -15,7 +15,7 @@ use super::info::Info;
 use super::likelihood::ChancesCard;
 use super::overview::{KpiTiles, pension_class, pension_status};
 use super::retirement::{DrawdownKpis, drawdown_class, drawdown_status};
-use super::scenarios::{AssumptionsButton, description, is_comparable, name};
+use super::scenarios::{AssumptionsButton, description, is_comparable, name, short_name};
 use super::wealth_chart::BASE;
 use crate::browser::today;
 
@@ -44,7 +44,7 @@ fn CaseChoice(outcomes: [Outcome; 4], active: RwSignal<usize>) -> impl IntoView 
             view! {
                 <button type="button" class="tab" class:tab--active=move || active.get() == i
                     aria-pressed=move || (active.get() == i).to_string() on:click=move |_| active.set(i)>
-                    <span class="case__name">{name(scenario).trim_end_matches(tr(" Case", " case"))}</span>
+                    <span class="case__name">{short_name(scenario)}</span>
                     <span class=result>{short_result(outcome)}</span>
                 </button>
             }

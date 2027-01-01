@@ -27,6 +27,7 @@ use crate::projection::{
     GrowthOf, annual_contribution, contribution_indexation, remaining_contribution_months, remaining_contributions,
     tops_up_fund,
 };
+use crate::scenarios::{Scenario, plan_under};
 use crate::wealth_tax::YearlyTax;
 use crate::wizard::DEFAULT_RETIREMENT_AGE;
 
@@ -118,6 +119,30 @@ pub fn all_runs(plan: &FinancialPlan, as_of: CalendarDate) -> Option<Runs> {
     };
     let monthly = simulation.untouched.iter().map(|untouched| simulation.affordable(untouched)).collect();
     Some(Runs { monthly: sorted(monthly), at_retirement: (!simulation.retired).then(|| sorted(simulation.totals)) })
+}
+
+/// How a case ends with the same return in every year, in the terms of [`Runs`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SteadyEnd {
+    pub case: Scenario,
+    pub monthly: f64,
+    pub at_retirement: Option<f64>,
+}
+
+/// Every one of [`Scenario::CASES`] without ups and downs, to compare the runs with.
+pub fn steady_ends(plan: &FinancialPlan, as_of: CalendarDate) -> Vec<SteadyEnd> {
+    let end = |case: Scenario| {
+        let mut plan = plan_under(plan, case);
+        // The return is set already; what is left of the risk are the ups and downs.
+        plan.assets.iter_mut().for_each(|asset| asset.risk = Some(Risk::Account));
+        let simulation = Simulation::with_runs(1, &plan, as_of, &|_, _| None, Change::Nothing)?;
+        Some(SteadyEnd {
+            case,
+            monthly: simulation.affordable(simulation.untouched.first()?),
+            at_retirement: if simulation.retired { None } else { simulation.totals.first().copied() },
+        })
+    };
+    Scenario::CASES.into_iter().filter_map(end).collect()
 }
 
 /// The share of the sorted amounts that are at least `amount`.
@@ -357,6 +382,16 @@ pub(crate) struct Simulation {
 
 impl Simulation {
     pub(crate) fn of(plan: &FinancialPlan, as_of: CalendarDate, unexpected: GrowthOf, change: Change) -> Option<Self> {
+        Self::with_runs(RUNS, plan, as_of, unexpected, change)
+    }
+
+    fn with_runs(
+        runs: usize,
+        plan: &FinancialPlan,
+        as_of: CalendarDate,
+        unexpected: GrowthOf,
+        change: Change,
+    ) -> Option<Self> {
         let a = &plan.assumptions;
         let now = a.current_year();
         let retired = a.is_retired();
@@ -486,7 +521,7 @@ impl Simulation {
         }
 
         let (totals, untouched) =
-            (0..RUNS).map(|run| course.run(plan, |step, year| step.factor(luck(&NUMBERS, run, year)))).unzip();
+            (0..runs).map(|run| course.run(plan, |step, year| step.factor(luck(&NUMBERS, run, year)))).unzip();
         Some(Self {
             course,
             untouched,

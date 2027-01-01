@@ -12,7 +12,7 @@ use leptos::prelude::*;
 use spaces_core::lang::tr;
 use spaces_core::trf;
 
-use super::bell::BellCurve;
+use super::bell::{BellCurve, RunsView};
 use super::info::Info;
 use super::yearly_charts::{Scale, YearFrame};
 use crate::browser::{format_amount, format_chf, format_percent, format_whole_percent, today};
@@ -102,7 +102,7 @@ fn sentence(likely: &Likelihood) -> String {
     }
 }
 
-fn age_chart(by_age: Vec<(i32, f64)>) -> impl IntoView {
+pub fn age_chart(by_age: Vec<(i32, f64)>) -> impl IntoView {
     let ages = by_age.iter().map(|(age, _)| *age).collect();
     let values = StoredValue::new(by_age);
     let draw = move |scale: Scale| {
@@ -126,8 +126,7 @@ fn age_chart(by_age: Vec<(i32, f64)>) -> impl IntoView {
         .into_any()
     };
     view! {
-        <h3>{tr("Wie lange es reicht", "How long it lasts")}</h3>
-        <p class="likely__text">{tr("Anteil der Verläufe, in denen das Geld in diesem Alter noch reicht.", "Share of the courses in which the money still lasts at this age.")}</p>
+        <p class="likely__text bell__text">{tr("Anteil der Verläufe, in denen das Geld in diesem Alter noch reicht.", "Share of the courses in which the money still lasts at this age.")}</p>
         <YearFrame label=tr("Anteil der Verläufe, in denen das Geld reicht, nach Alter", "Share of the courses in which the money lasts, by age")
             years=ages ticks=vec![0.0, 0.25, 0.5, 0.75, 1.0] format_tick=format_whole_percent slots=false draw tooltip />
     }
@@ -188,6 +187,7 @@ fn levers_list(plan: &FinancialPlan) -> Option<impl IntoView + use<>> {
     if helpful.is_empty() {
         return Some(
             view! {
+                <h2>{title}</h2>
                 <p class="likely__text">{tr("Dein Geld reicht in mindestens 85% der Verläufe. Dafür musst du nichts ändern.", "Your money lasts in at least 85% of the courses. You need not change anything for that.")}</p>
             }
             .into_any(),
@@ -205,7 +205,7 @@ fn levers_list(plan: &FinancialPlan) -> Option<impl IntoView + use<>> {
     let bond_return = format_percent(BOND_RETURN);
     Some(
         view! {
-            <h3>
+            <h2>
                 {title}
                 <Info about=title>
                     {tr("Jede Zeile rechnet deinen Plan mit nur dieser einen Änderung neu durch. Gezeigt wird, was spürbar hilft. ", "Each line runs through your plan again with only this one change. Shown is what helps noticeably. ")}
@@ -215,7 +215,7 @@ fn levers_list(plan: &FinancialPlan) -> Option<impl IntoView + use<>> {
                     {tr("Der Notgroschen bleibt, wo er ist, und die Säule 3a bleibt Säule 3a. ", "The emergency fund stays where it is, and the Säule 3a stays Säule 3a. ")}
                     {tr("Das sind Wirkungen in der Modellrechnung, keine Anlageempfehlung.", "These are effects in the model calculation, not investment advice.")}
                 </Info>
-            </h3>
+            </h2>
             <p class="likely__text">{tr("So oft reicht dein Geld, wenn du nur das änderst:", "How often your money lasts if you change only this:")}</p>
             <ul class="likely__amounts likely__levers">
                 <li><span>{tr("Wie heute", "As it is today")}</span> <span>{lasts_today}</span></li>
@@ -226,7 +226,7 @@ fn levers_list(plan: &FinancialPlan) -> Option<impl IntoView + use<>> {
     )
 }
 
-fn explanation() -> impl IntoView {
+fn explanation(with_curve: bool) -> impl IntoView {
     let percent = |risk: Risk| format_whole_percent(risk.volatility());
     let runs = format_amount(RUNS as f64);
     view! {
@@ -241,6 +241,7 @@ fn explanation() -> impl IntoView {
             )}
             {tr("Deine erwartete Rendite ist bei jeder Anlage die Mitte, auch bei Krypto und einzelnen Aktien: Die Hälfte der Verläufe läuft besser, die Hälfte schlechter. Das Ergebnis ist also nur so gut wie diese Prognose. ", "Your expected return is the middle for every investment, also for crypto and single stocks: half of the courses do better, half worse. So the result is only as good as this forecast. ")}
             {tr("In einem schlechten Jahr fallen Fonds und Aktien zusammen, Krypto hängt nur teilweise mit ihnen zusammen. ", "In a bad year funds and stocks fall together, crypto follows them only in part. ")}
+            {with_curve.then(|| tr("Zur Skala der Kurve: Jede Verdoppelung ist gleich breit, rechts liegen die Beträge also viel weiter auseinander als links. ", "About the scale of the curve: every doubling is equally wide, so the amounts are much further apart on the right than on the left. "))}
             {tr("Der Notgroschen bleibt unangetastet. Das ist eine Modellrechnung, keine Vorhersage.", "The emergency fund stays untouched. This is a model calculation, not a prediction.")}
         </Info>
     }
@@ -298,7 +299,7 @@ pub fn ChancesCard(#[prop(into)] evaluated: Signal<Evaluated>) -> impl IntoView 
         Some(view! {
             <section class="card">
                 <div class="card__head">
-                    <h2>{tr("Wie sicher ist das?", "How certain is that?")} {explanation()}</h2>
+                    <h2>{tr("Wie sicher ist das?", "How certain is that?")} {explanation(false)}</h2>
                     {badge(&likely)}
                 </div>
                 <p class="muted">
@@ -310,12 +311,18 @@ pub fn ChancesCard(#[prop(into)] evaluated: Signal<Evaluated>) -> impl IntoView 
     }
 }
 
+/// Under «Risiko» while working: what makes the plan safer.
+#[component]
+pub fn SaferCard(#[prop(into)] evaluated: Signal<Evaluated>) -> impl IntoView {
+    move || evaluated.with(|(plan, _)| levers_list(plan)).map(|list| view! { <section class="card">{list}</section> })
+}
+
 /// The first card under «Risiko».
 #[component]
 pub fn LikelihoodCard(#[prop(into)] evaluated: Signal<Evaluated>) -> impl IntoView {
     let likely = likelihood_of(evaluated);
     // Out here, so the choice stays when the figures change.
-    let shows_wealth = RwSignal::new(false);
+    let view = RwSignal::new(RunsView::PerMonth);
     move || {
         let Some(likely) = likely.get() else {
             return view! {
@@ -329,20 +336,15 @@ pub fn LikelihoodCard(#[prop(into)] evaluated: Signal<Evaluated>) -> impl IntoVi
         view! {
             <section class="card">
                 <div class="card__head">
-                    <h2>{tr("Wie sicher reicht dein Geld?", "How safe is your money?")} {explanation()}</h2>
+                    <h2>{tr("Wie sicher reicht dein Geld?", "How safe is your money?")} {explanation(true)}</h2>
                     {rating}
                 </div>
                 <p class="likely__sentence">{sentence(&likely)}</p>
-                {evaluated.with(|(plan, _)| view! { <BellCurve plan=plan.clone() likely=likely.clone() shows_wealth /> })}
+                {evaluated.with(|(plan, _)| view! { <BellCurve plan=plan.clone() likely=likely.clone() view /> })}
                 {likely.age_assumed.then(|| view! {
                     <p class="muted likely__note">{tr("Ohne Geburtsjahr rechnet die App damit, dass du mit 65 aufhörst. Du trägst es unter «Plan» ein.", "Without your year of birth the app assumes that you stop at 65. You enter it under “Plan”.")}</p>
                 })}
-                {if likely.at_retirement.is_some() {
-                    evaluated.with(|(plan, _)| levers_list(plan)).into_any()
-                } else {
-                    amounts(&likely).into_any()
-                }}
-                {age_chart(likely.by_age.clone())}
+                {likely.at_retirement.is_none().then(|| amounts(&likely))}
             </section>
         }
         .into_any()

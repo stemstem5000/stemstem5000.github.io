@@ -69,7 +69,7 @@ fn compare(retired: bool) {
     assert_eq!(chance_of_shift(&a, shift, JANUARY), chance_of_shift(&b, shift, JANUARY));
     if !retired {
         assert_eq!(run_shift(&a, shift, JANUARY), run_shift(&b, shift, JANUARY));
-        assert_eq!(asset_spreads(&a, JANUARY), asset_spreads(&b, JANUARY));
+        assert_eq!(asset_cases(&a, JANUARY), asset_cases(&b, JANUARY));
         assert_eq!(levers(&a, JANUARY), levers(&b, JANUARY));
     }
 }

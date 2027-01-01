@@ -192,3 +192,21 @@ fn the_single_runs_add_up_to_the_likelihood() {
         }
     }
 }
+
+#[test]
+fn the_cases_without_ups_and_downs_end_like_the_overview() {
+    let plan = working();
+    let ends = steady_ends(&plan, JANUARY);
+    assert_eq!(ends.iter().map(|end| end.case).collect::<Vec<_>>(), Scenario::CASES);
+    for end in &ends {
+        let wealth = case_summary(&plan, end.case, JANUARY).wealth;
+        assert_close(end.at_retirement.unwrap(), wealth.at_retirement_real, 4);
+    }
+    assert!(ends.is_sorted_by(|a, b| a.monthly < b.monthly));
+    // The base case is what every run of the plan would be without ups and downs.
+    let runs = all_runs(&without_ups_and_downs(plan), JANUARY).unwrap();
+    assert!((ends[2].monthly - runs.monthly[0]).abs() < 1.0);
+
+    let ends = steady_ends(&retired(300_000.0, Risk::Stocks, 1_500.0), JANUARY);
+    assert!(ends.len() == 4 && ends.iter().all(|end| end.at_retirement.is_none() && end.monthly > 2_900.0));
+}

@@ -81,8 +81,9 @@ Online needs an access link from the admin; it is valid for all apps. Encryption
   - All courses are drawn as a bell curve (`density` in `core/src/chart.rs`): what could be lived on per month in each of them, with the need as a line, or
     the wealth at retirement. On the axis every doubling is equally wide; only
     there it is a bell. While working it starts at about AHV and PK, which are there in every course, otherwise where the first courses end.
-  - Below the curve: how often the money lasts with a little less or more than the need (in retirement than the
-    withdrawal), and how much of it there is in 95 % of the courses.
+  - Dashed lines show the four cases, which have the same return every year (`steady_ends`), and below the curve in how many courses there is at least
+    that much. The amounts per month differ from the overview, which uses the withdrawal rate instead of spending everything by the planned age.
+  - Below it: how much of the need (in retirement of the withdrawal) there is in 95 % of the courses. A switch shows how long the money lasts by age.
 - **What makes it safer** (`core/src/levers.rs`, only while working and below 85 %): the same courses with one thing changed at a time: the smallest
   additional saving that reaches 85 % (at most 30 % of the net salary), the two best ways to invest differently (saving rates, accounts or crypto and
   single shares into a broad fund, or half into bonds in the last five years, with 1 % a year), working two years longer, and living on less. The fund brings what the largest
@@ -101,8 +102,8 @@ Online needs an access link from the admin; it is valid for all apps. Encryption
     at 7 % (`WORLD_ETF_RETURN`; bear 5 %, bull 9 %).
   - «Womit gerechnet wird» shows returns and losses per investment in a window. Without a choice the app recognises crypto by name (Bitcoin, BTC, ETH …) and
     estimates the rest from category and return; single shares you choose yourself.
-- **Return and ups and downs** (`core/src/asset_spread.rs`, under «Risiko», while working): what each investment that fluctuates is worth at retirement with
-  its balance and saving rate, in the base case and in a bad (1 in 10 ends lower), middle and good course.
+- **The cases by investment** (`core/src/asset_cases.rs`, under «Risiko», while working): what each investment is worth at retirement in the four cases.
+  They add up to the wealth at retirement on the overview.
 - **Covering the gap** (`core/src/gap_coverage.rs`, on the overview while working): how many times the own wealth closes the gap that AHV and PK leave, since
   they are paid anyway. At most «more than 5 times», as a small gap makes the figure huge. With it the share of the courses under «Likelihood» in which
   the money lasts for the whole gap, and for that many times the gap.
@@ -111,7 +112,7 @@ Online needs an access link from the admin; it is valid for all apps. Encryption
   without a crash in the last year; in retirement from now on, with the careful amount. Both show how often the money lasts.
 - **Crypto or single shares against a world ETF** (`core/src/fund_comparison.rs`, under «Risiko», a card each, only with such assets): keep them, take gains
   (whatever is above 30, 20, 10 or 5 % of the investments at the beginning of a year goes into the ETF), save only into the ETF from now on, or move
-  everything, all through the same courses of the markets. Shown are a bad, the middle and a good course of the wealth at retirement (in retirement
+  everything, all through the same courses of the markets. Shown are a low (1 in 10 ends lower), the middle and a high course of the wealth at retirement (in retirement
   what is left at the end) and how often the money lasts, plus in how many courses they beat the ETF. The
   ETF brings what the largest fund in the plan is expected to, at most 7 %. After the costs entered, without taxes, and without a verdict.
 - **Without a connection**: a service worker (`assets/sw.js`) keeps the app on the device. Online plans the device has opened before open from an encrypted
