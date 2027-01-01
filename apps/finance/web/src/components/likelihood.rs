@@ -241,7 +241,7 @@ fn explanation(with_curve: bool) -> impl IntoView {
             )}
             {tr("Deine erwartete Rendite ist bei jeder Anlage der Median, auch bei Krypto und einzelnen Aktien: Die Hälfte der Verläufe läuft besser, die Hälfte schlechter. Das Ergebnis ist also nur so gut wie diese Prognose. ", "Your expected return is the median for every investment, also for crypto and single stocks: half of the courses do better, half worse. So the result is only as good as this forecast. ")}
             {tr("In einem schlechten Jahr fallen Fonds und Aktien zusammen, Krypto hängt nur teilweise mit ihnen zusammen. ", "In a bad year funds and stocks fall together, crypto follows them only in part. ")}
-            {with_curve.then(|| tr("Zur Skala der Kurve: Jede Verdoppelung ist gleich breit, rechts liegen die Beträge also viel weiter auseinander als links. ", "About the scale of the curve: every doubling is equally wide, so the amounts are much further apart on the right than on the left. "))}
+            {with_curve.then(|| tr("Zur Skala der Kurve: Grosse Beträge sind zusammengedrückt, damit der Median etwa in der Mitte liegt. Rechts liegen die Beträge also viel weiter auseinander als links. ", "About the scale of the curve: large amounts are pressed together so that the median is about in the centre. So the amounts are much further apart on the right than on the left. "))}
             {tr("Der Notgroschen bleibt unangetastet. Das ist eine Modellrechnung, keine Vorhersage.", "The emergency fund stays untouched. This is a model calculation, not a prediction.")}
         </Info>
     }

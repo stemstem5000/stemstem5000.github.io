@@ -79,8 +79,8 @@ Online needs an access link from the admin; it is valid for all apps. Encryption
   account 0 %, mixed 10, shares 15, single shares 30, crypto 60. The expected return is the median of the courses for every
   investment, also for crypto and single shares: people take it from forecasts. So the result depends on the forecast being right. Without a year of birth, retirement at 65 is assumed. The PK pension stays the same in francs.
   - All courses are drawn as a bell curve (`density` in `core/src/chart.rs`): what could be lived on per month in each of them, with the need as a line, or
-    the wealth at retirement. On the axis every doubling is equally wide; only
-    there it is a bell. While working it starts at about AHV and PK, which are there in every course, otherwise where the first courses end.
+    the wealth at retirement. The axis presses large amounts together (`CentredScale`), more than a
+    logarithmic one, so that the median is at or near the centre. While working it starts at about AHV and PK, which are there in every course, otherwise where the first courses end.
   - Dashed lines show the four cases, which have the same return every year (`steady_ends`), and below the curve in how many courses there is at least
     that much. While working, the amounts per month are those of the overview, with the withdrawal rate; the courses themselves spend everything by the planned age.
   - Below it: how much of the need (in retirement of the withdrawal) there is in 95 % of the courses. A switch shows how long the money lasts by age.

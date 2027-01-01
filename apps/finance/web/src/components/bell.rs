@@ -1,7 +1,7 @@
 //! All runs of the plan as a bell curve, at the top of «Risiko»: what could be lived on per
 //! month in each of them, or how much wealth there is at retirement.
 
-use finanzapp_core::chart::density;
+use finanzapp_core::chart::{CentredScale, density};
 use finanzapp_core::{
     FinancialPlan, Likelihood, NEARLY_CERTAIN, Scenario, SteadyEnd, all_runs, share_at_least, steady_ends,
 };
@@ -64,6 +64,7 @@ struct Bell {
     /// Sorted.
     amounts: Vec<f64>,
     curve: Vec<(f64, f64)>,
+    scale: CentredScale,
     mark: f64,
     mark_label: String,
     /// From left to right.
@@ -84,10 +85,15 @@ fn pensions_of(likely: &Likelihood) -> Option<f64> {
 }
 
 impl Bell {
-    /// The curve over an axis on which every doubling is equally wide: gains multiply, so only
-    /// there it is a bell. It starts at `floor`, what there is in any case, or where the first
+    /// The curve over an axis that presses large amounts together, so that the median is near the
+    /// centre: gains multiply, and crypto reaches very far to the right. It starts at `floor`, what there is in any case, or where the first
     /// runs end: further left there would be nothing to see. None if all runs end the same, as without anything that fluctuates.
-    fn curve_of(amounts: &[f64], mark: f64, floor: Option<f64>, cases: &[CaseMark]) -> Option<Vec<(f64, f64)>> {
+    fn curve_of(
+        amounts: &[f64],
+        mark: f64,
+        floor: Option<f64>,
+        cases: &[CaseMark],
+    ) -> Option<(Vec<(f64, f64)>, CentredScale)> {
         let last = amounts.len().checked_sub(1)?;
         let at = |share: f64| amounts[(last as f64 * share) as usize];
         let (low, middle, high) = (at(LEFT_OUT_BELOW), at(0.5), at(1.0 - LEFT_OUT));
@@ -99,14 +105,16 @@ impl Bell {
         let from = floor.map_or(low, |floor| floor.min(low)).max(middle / 50.0);
         let from = marks().fold(from, |from, mark| from.min(mark / 1.1));
         let to = marks().fold(high, |to, mark| to.max(1.1 * mark));
-        let logs: Vec<f64> = amounts.iter().map(|amount| amount.max(0.01).ln()).collect();
-        let curve = density(&logs, from.ln(), to.ln(), POINTS);
-        (!curve.is_empty()).then(|| curve.into_iter().map(|(log, height)| (log.exp(), height)).collect())
+        let scale = CentredScale::new(from, middle, to);
+        let places: Vec<f64> = amounts.iter().map(|amount| scale.place(amount.max(from / 10.0))).collect();
+        let curve = density(&places, 0.0, 1.0, POINTS);
+        let curve: Vec<_> = curve.into_iter().map(|(place, height)| (scale.amount(place), height)).collect();
+        (!curve.is_empty()).then_some((curve, scale))
     }
 
     /// Per month, with what the plan needs as the line: right of it the money lasts.
     fn per_month(amounts: Vec<f64>, need: f64, likely: &Likelihood, cases: Vec<CaseMark>) -> Option<Self> {
-        let curve = Self::curve_of(&amounts, need, pensions_of(likely), &cases)?;
+        let (curve, scale) = Self::curve_of(&amounts, need, pensions_of(likely), &cases)?;
         let (lasts, short) = (format_whole_percent(likely.lasts), format_whole_percent(1.0 - likely.lasts));
         // Rounded down, so that it is never less than this share of the runs.
         let least = amounts[((1.0 - NEARLY_CERTAIN) * amounts.len() as f64) as usize];
@@ -126,6 +134,7 @@ impl Bell {
         Some(Self {
             certain: Some(certain),
             curve,
+            scale,
             amounts,
             cases,
             mark: need,
@@ -146,12 +155,13 @@ impl Bell {
     /// The wealth at retirement, with the middle as the line and 8 of 10 runs in colour.
     fn wealth(amounts: Vec<f64>, likely: &Likelihood, cases: Vec<CaseMark>) -> Option<Self> {
         let range = likely.at_retirement?;
-        let curve = Self::curve_of(&amounts, range.middle, None, &cases)?;
+        let (curve, scale) = Self::curve_of(&amounts, range.middle, None, &cases)?;
         let rough = |amount: f64| format_chf((amount / 1000.0).round() * 1000.0);
         let (low, high) = (rough(range.low), rough(range.high));
         Some(Self {
             certain: None,
             curve,
+            scale,
             amounts,
             cases,
             mark: range.middle,
@@ -250,8 +260,9 @@ fn BellChart(bell: Bell) -> impl IntoView {
     let bell = StoredValue::new(bell);
     let (from, to) = bell.with_value(Bell::bounds);
     let width = move || width.get().max(200.0);
-    let x = move |amount: f64| SIDE + (width() - 2.0 * SIDE) * (amount / from).ln() / (to / from).ln();
-    let amount_at = move |point: usize| from * (to / from).powf(point as f64 / (POINTS - 1) as f64);
+    let scale = bell.with_value(|bell| bell.scale);
+    let x = move |amount: f64| SIDE + (width() - 2.0 * SIDE) * scale.place(amount);
+    let amount_at = move |point: usize| scale.amount(point as f64 / (POINTS - 1) as f64);
     // A case if its line is near, as a finger does not hit it exactly.
     let pointed_at = move |point: usize| {
         let amount = amount_at(point);

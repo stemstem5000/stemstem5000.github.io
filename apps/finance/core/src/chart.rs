@@ -47,6 +47,63 @@ pub fn density(sorted: &[f64], from: f64, to: f64, count: usize) -> Vec<(f64, f6
     (0..count).map(|i| from + step * i as f64).map(|x| (x, height(x))).collect()
 }
 
+/// An axis that is logarithmic or presses the large amounts together even more, just so much
+/// that the middle is halfway between the ends. A few enormous results then do not push a bell
+/// to the left.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CentredScale {
+    middle: f64,
+    /// 0 is logarithmic, 1 goes by the reciprocal.
+    bend: f64,
+    ends: (f64, f64),
+}
+
+impl CentredScale {
+    /// With more, the far end would be squeezed so much that a bell rises again there instead of
+    /// running out; then the middle stays a little left of halfway.
+    const MOST: f64 = 0.4;
+
+    /// For amounts above 0 with `from` < `middle` < `to`.
+    pub fn new(from: f64, middle: f64, to: f64) -> Self {
+        let with = |bend: f64| {
+            let scale = Self { middle, bend, ends: (0.0, 1.0) };
+            Self { ends: (scale.bent(from), scale.bent(to)), ..scale }
+        };
+        // The middle itself is at 0, so the ends are as far from it if they add up to 0.
+        let leans_left = |bend: f64| with(bend).ends.0 + with(bend).ends.1 > 0.0;
+        let (mut low, mut high) = (0.0, Self::MOST);
+        if !leans_left(low) {
+            return with(low);
+        }
+        if leans_left(high) {
+            return with(high);
+        }
+        for _ in 0..40 {
+            let bend = f64::midpoint(low, high);
+            if leans_left(bend) { low = bend } else { high = bend }
+        }
+        with(low)
+    }
+
+    fn bent(&self, amount: f64) -> f64 {
+        let log = (amount / self.middle).ln();
+        if self.bend < 1e-6 { log } else { -(-self.bend * log).exp_m1() / self.bend }
+    }
+
+    /// Where the amount is: 0 at the lower end, 1 at the upper one.
+    pub fn place(&self, amount: f64) -> f64 {
+        let (from, to) = self.ends;
+        (self.bent(amount) - from) / (to - from)
+    }
+
+    /// The amount at a place from 0 to 1.
+    pub fn amount(&self, place: f64) -> f64 {
+        let (from, to) = self.ends;
+        let bent = from + (to - from) * place;
+        self.middle * if self.bend < 1e-6 { bent } else { -(-self.bend * bent).ln_1p() / self.bend }.exp()
+    }
+}
+
 fn sign(x: f64) -> f64 {
     if x < 0.0 { -1.0 } else { 1.0 }
 }
@@ -114,6 +171,23 @@ mod tests {
         assert_eq!(nice_ticks(1_234_567.0, 5), vec![0.0, 250_000.0, 500_000.0, 750_000.0, 1_000_000.0, 1_250_000.0]);
         assert_eq!(nice_ticks(90.0, 5), vec![0.0, 20.0, 40.0, 60.0, 80.0, 100.0]);
         assert_eq!(nice_ticks(0.0, 5), vec![0.0, 1.0]);
+    }
+
+    #[test]
+    fn the_middle_is_halfway_even_with_large_amounts_above() {
+        let scale = CentredScale::new(3_000.0, 9_000.0, 50_000.0);
+        for (amount, place) in [(3_000.0, 0.0), (9_000.0, 0.5), (50_000.0, 1.0)] {
+            assert!((scale.place(amount) - place).abs() < 1e-6, "{amount}");
+        }
+        for place in [0.0, 0.2, 0.5, 0.9, 1.0] {
+            assert!((scale.place(scale.amount(place)) - place).abs() < 1e-9);
+        }
+        // Enormous ones: closer to the middle than the 22 % of a logarithmic axis.
+        let scale = CentredScale::new(3_000.0, 9_000.0, 400_000.0);
+        assert!((0.35..0.5).contains(&scale.place(9_000.0)) && (scale.place(400_000.0) - 1.0).abs() < 1e-9);
+        // Where the small amounts reach further, it stays logarithmic.
+        let scale = CentredScale::new(1.0, 100.0, 1_000.0);
+        assert!((scale.place(10.0) - 1.0 / 3.0).abs() < 1e-9 && (scale.amount(1.0 / 3.0) - 10.0).abs() < 1e-9);
     }
 
     #[test]
