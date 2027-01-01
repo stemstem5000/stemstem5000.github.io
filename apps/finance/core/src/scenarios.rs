@@ -4,9 +4,11 @@
 use crate::drawdown::{Drawdown, Trend, draw_down_with};
 use crate::emergency_fund::emergency_fund_return;
 use crate::likelihood::{Likelihood, likelihood_with};
+use crate::math::sum;
 use crate::plan::{Amounts, Asset, AssetCategory, CalendarDate, FinancialPlan, Risk};
 use crate::projection::{Projection, project_wealth_with};
 use crate::summary::{PlanSummary, summarize_plan};
+use crate::wizard::DEFAULT_RETIREMENT_AGE;
 use spaces_core::lang::tr;
 
 /// Years a broad stock market takes after a crash to be back where it was. Rounded
@@ -161,7 +163,28 @@ pub(crate) fn plan_under(plan: &FinancialPlan, scenario: Scenario) -> FinancialP
     if scenario == Scenario::HigherInflation {
         plan.assumptions.inflation += HIGHER_INFLATION;
     }
+    if scenario == Scenario::SavingOnly {
+        plan.assumptions.withdrawal_rate = plan.assumptions.withdrawal_rate.min(lasting_rate(&plan, account_return));
+    }
     plan
+}
+
+/// The withdrawal rate with which money in an account lasts just until the planned age, with
+/// withdrawals that rise with inflation. The usual 4 % need investments that go on growing.
+fn lasting_rate(plan: &FinancialPlan, account_return: f64) -> f64 {
+    let a = &plan.assumptions;
+    let start = a.retirement_year();
+    let born = a.birth_year.map_or(start - DEFAULT_RETIREMENT_AGE, |year| year as i32);
+    let years = (born + a.plan_until_age() - start + 1).max(1);
+    let growth = (1.0 + account_return) / (1.0 + a.inflation);
+    // Taken at the beginning of each year: what has to be there today for 1 franc in each.
+    1.0 / sum((0..years).map(|year| growth.powi(-year)))
+}
+
+/// The withdrawal rate of [`Scenario::SavingOnly`], if it is lower than the one of the plan.
+pub fn saving_withdrawal_rate(plan: &FinancialPlan) -> Option<f64> {
+    let rate = plan_under(plan, Scenario::SavingOnly).assumptions.withdrawal_rate;
+    (!plan.assumptions.is_retired() && rate < plan.assumptions.withdrawal_rate).then_some(rate)
 }
 
 /// The free assets that are one account when nothing is invested. It is shown under the id of

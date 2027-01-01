@@ -132,8 +132,21 @@ fn without_investing_everything_brings_what_the_emergency_fund_does() {
     let mut plan = worker(2029.0);
     plan.assets.push(asset("konto", "Sparkonto", AssetCategory::Free, 100_000.0, 0.0, 0.002));
     plan.assets.push(asset("notgroschen", "Notgroschen", AssetCategory::Cash, 20_000.0, 0.0, 0.01));
-    let own = 400_000.0 * 1.01 * 1.01 * 0.04 / 12.0;
-    assert_close(surplus(&plan, Scenario::SavingOnly), own - 1_000.0, 6);
+    let capital = 400_000.0 * 1.01 * 1.01;
+    let own = surplus(&plan, Scenario::SavingOnly) + 1_000.0;
+    // Less than 4 %, as from 65 to 95 it must last in the account: then it is just used up.
+    assert!(own < capital * 0.04 / 12.0);
+    assert_close(saving_withdrawal_rate(&plan).unwrap() * capital / 12.0, own, 6);
+    let prices = 1.0 + plan.assumptions.inflation;
+    let mut left = capital;
+    for year in 0..31 {
+        left = (left - own * 12.0 * prices.powi(year)) * 1.01;
+    }
+    assert_close(left, 0.0, 2);
+    // A careful rate that lasts anyway stays.
+    let mut careful = plan.clone();
+    careful.assumptions.withdrawal_rate = 0.015;
+    assert_eq!(saving_withdrawal_rate(&careful), None);
     assert!(surplus(&plan, Scenario::SavingOnly) < surplus(&plan, Scenario::Bear));
 
     // In retirement without return or inflation: 120'000 last exactly ten years of 12'000.

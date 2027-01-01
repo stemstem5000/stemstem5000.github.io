@@ -3,7 +3,7 @@
 
 use finanzapp_core::{
     Course, Drawdown, FinancialPlan, GapCoverage, Outcome, PlanEvaluation, PlanSummary, Scenario, Trend, case_summary,
-    gap_coverage, run_scenario, scenario_course,
+    gap_coverage, run_scenario, saving_withdrawal_rate, scenario_course,
 };
 use leptos::html::Div;
 use leptos::prelude::*;
@@ -17,7 +17,7 @@ use super::overview::{KpiTiles, pension_class, pension_status};
 use super::retirement::{DrawdownKpis, drawdown_class, drawdown_status};
 use super::scenarios::{AssumptionsButton, description, is_comparable, name, short_name};
 use super::wealth_chart::BASE;
-use crate::browser::today;
+use crate::browser::{format_percent, today};
 
 /// The result of a case in as few characters as fit in a quarter of a phone's width.
 fn short_result(outcome: Outcome) -> String {
@@ -30,9 +30,14 @@ fn short_result(outcome: Outcome) -> String {
     }
 }
 
-/// The four cases with their results; the chosen one is explained below.
+/// The four cases with their results; the chosen one is explained below. `saving_rate` is the
+/// withdrawal rate of saving only and until which age it lasts, if it is not the one of the plan.
 #[component]
-fn CaseChoice(outcomes: [Outcome; 4], active: RwSignal<usize>) -> impl IntoView {
+fn CaseChoice(
+    outcomes: [Outcome; 4],
+    active: RwSignal<usize>,
+    #[prop(into)] saving_rate: Signal<Option<(String, i32)>>,
+) -> impl IntoView {
     let row = NodeRef::<Div>::new();
     slide_marker(move || row.get().map(Into::into), move || active.track());
     let buttons = Scenario::CASES
@@ -56,6 +61,7 @@ fn CaseChoice(outcomes: [Outcome; 4], active: RwSignal<usize>) -> impl IntoView 
             <div class="tabs tabs--case tabs--wide" role="group" aria-label=tr("Szenario", "Scenario") node_ref=row>{buttons}</div>
             <p class="muted cases__text">
                 <strong>{move || name(chosen())}</strong> ": " {move || description(chosen())} ". "
+                {move || saving_rate.get().filter(|_| chosen() == Scenario::SavingOnly).map(|(rate, age)| trf!("Entnahme {rate} pro Jahr, damit es bis {age} reicht. ", "Withdrawal {rate} per year, so that it lasts until {age}. "))}
                 <Info about=tr("Szenarien", "Scenarios")>
                     {tr("Was, wenn deine Anlagen über all die Jahre schlechter oder besser laufen als erwartet? Und was, wenn du gar nicht anlegst? ", "What if your investments do worse or better than expected over all these years? And what if you do not invest at all? ")}
                     {tr("Alle Zahlen dieser Karte und das Vermögen darunter gelten für den gewählten Fall, in heutiger Kaufkraft. Das sind Beispiele, keine Vorhersagen.", "All figures of this card and the wealth below are for the chosen case, in today's purchasing power. These are examples, not predictions.")}
@@ -103,6 +109,11 @@ pub fn CaseStatus(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluation
             is_comparable(evaluation).then(|| Scenario::CASES.map(|s| run_scenario(plan, s, today())))
         })
     });
+    let saving_rate = Memo::new(move |_| {
+        evaluated.with(|(plan, _)| {
+            saving_withdrawal_rate(plan).map(|rate| (format_percent(rate), plan.assumptions.plan_until_age()))
+        })
+    });
     let case = move || if outcomes.with(Option::is_some) { Scenario::CASES[active.get()] } else { Scenario::Base };
     let shown = Memo::new(move |_| evaluated.with(|(plan, evaluation)| Shown::of(plan, evaluation, case())));
     let frame = move || {
@@ -125,7 +136,7 @@ pub fn CaseStatus(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluation
     };
     view! {
         <section class=frame aria-label=tr("Vorsorge", "Retirement")>
-            {move || outcomes.get().map(|outcomes| view! { <CaseChoice outcomes active /> })}
+            {move || outcomes.get().map(|outcomes| view! { <CaseChoice outcomes active saving_rate /> })}
             {status}
             {move || outcomes.with(Option::is_some).then(|| evaluated.with(|(plan, _)| view! {
                 <AssumptionsButton plan=plan.clone() shown=show_assumptions />

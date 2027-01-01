@@ -3,7 +3,8 @@
 
 use finanzapp_core::chart::{CentredScale, density};
 use finanzapp_core::{
-    FinancialPlan, Likelihood, NEARLY_CERTAIN, Scenario, SteadyEnd, all_runs, share_at_least, steady_ends,
+    FinancialPlan, Likelihood, NEARLY_CERTAIN, Scenario, SteadyEnd, all_runs, saving_withdrawal_rate, share_at_least,
+    steady_ends,
 };
 use leptos::html::Div;
 use leptos::prelude::*;
@@ -431,7 +432,16 @@ pub fn BellCurve(plan: FinancialPlan, likely: Likelihood, view: RwSignal<RunsVie
             on_choose=move |i| view.set(views.with_value(|views| views[i])) />
     };
     let retired = likely.retirement_age.is_none();
-    let rate = (!retired).then(|| format_percent(plan.assumptions.withdrawal_rate));
+    let rate = (!retired).then(|| {
+        let rate = format_percent(plan.assumptions.withdrawal_rate);
+        match saving_withdrawal_rate(&plan).map(format_percent) {
+            Some(saving) => trf!(
+                "{rate} des Vermögens pro Jahr, bei Sparen {saving}",
+                "{rate} of the wealth per year, with saving {saving}"
+            ),
+            None => trf!("{rate} des Vermögens pro Jahr", "{rate} of the wealth per year"),
+        }
+    });
     let until_age = likely.until_age;
     let start = pensions_of(&likely).map(|pensions| {
         let pensions = format_chf((pensions / 10.0).round() * 10.0);
@@ -473,7 +483,7 @@ pub fn BellCurve(plan: FinancialPlan, likely: Likelihood, view: RwSignal<RunsVie
         let rate = rate.clone().filter(|_| shown.get() == RunsView::PerMonth)?;
         Some(view! {
             <p class="muted likely__note">
-                {trf!("Die vier Fälle rechnen wie die Übersicht: Du entnimmst {rate} des Vermögens pro Jahr. Die Kurve reicht viel weiter nach rechts, weil das Geld dort bis {until_age} ganz aufgebraucht wird und bis dann gleich angelegt bleibt wie heute.", "The four cases are calculated like the overview: you withdraw {rate} of the wealth per year. The curve goes much further to the right, as there the money is used up completely by {until_age} and stays invested as it is today until then.")}
+                {trf!("Die vier Fälle rechnen wie die Übersicht: Du entnimmst {rate}. Die Kurve reicht viel weiter nach rechts, weil das Geld dort bis {until_age} ganz aufgebraucht wird und bis dann gleich angelegt bleibt wie heute.", "The four cases are calculated like the overview: you withdraw {rate}. The curve goes much further to the right, as there the money is used up completely by {until_age} and stays invested as it is today until then.")}
             </p>
         })
     };

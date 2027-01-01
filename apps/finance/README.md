@@ -90,7 +90,8 @@ Online needs an access link from the admin; it is valid for all apps. Encryption
   one in the plan is expected to, at most 7 %. The emergency fund stays, pillar 3a stays pillar 3a. Only what helps by 2 points or more is shown.
 - **Scenarios** (`core/src/scenarios.rs`): the return you enter is the base case. The overview compares it with, and «Risiko» with the single events:
   - «Nur sparen» (only saving): nothing is invested; everything free is in an account with the interest of the emergency fund, pillar 3a stays and earns
-    the same, liquidity stays as it is.
+    the same, liquidity stays as it is. At most as much is withdrawn per year as lasts until the planned age in the account, as the usual 4 % need
+    investments that go on growing.
   - A bear and a bull case, with lower or higher returns every year, depending on how the investment is classified: account ±0.5 percentage points, mixed
     ±1.5, shares ±2, single shares and crypto ±5 (never below 0 %).
   - Single events («Einzelereignisse»), in the bear, base or bull case: inflation 1.5 points higher, and a stock market crash at the worst moment (in the
