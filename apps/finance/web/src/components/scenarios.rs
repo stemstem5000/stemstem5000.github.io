@@ -435,7 +435,7 @@ fn fund_card(plan: &FinancialPlan, kind: Risk) -> Option<AnyView> {
         <section class="card">
             <h2>{title} <Info about=title>
                 {limit}
-                {tr("Tief und hoch: Je 1 von 10 Börsenverläufen endet noch tiefer oder noch höher. Mitte: Die Hälfte liegt darunter. Das sind nicht Bear und Bull Case, dort ist die Rendite jedes Jahr gleich. ", "Low and high: 1 in 10 courses of the markets each ends even lower or even higher. Middle: half are below. These are not the bear and bull case, where the return is the same every year. ")}
+                {tr("Tief und hoch: Je 1 von 10 Börsenverläufen endet noch tiefer oder noch höher. Median: Die Hälfte liegt darunter. Das sind nicht Bear und Bull Case, dort ist die Rendite jedes Jahr gleich. ", "Low and high: 1 in 10 courses of the markets each ends even lower or even higher. Median: half are below. These are not the bear and bull case, where the return is the same every year. ")}
                 {crypto.then(|| tr("Dass Krypto auf null fallen kann, ist nicht eingerechnet, denn wie wahrscheinlich das ist, weiss niemand. Was es für dich hiesse, steht unter «Einzelereignisse». ", "That crypto may fall to zero is not included, as nobody knows how likely it is. What it would mean for you is under “Single events”. "))}
                 {tr("Alles hängt daran, ob deine erwartete Rendite stimmt. ", "Everything depends on whether your expected return is right. ")}
                 {trf!("Der ETF bringt hier {fund_return} pro Jahr, wie dein grösster Fonds, höchstens aber 7%. ", "The ETF brings {fund_return} per year here, like your largest fund, but at most 7%. ")} {ups_and_downs}
@@ -450,7 +450,7 @@ fn fund_card(plan: &FinancialPlan, kind: Risk) -> Option<AnyView> {
                         <tr>
                             <th>{column}</th>
                             <th class="num">{tr("Tief", "Low")}</th>
-                            <th class="num">{tr("Mitte", "Middle")}</th>
+                            <th class="num">{"Median"}</th>
                             <th class="num">{tr("Hoch", "High")}</th>
                             <th class="num">{trf!("Reicht bis {until_age}", "Lasts until {until_age}")}</th>
                         </tr>

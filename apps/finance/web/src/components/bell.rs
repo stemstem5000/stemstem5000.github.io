@@ -2,7 +2,9 @@
 //! month in each of them, or how much wealth there is at retirement.
 
 use finanzapp_core::chart::density;
-use finanzapp_core::{FinancialPlan, Likelihood, NEARLY_CERTAIN, SteadyEnd, all_runs, share_at_least, steady_ends};
+use finanzapp_core::{
+    FinancialPlan, Likelihood, NEARLY_CERTAIN, Scenario, SteadyEnd, all_runs, share_at_least, steady_ends,
+};
 use leptos::html::Div;
 use leptos::prelude::*;
 use spaces_core::lang::tr;
@@ -146,7 +148,7 @@ impl Bell {
             amounts,
             cases,
             mark: range.middle,
-            mark_label: trf!("Mitte: {}", "Middle: {}", rough(range.middle)),
+            mark_label: trf!("Median: {}", "Median: {}", rough(range.middle)),
             areas: vec![
                 (range.low, "bell__area"),
                 (range.high, "bell__area bell__area--usual"),
@@ -363,6 +365,10 @@ pub fn BellCurve(plan: FinancialPlan, likely: Likelihood, view: RwSignal<RunsVie
     };
     let monthly_marks = marks(&|end| Some(end.monthly - pensions));
     let wealth_marks = marks(&|end| end.at_retirement);
+    // Only where the two lines are visibly apart, which takes more than one asset that fluctuates.
+    let base = ends.iter().find(|end| end.case == Scenario::Base).and_then(|end| end.at_retirement);
+    let middle_is_higher = base.zip(likely.at_retirement).is_some_and(|(base, range)| range.middle > base * 1.02)
+        && plan.assets.iter().filter(|asset| asset.risk().volatility() > 0.0).count() > 1;
     let monthly = all.monthly.iter().map(|amount| (amount - pensions).max(0.0)).collect();
     let per_month = Bell::per_month(monthly, (likely.need_monthly - pensions).max(0.0), &likely, monthly_marks);
     let wealth = all.at_retirement.and_then(|amounts| Bell::wealth(amounts, &likely, wealth_marks));
@@ -395,7 +401,7 @@ pub fn BellCurve(plan: FinancialPlan, likely: Likelihood, view: RwSignal<RunsVie
     });
     let text = move || {
         if shown.get() == RunsView::Wealth {
-            tr("So viel Vermögen hast du bei der Pensionierung, in heutiger Kaufkraft. Je höher die Kurve, desto mehr Verläufe enden dort.", "This is how much wealth you have at retirement, in today's purchasing power. The higher the curve, the more courses end there.").to_owned()
+            tr("So viel Vermögen hast du bei der Pensionierung, in heutiger Kaufkraft. Je höher die Kurve, desto mehr Verläufe enden dort. Median: Die Hälfte liegt darüber, die Hälfte darunter.", "This is how much wealth you have at retirement, in today's purchasing power. The higher the curve, the more courses end there. Median: half are above, half below.").to_owned()
         } else if retired {
             trf!(
                 "So viel könntest du pro Monat entnehmen, damit es bis {until_age} reicht. Je höher die Kurve, desto mehr Verläufe enden dort.",
@@ -416,6 +422,13 @@ pub fn BellCurve(plan: FinancialPlan, likely: Likelihood, view: RwSignal<RunsVie
         view! { <BellChart bell /> }
     };
     let compared = move || {
+        if shown.get() == RunsView::Wealth && middle_is_higher {
+            return Some(view! {
+                <p class="muted likely__note">
+                    {tr("Der Median liegt höher als Base: Pro Anlage sind beide gleich, aber dass alle zugleich schlecht laufen, ist selten, und ein gutes Ergebnis bringt mehr, als ein schlechtes kostet.", "The median is higher than base: for each investment they are the same, but all of them rarely do badly at once, and a good result brings more than a bad one costs.").to_owned()}
+                </p>
+            });
+        }
         let rate = rate.clone().filter(|_| shown.get() == RunsView::PerMonth)?;
         Some(view! {
             <p class="muted likely__note">

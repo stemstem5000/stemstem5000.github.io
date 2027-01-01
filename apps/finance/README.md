@@ -76,7 +76,7 @@ Online needs an access link from the admin; it is valid for all apps. Encryption
   ones, so the same plan gives the same figures. It shows in how many the money lasts until the planned age, the amount per month that lasts in 85 % of
   them, and while working the range of the wealth at retirement. Only returns vary, all funds and shares in the same direction; crypto follows them in part (correlation 0.5, the cautious end of
   what was measured since 2020). Assumed ups and downs per year:
-  account 0 %, mixed 10, shares 15, single shares 30, crypto 60. The expected return is the middle of the courses for every
+  account 0 %, mixed 10, shares 15, single shares 30, crypto 60. The expected return is the median of the courses for every
   investment, also for crypto and single shares: people take it from forecasts. So the result depends on the forecast being right. Without a year of birth, retirement at 65 is assumed. The PK pension stays the same in francs.
   - All courses are drawn as a bell curve (`density` in `core/src/chart.rs`): what could be lived on per month in each of them, with the need as a line, or
     the wealth at retirement. On the axis every doubling is equally wide; only
@@ -112,7 +112,7 @@ Online needs an access link from the admin; it is valid for all apps. Encryption
   without a crash in the last year; in retirement from now on, with the careful amount. Both show how often the money lasts.
 - **Crypto or single shares against a world ETF** (`core/src/fund_comparison.rs`, under «Risiko», a card each, only with such assets): keep them, take gains
   (whatever is above 30, 20, 10 or 5 % of the investments at the beginning of a year goes into the ETF), save only into the ETF from now on, or move
-  everything, all through the same courses of the markets. Shown are a low (1 in 10 ends lower), the middle and a high course of the wealth at retirement (in retirement
+  everything, all through the same courses of the markets. Shown are a low (1 in 10 ends lower), the median and a high course of the wealth at retirement (in retirement
   what is left at the end) and how often the money lasts, plus in how many courses they beat the ETF. The
   ETF brings what the largest fund in the plan is expected to, at most 7 %. After the costs entered, without taxes, and without a verdict.
 - **Without a connection**: a service worker (`assets/sw.js`) keeps the app on the device. Online plans the device has opened before open from an encrypted
