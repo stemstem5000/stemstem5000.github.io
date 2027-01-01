@@ -170,7 +170,6 @@ fn TaxInputs(editor: PlanDraft) -> impl IntoView {
     let has_pillar3a =
         Memo::new(move |_| draft.with(|p| p.assets.iter().any(|x| x.category == AssetCategory::Pillar3a)));
     let works = Memo::new(move |_| draft.with(|p| !p.assumptions.is_retired()));
-    let needs_canton = Memo::new(move |_| has_pillar3a.get() || draft.with(|p| p.assumptions.pays_wealth_tax()));
     let wealth_tax = move || {
         draft.with(wealth_tax_today).filter(|tax| tax.is_finite()).map(|tax| {
             trf!("Vermögenssteuer heute: rund {} pro Jahr.", "Wealth tax today: about {} per year.", format_chf(tax))
@@ -202,7 +201,6 @@ fn TaxInputs(editor: PlanDraft) -> impl IntoView {
                         tr("Angehakt: Die App zieht die Vermögenssteuer jedes Jahr bis zur Pensionierung von deinen freien Anlagen ab. Die Säule 3a ist steuerfrei, bis du sie beziehst. Sonst nimmt die App an, dass du die Steuer aus dem Lohn zahlst.\n\nGerechnet wird mit den Steuern 2026 im Hauptort des Kantons, für Alleinstehende ohne Kirchensteuer. Schulden und Liegenschaften kennt die App nicht.\n\nNach der Pensionierung zieht sie nichts mehr ab: Dein Bedarf im Alter enthält die Steuern schon.", "Ticked: the app deducts the wealth tax from your free investments every year until you retire. The pillar 3a is tax-free until you draw it. Otherwise the app assumes that you pay the tax out of your salary.\n\nIt uses the taxes of 2026 in the capital of the canton, for single people without church tax. The app does not know about debts and property.\n\nAfter retirement it deducts nothing any more: what you need in retirement already includes taxes."),
                         |a| a.wealth_tax_from_wealth, |a, v| a.wealth_tax_from_wealth = v)}
                 </Show>
-                <Show when=move || needs_canton.get()>
                 <label class="field">
                     <span class="field__label">{tr("Kanton", "Canton")}</span>
                     <select data-path="assumptions.canton" on:change=move |ev| {
@@ -216,7 +214,6 @@ fn TaxInputs(editor: PlanDraft) -> impl IntoView {
                     </select>
                     {move || wealth_tax().map(|text| view! { <span class="field__hint">{text}</span> })}
                 </label>
-                </Show>
                 <Show when=move || has_pillar3a.get()>
                 <div class="field">
                     <span class="field__label">
@@ -510,7 +507,7 @@ fn assumption_facts(a: &Assumptions, has_pillar3a: bool) -> Vec<(&'static str, S
             .to_owned(),
         ));
     }
-    if has_pillar3a || a.pays_wealth_tax() {
+    if has_pillar3a || !retired {
         let canton = a.canton().map_or(tr("Durchschnitt aller Kantone", "Average of all cantons"), |c| c.name());
         facts.push((tr("Kanton für die Steuern", "Canton for the taxes"), canton.to_owned()));
     }

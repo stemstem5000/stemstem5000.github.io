@@ -16,7 +16,7 @@ fn working(balance: f64) -> FinancialPlan {
 
 fn of(plan: &FinancialPlan) -> Option<GapCoverage> {
     validate_plan(plan).expect("valid");
-    gap_coverage(plan, &evaluate_plan(plan, JANUARY).summary.pension, JANUARY)
+    gap_coverage(plan, &evaluate_plan(plan, JANUARY).summary.pension)
 }
 
 /// The balance with which the wealth covers the gap `times` times.
@@ -36,14 +36,24 @@ fn compares_the_wealth_with_the_gap_and_not_with_the_need() {
 }
 
 #[test]
-fn counts_the_runs_like_the_likelihood() {
+fn says_how_likely_each_amount_is() {
     for times in [0.6, 1.0, 2.0, 3.0] {
         let plan = working(balance_for(times));
         let gap = of(&plan).unwrap();
-        let chance = gap.chance.unwrap();
+        let (likely, runs) = (likelihood(&plan, JANUARY).unwrap(), all_runs(&plan, JANUARY).unwrap());
+        let chances = income_chances(&likely, &runs, Some(&gap));
         assert_eq!(gap.times, times);
-        assert_eq!(chance.once, likelihood(&plan, JANUARY).unwrap().lasts);
-        assert_eq!(chance.times.partial_cmp(&chance.once), 1.0_f64.partial_cmp(&times), "{times}: {chance:?}");
+        // The higher the amount, the less likely.
+        assert!(chances.is_sorted_by(|a, b| a.amount <= b.amount && a.lasts >= b.lasts), "{times}: {chances:?}");
+        let of_level = |level| chances.iter().find(|c| c.level == level).copied();
+        assert_eq!(of_level(IncomeLevel::Need).unwrap().lasts, likely.lasts);
+        let reached = of_level(IncomeLevel::GapTimes(times));
+        assert_eq!(reached.is_some(), times != 1.0);
+        if let Some(reached) = reached {
+            assert_close(reached.amount, likely.need_monthly + (times - 1.0) * gap.gap_monthly, 6);
+        }
+        let certain = of_level(IncomeLevel::NearlyCertain).unwrap();
+        assert!(share_at_least(&runs.monthly, certain.amount) >= NEARLY_CERTAIN);
     }
 }
 
@@ -64,5 +74,5 @@ fn says_nothing_without_a_gap_without_wealth_or_in_retirement() {
     let mut retired = working(100_000.0);
     retired.assumptions.phase = Phase::Retired;
     let pension = evaluate_plan(&working(100_000.0), JANUARY).summary.pension;
-    assert_eq!(gap_coverage(&retired, &pension, JANUARY), None);
+    assert_eq!(gap_coverage(&retired, &pension), None);
 }

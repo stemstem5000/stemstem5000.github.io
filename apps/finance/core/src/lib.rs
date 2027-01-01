@@ -38,7 +38,9 @@ pub use emergency_fund::{
     with_emergency_fund,
 };
 pub use fund_comparison::{COMPARED, FundComparison, FundOutcome, FundStrategy, compare_with_fund};
-pub use gap_coverage::{GapChance, GapCoverage, MOST_TIMES, gap_coverage};
+pub use gap_coverage::{
+    GapCoverage, IncomeChance, IncomeLevel, MOST_TIMES, NEARLY_CERTAIN, gap_coverage, income_chances,
+};
 pub use levers::{Lever, Leverage, Levers, broad_fund_return, levers};
 pub use likelihood::{Likelihood, RUNS, Range, Runs, Safety, all_runs, likelihood, share_at_least};
 pub use pensions::Pensions;

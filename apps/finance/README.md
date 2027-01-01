@@ -36,10 +36,11 @@ Online needs an access link from the admin; it is valid for all apps. Encryption
 - **History**: past years with «Jahr abschliessen» (close the year) are under «Rendite»; from 31 December a notice in all tabs suggests it.
 - **Retirement year**: follows from the year of birth (at 65) until someone enters another one in the assumptions.
 - **Evaluation**: at the top, whether the pension gap is closed: how many percent of the need are covered (AHV + PK and own wealth as bars) and, if not,
-  how much additional saving per month or wealth would close it. The same statement is a line above the inputs and changes while typing. Below it key
-  figures, the scenarios and moving a part into bonds.
+  how much additional saving per month or wealth would close it. A switch above it shows the result of saving only, the bear, base and bull case, and all
+  figures of the card follow the chosen one. Below it how likely it is to have which amount per month (`income_chances`), key figures and moving a part
+  into bonds. The statement for the base case is also a line above the inputs and changes while typing.
   - «Projektion» shows the way there: development of wealth, the investments today and at retirement in every scenario, growth per year (saving and
-    return), the path to the goal as a curve and, in a window, all numbers as a table; in retirement, who covers the need.
+    return), the path to the goal as a curve, the tax on wealth per year (`yearly_wealth_tax`, also if it is paid out of the salary) and, in a window, all numbers as a table; in retirement, who covers the need.
   - «Risiko» (risk) shows how likely the money lasts, what single events do to it, and crypto and single shares compared with a world ETF.
   - «Rendite» shows the return achieved from the history (Modified Dietz), plus the current year until today, with today's balances and the planned
     saving rates of the past months. With the optional «Einzahlungstag» (deposit day) per investment, the current month counts as paid in from that day,

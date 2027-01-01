@@ -2,7 +2,7 @@
 //! month in each of them, or how much wealth there is at retirement.
 
 use finanzapp_core::chart::density;
-use finanzapp_core::{FinancialPlan, Likelihood, all_runs, share_at_least};
+use finanzapp_core::{FinancialPlan, Likelihood, NEARLY_CERTAIN, all_runs, share_at_least};
 use leptos::html::Div;
 use leptos::prelude::*;
 use spaces_core::lang::tr;
@@ -27,8 +27,6 @@ const LEFT_OUT_BELOW: f64 = 0.004;
 const STEPS: [u32; 5] = [90, 95, 100, 105, 110];
 /// The same if even the lowest of them is not nearly certain.
 const WIDE_STEPS: [u32; 5] = [80, 90, 100, 110, 120];
-/// The share of the runs that counts as nearly certain.
-const NEARLY_CERTAIN: f64 = 0.95;
 /// Room a label below the axis needs.
 const LABEL_WIDTH: f64 = 58.0;
 

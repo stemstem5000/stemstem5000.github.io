@@ -5,8 +5,8 @@ use finanzapp_core::chart::monotone_path;
 use finanzapp_core::levers::BOND_RETURN;
 use finanzapp_core::likelihood::{CAREFUL, TIGHT};
 use finanzapp_core::{
-    FinancialPlan, Lever, Leverage, Levers, Likelihood, PlanEvaluation, RUNS, Risk, Safety, broad_fund_return, levers,
-    likelihood,
+    FinancialPlan, IncomeChance, IncomeLevel, Lever, Leverage, Levers, Likelihood, PlanEvaluation, RUNS, Risk, Safety,
+    all_runs, broad_fund_return, gap_coverage, income_chances, levers, likelihood,
 };
 use leptos::prelude::*;
 use spaces_core::lang::tr;
@@ -243,6 +243,70 @@ fn explanation() -> impl IntoView {
             {tr("In einem schlechten Jahr fallen Fonds und Aktien zusammen, Krypto hängt nur teilweise mit ihnen zusammen. ", "In a bad year funds and stocks fall together, crypto follows them only in part. ")}
             {tr("Der Notgroschen bleibt unangetastet. Das ist eine Modellrechnung, keine Vorhersage.", "The emergency fund stays untouched. This is a model calculation, not a prediction.")}
         </Info>
+    }
+}
+
+/// On the overview: the same runs in three lines, from what is nearly certain to what the plan
+/// reaches.
+#[component]
+pub fn ChancesCard(#[prop(into)] evaluated: Signal<Evaluated>) -> impl IntoView {
+    let content = Memo::new(move |_| {
+        evaluated.with(|(plan, evaluation)| {
+            let likely = likelihood(plan, today())?;
+            let gap = gap_coverage(plan, &evaluation.summary.pension);
+            let chances = income_chances(&likely, &all_runs(plan, today())?, gap.as_ref());
+            Some((likely, chances))
+        })
+    });
+    move || {
+        let (likely, chances) = content.get()?;
+        let need = likely.need_monthly;
+        let rows = chances
+            .into_iter()
+            .map(|chance| {
+                let IncomeChance { level, amount, lasts } = chance;
+                // Rounded down, so that it is never less than this share of the runs.
+                let amount = if level == IncomeLevel::NearlyCertain { (amount / 10.0).floor() * 10.0 } else { amount };
+                let share = format_whole_percent((amount / need * 100.0).floor() / 100.0);
+                let meaning = match level {
+                    IncomeLevel::NearlyCertain => {
+                        trf!("fast sicher: {share} deines Bedarfs", "nearly certain: {share} of what you need")
+                    }
+                    IncomeLevel::Need => tr("dein ganzer Bedarf", "all you need").to_owned(),
+                    IncomeLevel::GapTimes(times) if times < 1.0 => trf!(
+                        "dein Vermögen deckt {} der Lücke",
+                        "your wealth covers {} of the gap",
+                        format_whole_percent(times)
+                    ),
+                    IncomeLevel::GapTimes(times) => {
+                        trf!("dein Vermögen deckt die Lücke {times}-mal", "your wealth covers the gap {times} times")
+                    }
+                };
+                view! {
+                    <li class="chance" class:chance--need=level == IncomeLevel::Need>
+                        <strong class="chance__share">{format_whole_percent(lasts)}</strong>
+                        <span class="chance__text">
+                            <span>{trf!("mindestens {} pro Monat", "at least {} per month", format_chf(amount))}</span>
+                            <span class="cell-detail">{meaning}</span>
+                        </span>
+                        <span class="chance__bar" aria-hidden="true"><span style:width=format!("{:.1}%", lasts * 100.0)></span></span>
+                    </li>
+                }
+            })
+            .collect_view();
+        let until_age = likely.until_age;
+        Some(view! {
+            <section class="card">
+                <div class="card__head">
+                    <h2>{tr("Wie sicher ist das?", "How certain is that?")} {explanation()}</h2>
+                    {badge(&likely)}
+                </div>
+                <p class="muted">
+                    {trf!("In so vielen Börsenverläufen mit guten und schlechten Jahren hast du bis {until_age} so viel zum Leben, Renten eingerechnet. Das gilt unabhängig vom Fall oben.", "In this many courses of the markets, with good and bad years, you have this much to live on until {until_age}, pensions included. It does not depend on the case above.")}
+                </p>
+                <ul class="chances">{rows}</ul>
+            </section>
+        })
     }
 }
 

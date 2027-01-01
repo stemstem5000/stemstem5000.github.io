@@ -22,6 +22,24 @@ pub fn news() -> Vec<News> {
         News {
             date: "2027-01-01",
             app: "Finanzen",
+            title: tr("Übersicht neu geordnet", "A tidier overview"),
+            text: tr(
+                "«Nur sparen», Bear, Base und Bull Case stehen jetzt ganz oben. Tippst du einen Fall an, zeigen die Karte und dein Vermögen seine Zahlen. Darunter siehst du auf einen Blick, wie sicher welcher Betrag pro Monat ist.",
+                "“Saving only”, bear, base and bull case are now at the very top. Tap a case, and the card and your wealth show its figures. Below it you see at a glance how certain which amount per month is.",
+            ),
+        },
+        News {
+            date: "2027-01-01",
+            app: "Finanzen",
+            title: tr("Vermögenssteuer pro Jahr", "Wealth tax per year"),
+            text: tr(
+                "Unter «Projektion» zeigt eine neue Grafik, wie viel Vermögenssteuer du jedes Jahr bis zur Pensionierung zahlst. Den Kanton wählst du unter «Plan».",
+                "Under “Projection”, a new chart shows how much wealth tax you pay every year until you retire. You choose the canton under “Plan”.",
+            ),
+        },
+        News {
+            date: "2027-01-01",
+            app: "Finanzen",
             title: tr("Anlagen aus der Liste wählen", "Choose investments from a list"),
             text: tr(
                 "Fügst du unter «Plan» eine Anlage hinzu, wählst du neu aus verbreiteten ETFs, Kryptowährungen und den Plänen der 3a-Anbieter. Name und Kosten sind dann ausgefüllt, und bei Krypto holt die App den Kurs selbst. Was nicht dabei ist, erfasst du wie bisher selbst.",

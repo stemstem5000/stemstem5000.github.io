@@ -3,7 +3,7 @@ mod common;
 use common::{assert_close, asset};
 use finanzapp_core::capital_tax::{CANTONS, Canton};
 use finanzapp_core::likelihood::{all_runs, likelihood};
-use finanzapp_core::wealth_tax::{wealth_tax, wealth_tax_today};
+use finanzapp_core::wealth_tax::{wealth_tax, wealth_tax_today, yearly_wealth_tax};
 use finanzapp_core::*;
 
 const JANUARY: CalendarDate = CalendarDate { year: 2026, month: 1, day: 1 };
@@ -126,4 +126,29 @@ fn it_is_left_out_of_the_file_if_not_chosen() {
     let json = |plan: &FinancialPlan| serde_json::to_string(plan).unwrap();
     assert!(json(&worker()).contains("\"wealthTaxFromWealth\":true"));
     assert!(!json(&without(&worker())).contains("wealthTax"));
+}
+
+#[test]
+fn the_tax_of_every_year_until_retirement() {
+    let mut plan = worker();
+    plan.assumptions.inflation = 0.02;
+    plan.assets[1].expected_return = 0.05;
+    plan.assets[1].monthly_contribution = 1_000.0;
+    let projection = project_wealth(&plan, JANUARY);
+    let years = yearly_wealth_tax(&plan, &projection);
+    assert_eq!((years[0].year, years.last().unwrap().year), (2026, 2035));
+    // The same as what is deducted, from next year on.
+    for (year, row) in years.iter().zip(&projection.rows).skip(1) {
+        assert_eq!(year.year, row.year);
+        assert_close(year.tax, row.wealth_tax, 6);
+        assert!(year.tax_real < year.tax);
+    }
+    // The pillar 3a is free of it.
+    assert_close(years[0].taxed, 512_000.0, 6);
+
+    // Paid out of the salary it is there, too, on a little more wealth.
+    let plan = without(&plan);
+    let salary = yearly_wealth_tax(&plan, &project_wealth(&plan, JANUARY));
+    assert_close(salary[0].tax, years[0].tax, 6);
+    assert!(salary.last().unwrap().tax > years.last().unwrap().tax);
 }

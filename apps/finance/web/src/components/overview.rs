@@ -49,7 +49,6 @@ pub fn need_share(part: f64, need: f64) -> impl IntoView {
 /// What the tax takes when the pillar 3a is drawn, in today's money. Before retirement also what
 /// the pillar 3a will be then (the amount and the year), since the projection shows that.
 pub fn payout_tax_line(tax: Option<PayoutTax>, then: Option<(f64, i32)>) -> Option<impl IntoView> {
-    let retired = then.is_none();
     tax.filter(|t| t.tax >= 0.5).map(|t| {
         // Without inflation both amounts are the same.
         let then = then.filter(|(amount, _)| (amount - t.capital).abs() >= 1.0).map(|(amount, year)| {
@@ -61,11 +60,10 @@ pub fn payout_tax_line(tax: Option<PayoutTax>, then: Option<(f64, i32)>) -> Opti
         });
         view! {
             <p class="muted pension__detail">
-                {if retired { tr("Deine Säule 3a: Beim Bezug von ", "Your pillar 3a: when you draw ") } else { tr("Säule 3a: Beim Bezug von ", "Pillar 3a: when you draw ") }} {format_chf(t.capital)} {then}
-                {(t.years > 1).then(|| trf!(" über {} Jahre", " over {} years", t.years))}
-                {tr(" gehen rund ", ", about ")} <strong>{format_chf(t.tax)}</strong> {tr(" Steuern weg (", " goes to taxes (")} {format_percent((t.tax / t.capital * 1000.0).round() / 1000.0)}
-                {tr("). Das ist schon abgezogen.", "). This is already deducted.")}
+                {tr("Steuer beim Bezug der Säule 3a: rund ", "Tax on drawing the pillar 3a: about ")} <strong>{format_chf(t.tax)}</strong> {tr(", schon abgezogen.", ", already deducted.")} " "
                 <Info about=tr("Steuer beim Bezug der Säule 3a", "Tax on drawing the pillar 3a")>
+                    {tr("Das sind ", "That is ")} {format_percent((t.tax / t.capital * 1000.0).round() / 1000.0)} {tr(" von ", " of ")} {format_chf(t.capital)} {then}
+                    {(t.years > 1).then(|| trf!(", bezogen über {} Jahre", ", drawn over {} years", t.years))} ". "
                     {tr("Die Säule 3a wird beim Auszahlen einmal besteuert, getrennt vom Einkommen und tiefer. Je mehr du im selben Jahr ", "The pillar 3a is taxed once when it is paid out, separately from your income and at a lower rate. The more you draw in the same ")}
                     {tr("beziehst, desto höher ist der Satz. Mit mehreren 3a-Konten kannst du jedes Jahr eines beziehen. ", "year, the higher the rate. With several 3a accounts you can draw one each year. ")}
                     {tr("Kanton und Anzahl Jahre wählst du unter «Plan». Die App rechnet mit den Steuern 2026 im Hauptort des Kantons, ", "You choose the canton and the number of years under “Plan”. The app uses the taxes of 2026 in the capital of the canton, ")}
@@ -77,72 +75,55 @@ pub fn payout_tax_line(tax: Option<PayoutTax>, then: Option<(f64, i32)>) -> Opti
     })
 }
 
-/// How many times the own wealth closes the gap that AHV and PK leave, and in how many runs.
+/// How many times the own wealth closes the gap that AHV and PK leave.
 fn gap_line(gap: GapCoverage) -> impl IntoView {
     let open = format_chf(gap.gap_monthly);
-    let percent = format_whole_percent(gap.times);
-    let is_once = gap.times == 1.0;
     let covers = if gap.times < 1.0 {
-        trf!("Dein Vermögen deckt davon {percent}.", "Your wealth covers {percent} of it.")
+        trf!("Dein Vermögen deckt davon {}.", "Your wealth covers {} of it.", format_whole_percent(gap.times))
     } else if gap.is_more {
         trf!("Dein Vermögen deckt sie mehr als {}-mal.", "Your wealth covers it more than {} times.", gap.times)
-    } else if is_once {
+    } else if gap.times == 1.0 {
         tr("Dein Vermögen deckt sie gerade.", "Your wealth just covers it.").to_owned()
     } else {
         trf!("Dein Vermögen deckt sie {}-mal.", "Your wealth covers it {} times.", gap.times)
     };
-    let chance = gap.chance.map(|chance| {
-        let (once, often) = (format_whole_percent(chance.once), format_whole_percent(chance.times));
-        if is_once {
-            trf!(
-                "In {once} der Börsenverläufe deckt es sie ganz.",
-                "In {once} of the market courses it covers all of it."
-            )
-        } else if gap.times < 1.0 {
-            trf!(
-                "In {once} der Börsenverläufe deckt es sie ganz, in {often} mindestens zu {percent}.",
-                "In {once} of the market courses it covers all of it, in {often} at least {percent}."
-            )
-        } else {
-            trf!(
-                "In {once} der Börsenverläufe deckt es sie ganz, in {often} mindestens {}-mal.",
-                "In {once} of the market courses it covers all of it, in {often} at least {} times.",
-                gap.times
-            )
-        }
-    });
     view! {
         <p class="pension__gap">
-            {trf!("AHV und PK lassen eine Lücke von {open} pro Monat. ", "AHV and PK leave a gap of {open} per month. ")} <strong>{covers}</strong> " " {chance} " "
+            {trf!("AHV und PK lassen eine Lücke von {open} pro Monat. ", "AHV and PK leave a gap of {open} per month. ")} <strong>{covers}</strong> " "
             <Info about=tr("Deckung der Lücke", "How the gap is covered")>
                 {tr("AHV und PK bekommst du ohnehin, dein Vermögen muss nur den Rest deines Bedarfs decken. ", "You get AHV and PK anyway, your wealth only has to cover the rest of what you need. ")}
                 {tr("Darum heisst «150% gedeckt» oft, dass es viel mehr als das Nötige bringt. ", "So “150% covered” often means that it brings much more than necessary. ")}
-                {tr("Wie oft es die Lücke deckt, rechnet die App mit deiner erwarteten Rendite in jedem Jahr und deiner Entnahmerate. ", "How many times it covers the gap is calculated with your expected return every year and your withdrawal rate. ")}
-                {tr("Die Prozentzahlen der Börsenverläufe kommen aus «Risiko»: Dort wechseln gute und schlechte Jahre, und das Geld muss bis zum geplanten Alter reichen.", "The percentages of the market courses come from “Risk”: good and bad years alternate there, and the money has to last until the planned age.")}
+                {tr("Gerechnet wird mit der Rendite des gewählten Falls in jedem Jahr und deiner Entnahmerate.", "It is calculated with the return of the chosen case every year and your withdrawal rate.")}
             </Info>
         </p>
     }
 }
 
+/// The frame of the card with [`pension_status`]: green or red, or plain without a need.
+pub fn pension_class(summary: &PlanSummary) -> &'static str {
+    match &summary.pension {
+        p if p.required_monthly <= 0.0 => "card pension",
+        p if p.gap_closed => "card pension pension--good",
+        _ => "card pension pension--gap",
+    }
+}
+
 /// The answer to «reicht es?» first: whether the pension gap is closed, how much of the
 /// need is covered, and what would close a remaining gap.
-#[component]
-pub fn PensionStatus(
+pub fn pension_status(
     summary: PlanSummary,
     retirement_year: i32,
     target_replacement_rate: f64,
     gap: Option<GapCoverage>,
-) -> impl IntoView {
+) -> AnyView {
     let p = summary.pension;
     if p.required_monthly <= 0.0 {
         return view! {
-            <section class="card pension" aria-label=tr("Vorsorge", "Retirement")>
                 <h2 class="pension__title">{tr("Noch keine Aussage zur Vorsorge", "Nothing to say about retirement yet")}</h2>
                 <p class="pension__sub">
                     {tr("Trag unter «Plan» deinen Nettolohn ein. Daraus ergibt sich, wie viel du im Alter brauchst, ", "Enter your net salary under “Plan”. It shows how much you will need in old age ")}
                     {tr("und ob AHV, Pensionskasse und dein Vermögen dafür reichen.", "and whether AHV, pension fund and your wealth are enough for it.")}
                 </p>
-            </section>
         }
         .into_any();
     }
@@ -221,14 +202,7 @@ pub fn PensionStatus(
     } else {
         trf!("Vorsorgelücke: es fehlen {} pro Monat", "Pension gap: {} per month is missing", format_chf(difference))
     };
-    let next = if closed {
-        view! {
-            <p class="pension__next">
-                {tr("Reserve: ", "Reserve: ")} <strong>{format_chf(difference)} {tr(" pro Monat", " per month")}</strong> {tr(" mehr als nötig.", " more than needed.")}
-            </p>
-        }
-        .into_any()
-    } else {
+    let next = (!closed).then(|| {
         view! {
             <div class="pension__next">
                 <p><strong>{tr("So liesse sich die Lücke schliessen", "How to close the gap")}</strong></p>
@@ -248,17 +222,16 @@ pub fn PensionStatus(
                 </ul>
             </div>
         }
-        .into_any()
-    };
+    });
     view! {
-        <section class=if closed { "card pension pension--good" } else { "card pension pension--gap" } aria-label=tr("Vorsorge", "Retirement")>
             <div class="pension__head">
                 <span class="pension__icon" aria-hidden="true">{if closed { "✓" } else { "!" }}</span>
                 <div class="pension__text">
                     <h2 class="pension__title">{headline}</h2>
                     <p class="pension__sub">
-                        {tr("Ab ", "From ")} {retirement_year} {tr(" voraussichtlich ", ", you will probably have ")} <strong>{format_chf(p.total_monthly)}</strong>
-                        {tr(" pro Monat, Bedarf ", " per month; you need ")} {format_chf(p.required_monthly)} " (" {format_percent(target_replacement_rate)}
+                        {tr("Ab ", "From ")} {retirement_year} {tr(" voraussichtlich ", ", you will probably have ")} <strong>{format_chf(p.total_monthly)}</strong> {tr(" pro Monat", " per month")}
+                        {closed.then(|| view! { ", " <strong>{format_chf(difference)}</strong> {tr(" mehr als nötig", " more than needed")} })}
+                        {tr(". Dein Bedarf: ", ". You need ")} {format_chf(p.required_monthly)} " (" {format_percent(target_replacement_rate)}
                         {tr(" des Nettolohns). In heutiger Kaufkraft.", " of your net salary). In today's purchasing power.")}
                     </p>
                 </div>
@@ -279,7 +252,6 @@ pub fn PensionStatus(
             {bridge}
             {payout_tax_line(p.payout_tax, Some((p.pillar3a_nominal, retirement_year)))}
             {next}
-        </section>
     }
     .into_any()
 }
@@ -325,10 +297,11 @@ fn kpi_figure(label: String, value: f64, detail: String) -> impl IntoView {
     }
 }
 
-/// Today beside retirement: first the wealth, then the income; and what is saved for it.
+/// The wealth today beside the one at retirement, and what is earned beside what is saved. The
+/// pension is not repeated here. `case` is the name of the case the figures are for.
 #[component]
-pub fn KpiTiles(summary: PlanSummary, retirement_year: i32) -> impl IntoView {
-    let PlanSummary { wealth, savings, pension, .. } = summary;
+pub fn KpiTiles(summary: PlanSummary, retirement_year: i32, case: &'static str) -> impl IntoView {
+    let PlanSummary { wealth, savings, .. } = summary;
     view! {
         <section class="kpis kpis--pairs" aria-label=tr("Kennzahlen", "Key figures")>
             <article class="card kpi kpi--pair">
@@ -340,7 +313,7 @@ pub fn KpiTiles(summary: PlanSummary, retirement_year: i32) -> impl IntoView {
                 {kpi_figure(
                     trf!("Bei Pensionierung {retirement_year}", "At retirement {retirement_year}"),
                     wealth.at_retirement_real,
-                    trf!("in heutiger Kaufkraft · nominal {}", "in today's purchasing power · nominal {}", format_chf(wealth.at_retirement_nominal)),
+                    trf!("{case}, in heutiger Kaufkraft · nominal {}", "{case}, in today's purchasing power · nominal {}", format_chf(wealth.at_retirement_nominal)),
                 )}
             </article>
             <article class="card kpi kpi--pair">
@@ -349,13 +322,6 @@ pub fn KpiTiles(summary: PlanSummary, retirement_year: i32) -> impl IntoView {
                     savings.monthly_net_salary,
                     trf!("{} Monatslöhne · {} pro Jahr", "{} monthly salaries · {} per year", savings.salary_payments, format_chf(savings.annual_net_salary)),
                 )}
-                {kpi_figure(
-                    trf!("Rente pro Monat ab {retirement_year}", "Pension per month from {retirement_year}"),
-                    pension.total_monthly,
-                    trf!("{} pro Jahr, in heutiger Kaufkraft", "{} per year, in today's purchasing power", format_chf(pension.total_annual)),
-                )}
-            </article>
-            <article class="card kpi">
                 {kpi_figure(
                     tr("Sparrate pro Monat", "Savings per month").to_owned(),
                     savings.monthly,

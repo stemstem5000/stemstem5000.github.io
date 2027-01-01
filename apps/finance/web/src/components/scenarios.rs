@@ -38,7 +38,7 @@ fn format_loss(loss: f64) -> String {
     format!("{:.0}%", loss * 100.0)
 }
 
-pub fn description(scenario: Scenario) -> String {
+pub(super) fn description(scenario: Scenario) -> String {
     match scenario {
         Scenario::SavingOnly => {
             tr("alles auf dem Konto, nichts angelegt", "everything in an account, nothing invested").to_owned()
@@ -169,28 +169,10 @@ impl Chance {
     }
 }
 
-/// One line of the list: what happens, and how the plan ends. With `full`, the coverage a full
-/// bar stands for, a bar shows how much of the need is covered; `chance` is how likely it lasts.
-fn scenario_row(
-    title: &str,
-    detail: String,
-    outcome: Outcome,
-    full: Option<f64>,
-    chance: Option<Chance>,
-) -> impl IntoView + use<> {
+/// One line of the list: what happens, and how the plan ends. `chance` is how
+/// likely the money lasts.
+fn scenario_row(title: &str, detail: String, outcome: Outcome, chance: Option<Chance>) -> impl IntoView + use<> {
     let (text, amount) = result(outcome);
-    let bar = match (outcome, full) {
-        (Outcome::Working { coverage, .. }, Some(full)) => {
-            let width = |share: f64| format!("{:.1}%", (share / full * 100.0).clamp(0.0, 100.0));
-            Some(view! {
-                <span class="scenario__bar" class:scenario__bar--gap=!outcome.is_enough() aria-hidden="true">
-                    <span style:width=width(coverage)></span>
-                    <i style:left=width(1.0)></i>
-                </span>
-            })
-        }
-        _ => None,
-    };
     view! {
         <li class="scenario">
             <StatusIcon passed=outcome.is_enough() />
@@ -203,27 +185,7 @@ fn scenario_row(
                 <span class="cell-detail">{amount}</span>
             </span>
             {chance.map(|c| view! { <span class="scenario__chance">{c.text()}</span> })}
-            {bar}
         </li>
-    }
-}
-
-/// The cases side by side, with bars on one scale in working life.
-fn case_list(plan: &FinancialPlan) -> impl IntoView + use<> {
-    let outcomes = Scenario::CASES.map(|s| (s, run_scenario(plan, s, today())));
-    // Far more than needed is cut off, so the others stay readable.
-    let full = outcomes
-        .iter()
-        .filter_map(|(_, o)| if let Outcome::Working { coverage, .. } = o { Some(*coverage) } else { None })
-        .fold(1.0, f64::max)
-        .min(2.0);
-    let rows =
-        outcomes.map(|(s, outcome)| scenario_row(name(s), description(s), outcome, Some(full), None)).collect_view();
-    view! {
-        <ul class="scenarios">{rows}</ul>
-        {matches!(outcomes[0].1, Outcome::Working { .. }).then(|| view! {
-            <p class="muted scenarios__note">{tr("Der Strich im Balken ist dein Bedarf.", "The line in the bar is what you need.")}</p>
-        })}
     }
 }
 
@@ -260,7 +222,7 @@ fn event_case(active: usize) -> Scenario {
 /// What the events are compared with: the same case without any of them.
 fn without_event(plan: &FinancialPlan, case: Scenario, usual: Option<Chance>) -> impl IntoView + use<> {
     let detail = trf!("nur der {}", "only the {}", name(case));
-    scenario_row(tr("Ohne Ereignis", "Without an event"), detail, run_scenario(plan, case, today()), None, usual)
+    scenario_row(tr("Ohne Ereignis", "Without an event"), detail, run_scenario(plan, case, today()), usual)
 }
 
 /// The events that go with a year, and what lasts all along, like a higher inflation.
@@ -280,7 +242,7 @@ fn events_retired(plan: &FinancialPlan, case: RwSignal<usize>) -> impl IntoView 
             .chain(others)
             .map(|s| {
                 let chance = Chance::of(&plan, case, Some(s), 0, usual.map(|c| c.share));
-                scenario_row(name(s), description(s), run_event(&plan, case, s, today()), None, chance)
+                scenario_row(name(s), description(s), run_event(&plan, case, s, today()), chance)
             })
             .collect_view();
         view! { <ul class="scenarios">{without_event(&plan, case, usual)} {rows}</ul> }
@@ -336,7 +298,7 @@ fn events_by_year(plan: &FinancialPlan, chosen: RwSignal<Option<i32>>, case: RwS
                 .iter()
                 .map(|&s| {
                     let chance = Chance::of(&plan, case, Some(s), last, usual.get());
-                    scenario_row(name(s), description(s), run_event(&plan, case, s, today()), None, chance)
+                    scenario_row(name(s), description(s), run_event(&plan, case, s, today()), chance)
                 })
                 .collect_view()
         }
@@ -364,13 +326,7 @@ fn events_by_year(plan: &FinancialPlan, chosen: RwSignal<Option<i32>>, case: RwS
                     ),
                 };
                 let chance = Chance::of(&plan, case, Some(scenario), year, usual.get());
-                scenario_row(
-                    name(scenario),
-                    detail,
-                    run_shock(&plan, Shock { scenario, case, year }, today()),
-                    None,
-                    chance,
-                )
+                scenario_row(name(scenario), detail, run_shock(&plan, Shock { scenario, case, year }, today()), chance)
             })
             .collect_view()
     };
@@ -678,7 +634,7 @@ fn mix_card(plan: &FinancialPlan) -> Option<AnyView> {
 }
 
 /// Whether there is a need and money to live off: without them there is nothing to compare.
-fn is_comparable(evaluation: &PlanEvaluation) -> bool {
+pub(super) fn is_comparable(evaluation: &PlanEvaluation) -> bool {
     match &evaluation.drawdown {
         Some(d) => d.need_monthly > 0.0 && d.available > 0.0,
         None => {
@@ -689,7 +645,7 @@ fn is_comparable(evaluation: &PlanEvaluation) -> bool {
 
 /// «Womit gerechnet wird», below the scenarios and the events.
 #[component]
-fn AssumptionsButton(plan: FinancialPlan, shown: RwSignal<bool>) -> impl IntoView {
+pub(super) fn AssumptionsButton(plan: FinancialPlan, shown: RwSignal<bool>) -> impl IntoView {
     let retired = plan.assumptions.is_retired();
     let assets = StoredValue::new(plan.assets);
     view! {
@@ -712,25 +668,15 @@ pub fn FundCards(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluation)
     }
 }
 
-/// On the overview: the cases, and moving into bonds before or in retirement.
+/// On the overview: moving into bonds before or in retirement.
 #[component]
-pub fn ScenariosCard(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluation)>) -> impl IntoView {
-    // Outside the content, so the choices stay when the figures change.
-    let show_assumptions = RwSignal::new(false);
+pub fn BondsCard(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluation)>) -> impl IntoView {
+    // Outside the content, so the choice stays when the figures change.
     let shift_period = RwSignal::new(0);
     move || {
         evaluated.with(|(plan, evaluation)| {
-            is_comparable(evaluation).then(|| view! {
-                <section class="card">
-                    <h2>{tr("Szenarien", "Scenarios")} <Info about=tr("Szenarien", "Scenarios")>
-                        {tr("Was, wenn deine Anlagen über all die Jahre schlechter oder besser laufen als erwartet? Und was, wenn du gar nicht anlegst? ", "What if your investments do worse or better than expected over all these years? And what if you do not invest at all? ")}
-                        {tr("Beträge in heutiger Kaufkraft. Das sind Beispiele, keine Vorhersagen.", "Amounts in today's purchasing power. These are examples, not predictions.")}
-                    </Info></h2>
-                    {case_list(plan)}
-                    <AssumptionsButton plan=plan.clone() shown=show_assumptions />
-                </section>
-                {if plan.assumptions.is_retired() { mix_card(plan) } else { shift_card(plan, shift_period) }}
-            })
+            let retired = plan.assumptions.is_retired();
+            is_comparable(evaluation).then(|| if retired { mix_card(plan) } else { shift_card(plan, shift_period) })
         })
     }
 }

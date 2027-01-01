@@ -362,6 +362,29 @@ p.pension__next { padding: 10px 14px; }
 .coverage__marker--end .coverage__marker-label { transform: translateX(-100%); margin-left: -4px; }
 .legend__swatch.coverage__part--gap { opacity: 0.8; }
 
+/* The choice of the case at the top of the overview, each with its result. */
+.cases { display: flex; flex-direction: column; gap: 10px; }
+.cases__text { margin: 0; }
+.pension > .scenarios__assumptions { align-self: flex-start; margin-top: 0; }
+.pension > .pension__detail { margin-top: 0; }
+.cases__text strong { color: var(--text-primary); }
+/* Also the copies in the drop that glides along (lens.rs). */
+.cases .tabs .tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 54px; border-radius: 16px; white-space: nowrap; }
+.cases .tabs--case { border-radius: 19px; }
+.case__name { font-size: 0.78rem; font-weight: 500; color: var(--text-secondary); }
+.case__result { font-size: 1.05rem; font-weight: 700; color: var(--good); }
+.case__result--short { color: var(--critical); }
+
+/* How likely it is to have which amount. */
+.chances { list-style: none; margin: 8px 0 0; padding: 0; }
+.chance { display: grid; grid-template-columns: 3.4rem minmax(0, 1fr); align-items: center; gap: 8px 12px; padding: 12px 0; border-top: 1px solid var(--grid); }
+.chance:last-child { padding-bottom: 0; }
+.chance__share { font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+.chance__text { font-variant-numeric: tabular-nums; }
+.chance--need .chance__text > span:first-child { font-weight: 600; }
+.chance__bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--grid); overflow: hidden; }
+.chance__bar > span { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+
 .scenarios { list-style: none; margin: 0; padding: 0; }
 .scenario { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--grid); }
 .scenario:first-child { border-top: 0; padding-top: 0; }
@@ -369,12 +392,6 @@ p.pension__next { padding: 10px 14px; }
 .scenario__result { text-align: right; font-variant-numeric: tabular-nums; }
 .scenario { flex-wrap: wrap; }
 .scenario__chance { flex: 0 0 100%; margin-top: -8px; text-align: right; font-size: 0.8rem; font-weight: 600; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-/* The need covered: the line marks all of it. */
-.scenario__bar { position: relative; flex: 0 0 100%; height: 6px; border-radius: 3px; background: var(--grid); }
-.scenario__bar > span { display: block; height: 100%; border-radius: 3px; background: var(--good); }
-.scenario__bar--gap > span { background: var(--critical); }
-.scenario__bar > i { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -2px; background: var(--text-primary); }
-.scenarios__note { margin: 4px 0 0; font-size: 0.8rem; }
 .card__head .tabs--case { flex: none; }
 .shift-table th, .shift-table td:first-child, .shift-table .cell-detail { white-space: normal; }
 .shift-table th { vertical-align: bottom; }
@@ -485,16 +502,12 @@ p.pension__next { padding: 10px 14px; }
 /* Start page: who is signed in, and the settings in the hub */
 .account-corner { margin-left: auto; min-width: 0; }
 
-/* Overview: today and retirement side by side in one tile, the savings beside them. */
-.kpis--pairs { grid-template-columns: 2fr 2fr 1.2fr; }
+/* Overview: today and retirement side by side in one tile, income and savings in the other. */
+.kpis--pairs { grid-template-columns: 1fr 1fr; }
 .kpi--pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
 .kpi__figure { display: flex; flex-direction: column; min-width: 0; }
 .kpis--pairs .kpi__value { font-size: 1.4rem; white-space: nowrap; }
 .kpi--pair .kpi__figure + .kpi__figure { padding-left: 16px; border-left: 1px solid var(--grid); }
-@media (max-width: 1100px) {
-  .kpis--pairs { grid-template-columns: 1fr 1fr; }
-  .kpis--pairs .kpi:last-child { grid-column: 1 / -1; }
-}
 @media (max-width: 860px) {
   .kpis--pairs { grid-template-columns: 1fr; }
   .kpi--pair { gap: 0 12px; }

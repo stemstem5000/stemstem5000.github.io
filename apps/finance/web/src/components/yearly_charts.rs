@@ -2,6 +2,7 @@
 //! much earned, how the share of the goal develops, and in retirement who pays for the need.
 
 use finanzapp_core::chart::{monotone_path, signed_ticks};
+use finanzapp_core::wealth_tax::WealthTaxYear;
 use finanzapp_core::{
     Drawdown, Projection, RowKind, Scenario, YearGrowth, halfway_year, quarter_years, returns_lead_from,
 };
@@ -173,7 +174,13 @@ pub(super) fn piece(scale: Scale, index: usize, from: f64, to: f64, outermost: b
 
 /// Bars per year, stacked from zero: parts above it upwards, negative ones downwards.
 #[component]
-fn StackedBars(#[prop(into)] label: String, bars: Vec<Bar>) -> impl IntoView {
+fn StackedBars(
+    #[prop(into)] label: String,
+    bars: Vec<Bar>,
+    /// Every bar has only one part, named by the title: no legend.
+    #[prop(optional)]
+    single: bool,
+) -> impl IntoView {
     let reach = |bar: &Bar, sign: f64| bar.parts.iter().map(|p| (p.value * sign).max(0.0)).sum::<f64>();
     let highest = bars.iter().map(|b| reach(b, 1.0)).fold(0.0, f64::max);
     let lowest = -bars.iter().map(|b| reach(b, -1.0)).fold(0.0, f64::max);
@@ -227,11 +234,13 @@ fn StackedBars(#[prop(into)] label: String, bars: Vec<Bar>) -> impl IntoView {
         })
     };
     view! {
-        <ul class="legend">
-            {legend.into_iter().map(|part| view! {
-                <li><span class="legend__swatch" style:background=part.color aria-hidden="true"></span>{part.name}</li>
-            }).collect_view()}
-        </ul>
+        {(!single).then(|| view! {
+            <ul class="legend">
+                {legend.into_iter().map(|part| view! {
+                    <li><span class="legend__swatch" style:background=part.color aria-hidden="true"></span>{part.name}</li>
+                }).collect_view()}
+            </ul>
+        })}
         <YearFrame label years ticks=signed_ticks(lowest, highest, 4) lowest format_tick=format_compact slots=true draw tooltip />
     }
 }
@@ -319,6 +328,87 @@ fn growth_chart(growth: &[YearGrowth]) -> AnyView {
     view! {
         {sentence.map(|s| view! { <p class="chart-case">{s}</p> })}
         <StackedBars label=tr("Zuwachs pro Jahr, aufgeteilt in Sparen und Rendite", "Growth per year, split into savings and return") bars />
+    }
+    .into_any()
+}
+
+/// The tax on wealth of every year until retirement; one chart per case.
+#[component]
+pub fn WealthTaxCard(
+    cases: [Vec<WealthTaxYear>; Scenario::CASES.len()],
+    /// The canton it is calculated for; None: the average of all.
+    canton: Option<&'static str>,
+    /// Out of the wealth, so that the projection deducts it, and not out of the salary.
+    deducted: bool,
+    active: RwSignal<usize>,
+) -> impl IntoView {
+    let any = cases.iter().flatten().any(|y| y.taxed > 0.0);
+    let cases = StoredValue::new(cases);
+    any.then(|| {
+        view! {
+            <section class="card">
+                <div class="chart-head">
+                    <h2>{tr("Vermögenssteuer pro Jahr", "Wealth tax per year")} <Info about=tr("Vermögenssteuer pro Jahr", "Wealth tax per year")>
+                        {tr("Die Steuer auf dein Vermögen am Ende jedes Jahres, in Franken des jeweiligen Jahres. Die Säule 3a ist steuerfrei, bis du sie beziehst. ", "The tax on your wealth at the end of every year, in francs of that year. The pillar 3a is tax-free until you draw it. ")}
+                        {tr("Gerechnet wird mit den Steuern 2026 im Hauptort des Kantons, für Alleinstehende ohne Kirchensteuer. ", "It uses the taxes of 2026 in the capital of the canton, for single people without church tax. ")}
+                        {tr("Die Stufen steigen mit der Inflation. Schulden und Liegenschaften kennt die App nicht.", "The brackets rise with inflation. The app does not know about debts and property.")}
+                    </Info></h2>
+                    <CaseName active />
+                </div>
+                <CaseSlides active slide=move |i| cases.with_value(|cases| wealth_tax_chart(&cases[i])) />
+                <p class="muted chart-note">
+                    {match canton {
+                        Some(canton) => trf!("Kanton {canton}. ", "Canton {canton}. "),
+                        None => tr("Durchschnitt aller Kantone. ", "Average of all cantons. ").to_owned(),
+                    }}
+                    {if deducted {
+                        tr("Die App zieht die Steuer ab nächstem Jahr von deinem Vermögen ab. Beides änderst du unter «Plan».", "The app deducts the tax from your wealth from next year on. You change both under “Plan”.")
+                    } else {
+                        tr("Du zahlst sie aus dem Lohn, darum zieht die App sie nicht vom Vermögen ab. Beides änderst du unter «Plan».", "You pay it out of your salary, so the app does not deduct it from your wealth. You change both under “Plan”.")
+                    }}
+                </p>
+            </section>
+        }
+    })
+}
+
+/// The sentence and bars of [`WealthTaxCard`] for one case.
+fn wealth_tax_chart(years: &[WealthTaxYear]) -> AnyView {
+    let all = years.iter().map(|y| y.tax_real).sum::<f64>();
+    let (Some(first), Some(last)) = (years.first(), years.last()) else { return ().into_any() };
+    if all < 1.0 {
+        return view! {
+            <p class="chart-case">{tr("Bis zur Pensionierung fällt keine Vermögenssteuer an: Dein steuerbares Vermögen bleibt unter dem Freibetrag.", "No wealth tax is due until retirement: your taxable wealth stays below the allowance.")}</p>
+        }
+        .into_any();
+    }
+    let sentence = if years.len() == 1 {
+        trf!("{} sind es rund {}.", "In {} it is about {}.", first.year, format_chf(first.tax))
+    } else {
+        trf!(
+            "{} sind es rund {}, {} rund {}. Zusammen macht das {} in heutiger Kaufkraft.",
+            "In {} it is about {}, in {} about {}. Together that is {} in today's purchasing power.",
+            first.year,
+            format_chf(first.tax),
+            last.year,
+            format_chf(last.tax),
+            format_chf(all)
+        )
+    };
+    let bars: Vec<Bar> = years
+        .iter()
+        .map(|y| Bar {
+            year: y.year,
+            parts: vec![Part { name: tr("Vermögenssteuer", "Wealth tax"), color: STRONG, value: y.tax }],
+            notes: vec![
+                trf!("in heutiger Kaufkraft: {}", "in today's purchasing power: {}", format_chf(y.tax_real)),
+                trf!("auf {} ohne Säule 3a", "on {} without pillar 3a", format_chf(y.taxed)),
+            ],
+        })
+        .collect();
+    view! {
+        <p class="chart-case">{sentence}</p>
+        <StackedBars label=tr("Vermögenssteuer pro Jahr bis zur Pensionierung", "Wealth tax per year until retirement") bars single=true />
     }
     .into_any()
 }

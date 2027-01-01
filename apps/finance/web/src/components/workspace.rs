@@ -1,9 +1,10 @@
 //! Everything for one client's file: overview, inputs, projection, returns and versions.
 
 use finanzapp_core::storage::{Revision, latest_revision};
+use finanzapp_core::wealth_tax::yearly_wealth_tax;
 use finanzapp_core::{
-    Course, Scenario, case_assets, case_summary, describe_path, emergency_fund_id, gap_coverage, scenario_course,
-    year_to_close, yearly_growth,
+    Course, Scenario, case_assets, case_summary, describe_path, emergency_fund_id, scenario_course, year_to_close,
+    yearly_growth,
 };
 use leptos::prelude::*;
 use spaces_core::lang::tr;
@@ -13,19 +14,17 @@ use spaces_web::components::start::AccountLink;
 use spaces_web::history::{History, history_buttons, keep_mine};
 
 use super::asset_spread::AssetSpreadCard;
+use super::cases::CaseStatus;
 use super::close_year::CloseYearDialog;
 use super::likelihood::LikelihoodCard;
 use super::overview::{
-    AllFigures, AssetSummaryTable, AssetsCard, ChecksPanel, KpiTiles, PensionBadge, PensionStatus, ProjectionTable,
-    ReturnsView, ShownIssue,
+    AllFigures, AssetSummaryTable, AssetsCard, ChecksPanel, PensionBadge, ProjectionTable, ReturnsView, ShownIssue,
 };
 use super::plan_form::{HistoryCard, PlanForm};
-use super::retirement::{
-    DrawdownBadge, DrawdownKpis, DrawdownStatus, DrawdownTable, RetiredAssetsTable, RetirementNotice,
-};
-use super::scenarios::{EventsCard, FundCards, ScenariosCard};
+use super::retirement::{DrawdownBadge, DrawdownTable, RetiredAssetsTable, RetirementNotice};
+use super::scenarios::{BondsCard, EventsCard, FundCards};
 use super::wealth_chart::{BASE, CaseTabs, WealthChart};
-use super::yearly_charts::{GoalCard, GrowthCard, NeedCard};
+use super::yearly_charts::{GoalCard, GrowthCard, NeedCard, WealthTaxCard};
 use crate::browser::{confirm, focus_field, format_date_time, today};
 use crate::draft::PlanDraft;
 use crate::editor::{Editor, SaveProblem, Session};
@@ -66,7 +65,6 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
     // Some in retirement: the views then show how the wealth is used up.
     let drawdown = Signal::derive(move || plan.evaluated.with(|(_, e)| e.drawdown.clone()));
     let retirement_year = move || plan.evaluated.with(|(p, _)| p.assumptions.retirement_year());
-    let target_rate = move || plan.evaluated.with(|(p, _)| p.assumptions.target_replacement_rate);
     let issues = Signal::derive(move || {
         plan.issues.with(|issues| {
             plan.draft.with(|p| {
@@ -91,18 +89,8 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
             <CloseYearDialog plan />
             <ChecksPanel checks issues on_show_issue year_over on_close_year />
             <RetirementNotice plan />
-            {move || match drawdown.get() {
-                Some(drawdown) => view! {
-                    <DrawdownStatus drawdown=drawdown.clone() wealth=summary.with(|s| s.wealth.current) />
-                    <DrawdownKpis drawdown wealth=summary.with(|s| s.wealth.current) />
-                }.into_any(),
-                None => view! {
-                    <PensionStatus summary=summary.get() retirement_year=retirement_year() target_replacement_rate=target_rate()
-                        gap=plan.evaluated.with(|(p, e)| gap_coverage(p, &e.summary.pension, today())) />
-                    <KpiTiles summary=summary.get() retirement_year=retirement_year() />
-                }.into_any(),
-            }}
-            <ScenariosCard evaluated=plan.evaluated />
+            <CaseStatus evaluated=plan.evaluated />
+            <BondsCard evaluated=plan.evaluated />
         }
         .into_any(),
         PlanView::Risk => view! {
@@ -169,9 +157,15 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
                         let fund = emergency_fund_id(p);
                         p.assets.iter().filter(|a| Some(a.id.as_str()) != fund).cloned().collect::<Vec<_>>()
                     });
+                    let (taxes, canton, deducted) = plan.evaluated.with(|(p, _)| {
+                        let a = &p.assumptions;
+                        let taxes = cases.each_ref().map(|c| yearly_wealth_tax(p, c));
+                        (taxes, a.canton().map(|c| c.name()), a.pays_wealth_tax())
+                    });
                     view! {
                         <GrowthCard cases=growths active=case />
                         <GoalCard cases retirement_year=retirement_year() active=case />
+                        <WealthTaxCard cases=taxes canton deducted active=case />
                         <AllFigures content=move || view! {
                             <ProjectionTable projection=projection.clone() growth=growth.clone() assets=growing.clone() />
                         } />

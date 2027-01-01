@@ -14,6 +14,7 @@
 use crate::capital_tax::Canton;
 use crate::math::{growth_factor, safe_divide, sum};
 use crate::plan::{AssetCategory, FinancialPlan};
+use crate::projection::{Projection, RowKind};
 
 /// The wealth the amounts in [`TAXES`] belong to.
 const WEALTH: [f64; 15] = [
@@ -91,6 +92,34 @@ pub fn wealth_tax(wealth: f64, canton: Option<&Canton>) -> f64 {
 pub fn wealth_tax_today(plan: &FinancialPlan) -> Option<f64> {
     let taxed = plan.assets.iter().filter(|x| x.category != AssetCategory::Pillar3a);
     plan.assumptions.pays_wealth_tax().then(|| wealth_tax(sum(taxed.map(|x| x.balance)), plan.assumptions.canton()))
+}
+
+/// The tax on wealth of a year up to retirement, in the francs of that year.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WealthTaxYear {
+    pub year: i32,
+    pub tax: f64,
+    /// In today's money.
+    pub tax_real: f64,
+    /// What it is paid on: all but the pillar 3a.
+    pub taxed: f64,
+}
+
+/// The tax on the wealth at the end of every year from the current one until retirement, whether
+/// it is paid out of the wealth or out of the salary.
+pub fn yearly_wealth_tax(plan: &FinancialPlan, projection: &Projection) -> Vec<WealthTaxYear> {
+    let a = &plan.assumptions;
+    let taxes = taxes(a.canton());
+    let pillar3a = || plan.assets.iter().filter(|x| x.category == AssetCategory::Pillar3a);
+    let rows = projection.rows.iter().filter(|row| row.kind != RowKind::Actual);
+    rows.map(|row| {
+        // What was deducted already was taxed, too.
+        let taxed = row.total + row.wealth_tax - sum(pillar3a().filter_map(|x| row.balances.get(&x.id).copied()));
+        let prices = growth_factor(a.inflation, f64::from(row.year - a.current_year()));
+        let tax_real = interpolated(&taxes, taxed / prices);
+        WealthTaxYear { year: row.year, tax: tax_real * prices, tax_real, taxed }
+    })
+    .collect()
 }
 
 /// The tax of a plan that pays it out of the wealth, for going through many years.

@@ -77,22 +77,37 @@ fn advice(d: &Drawdown) -> impl IntoView + use<> {
     })
 }
 
-/// What one lives on, and what that does to the wealth: does it grow, stay or shrink?
+/// The frame of the card with [`drawdown_status`]: green or red, or plain without a need.
+pub fn drawdown_class(d: &Drawdown) -> &'static str {
+    match d {
+        d if d.need_monthly <= 0.0 => "card pension",
+        d if is_fine(d) => "card pension pension--good",
+        _ => "card pension pension--gap",
+    }
+}
+
+/// [`drawdown_status`] as a card of its own.
 #[component]
 pub fn DrawdownStatus(drawdown: Drawdown, wealth: f64) -> impl IntoView {
+    let class = drawdown_class(&drawdown);
+    view! {
+        <section class=class aria-label=tr("Ruhestand", "Retirement")>{drawdown_status(drawdown, wealth)}</section>
+    }
+}
+
+/// What one lives on, and what that does to the wealth: does it grow, stay or shrink?
+pub fn drawdown_status(drawdown: Drawdown, wealth: f64) -> AnyView {
     let d = drawdown;
     let reserve = d.reserve(wealth);
     let tax = payout_tax_line(d.payout_tax, None);
     let need = d.need_monthly;
     if need <= 0.0 {
         return view! {
-            <section class="card pension" aria-label=tr("Ruhestand", "Retirement")>
                 <h2 class="pension__title">{tr("Noch keine Aussage zum Ruhestand", "Nothing to say about your retirement yet")}</h2>
                 <p class="pension__sub">
                     {tr("Trag unter «Plan» deine Renten ein und wie viel du pro Monat aus dem Vermögen nimmst. ", "Under “Plan”, enter your pensions and how much you take from your wealth per month. ")}
                     {tr("Dann siehst du, ob dein Vermögen wächst oder schrumpft.", "Then you see whether your wealth is growing or shrinking.")}
                 </p>
-            </section>
         }
         .into_any();
     }
@@ -102,7 +117,6 @@ pub fn DrawdownStatus(drawdown: Drawdown, wealth: f64) -> impl IntoView {
     let percent = (d.change() * 100.0).round();
     let change = if percent < 0.0 { format!("−{:.0}%", -percent) } else { format!("+{percent:.0}%") };
     view! {
-        <section class=if fine { "card pension pension--good" } else { "card pension pension--gap" } aria-label=tr("Ruhestand", "Retirement")>
             <div class="pension__head">
                 <span class="pension__icon" aria-hidden="true">{if fine { "✓" } else { "!" }}</span>
                 <div class="pension__text">
@@ -160,7 +174,6 @@ pub fn DrawdownStatus(drawdown: Drawdown, wealth: f64) -> impl IntoView {
                 </p>
             })}
             {next}
-        </section>
     }
     .into_any()
 }
