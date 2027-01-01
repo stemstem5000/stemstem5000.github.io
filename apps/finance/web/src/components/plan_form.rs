@@ -5,16 +5,19 @@
 
 use finanzapp_core::capital_tax::{CANTONS, PAYOUT_YEARS};
 use finanzapp_core::drawdown::ahv_to_come;
+use finanzapp_core::market::{FUNDS, Fund, FundKind, coin_of, funds_checked, value_units};
 use finanzapp_core::pensions::{estimated_ahv_monthly, estimated_pension_fund_monthly};
 use finanzapp_core::shown_name;
+use finanzapp_core::wealth_tax::wealth_tax_today;
 use finanzapp_core::{
     Asset, AssetCategory, AssumptionField, Assumptions, DEFAULT_INFLATION, DEFAULT_PLAN_UNTIL_AGE,
     DEFAULT_RETIREMENT_AGE, DEFAULT_TARGET_REPLACEMENT_RATE, DEFAULT_WITHDRAWAL_RATE, EMERGENCY_FUND_NAME,
-    FinancialPlan, Risk, add_asset, add_past_year, asset_mut, emergency_fund_id, evaluate_plan, need_monthly,
-    next_past_year, remove_asset, remove_snapshot, resume_work, set_birth_year, set_retirement_year,
+    FinancialPlan, Risk, add_asset, add_past_year, asset_mut, emergency_fund_id, evaluate_plan, is_crypto_name,
+    need_monthly, next_past_year, remove_asset, remove_snapshot, resume_work, set_birth_year, set_retirement_year,
     set_snapshot_balance, set_snapshot_contribution, withdrawal_monthly,
 };
 use leptos::prelude::*;
+use leptos::task::spawn_local;
 use spaces_core::lang::tr;
 use spaces_core::trf;
 
@@ -22,7 +25,9 @@ use super::info::Info;
 use super::number_field::NumberField;
 use super::retirement::switch_to_retirement;
 use super::risk_field::RiskField;
-use crate::browser::{confirm, format_amount, format_chf, format_percent, today};
+use crate::browser::{
+    confirm, fetch_coin_price, format_amount, format_chf, format_costs, format_percent, format_price, today,
+};
 use crate::draft::PlanDraft;
 
 fn error_at(editor: PlanDraft, path: String) -> Signal<Option<String>> {
@@ -160,12 +165,19 @@ pub(super) fn without_pension_fund_info() -> &'static str {
     )
 }
 
-/// Where and over how many years the pillar 3a is drawn; only for plans with one.
+/// The tax on wealth in working life, where taxes are paid, and over how many years a pillar 3a is drawn.
 #[component]
-fn PayoutTaxInputs(editor: PlanDraft) -> impl IntoView {
+fn TaxInputs(editor: PlanDraft) -> impl IntoView {
     let draft = editor.draft;
     let has_pillar3a =
         Memo::new(move |_| draft.with(|p| p.assets.iter().any(|x| x.category == AssetCategory::Pillar3a)));
+    let works = Memo::new(move |_| draft.with(|p| !p.assumptions.is_retired()));
+    let needs_canton = Memo::new(move |_| has_pillar3a.get() || draft.with(|p| p.assumptions.pays_wealth_tax()));
+    let wealth_tax = move || {
+        draft.with(wealth_tax_today).filter(|tax| tax.is_finite()).map(|tax| {
+            trf!("Vermögenssteuer heute: rund {} pro Jahr.", "Wealth tax today: about {} per year.", format_chf(tax))
+        })
+    };
     let years = move || draft.with(|p| p.assumptions.pillar3a_payout_years());
     let canton = move || draft.with(|p| p.assumptions.canton().map(|c| c.key));
     // What the chosen years save against drawing all at once, or what three years would.
@@ -184,9 +196,15 @@ fn PayoutTaxInputs(editor: PlanDraft) -> impl IntoView {
         (saved >= 1.0).then(|| trf!("{text} rund {} weniger Steuern.", "{text} about {} less tax.", format_chf(saved)))
     };
     view! {
-        <Show when=move || has_pillar3a.get()>
+        <Show when=move || works.get() || has_pillar3a.get()>
             <fieldset class="form-group">
-                <legend>{tr("Steuer auf die Säule 3a", "Tax on the pillar 3a")}</legend>
+                <legend>{tr("Steuern", "Taxes")}</legend>
+                <Show when=move || works.get()>
+                    {setting(editor, tr("Vermögenssteuer aus dem Vermögen zahlen", "Pay the wealth tax out of your wealth"),
+                        tr("Angehakt: Die App zieht die Vermögenssteuer jedes Jahr bis zur Pensionierung von deinen freien Anlagen ab. Die Säule 3a ist steuerfrei, bis du sie beziehst. Sonst nimmt die App an, dass du die Steuer aus dem Lohn zahlst.\n\nGerechnet wird mit den Steuern 2026 im Hauptort des Kantons, für Alleinstehende ohne Kirchensteuer. Schulden und Liegenschaften kennt die App nicht.\n\nNach der Pensionierung zieht sie nichts mehr ab: Dein Bedarf im Alter enthält die Steuern schon.", "Ticked: the app deducts the wealth tax from your free investments every year until you retire. The pillar 3a is tax-free until you draw it. Otherwise the app assumes that you pay the tax out of your salary.\n\nIt uses the taxes of 2026 in the capital of the canton, for single people without church tax. The app does not know about debts and property.\n\nAfter retirement it deducts nothing any more: what you need in retirement already includes taxes."),
+                        |a| a.wealth_tax_from_wealth, |a, v| a.wealth_tax_from_wealth = v)}
+                </Show>
+                <Show when=move || needs_canton.get()>
                 <label class="field">
                     <span class="field__label">{tr("Kanton", "Canton")}</span>
                     <select data-path="assumptions.canton" on:change=move |ev| {
@@ -198,16 +216,19 @@ fn PayoutTaxInputs(editor: PlanDraft) -> impl IntoView {
                             <option value=c.key prop:selected=move || canton() == Some(c.key)>{c.name()}</option>
                         }).collect_view()}
                     </select>
+                    {move || wealth_tax().map(|text| view! { <span class="field__hint">{text}</span> })}
                 </label>
+                </Show>
+                <Show when=move || has_pillar3a.get()>
                 <div class="field">
                     <span class="field__label">
-                        {tr("Bezug verteilt auf", "Draw over")}
-                        <Info about=tr("Bezug verteilt auf", "Draw over")>
+                        {tr("Säule 3a beziehen über", "Draw the pillar 3a over")}
+                        <Info about=tr("Säule 3a beziehen über", "Draw the pillar 3a over")>
                             {tr("Ein 3a-Konto kannst du nur als Ganzes beziehen. Für 3 Jahre brauchst du also 3 Konten. Beziehen kannst du ", "You can only draw a 3a account as a whole. So for 3 years you need 3 accounts. You can draw ")}
                             {tr("sie ab 60, arbeitest du weiter, bis höchstens 70. Die App rechnet mit gleich grossen Teilen.", "them from 60 and, if you keep working, until 70 at the latest. The app calculates with parts of the same size.")}
                         </Info>
                     </span>
-                    <select aria-label=tr("Bezug verteilt auf", "Draw over") data-path="assumptions.pillar3aPayoutYears" on:change=move |ev| {
+                    <select aria-label=tr("Säule 3a beziehen über", "Draw the pillar 3a over") data-path="assumptions.pillar3aPayoutYears" on:change=move |ev| {
                         let years = event_target_value(&ev).parse::<f64>().ok().filter(|years| *years > 1.0);
                         draft.update(|p| p.assumptions.pillar3a_payout_years = years);
                     }>
@@ -219,6 +240,7 @@ fn PayoutTaxInputs(editor: PlanDraft) -> impl IntoView {
                     </select>
                     {move || saving().map(|text| view! { <span class="field__hint">{text}</span> })}
                 </div>
+                </Show>
             </fieldset>
         </Show>
     }
@@ -418,7 +440,7 @@ fn RetiredAssumptions(editor: PlanDraft) -> impl IntoView {
                         tr("Bis zu diesem Alter gehen die Diagramme und Vergleiche. Schrumpft dein Vermögen, sollte es mindestens so lange reichen.", "The charts and comparisons go up to this age. If your wealth is shrinking, it should last at least this long."),
                         Some(DEFAULT_PLAN_UNTIL_AGE.to_string()), |a| a.plan_until_age, |a, v| a.plan_until_age = v)}
                 </fieldset>
-                <PayoutTaxInputs editor />
+                <TaxInputs editor />
         </div>
     }
 }
@@ -479,9 +501,22 @@ fn assumption_facts(a: &Assumptions, has_pillar3a: bool) -> Vec<(&'static str, S
         facts.push((AssumptionField::WithdrawalRate.label(), rate_text(a.withdrawal_rate)));
     }
     facts.push((AssumptionField::Inflation.label(), rate_text(a.inflation)));
-    if has_pillar3a {
+    if !retired {
+        facts.push((
+            tr("Vermögenssteuer", "Wealth tax"),
+            if a.pays_wealth_tax() {
+                tr("aus dem Vermögen", "out of the wealth")
+            } else {
+                tr("aus dem Lohn", "out of the salary")
+            }
+            .to_owned(),
+        ));
+    }
+    if has_pillar3a || a.pays_wealth_tax() {
         let canton = a.canton().map_or(tr("Durchschnitt aller Kantone", "Average of all cantons"), |c| c.name());
-        facts.push((tr("Kanton (Steuer auf die 3a)", "Canton (tax on the 3a)"), canton.to_owned()));
+        facts.push((tr("Kanton für die Steuern", "Canton for the taxes"), canton.to_owned()));
+    }
+    if has_pillar3a {
         let years = a.pillar3a_payout_years();
         facts.push((
             tr("Bezug der Säule 3a", "Drawing the pillar 3a"),
@@ -548,7 +583,7 @@ fn WorkingAssumptions(editor: PlanDraft) -> impl IntoView {
                     <RetirementYearInput editor />
                     {PENSION_INPUTS.iter().map(|f| assumption_field(editor, f)).collect_view()}
                 </fieldset>
-                <PayoutTaxInputs editor />
+                <TaxInputs editor />
                 <CalculationSettings editor />
         </div>
     }
@@ -592,10 +627,38 @@ fn CalculationSettings(editor: PlanDraft) -> impl IntoView {
     }
 }
 
+/// One point per line: see `.info__text` in styles.css.
 fn return_info() -> &'static str {
     tr(
-        "Was du im Durchschnitt über viele Jahre realistisch erwartest, weder vorsichtig noch optimistisch: dein Base Case. Den schlechteren und den besseren Fall (Bear und Bull Case) rechnet die Übersicht unter «Szenarien» selbst, je nach Einstufung der Anlage.",
-        "What you realistically expect on average over many years, neither careful nor optimistic: your base case. The overview calculates the worse and the better case (bear and bull case) itself under “Scenarios”, depending on the type of investment.",
+        "Dein Base Case: was du pro Jahr über viele Jahre realistisch erwartest, mit Zinseszins (CAGR), weder vorsichtig noch optimistisch. Den Bear und den Bull Case rechnet die App selbst, je nach Einstufung der Anlage.\n\n\
+        Bei einer Prognose, zum Beispiel einer Bank, achte darauf:\n\
+        • Vor Inflation (nominal): Ist sie «real», zähl die Inflation dazu.\n\
+        • In Franken: Prognosen in Dollar sind für dich oft zu hoch.\n\
+        • Vor Kosten: Trag sie im Feld daneben ein. Sind sie schon abgezogen, lass es leer.\n\
+        • «Annualisiert», «geometrisch» oder «CAGR» passt direkt. Der einfache Durchschnitt der Jahre («arithmetisch») ist zu hoch: bei Aktien um rund 1 Prozentpunkt, bei Krypto um viel mehr.",
+        "Your base case: what you realistically expect per year over many years, with compound interest (CAGR), neither careful nor optimistic. The app calculates the bear and the bull case itself, depending on the type of investment.\n\n\
+        With a forecast, for example from a bank, check this:\n\
+        • Before inflation (nominal): if it is “real”, add the inflation.\n\
+        • In francs: forecasts in dollars are often too high for you.\n\
+        • Before costs: enter them in the field next to it. If they are deducted already, leave it empty.\n\
+        • “Annualised”, “geometric” or “CAGR” fits directly. The simple average of the years (“arithmetic”) is too high: by about 1 percentage point for stocks, by much more for crypto.",
+    )
+}
+
+fn costs_info() -> &'static str {
+    tr(
+        "Was Fonds, Depot und Verwaltung pro Jahr kosten, in Prozent deines Geldes. Die App zieht es jedes Jahr von der Rendite ab.\n\n\
+        • Fonds oder ETF: die TER aus dem Factsheet.\n\
+        • Depotgebühr, wenn sie in Prozent verrechnet wird: zähl sie dazu.\n\
+        • Säule 3a: die Gesamtkosten des Anbieters.\n\
+        • Leer: keine Kosten, oder sie sind bei der Rendite schon abgezogen.\n\n\
+        Einmalige Kosten wie Kaufgebühren und Steuern gehören nicht dazu.",
+        "What fund, securities account and management cost per year, in percent of your money. The app deducts it from the return every year.\n\n\
+        • Fund or ETF: the TER from the factsheet.\n\
+        • Custody fee, if it is charged in percent: add it.\n\
+        • Pillar 3a: the total costs of the provider.\n\
+        • Empty: no costs, or they are deducted from the return already.\n\n\
+        One-off costs like buying fees and taxes do not belong here.",
     )
 }
 
@@ -712,7 +775,13 @@ fn asset_line(asset: &Asset, fixed: bool, working: bool) -> String {
             .unwrap_or_default();
         parts.push(trf!("{} pro Monat{day}", "{} per month{day}", format_chf(asset.monthly_contribution)));
     }
+    if let (Some(units), Some(coin)) = (asset.units.filter(|u| u.is_finite()), coin_of(&asset.name)) {
+        parts.push(format!("{units} {coin}"));
+    }
     parts.push(trf!("Rendite {}", "Return {}", rate_text(asset.expected_return)));
+    if let Some(costs) = asset.costs.filter(|costs| *costs > 0.0) {
+        parts.push(trf!("Kosten {}", "Costs {}", format_costs(costs)));
+    }
     parts.join(" · ")
 }
 
@@ -752,10 +821,102 @@ fn AssetRow(editor: PlanDraft, id: String) -> impl IntoView {
                     on_change=asset.write(|a, v| a.balance = v.unwrap_or(f64::NAN)) />
                 <EditButton about=name editing invalid />
             </div>
+            {(!fixed).then(|| view! { <CoinPrice asset /> })}
             <Show when=move || editing.get()>
                 <AssetDetails asset fixed working />
             </Show>
         </div>
+    }
+}
+
+/// Asks for the price of a coin and sets the balance with it, for those with a number of units.
+/// Only when asked: nothing leaves the app by itself, and the plan does not change unnoticed.
+#[component]
+fn CoinPrice(asset: AssetHandle) -> impl IntoView {
+    let coin = Memo::new(move |_| asset.with(|a| coin_of(&a.name).filter(|_| a.units.is_some())).flatten());
+    let asking = RwSignal::new(false);
+    let message = RwSignal::new(String::new());
+    let ask = move |_| {
+        let Some(coin) = coin.get_untracked() else { return };
+        asking.set(true);
+        message.set(String::new());
+        spawn_local(async move {
+            let price = fetch_coin_price(coin).await;
+            // The row may be gone or about another coin by now.
+            if coin_now(asset) != Some(coin) {
+                asking.try_set(false);
+                return;
+            }
+            asking.set(false);
+            message.set(match price {
+                Ok(price) => {
+                    asset.update(|a| {
+                        a.unit_price = Some(price);
+                        value_units(a);
+                    });
+                    trf!("1 {coin} = CHF {}, von Coinbase", "1 {coin} = CHF {}, from Coinbase", format_price(price))
+                }
+                Err(text) => text.to_owned(),
+            });
+        });
+    };
+    view! {
+        <Show when=move || coin.get().is_some()>
+            <div class="asset-row__price">
+                <button type="button" class="button" disabled=move || asking.get() on:click=ask>
+                    {move || if asking.get() { tr("Wird abgefragt …", "Asking …") } else { tr("Stand mit aktuellem Kurs", "Balance at current price") }}
+                </button>
+                <span role="status">{move || message.get()}</span>
+            </div>
+        </Show>
+    }
+}
+
+/// The coin of an asset outside of the page's updates; None once the asset is gone.
+fn coin_now(asset: AssetHandle) -> Option<&'static str> {
+    let id = asset.id.try_get_value()?;
+    asset.editor.draft.try_with_untracked(|p| p.assets.iter().find(|a| a.id == id).and_then(|a| coin_of(&a.name)))?
+}
+
+/// A common ETF from the list instead of typing its name and costs.
+#[component]
+fn FundSelect(asset: AssetHandle) -> impl IntoView {
+    let chosen = Memo::new(move |_| asset.with(Fund::of).flatten().map(|f| f.isin));
+    let offered = Memo::new(move |_| {
+        asset.with(|a| a.category != AssetCategory::Cash && !is_crypto_name(&a.name)).unwrap_or_default()
+    });
+    view! {
+        <Show when=move || offered.get()>
+            <div class="field asset-row__fund">
+                <span class="field__label">
+                    {tr("ETF aus der Liste", "ETF from the list")}
+                    <Info about=tr("ETF aus der Liste", "ETF from the list")>
+                        {tr("Füllt Name, Kosten und Einstufung aus. Die Rendite trägst du selbst ein. Die Liste zeigt verbreitete ETFs und ist keine Empfehlung. Fehlt deiner, gib ihn von Hand ein.", "Fills in name, costs and classification. You enter the return yourself. The list shows common ETFs and is not a recommendation. If yours is missing, enter it by hand.")}
+                    </Info>
+                </span>
+                <select aria-label=tr("ETF aus der Liste", "ETF from the list") on:change=move |ev| {
+                    if let Some(fund) = Fund::from_isin(&event_target_value(&ev)) {
+                        asset.update(|a| fund.apply(a));
+                    }
+                }>
+                    <option value="" disabled=move || chosen.get().is_some() prop:selected=move || chosen.get().is_none()>
+                        {tr("Auswählen …", "Choose …")}
+                    </option>
+                    {FundKind::ALL.map(|kind| view! {
+                        <optgroup label=kind.label()>
+                            {FUNDS.iter().filter(|f| f.kind == kind).map(|f| view! {
+                                <option value=f.isin prop:selected=move || chosen.get() == Some(f.isin)>{f.name}</option>
+                            }).collect_view()}
+                        </optgroup>
+                    }).collect_view()}
+                </select>
+                {move || chosen.get().and_then(Fund::from_isin).map(|f| view! {
+                    <span class="field__hint">
+                        {trf!("ISIN {} · TER {}% (Stand {})", "ISIN {} · TER {}% (as of {})", f.isin, f.ter, funds_checked())}
+                    </span>
+                })}
+            </div>
+        </Show>
     }
 }
 
@@ -784,12 +945,29 @@ fn AssetDetails(asset: AssetHandle, fixed: bool, working: Memo<bool>) -> impl In
                 on_change=asset.write(|a, v| a.contribution_day = v) />
         })
     };
+    let coin = Memo::new(move |_| asset.with(|a| coin_of(&a.name)).flatten());
+    // Stays while a number is entered, so an invalid one is never hidden.
+    let has_units = Memo::new(move |_| coin.get().is_some() || asset.with(|a| a.units.is_some()).unwrap_or_default());
+    let units = move || {
+        has_units.get().then(|| view! {
+            <NumberField label=tr("Anzahl", "Number") unit=coin.get().unwrap_or_default() optional=true placeholder=tr("z. B. 0.25", "e.g. 0.25")
+                info=tr("Wie viel du davon hast. Dann erscheint der Knopf «Stand mit aktuellem Kurs»: Er fragt den Kurs bei Coinbase ab und rechnet deinen Stand aus. Coinbase sieht dabei deine IP-Adresse und die Währung, aber nicht, wie viel du hast.", "How much of it you have. The button “Balance at current price” then appears: it asks Coinbase for the price and works out your balance. Coinbase sees your IP address and the currency, but not how much you have.")
+                value=asset.read(|a| a.units) error=asset.error("units") path=asset.path("units")
+                on_change=asset.write(|a, v| {
+                    a.units = v;
+                    value_units(a);
+                }) />
+        })
+    };
     let price = move || {
-        working.get().then(|| view! {
+        (working.get() || has_units.get()).then(|| view! {
             <NumberField label=tr("Kurs (optional)", "Price (optional)") unit="CHF" optional=true
                     info=tr("Preis pro Stück, z. B. für Bitcoin. Die Auswertung zeigt dann den Kurs bei der Pensionierung.", "Price per unit, e.g. for Bitcoin. The results then show the price at retirement.")
                     value=asset.read(|a| a.unit_price) error=asset.error("unitPrice") path=asset.path("unitPrice")
-                    on_change=asset.write(|a, v| a.unit_price = v) />
+                    on_change=asset.write(|a, v| {
+                        a.unit_price = v;
+                        value_units(a);
+                    }) />
         })
     };
     let identity = move || {
@@ -828,6 +1006,7 @@ fn AssetDetails(asset: AssetHandle, fixed: bool, working: Memo<bool>) -> impl In
     };
     view! {
         <div class="asset-row__fields">
+            {(!fixed).then(|| view! { <FundSelect asset /> })}
             {(!fixed).then(identity)}
             {saving}
             {contribution_day}
@@ -835,10 +1014,14 @@ fn AssetDetails(asset: AssetHandle, fixed: bool, working: Memo<bool>) -> impl In
                 error=asset.error("expectedReturn") path=asset.path("expectedReturn")
                 on_change=asset.write(|a, v| a.expected_return = v.unwrap_or(f64::NAN)) />
             {(!fixed).then(|| view! {
+                <NumberField label=tr("Kosten p.a.", "Costs per year") percent=true optional=true placeholder=tr("z. B. 0.2", "e.g. 0.2") info=costs_info()
+                    value=asset.read(|a| a.costs) error=asset.error("costs") path=asset.path("costs")
+                    on_change=asset.write(|a, v| a.costs = v) />
                 <RiskField path=asset.path("risk")
                     chosen=Signal::derive(move || risk.get().and_then(|(chosen, _)| chosen))
                     estimate=Signal::derive(move || risk.get().map_or(Risk::Account, |(_, estimate)| estimate))
                     on_change=move |chosen| asset.update(|a| a.risk = chosen) />
+                {units}
                 {price}
                 <button type="button" class="button button--ghost button--danger asset-row__remove" on:click=remove>
                     {tr("Anlage entfernen", "Remove investment")}

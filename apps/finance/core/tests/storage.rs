@@ -249,3 +249,13 @@ fn the_contribution_day_is_only_written_if_there_is_one() {
     assert!(text.contains("\"contributionDay\": 25\n") || text.contains("\"contributionDay\": 25,"));
     assert_eq!(parse_document(&text, "Anna.json", "2026-12-25T10:00:00Z").unwrap().revisions[0].plan, plan);
 }
+
+#[test]
+fn the_costs_are_only_written_if_there_are_some() {
+    let mut plan = common::test_plan();
+    let write =
+        |plan: &FinancialPlan| serialize_document(&create_document("Anna", plan.clone(), "", "2026-12-25T10:00:00Z"));
+    assert!(!write(&plan).contains("costs"));
+    plan.assets[1].costs = Some(0.0022);
+    assert_eq!(parse_document(&write(&plan), "Anna.json", "2026-12-25T10:00:00Z").unwrap().revisions[0].plan, plan);
+}

@@ -85,7 +85,7 @@ pub fn run_shift(plan: &FinancialPlan, shift: Shift, as_of: CalendarDate) -> Shi
                 return None;
             }
             let brings = |expected: f64, loss: f64| if crash && year == last_year { -loss } else { expected };
-            let own = brings(asset.expected_return, asset.risk().crash_loss());
+            let own = brings(asset.net_return(), asset.risk().crash_loss());
             let moved = shift.moved(year, last_year);
             Some(1.0 + moved * brings(BOND_RETURN, BOND_CRASH_LOSS) + (1.0 - moved) * own)
         };

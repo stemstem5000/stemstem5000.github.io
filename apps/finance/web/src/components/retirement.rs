@@ -271,7 +271,7 @@ pub fn RetiredAssetsTable(total: f64, rows: Vec<Asset>, assets: Vec<Asset>) -> i
                         {format_amount(asset.balance)}
                         <span class="cell-detail">{format_whole_percent(share(asset))}</span>
                     </td>
-                    <td class="num">{format_percent(asset.expected_return)}</td>
+                    <td class="num">{format_percent(asset.net_return())}</td>
                 </tr>
             }
         })

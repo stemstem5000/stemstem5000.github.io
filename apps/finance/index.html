@@ -3,7 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <!--
-      Content-Security-Policy: no inline scripts, no third-party hosts, no forms.
+      Content-Security-Policy: no inline scripts, no forms, no third-party hosts except for
+      the price of a coin, which is asked for only when someone wants it (api.coinbase.com).
       'wasm-unsafe-eval' lets the browser compile the app's own WebAssembly;
       connect-src 'self' is needed to load that .wasm file from this site.
       worker-src 'self' allows the service worker (assets/sw.js), which keeps
@@ -11,7 +12,7 @@
     -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; connect-src 'self' https://api.github.com; form-action 'none'; object-src 'none'; worker-src 'self'; base-uri 'none'"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; connect-src 'self' https://api.github.com https://api.coinbase.com; form-action 'none'; object-src 'none'; worker-src 'self'; base-uri 'none'"
     />
     <meta name="referrer" content="no-referrer" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />

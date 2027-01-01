@@ -1,8 +1,11 @@
 //! Small helpers around browser APIs: clock, number formatting, dialogs.
 
 use finanzapp_core::CalendarDate;
+use finanzapp_core::market::parse_price;
 use js_sys::{Array, Date, Function, Intl, Object, Reflect};
+use spaces_core::lang::tr;
 use wasm_bindgen::{JsCast, JsValue};
+use wasm_bindgen_futures::JsFuture;
 
 pub fn window() -> web_sys::Window {
     web_sys::window().expect("running in a browser")
@@ -50,6 +53,20 @@ pub fn describe_js_error(error: &JsValue) -> String {
         (_, Some(message)) => message,
         _ => format!("{error:?}"),
     }
+}
+
+/// The price of a coin in francs right now, from Coinbase. The request says which coin, nothing
+/// about the plan. The error is a message for the page.
+pub async fn fetch_coin_price(symbol: &str) -> Result<f64, &'static str> {
+    let offline = tr("Coinbase ist nicht erreichbar. Bist du online?", "Coinbase cannot be reached. Are you online?");
+    let unknown = tr("Coinbase liefert gerade keinen Kurs.", "Coinbase does not have a price at the moment.");
+    let init = web_sys::RequestInit::new();
+    init.set_credentials(web_sys::RequestCredentials::Omit);
+    let url = format!("https://api.coinbase.com/v2/prices/{symbol}-CHF/spot");
+    let response = JsFuture::from(window().fetch_with_str_and_init(&url, &init)).await.map_err(|_| offline)?;
+    let response: web_sys::Response = response.unchecked_into();
+    let text = JsFuture::from(response.text().map_err(|_| unknown)?).await.map_err(|_| offline)?;
+    text.as_string().as_deref().and_then(parse_price).ok_or(unknown)
 }
 
 // ---------------------------------------------------------------------------
@@ -113,6 +130,16 @@ pub fn format_compact(value: f64) -> String {
 
 pub fn format_percent(value: f64) -> String {
     apply(&PERCENT, value.into())
+}
+
+/// Costs per year, where hundredths count: `0.22%`.
+pub fn format_costs(value: f64) -> String {
+    format!("{}%", (value * 1e4).round() / 1e2)
+}
+
+/// A price per unit, with decimals where the whole francs say little: `42’700`, `0.040431`.
+pub fn format_price(value: f64) -> String {
+    if value >= 100.0 { format_amount(value) } else { format!("{value}") }
 }
 
 /// For figures that are rough anyway: `31%`.

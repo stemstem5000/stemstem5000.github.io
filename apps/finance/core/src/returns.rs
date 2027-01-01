@@ -179,7 +179,7 @@ pub fn compute_performance(plan: &FinancialPlan, as_of: CalendarDate) -> Perform
         .map(|asset| AssetPerformance {
             asset_id: asset.id.clone(),
             name: asset.name.clone(),
-            expected_return: asset.expected_return,
+            expected_return: asset.net_return(),
             summary: summarize(
                 pairs
                     .iter()

@@ -172,3 +172,14 @@ fn a_draft_with_empty_fields_reads_back_as_unfinished() {
     let issues = validate_plan_value(stored).unwrap_err();
     assert!(issues.iter().any(|i| i.path == "assets.0.balance"), "{issues:?}");
 }
+
+#[test]
+fn the_costs_are_a_small_share_or_missing() {
+    let issues = |costs| issue_paths(&with_changes(|p| p.assets[0].costs = costs));
+    for costs in [None, Some(0.0), Some(0.0022), Some(0.1)] {
+        assert!(issues(costs).is_empty(), "{costs:?}");
+    }
+    for costs in [-0.001, 0.2, f64::NAN] {
+        assert_eq!(issues(Some(costs)), vec!["assets.0.costs"], "{costs}");
+    }
+}

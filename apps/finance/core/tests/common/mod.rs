@@ -15,7 +15,9 @@ pub fn asset(id: &str, name: &str, category: AssetCategory, balance: f64, monthl
         monthly_contribution: monthly,
         contribution_day: None,
         expected_return: expected,
+        costs: None,
         unit_price: None,
+        units: None,
         risk: None,
     }
 }
@@ -49,6 +51,7 @@ pub fn test_plan() -> FinancialPlan {
             monthly_withdrawal: None,
             withdrawal_stays_same: false,
             ahv_starts_later: false,
+            wealth_tax_from_wealth: false,
             canton: None,
             pillar3a_payout_years: None,
             monthly_need: None,

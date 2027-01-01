@@ -55,6 +55,8 @@ struct Range {
 const CHF: Range = Range { min: 0.0, max: f64::INFINITY, integer: false, unit: Unit::Plain };
 const RATE: Range = Range { min: -1.0, max: 10.0, integer: false, unit: Unit::Percent };
 const SHARE: Range = Range { min: 0.0, max: 10.0, integer: false, unit: Unit::Percent };
+/// More is a slip of the decimal point.
+const COSTS: Range = Range { min: 0.0, max: 0.1, integer: false, unit: Unit::Percent };
 const YEAR: Range = Range { min: MIN_YEAR, max: MAX_YEAR, integer: true, unit: Unit::Plain };
 const AMOUNT: Range = Range { min: 0.0, max: MAX_AMOUNT, integer: false, unit: Unit::Plain };
 const CONTRIBUTION_DAY: Range = Range { min: 1.0, max: 31.0, integer: true, unit: Unit::Plain };
@@ -229,6 +231,12 @@ pub(crate) fn check_plan(plan: &FinancialPlan, prefix: &str, issues: &mut Issues
             issues.number(at("contributionDay"), day, &CONTRIBUTION_DAY);
         }
         issues.number(at("expectedReturn"), asset.expected_return, &RATE);
+        if let Some(costs) = asset.costs {
+            issues.number(at("costs"), costs, &COSTS);
+        }
+        if let Some(units) = asset.units {
+            issues.number(at("units"), units, &AMOUNT);
+        }
         if let Some(price) = asset.unit_price {
             if !price.is_finite() {
                 issues.add(at("unitPrice"), tr("Muss eine Zahl sein", "Must be a number"));
@@ -373,6 +381,8 @@ pub fn describe_path(plan: &FinancialPlan, path: &str) -> String {
                 "monthlyContribution" => tr("Sparen / Monat", "Savings / month"),
                 "contributionDay" => tr("Einzahlungstag", "Day of payment"),
                 "expectedReturn" => tr("Rendite p.a.", "Return per year"),
+                "costs" => tr("Kosten p.a.", "Costs per year"),
+                "units" => tr("Anzahl", "Number"),
                 "risk" => tr("Schwankung", "Risk"),
                 "unitPrice" => tr("Kurs", "Price"),
                 other => other,

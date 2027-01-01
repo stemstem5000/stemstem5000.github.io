@@ -73,7 +73,9 @@ fn asset(id: String, name: &str, category: AssetCategory, savings: &SavingsAnswe
         monthly_contribution: savings.monthly_contribution,
         contribution_day: None,
         expected_return: savings.expected_return,
+        costs: None,
         unit_price: None,
+        units: None,
         risk: None,
     }
 }
@@ -142,6 +144,7 @@ pub fn plan_from_wizard(answers: &WizardAnswers, current_year: i32) -> Financial
             monthly_withdrawal: None,
             withdrawal_stays_same: false,
             ahv_starts_later: false,
+            wealth_tax_from_wealth: false,
             canton: None,
             pillar3a_payout_years: None,
             monthly_need: None,

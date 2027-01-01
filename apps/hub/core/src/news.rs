@@ -20,6 +20,33 @@ pub struct News {
 pub fn news() -> Vec<News> {
     let mut news = vec![
         News {
+            date: "2027-01-01",
+            app: "Finanzen",
+            title: tr("Kryptokurse und ETF-Liste", "Crypto prices and a list of ETFs"),
+            text: tr(
+                "Gib unter «Plan» bei Bitcoin und anderen Kryptowährungen an, wie viel du davon hast. Dann holt ein Knopf den aktuellen Kurs und rechnet deinen Stand aus. Verbreitete ETFs wählst du neu aus einer Liste, die Name und Kosten ausfüllt.",
+                "Under “Plan”, enter how much you have of Bitcoin and other cryptocurrencies. A button then gets the current price and works out your balance. You can now choose common ETFs from a list that fills in name and costs.",
+            ),
+        },
+        News {
+            date: "2027-01-01",
+            app: "Finanzen",
+            title: tr("Vermögenssteuer abziehen", "Deduct the wealth tax"),
+            text: tr(
+                "Zahlst du die Vermögenssteuer aus dem Vermögen statt aus dem Lohn? Dann hake es unter «Plan» bei den Annahmen an. Die App zieht sie jedes Jahr bis zur Pensionierung ab, mit den Steuern deines Kantons.",
+                "Do you pay the wealth tax out of your wealth instead of your salary? Then tick it under “Plan” in the assumptions. The app deducts it every year until you retire, with the taxes of your canton.",
+            ),
+        },
+        News {
+            date: "2027-01-01",
+            app: "Finanzen",
+            title: tr("Kosten pro Anlage", "Costs of each investment"),
+            text: tr(
+                "Unter «Plan» kannst du bei jeder Anlage angeben, was sie pro Jahr kostet, zum Beispiel die TER eines ETF. Die App zieht es überall von der Rendite ab. Das «i» beim Renditefeld erklärt neu, worauf du bei Prognosen achten musst.",
+                "Under “Plan” you can enter what each investment costs per year, for example the TER of an ETF. The app deducts it from the return everywhere. The “i” at the return now explains what to look out for with forecasts.",
+            ),
+        },
+        News {
             date: "2026-12-29",
             app: "Finanzen",
             title: tr("Wie oft dein Vermögen die Lücke deckt", "How many times your wealth covers the gap"),

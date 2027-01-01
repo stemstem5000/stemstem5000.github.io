@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use crate::emergency_fund::emergency_fund_id;
 use crate::math::{growth_factor, safe_divide, sum};
 use crate::plan::{Amounts, Asset, AssetCategory, CalendarDate, FinancialPlan};
+use crate::wealth_tax::YearlyTax;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RowKind {
@@ -51,6 +52,8 @@ pub struct ProjectionRow {
     pub total: f64,
     /// Paid into the emergency fund on top of the contributions, so that it keeps up with inflation.
     pub top_up: f64,
+    /// Paid out of the wealth at the end of the year, if the plan does that.
+    pub wealth_tax: f64,
     /// Years until the last projected year (retirement year − 1).
     pub years_to_retirement: i32,
     /// This year's balance per asset grown to retirement without further contributions.
@@ -84,6 +87,9 @@ struct BalanceRow {
     kind: RowKind,
     balances: Amounts,
     top_up: f64,
+    wealth_tax: f64,
+    /// Which assets paid the tax, and the share of them that is left.
+    after_tax: Option<(AssetCategory, f64)>,
 }
 
 /// Months with contributions still outstanding in the current year, including the running month.
@@ -151,7 +157,7 @@ fn build_balance_rows(plan: &FinancialPlan, as_of: CalendarDate, unexpected: Gro
 
     // What is left after the year of an asset's balance at its start.
     let growth = |a: &Asset, year: i32| {
-        unexpected(a, year).unwrap_or(if year == current_year { 1.0 } else { 1.0 + a.expected_return })
+        unexpected(a, year).unwrap_or(if year == current_year { 1.0 } else { 1.0 + a.net_return() })
     };
 
     let mut history: Vec<_> = plan.history.iter().filter(|s| s.year < current_year).collect();
@@ -163,6 +169,8 @@ fn build_balance_rows(plan: &FinancialPlan, as_of: CalendarDate, unexpected: Gro
             kind: RowKind::Actual,
             balances: balances_from(assets, |a| snapshot.balances.get(&a.id).copied().unwrap_or(0.0)),
             top_up: 0.0,
+            wealth_tax: 0.0,
+            after_tax: None,
         })
         .collect();
 
@@ -172,9 +180,12 @@ fn build_balance_rows(plan: &FinancialPlan, as_of: CalendarDate, unexpected: Gro
         kind: RowKind::Estimate,
         balances: balances_from(assets, |a| a.balance * growth(a, current_year) + outstanding(a)),
         top_up: 0.0,
+        wealth_tax: 0.0,
+        after_tax: None,
     });
 
     let fund = plan.assets.iter().find(|a| tops_up_fund(plan, a));
+    let yearly_tax = YearlyTax::of(plan);
 
     for year in current_year + 1..retirement_year {
         let previous = &rows.last().expect("at least the estimate row").balances;
@@ -187,7 +198,13 @@ fn build_balance_rows(plan: &FinancialPlan, as_of: CalendarDate, unexpected: Gro
         if let Some(a) = fund {
             balances[&a.id] += top_up;
         }
-        rows.push(BalanceRow { year, kind: RowKind::Forecast, balances, top_up });
+        let (mut wealth_tax, mut after_tax) = (0.0, None);
+        if let Some(yearly_tax) = &yearly_tax {
+            let (tax, payer, left) = yearly_tax.on(assets.iter().map(|a| balances[&a.id]), year - current_year);
+            assets.iter().filter(|a| a.category == payer).for_each(|a| balances[&a.id] *= left);
+            (wealth_tax, after_tax) = (tax, Some((payer, left)));
+        }
+        rows.push(BalanceRow { year, kind: RowKind::Forecast, balances, top_up, wealth_tax, after_tax });
     }
     rows
 }
@@ -201,7 +218,7 @@ pub(crate) fn project_wealth_with(plan: &FinancialPlan, as_of: CalendarDate, une
     let assets = &plan.assets;
     let a = &plan.assumptions;
     let last_year = a.retirement_year() - 1;
-    let expected_return: HashMap<&str, f64> = assets.iter().map(|x| (x.id.as_str(), x.expected_return)).collect();
+    let expected_return: HashMap<&str, f64> = assets.iter().map(|x| (x.id.as_str(), x.net_return())).collect();
     let ids_where = |category: AssetCategory| -> Vec<&str> {
         assets.iter().filter(|x| x.category == category).map(|x| x.id.as_str()).collect()
     };
@@ -210,10 +227,17 @@ pub(crate) fn project_wealth_with(plan: &FinancialPlan, as_of: CalendarDate, une
     let planned_contribution = total_annual_contribution(assets);
 
     let balance_rows = build_balance_rows(plan, as_of, unexpected);
+    // What the taxes of the years after a row leave of an asset.
+    let left_after = |id: &str, year: i32| {
+        let category = assets.iter().find(|x| x.id == id).map(|x| x.category);
+        let taxed = balance_rows.iter().filter(|r| r.year > year).filter_map(|r| r.after_tax);
+        taxed.filter(|(payer, _)| Some(*payer) == category).map(|(_, left)| left).product::<f64>()
+    };
     let target_wealth = sum(balance_rows.last().expect("at least one row").balances.values().copied());
 
     let mut rows: Vec<ProjectionRow> = Vec::with_capacity(balance_rows.len());
-    for BalanceRow { year, kind, balances, top_up } in balance_rows {
+    for BalanceRow { year, kind, balances, top_up, wealth_tax, .. } in &balance_rows {
+        let (year, kind, top_up, wealth_tax) = (*year, *kind, *top_up, *wealth_tax);
         let years_to_retirement = last_year - year;
         let total = sum(balances.values().copied());
         let cash = sum(cash_ids.iter().map(|id| balances[*id]));
@@ -221,7 +245,7 @@ pub(crate) fn project_wealth_with(plan: &FinancialPlan, as_of: CalendarDate, une
             .iter()
             .map(|(id, balance)| {
                 let factor = growth_factor(expected_return[id.as_str()], f64::from(years_to_retirement));
-                (id.clone(), balance * factor)
+                (id.clone(), balance * factor * left_after(id, year))
             })
             .collect();
         let value_at_retirement_nominal = sum(value_at_retirement.values().copied());
@@ -245,6 +269,7 @@ pub(crate) fn project_wealth_with(plan: &FinancialPlan, as_of: CalendarDate, une
             cash,
             total,
             top_up,
+            wealth_tax,
             years_to_retirement,
             value_at_retirement,
             value_at_retirement_nominal,
@@ -253,7 +278,7 @@ pub(crate) fn project_wealth_with(plan: &FinancialPlan, as_of: CalendarDate, une
             retirement_value_change,
             goal_progress: safe_divide(value_at_retirement_nominal, target_wealth),
             goal_share: safe_divide(retirement_value_change, target_wealth),
-            balances,
+            balances: balances.clone(),
         });
     }
 
@@ -267,7 +292,8 @@ pub struct YearGrowth {
     pub kind: RowKind,
     /// Paid in: as recorded for past years, as planned from the current year on.
     pub savings: f64,
-    /// The rest of the change: what the assets earned or lost.
+    /// The rest of the change: what the assets earned or lost, after the tax on wealth if it is
+    /// paid out of them.
     pub returns: f64,
 }
 

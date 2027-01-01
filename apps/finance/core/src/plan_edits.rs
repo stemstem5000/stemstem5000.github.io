@@ -44,6 +44,7 @@ pub fn create_empty_plan(current_year: i32) -> FinancialPlan {
             monthly_withdrawal: None,
             withdrawal_stays_same: false,
             ahv_starts_later: false,
+            wealth_tax_from_wealth: false,
             canton: None,
             pillar3a_payout_years: None,
             monthly_need: None,
@@ -146,7 +147,9 @@ pub fn add_asset(plan: &mut FinancialPlan) {
         monthly_contribution: 0.0,
         contribution_day: None,
         expected_return: 0.05,
+        costs: None,
         unit_price: None,
+        units: None,
         risk: None,
     });
 }

@@ -13,6 +13,7 @@
 //!   and two plans differ only by what is different about them.
 //! - Working life goes on into retirement: saving as in [`crate::projection`], then living on
 //!   the need as in [`crate::drawdown`]. The PK pension stays the same in francs there, too.
+//! - If the plan pays the tax on wealth out of the wealth, every run pays its own, until retirement.
 //! - The pillar 3a is taxed when it is drawn, and cash stays untouched as a reserve.
 
 use std::sync::LazyLock;
@@ -26,6 +27,7 @@ use crate::projection::{
     GrowthOf, annual_contribution, contribution_indexation, remaining_contribution_months, remaining_contributions,
     tops_up_fund,
 };
+use crate::wealth_tax::YearlyTax;
 use crate::wizard::DEFAULT_RETIREMENT_AGE;
 
 /// How many times the plan is run through. The runs come in pairs that mirror each other,
@@ -220,7 +222,7 @@ fn keep_middle_at_base(working: &mut [Vec<Step>], index: usize, asset: &Asset) {
     let share = |expected: f64, volatility: f64, is_crypto: bool| {
         share_of_growth(asset.balance, &paid_in, 1.0 + expected, volatility, is_crypto)
     };
-    let own = share(asset.expected_return, asset.risk().volatility(), is_crypto);
+    let own = share(asset.net_return(), asset.risk().volatility(), is_crypto);
     let moved = working.iter().find_map(|steps| steps[index].moved);
     let moved = moved.map_or(1.0, |m| share(m.expected_return, m.volatility, false));
     for step in working.iter_mut().skip(1).map(|steps| &mut steps[index]) {
@@ -276,6 +278,7 @@ struct Course {
     /// Prices at retirement compared with today.
     prices: f64,
     limit: Option<Limit>,
+    yearly_tax: Option<YearlyTax>,
 }
 
 /// The likelihood for a (validated) plan; None without a need to cover or money to do it with.
@@ -379,7 +382,7 @@ impl Simulation {
         };
         let step = |x: &Asset, year: i32| {
             let special = unexpected(x, year);
-            let growth = special.unwrap_or(1.0 + x.expected_return);
+            let growth = special.unwrap_or(1.0 + x.net_return());
             // The loss is what happens that year, nothing on top of it.
             let volatility = if special.is_some_and(|g| g < 1.0) { 0.0 } else { x.risk().volatility() };
             Step {
@@ -473,6 +476,7 @@ impl Simulation {
             needs,
             prices: growth_factor(a.inflation, f64::from(start - now)),
             limit,
+            yearly_tax: YearlyTax::of(plan),
         };
 
         let has_money =
@@ -634,6 +638,10 @@ impl Course {
             for (balance, step) in balances.iter_mut().zip(steps) {
                 let factor = factor_of(step, year).max(step.at_least);
                 *balance = *balance * factor + step.paid_in;
+            }
+            // The current year stays as it is, like in the projection.
+            if let Some(tax) = self.yearly_tax.as_ref().filter(|_| year > 0) {
+                tax.take(&mut balances, year as i32);
             }
         }
         let total = sum(balances.iter().copied()) / self.prices;

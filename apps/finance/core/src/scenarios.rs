@@ -67,10 +67,10 @@ impl Scenario {
         }
     }
 
-    /// The return per year of an asset, apart from the year of a crash. `account_return` is
+    /// The return per year of an asset after its costs, apart from the year of a crash. `account_return` is
     /// what an account brings, see [`emergency_fund_return`].
     pub fn expected_return(self, asset: &Asset, account_return: f64) -> f64 {
-        let base = asset.expected_return;
+        let base = asset.net_return();
         let spread = asset.risk().return_spread();
         match self {
             Scenario::SavingOnly if asset.category != AssetCategory::Cash => account_return,
@@ -155,6 +155,8 @@ pub(crate) fn plan_under(plan: &FinancialPlan, scenario: Scenario) -> FinancialP
         // Chosen first: the estimate depends on the return.
         asset.risk = Some(asset.risk());
         asset.expected_return = scenario.expected_return(asset, account_return);
+        // They are taken off already.
+        asset.costs = None;
     }
     if scenario == Scenario::HigherInflation {
         plan.assumptions.inflation += HIGHER_INFLATION;
@@ -222,7 +224,7 @@ impl Shock {
     /// The factor on the balance of an asset in a year that is not as expected.
     fn growth(self, asset: &Asset, year: i32) -> Option<f64> {
         let left = 1.0 - self.scenario.loss(asset)?;
-        let expected = 1.0 + asset.expected_return;
+        let expected = 1.0 + asset.net_return();
         match year - self.year {
             ..0 => None,
             0 => Some(left),

@@ -12,6 +12,7 @@ pub mod fund_comparison;
 pub mod gap_coverage;
 pub mod levers;
 pub mod likelihood;
+pub mod market;
 pub mod math;
 pub mod merge;
 pub mod pensions;
@@ -25,6 +26,7 @@ pub mod shift;
 pub mod storage;
 pub mod summary;
 pub mod validation;
+pub mod wealth_tax;
 pub mod wizard;
 pub mod yearly_limits;
 

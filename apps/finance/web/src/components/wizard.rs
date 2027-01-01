@@ -339,8 +339,8 @@ fn intro(step: usize, retired: bool) -> &'static str {
 
 fn return_hint() -> &'static str {
     tr(
-        "Dein Base Case: was du im Durchschnitt realistisch erwartest. Höhere Renditen gehen meist mit stärkeren Schwankungen einher.",
-        "Your base case: what you realistically expect on average. Higher returns usually come with stronger ups and downs.",
+        "Dein Base Case: was du im Durchschnitt realistisch erwartest. Höhere Renditen gehen meist mit stärkeren Schwankungen einher. Kosten kannst du später unter «Plan» eintragen.",
+        "Your base case: what you realistically expect on average. Higher returns usually come with stronger ups and downs. You can enter costs later under “Plan”.",
     )
 }
 

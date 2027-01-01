@@ -142,18 +142,30 @@ pub struct Asset {
     /// None: unknown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contribution_day: Option<f64>,
-    /// Expected annual return as a fraction, e.g. 0.07 for 7 %.
+    /// Expected annual return as a fraction, e.g. 0.07 for 7 %, before the costs.
     #[serde(deserialize_with = "amount")]
     pub expected_return: f64,
+    /// What fund, securities account or manager take per year, as a fraction of the balance;
+    /// None: nothing, or already taken off the return.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub costs: Option<f64>,
     /// Optional current unit price (e.g. BTC price) to project its development.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unit_price: Option<f64>,
+    /// How many units there are, e.g. 0.25 bitcoin; with the price they give the balance.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub units: Option<f64>,
     /// How strongly it fluctuates; None: estimated, see [`Asset::risk`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub risk: Option<Risk>,
 }
 
 impl Asset {
+    /// What is left of the expected return after the costs: everything is calculated with it.
+    pub fn net_return(&self) -> f64 {
+        (self.expected_return - self.costs.unwrap_or(0.0)).max(-1.0)
+    }
+
     /// The chosen risk, or the estimate.
     pub fn risk(&self) -> Risk {
         self.chosen_risk().unwrap_or_else(|| self.estimated_risk())
@@ -321,7 +333,11 @@ pub struct Assumptions {
     /// [`Assumptions::ahv_start_year`]. Only in files where it is on.
     #[serde(default, skip_serializing_if = "is_no")]
     pub ahv_starts_later: bool,
-    /// Where the pillar 3a is taxed when it is drawn, e.g. `ZH`; None: the average of all cantons.
+    /// Until retirement the yearly tax on wealth is paid out of the wealth, see
+    /// [`crate::wealth_tax`]. Otherwise out of the salary. Only in files where it is on.
+    #[serde(default, skip_serializing_if = "is_no")]
+    pub wealth_tax_from_wealth: bool,
+    /// Where taxes are paid, e.g. `ZH`; None: the average of all cantons.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub canton: Option<String>,
     /// Over how many years the pillar 3a is drawn, one account a year; None: all at once.
@@ -352,6 +368,11 @@ impl Assumptions {
 
     pub fn canton(&self) -> Option<&'static Canton> {
         self.canton.as_deref().and_then(Canton::from_key)
+    }
+
+    /// Whether the tax on wealth is deducted: in retirement it is part of what the person lives on.
+    pub fn pays_wealth_tax(&self) -> bool {
+        self.wealth_tax_from_wealth && !self.is_retired()
     }
 
     pub fn pillar3a_payout_years(&self) -> i32 {

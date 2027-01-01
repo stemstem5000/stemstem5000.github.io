@@ -6,6 +6,7 @@ use crate::math::{growth_factor, safe_divide, sum};
 use crate::pensions::{Pensions, average_monthly_salary};
 use crate::plan::{Asset, AssetCategory, FinancialPlan};
 use crate::projection::{Projection, RowKind, annual_contribution, total_annual_contribution};
+use crate::wealth_tax::YearlyTax;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct AssetSummary {
@@ -131,10 +132,16 @@ pub fn summarize_plan(plan: &FinancialPlan, projection: &Projection) -> PlanSumm
     let saving_years = years_until_retirement - 1.0;
     let extra_monthly_saving = (missing_capital_real > 0.0 && saving_years >= 1.0).then(|| {
         let missing_nominal = missing_capital_real * growth_factor(a.inflation, years_until_retirement);
-        let annuity = if saving_return == 0.0 {
+        // What is saved on top is taxed, too, with the rate at the end: the highest on the way.
+        let is_taxed = |x: &&Asset| x.category != AssetCategory::Pillar3a;
+        let taxed = sum(assets.iter().filter(is_taxed).map(|x| final_row.balances[&x.id]));
+        let tax_share = YearlyTax::of(plan)
+            .map_or(0.0, |tax| tax.share_of_more(taxed, missing_nominal, final_row.year - a.current_year()));
+        let return_after_tax = (1.0 + saving_return) * (1.0 - tax_share) - 1.0;
+        let annuity = if return_after_tax == 0.0 {
             saving_years
         } else {
-            (growth_factor(saving_return, saving_years) - 1.0) / saving_return
+            (growth_factor(return_after_tax, saving_years) - 1.0) / return_after_tax
         };
         missing_nominal / annuity / 12.0
     });
@@ -190,7 +197,7 @@ pub fn summarize_plan(plan: &FinancialPlan, projection: &Projection) -> PlanSumm
                     share_at_retirement: safe_divide(at_retirement, at_retirement_nominal),
                     unit_price_at_retirement: asset
                         .unit_price
-                        .map(|price| price * growth_factor(asset.expected_return, years_until_retirement)),
+                        .map(|price| price * growth_factor(asset.net_return(), years_until_retirement)),
                 }
             })
             .collect(),
@@ -203,7 +210,7 @@ fn typical_return(assets: &[Asset]) -> f64 {
     let invested: Vec<&Asset> = assets.iter().filter(|x| x.category != AssetCategory::Cash).collect();
     let weighted = |weight: fn(&Asset) -> f64| {
         let total = sum(invested.iter().map(|x| weight(x)));
-        (total > 0.0).then(|| sum(invested.iter().map(|x| weight(x) * x.expected_return)) / total)
+        (total > 0.0).then(|| sum(invested.iter().map(|x| weight(x) * x.net_return())) / total)
     };
     weighted(|x| x.monthly_contribution).or_else(|| weighted(|x| x.balance)).unwrap_or(0.0)
 }

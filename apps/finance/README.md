@@ -21,8 +21,8 @@ Online needs an access link from the admin; it is valid for all apps. Encryption
 
 - **Assistant**: asks step by step for person, income, emergency fund, pillar 3a, other investments and assumptions, and shows at the end whether the
   pension gap is closed.
-- **Plan**: investments (pillar 3a, freely invested, liquidity) with balance, saving rate, return and optionally a price. Only the balance can be
-  changed directly; everything else and the assumptions are shown as text until you choose «Bearbeiten» (edit). Explanations open through an info icon.
+- **Plan**: investments (pillar 3a, freely invested, liquidity) with balance, saving rate, return, and optionally costs and a price. The return is
+  a compound rate per year (CAGR) before inflation; the costs are taken off it everywhere (`Asset::net_return`). Only the balance can be changed directly; everything else and the assumptions are shown as text until you choose «Bearbeiten» (edit). Explanations open through an info icon.
   You can set whether the saving rates rise with inflation and whether the emergency fund grows with it (until retirement; what its interest does not
   bring counts as additional saving). Liquidity (emergency fund) stays a reserve in old age, too, and does not count towards the wealth that pays the
   pension.
@@ -52,11 +52,18 @@ Online needs an access link from the admin; it is valid for all apps. Encryption
   - Need and AHV rise with inflation, the PK pension does not. Without the tick at «Entnahme steigt mit der Inflation» the withdrawal stays the same in
     francs. Before 65 the AHV may still be outstanding (`ahvStartsLater`); until then more comes from the wealth. Withdrawals are taken from all
     investments proportionally at the beginning of the year; a surplus of the pensions is not saved.
-  - Not calculated: couples, income and wealth taxes, one-off expenses.
+  - Not calculated: couples, income tax, one-off expenses.
 - **Retiring before 65** (`core/src/bridge.rs`, needs the year of birth): the AHV starts at 65, without early withdrawal and without reduction. The
   estimated PK pension is 6 % lower per year before 65 and comes at 58 at the earliest; whoever stops earlier receives it from 60. Wealth is reserved for
   the missing pensions, without return; the withdrawal rate applies to the rest. If that is not enough, what counts is what is possible per month until 65.
   Not calculated: AHV contributions without a salary.
+- **Price of a coin** (`core/src/market.rs`): an investment named after a coin can have a number of units. A button then asks Coinbase for the price in
+  francs (`api.coinbase.com`, public, no key) and sets the balance. Only on a click; the request contains the coin, nothing of the plan.
+- **List of ETFs** (`core/src/market.rs`): common ETFs fill in name, TER and risk, never the return. The list is part of the app; when renewing it,
+  change `funds_checked` too.
+- **Tax on wealth** (`core/src/wealth_tax.rs`, optional): deducted every year until retirement from what is freely invested, with the amounts of the federal
+  tax calculator (2026, main town of the canton, single, no church tax). The pillar 3a does not count. In retirement nothing is deducted, as the need
+  includes taxes. Not calculated: debts, property, married couples, municipalities.
 - **Tax on withdrawing pillar 3a** (`core/src/capital_tax.rs`): it is deducted from the wealth you live on, at retirement, and in retirement from what is
   still in pillar 3a. The amounts come from the federal tax calculator (2026, main town of the canton, single, 65, no church tax), with interpolation in
   between (at most 0.5 % of the withdrawal off). Without `canton` the average of the cantons applies; `pillar3aPayoutYears` spreads the withdrawal over up
@@ -104,7 +111,7 @@ Online needs an access link from the admin; it is valid for all apps. Encryption
   (whatever is above 30, 20, 10 or 5 % of the investments at the beginning of a year goes into the ETF), save only into the ETF from now on, or move
   everything, all through the same courses of the markets. Shown are a bad, the middle and a good course of the wealth at retirement (in retirement
   what is left at the end) and how often the money lasts, plus in how many courses they beat the ETF. The
-  ETF brings what the largest fund in the plan is expected to, at most 7 %. Without taxes and fees, and without a verdict.
+  ETF brings what the largest fund in the plan is expected to, at most 7 %. After the costs entered, without taxes, and without a verdict.
 - **Without a connection**: a service worker (`assets/sw.js`) keeps the app on the device. Online plans the device has opened before open from an encrypted
   copy; changes are sent once the connection is back. To try it in a debug build: `localStorage.setItem('finanzapp:dev-offline', '1')` makes the storage
   answer like an unreachable GitHub; the service worker runs at `127.0.0.1`, not at `localhost`.

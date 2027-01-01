@@ -74,7 +74,7 @@ pub struct Levers {
     pub helpful: Vec<Leverage>,
 }
 
-/// What a broad fund brings per year in this plan: what the person expects of the largest one
+/// What a broad fund brings per year in this plan after costs: what the person expects of the largest one
 /// they have, but never more than a world ETF, so that a high hope does not look like a way out.
 pub fn broad_fund_return(plan: &FinancialPlan) -> f64 {
     let size = |a: &Asset| a.balance + a.monthly_contribution * 12.0;
@@ -82,7 +82,7 @@ pub fn broad_fund_return(plan: &FinancialPlan) -> f64 {
         .iter()
         .filter(|a| a.risk() == Risk::Stocks && size(a) > 0.0)
         .max_by(|a, b| size(a).total_cmp(&size(b)))
-        .map_or(WORLD_ETF_RETURN, |a| a.expected_return.min(WORLD_ETF_RETURN))
+        .map_or(WORLD_ETF_RETURN, |a| a.net_return().min(WORLD_ETF_RETURN))
 }
 
 /// The levers for a (validated) plan; None in retirement and where there is no likelihood.
@@ -207,7 +207,9 @@ pub(crate) fn fund(plan: &FinancialPlan, category: AssetCategory) -> Asset {
         monthly_contribution: 0.0,
         contribution_day: None,
         expected_return: broad_fund_return(plan),
+        costs: None,
         unit_price: None,
+        units: None,
         risk: Some(Risk::Stocks),
     }
 }

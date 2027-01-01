@@ -27,7 +27,7 @@ pub fn AssetSpreadCard(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvalu
                         <td>
                             {shown_name(&asset.name).to_owned()}
                             <span class="cell-detail">
-                                {trf!("{} Rendite, ±{}", "{} return, ±{}", format_percent(asset.expected_return), format_whole_percent(asset.risk.volatility()))}
+                                {trf!("{} Rendite, ±{}", "{} return, ±{}", format_percent(asset.net_return), format_whole_percent(asset.risk.volatility()))}
                             </span>
                         </td>
                         <td class="num">{thousands(asset.range.low)}</td>
@@ -40,7 +40,7 @@ pub fn AssetSpreadCard(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvalu
         Some(view! {
             <section class="card">
                 <h2>{title} <Info about=title>
-                    {tr("Base: Deine erwartete Rendite im Schnitt bis zur Pensionierung, zum Beispiel aus Prognosen von Banken. ", "Base: your expected return on average until retirement, for example from forecasts of banks. ")}
+                    {tr("Base: Deine erwartete Rendite nach Kosten, im Schnitt bis zur Pensionierung, zum Beispiel aus Prognosen von Banken. ", "Base: your expected return after costs, on average until retirement, for example from forecasts of banks. ")}
                     {tr("Schwankung heisst nicht weniger Rendite, sondern weniger Gewissheit: Je 1 von 10 Verläufen endet noch tiefer als «Schlecht» oder noch höher als «Gut». ", "Ups and downs do not mean less return but less certainty: 1 in 10 courses each ends even lower than “Bad” or even higher than “Good”. ")}
                     {tr("Deine monatlichen Sparbeträge sind dabei, in Jahresschritten. Vor Steuern. Das ist eine Modellrechnung, keine Vorhersage.", "Your monthly savings are included, in yearly steps. Before taxes. This is a model calculation, not a prediction.")}
                 </Info></h2>

@@ -9,7 +9,8 @@ use crate::plan::{Asset, AssetCategory, CalendarDate, FinancialPlan, Risk};
 pub struct AssetSpread {
     pub name: String,
     pub risk: Risk,
-    pub expected_return: f64,
+    /// The expected return after the costs.
+    pub net_return: f64,
     /// With the expected return every year.
     pub base: f64,
     pub range: Range,
@@ -34,6 +35,5 @@ fn spread_of(plan: &FinancialPlan, asset: &Asset, as_of: CalendarDate) -> Option
     // Without ups and downs every run is the base case.
     let base = *with(Risk::Account)?.totals.first()?;
     let range = with(asset.risk())?.likelihood().at_retirement?;
-    let Asset { name, expected_return, .. } = asset.clone();
-    Some(AssetSpread { name, risk: asset.risk(), expected_return, base, range })
+    Some(AssetSpread { name: asset.name.clone(), risk: asset.risk(), net_return: asset.net_return(), base, range })
 }

@@ -302,8 +302,8 @@ pub(crate) fn draw_down_with(plan: &FinancialPlan, as_of: CalendarDate, loss: Lo
         .iter()
         .map(|x| Pot {
             balance: after_tax(x),
-            rate: x.expected_return,
-            first_rate: loss(x).map_or(x.expected_return, |loss| -loss),
+            rate: x.net_return(),
+            first_rate: loss(x).map_or(x.net_return(), |loss| -loss),
             spendable: is_spendable(x),
         })
         .collect();

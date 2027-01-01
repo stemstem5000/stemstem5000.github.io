@@ -471,7 +471,7 @@ fn fund_card(plan: &FinancialPlan, kind: Risk) -> Option<AnyView> {
                 {tr("Schlecht und gut: Je 1 von 10 Verläufen endet noch tiefer oder noch höher. Mitte: Die Hälfte liegt darunter. ", "Bad and good: 1 in 10 courses each ends even lower or even higher. Middle: half are below. ")}
                 {tr("Alles hängt daran, ob deine erwartete Rendite stimmt. ", "Everything depends on whether your expected return is right. ")}
                 {trf!("Der ETF bringt hier {fund_return} pro Jahr, wie dein grösster Fonds, höchstens aber 7%. ", "The ETF brings {fund_return} per year here, like your largest fund, but at most 7%. ")} {ups_and_downs}
-                {tr("Ohne Steuern und Gebühren. Keine Anlageempfehlung.", "Without taxes and fees. Not investment advice.")}
+                {tr("Nach den Kosten, die du unter «Plan» einträgst, ohne Steuern auf Erträge. Keine Anlageempfehlung.", "After the costs you enter under “Plan”, without taxes on income from it. Not investment advice.")}
             </Info></h2>
             <p>{intro}</p>
             <p>{wins}</p>
@@ -606,7 +606,7 @@ fn shift_card(plan: &FinancialPlan, active: RwSignal<usize>) -> Option<AnyView> 
                     {tr("Ohne und mit Crash: wie viel deines Bedarfs gedeckt ist, darunter der Unterschied pro Monat zu «Nichts», in heutiger ", "Without and with a crash: how much of what you need is covered, below it the difference per month to “Nothing”, in today's ")}
                     {tr("Kaufkraft. Der Crash kommt im letzten Jahr vor der Pensionierung, Anleihen verlieren dann ", "purchasing power. The crash comes in the last year before retirement, bonds then lose ")} {format_loss(BOND_CRASH_LOSS)}
                     {tr(". «Reicht bis»: in wie vielen Börsenverläufen das Geld so lange reicht, wie unter «Risiko». ", ". “Lasts until”: in how many courses of the markets the money lasts that long, as under “Risk”. ")}
-                    {assumed} {tr("Steuern und Gebühren sind nicht dabei.", "Taxes and fees are not included.")}
+                    {assumed} {tr("Steuern auf Erträge und die Kosten des Umschichtens sind nicht dabei.", "Taxes on income from it and the costs of moving are not included.")}
                 </Info></h2>
                 {switch}
             </div>
@@ -654,7 +654,7 @@ fn mix_card(plan: &FinancialPlan) -> Option<AnyView> {
             <h2>{title} <Info about=title>
                 {tr("Prozent: in wie vielen Börsenverläufen dein Geld so lange reicht, wie unter «Risiko». «Vorsichtig»: so viel könntest du pro Monat ", "Percentages: in how many courses of the markets your money lasts that long, as under “Risk”. “Careful”: this much you could withdraw per month ")}
                 {tr("entnehmen, damit es in 85% der Verläufe reicht. Die Aufteilung bleibt jedes Jahr gleich. ", "so that it lasts in 85% of the courses. The division stays the same every year. ")}
-                {assumed} {tr("Der Notgroschen bleibt. Steuern und Gebühren sind nicht dabei. Das ist keine Anlageempfehlung.", "The emergency fund stays. Taxes and fees are not included. This is not investment advice.")}
+                {assumed} {tr("Der Notgroschen bleibt. Steuern auf Erträge und die Kosten des Umschichtens sind nicht dabei. Das ist keine Anlageempfehlung.", "The emergency fund stays. Taxes on income from it and the costs of moving are not included. This is not investment advice.")}
             </Info></h2>
             <p class="muted">
                 {tr("Was, wenn du ab jetzt einen Teil deiner schwankenden Anlagen in Anleihen hältst? Anleihen schützen vor schlechten ", "What if you keep part of your volatile investments in bonds from now on? Bonds protect from bad ")}
@@ -827,7 +827,7 @@ fn AssumptionsDialog(
                 <p class="muted">
                     {tr("Bei «Nur sparen» liegt alles, was du frei angelegt hast, auf einem Konto mit dem Zins deines Notgroschens. ", "With “Saving only”, everything you have invested freely is in an account with the interest of your emergency fund. ")}
                     {tr("Die Säule 3a bleibt, bringt aber nur denselben Zins. ", "The pillar 3a stays, but only brings the same interest. ")}
-                    {tr("Je stärker eine Anlage schwankt, desto weiter liegen Bear und Bull Case auseinander. Rendite und ", "The more an investment goes up and down, the further apart are the bear and bull case. You change the return and ")}
+                    {tr("Kosten sind bei allen Renditen schon abgezogen. Je stärker eine Anlage schwankt, desto weiter liegen Bear und Bull Case auseinander. Rendite und ", "Costs are deducted from all returns already. The more an investment goes up and down, the further apart are the bear and bull case. You change the return and ")}
                     {tr("Einstufung änderst du unter «Plan».", "the type under “Plan”.")}
                 </p>
                 {if retired {
