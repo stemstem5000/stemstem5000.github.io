@@ -27,7 +27,7 @@ use crate::projection::{
     GrowthOf, annual_contribution, contribution_indexation, remaining_contribution_months, remaining_contributions,
     tops_up_fund,
 };
-use crate::scenarios::{Scenario, plan_under};
+use crate::scenarios::{Scenario, case_summary, plan_under};
 use crate::wealth_tax::YearlyTax;
 use crate::wizard::DEFAULT_RETIREMENT_AGE;
 
@@ -125,6 +125,8 @@ pub fn all_runs(plan: &FinancialPlan, as_of: CalendarDate) -> Option<Runs> {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SteadyEnd {
     pub case: Scenario,
+    /// While working what the overview says, with the withdrawal rate; in retirement the most
+    /// that lasts until the planned age.
     pub monthly: f64,
     pub at_retirement: Option<f64>,
 }
@@ -132,13 +134,17 @@ pub struct SteadyEnd {
 /// Every one of [`Scenario::CASES`] without ups and downs, to compare the runs with.
 pub fn steady_ends(plan: &FinancialPlan, as_of: CalendarDate) -> Vec<SteadyEnd> {
     let end = |case: Scenario| {
+        let overview = (!plan.assumptions.is_retired()).then(|| case_summary(plan, case, as_of).pension.total_monthly);
         let mut plan = plan_under(plan, case);
         // The return is set already; what is left of the risk are the ups and downs.
         plan.assets.iter_mut().for_each(|asset| asset.risk = Some(Risk::Account));
         let simulation = Simulation::with_runs(1, &plan, as_of, &|_, _| None, Change::Nothing)?;
         Some(SteadyEnd {
             case,
-            monthly: simulation.affordable(simulation.untouched.first()?),
+            monthly: match overview {
+                Some(monthly) => monthly,
+                None => simulation.affordable(simulation.untouched.first()?),
+            },
             at_retirement: if simulation.retired { None } else { simulation.totals.first().copied() },
         })
     };

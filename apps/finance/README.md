@@ -82,7 +82,7 @@ Online needs an access link from the admin; it is valid for all apps. Encryption
     the wealth at retirement. On the axis every doubling is equally wide; only
     there it is a bell. While working it starts at about AHV and PK, which are there in every course, otherwise where the first courses end.
   - Dashed lines show the four cases, which have the same return every year (`steady_ends`), and below the curve in how many courses there is at least
-    that much. The amounts per month differ from the overview, which uses the withdrawal rate instead of spending everything by the planned age.
+    that much. While working, the amounts per month are those of the overview, with the withdrawal rate; the courses themselves spend everything by the planned age.
   - Below it: how much of the need (in retirement of the withdrawal) there is in 95 % of the courses. A switch shows how long the money lasts by age.
 - **What makes it safer** (`core/src/levers.rs`, only while working and below 85 %): the same courses with one thing changed at a time: the smallest
   additional saving that reaches 85 % (at most 30 % of the net salary), the two best ways to invest differently (saving rates, accounts or crypto and

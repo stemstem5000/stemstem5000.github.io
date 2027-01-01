@@ -32,6 +32,9 @@ const LABEL_WIDTH: f64 = 58.0;
 const NAME_ROW: f64 = 16.0;
 const NAME_CHARACTER: f64 = 7.0;
 
+/// How close to the line of a case a tap means the case.
+const NEAR: f64 = 10.0;
+
 /// Where a case ends with the same return every year.
 #[derive(Clone, PartialEq)]
 struct CaseMark {
@@ -126,7 +129,11 @@ impl Bell {
             amounts,
             cases,
             mark: need,
-            mark_label: trf!("Dein Plan: {}", "Your plan: {}", format_chf(need)),
+            mark_label: if likely.retirement_age.is_some() {
+                trf!("Dein Bedarf: {}", "You need: {}", format_chf(need))
+            } else {
+                trf!("Deine Entnahme: {}", "You withdraw: {}", format_chf(need))
+            },
             areas: vec![(need, "bell__area bell__area--short"), (f64::INFINITY, "bell__area bell__area--good")],
             legend: vec![
                 ("short", trf!("reicht nicht: {short}", "does not last: {short}")),
@@ -174,14 +181,28 @@ impl Bell {
         if self.wealth { format_compact(amount) } else { format_amount(amount) }
     }
 
-    fn tooltip(&self, amount: f64) -> AnyView {
-        let share = format_whole_percent(share_at_least(&self.amounts, amount));
-        let title = if self.wealth {
-            trf!("{} oder mehr", "{} or more", format_chf((amount / 1000.0).round() * 1000.0))
+    /// As exact as it is shown: for a case the same as on the overview.
+    fn rounded(&self, amount: f64, is_case: bool) -> f64 {
+        let digits = if self.wealth {
+            1000.0
+        } else if is_case {
+            1.0
         } else {
-            trf!("{} pro Monat oder mehr", "{} per month or more", format_chf((amount / 10.0).round() * 10.0))
+            10.0
+        };
+        (amount / digits).round() * digits
+    }
+
+    fn tooltip(&self, amount: f64, case: Option<&CaseMark>) -> AnyView {
+        let share = format_whole_percent(share_at_least(&self.amounts, amount));
+        let rounded = format_chf(self.rounded(amount, case.is_some()));
+        let title = if self.wealth {
+            trf!("{rounded} oder mehr", "{rounded} or more")
+        } else {
+            trf!("{rounded} pro Monat oder mehr", "{rounded} per month or more")
         };
         view! {
+            {case.map(|case| view! { <p class="chart__tooltip-title">{case.name}</p> })}
             <p class="chart__tooltip-title">{title}</p>
             <p>{trf!("in {share} der Verläufe", "in {share} of the courses")}</p>
         }
@@ -210,7 +231,7 @@ fn BellChart(bell: Bell) -> impl IntoView {
         .collect_view();
     let cases = (!bell.cases.is_empty()).then(|| {
         let columns = bell.cases.iter().map(|case| {
-            let amount = if bell.wealth { (case.amount / 1000.0).round() * 1000.0 } else { (case.amount / 10.0).round() * 10.0 };
+            let amount = bell.rounded(case.amount, true);
             view! {
                 <li>
                     <span>{case.name}</span>
@@ -231,6 +252,15 @@ fn BellChart(bell: Bell) -> impl IntoView {
     let width = move || width.get().max(200.0);
     let x = move |amount: f64| SIDE + (width() - 2.0 * SIDE) * (amount / from).ln() / (to / from).ln();
     let amount_at = move |point: usize| from * (to / from).powf(point as f64 / (POINTS - 1) as f64);
+    // A case if its line is near, as a finger does not hit it exactly.
+    let pointed_at = move |point: usize| {
+        let amount = amount_at(point);
+        let away = |case: &CaseMark| (x(case.amount) - x(amount)).abs();
+        let near = bell.with_value(|bell| {
+            bell.cases.iter().filter(|case| away(case) <= NEAR).min_by(|a, b| away(a).total_cmp(&away(b))).cloned()
+        });
+        (near.as_ref().map_or(amount, |case| case.amount), near)
+    };
     // The names of the cases stand in as many rows as they need, between the label and the curve.
     let names = Memo::new(move |_| {
         let places = bell.with_value(|bell| {
@@ -311,7 +341,7 @@ fn BellChart(bell: Bell) -> impl IntoView {
                     {areas}
                     <path class="bell__line" d=format!("M{line}")></path>
                     <line class="chart__axis" x1=SIDE x2=width() - SIDE y1=floor y2=floor></line>
-                    {move || hover.get().map(amount_at).map(|amount| view! {
+                    {move || hover.get().map(pointed_at).map(|(amount, _)| view! {
                         <line class="chart__cursor" x1=x(amount) x2=x(amount) y1=top y2=floor></line>
                     })}
                     {case_lines}
@@ -325,8 +355,8 @@ fn BellChart(bell: Bell) -> impl IntoView {
         })
     };
     let tip = move || {
-        let amount = amount_at(hover.get()?);
-        let tooltip = bell.with_value(|bell| bell.tooltip(amount));
+        let (amount, case) = pointed_at(hover.get()?);
+        let tooltip = bell.with_value(|bell| bell.tooltip(amount, case.as_ref()));
         Some(view! { <div class="chart__tooltip" style=tooltip_position(x(amount), width())>{tooltip}</div> })
     };
     view! {
@@ -410,8 +440,8 @@ pub fn BellCurve(plan: FinancialPlan, likely: Likelihood, view: RwSignal<RunsVie
         } else {
             let start = start.as_deref().unwrap_or_default();
             trf!(
-                "Von so viel könntest du im Alter pro Monat leben, damit es bis {until_age} reicht, mit AHV und PK. Je höher die Kurve, desto mehr Verläufe enden dort.{start}",
-                "This much you could live on per month in retirement so that it lasts until {until_age}, with AHV and PK. The higher the curve, the more courses end there.{start}"
+                "Von so viel könntest du im Alter pro Monat leben, damit es bis {until_age} reicht, mit AHV und PK und in heutiger Kaufkraft. Je höher die Kurve, desto mehr Verläufe enden dort.{start}",
+                "This much you could live on per month in retirement so that it lasts until {until_age}, with AHV and PK and in today's purchasing power. The higher the curve, the more courses end there.{start}"
             )
         }
     };
@@ -432,7 +462,7 @@ pub fn BellCurve(plan: FinancialPlan, likely: Likelihood, view: RwSignal<RunsVie
         let rate = rate.clone().filter(|_| shown.get() == RunsView::PerMonth)?;
         Some(view! {
             <p class="muted likely__note">
-                {trf!("Die Beträge pro Monat sind andere als auf der Übersicht: Dort entnimmst du jedes Jahr {rate} des Vermögens bei der Pensionierung, hier wird es bis {until_age} ganz aufgebraucht.", "The amounts per month differ from the overview: there you withdraw {rate} of the wealth at retirement every year, here it is used up completely by {until_age}.")}
+                {trf!("Die vier Fälle rechnen wie die Übersicht: Du entnimmst {rate} des Vermögens pro Jahr. Die Kurve reicht viel weiter nach rechts, weil das Geld dort bis {until_age} ganz aufgebraucht wird und bis dann gleich angelegt bleibt wie heute.", "The four cases are calculated like the overview: you withdraw {rate} of the wealth per year. The curve goes much further to the right, as there the money is used up completely by {until_age} and stays invested as it is today until then.")}
             </p>
         })
     };
