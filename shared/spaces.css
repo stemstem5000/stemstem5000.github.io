@@ -124,9 +124,11 @@
 .header > .tabs.tabs--marked .tab--active { background: none; }
 .tab__icon { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .app:has(.header > .tabs) { padding-bottom: calc(116px + env(safe-area-inset-bottom)); }
-/* Phones: from four tabs on closer together, so five fit side by side. */
+/* Phones: from four tabs on closer together, but only as much as it takes to fit side by side. */
 @media (max-width: 600px) {
-  .header > .tabs:has(.tab:nth-of-type(4)) .tab { padding-inline: clamp(3px, 5vw - 12px, 22px); }
+  .header > .tabs:has(.tab:nth-of-type(4)) .tab { padding-inline: clamp(3px, 12vw - 26px, 22px); }
+  .header > .tabs:has(.tab:nth-of-type(5)) .tab { padding-inline: clamp(3px, 10vw - 24.5px, 22px); }
+  .header > .tabs:has(.tab:nth-of-type(6)) .tab { padding-inline: clamp(3px, 5vw - 12px, 22px); }
 }
 @media (pointer: coarse) {
   body:has(input:focus, textarea:focus, select:focus) .header > .tabs { display: none; }
