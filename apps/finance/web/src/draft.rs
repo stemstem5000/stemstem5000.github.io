@@ -8,6 +8,7 @@ use leptos::task::spawn_local;
 use std::collections::{HashMap, HashSet};
 
 use crate::browser::{fetch_coin_price, today};
+use crate::components::wealth_chart::BASE;
 use crate::editor::Evaluated;
 
 #[derive(Clone, Copy)]
@@ -19,6 +20,8 @@ pub struct PlanDraft {
     pub evaluated: Memo<Evaluated>,
     /// Whether the year-end closing dialog is open.
     pub closing_year: RwSignal<bool>,
+    /// The case shown under «Übersicht» and «Projektion», as its position in [`finanzapp_core::Scenario::CASES`].
+    pub case: RwSignal<usize>,
     /// A field to lead to, by its validation path.
     pub show_field: RwSignal<Option<String>>,
     /// Today's prices of the coins in the plan, by symbol. Not part of the plan: asking for them changes nothing in it.
@@ -53,6 +56,7 @@ impl PlanDraft {
             issues,
             evaluated,
             closing_year: RwSignal::new(false),
+            case: RwSignal::new(BASE),
             show_field: RwSignal::new(None),
             prices,
         }

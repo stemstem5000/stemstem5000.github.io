@@ -248,7 +248,7 @@ fn StackedBars(
 /// Which case a chart shows; it is chosen above all charts.
 #[component]
 pub(super) fn CaseName(active: RwSignal<usize>) -> impl IntoView {
-    view! { <p class="muted" aria-live="polite">{move || name(Scenario::CASES[active.get()])}</p> }
+    view! { <p class="case-name">{move || name(Scenario::CASES[active.get()])}</p> }
 }
 
 /// How the wealth grows each year: what is paid in and what the returns bring; one per case.

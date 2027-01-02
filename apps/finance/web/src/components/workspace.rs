@@ -14,7 +14,7 @@ use spaces_web::components::start::AccountLink;
 use spaces_web::history::{History, history_buttons, keep_mine};
 
 use super::asset_cases::AssetCasesCard;
-use super::cases::CaseStatus;
+use super::cases::{CaseChoice, CaseStatus};
 use super::close_year::CloseYearDialog;
 use super::likelihood::{LikelihoodCard, SaferCard};
 use super::overview::{
@@ -23,7 +23,7 @@ use super::overview::{
 use super::plan_form::{HistoryCard, PlanForm};
 use super::retirement::{DrawdownBadge, DrawdownTable, RetiredAssetsTable, RetirementNotice};
 use super::scenarios::{BondsCard, EventsCard, FundCards};
-use super::wealth_chart::{BASE, CaseTabs, WealthChart};
+use super::wealth_chart::WealthChart;
 use super::yearly_charts::{GoalCard, GrowthCard, NeedCard, WealthTaxCard};
 use crate::browser::{confirm, focus_field, format_date_time, today};
 use crate::draft::PlanDraft;
@@ -82,14 +82,14 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
     let on_show_issue = Callback::new(move |path: String| plan.show_field.set(Some(path)));
     let year_over = Signal::derive(move || plan.draft.with(|p| year_to_close(p, today())));
     let on_close_year = Callback::new(move |()| plan.closing_year.set(true));
-    // The case shown, the same in all charts of the projection.
-    let case = RwSignal::new(BASE);
+    // The same on the overview and in all charts of the projection.
+    let case = plan.case;
     match view {
         PlanView::Overview => view! {
             <CloseYearDialog plan />
             <ChecksPanel checks issues on_show_issue year_over on_close_year />
             <RetirementNotice plan />
-            <CaseStatus evaluated=plan.evaluated />
+            <CaseStatus evaluated=plan.evaluated active=case />
             <BondsCard evaluated=plan.evaluated />
         }
         .into_any(),
@@ -124,7 +124,7 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
         PlanView::Projection => view! {
             <CloseYearDialog plan />
             <ChecksPanel checks issues on_show_issue year_over on_close_year />
-            <CaseTabs active=case />
+            <CaseChoice evaluated=plan.evaluated active=case note=tr("Alle Diagramme und die Anlagen darunter gelten für den gewählten Fall, in Franken des jeweiligen Jahres. Die Zahl im Umschalter sagt, wie gut es damit im Alter reicht. Das sind Beispiele, keine Vorhersagen.", "All charts and the investments below are for the chosen case, in francs of the respective year. The figure in the switch says how well it lasts in retirement. These are examples, not predictions.") />
             <WealthChart evaluated=plan.evaluated active=case />
             {move || {
                 let table = move |i: usize| plan.evaluated.with(|(p, e)| {

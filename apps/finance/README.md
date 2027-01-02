@@ -88,7 +88,8 @@ Online needs an access link from the admin; it is valid for all apps. Encryption
   additional saving that reaches 85 % (at most 30 % of the net salary), the two best ways to invest differently (saving rates, accounts or crypto and
   single shares into a broad fund, or half into bonds in the last five years, with 1 % a year), working two years longer, and living on less. The fund brings what the largest
   one in the plan is expected to, at most 7 %. The emergency fund stays, pillar 3a stays pillar 3a. Only what helps by 2 points or more is shown.
-- **Scenarios** (`core/src/scenarios.rs`): the return you enter is the base case. The overview compares it with, and «Risiko» with the single events:
+- **Scenarios** (`core/src/scenarios.rs`): the return you enter is the base case. A switch above
+  «Übersicht» and «Projektion», shared by both pages, chooses the case they show. The overview compares it with, and «Risiko» with the single events:
   - «Nur sparen» (only saving): nothing is invested; everything free is in an account with the interest of the emergency fund, pillar 3a is in one 3a
     account with the same interest, liquidity stays as it is. At most as much is withdrawn per year as lasts until the planned age in the account, as the usual 4 % need
     investments that go on growing.

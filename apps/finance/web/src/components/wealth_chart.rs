@@ -16,11 +16,10 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
 use web_sys::{ResizeObserver, ResizeObserverEntry};
 
-use super::scenarios::{description, name};
-use crate::browser::{format_chf, format_compact, today};
+use super::scenarios::name;
+use crate::browser::{format_amount, format_chf, format_compact, today};
 use spaces_web::outside::forget_on_tap_outside;
 use spaces_web::slides::follow_slides;
-use spaces_web::tabs::slide_marker;
 
 /// Categorical slots in fixed order: colour follows the asset's position, never its rank.
 const SERIES_VARS: [&str; 8] =
@@ -360,20 +359,29 @@ pub fn WealthChart(
         })
     };
 
+    // What it comes to, as large as the coverage on the overview.
+    let end = move || {
+        cases.with(|cases| {
+            cases[active.get()].years.last().map(|last| {
+                view! {
+                    <p class="headline">
+                        <span class="headline__value">{if last.total < 1e6 { format_amount(last.total) } else { format_compact(last.total) }}</span>
+                        <span class="headline__label">{tr("Ende ", "End of ")} {last.year}</span>
+                    </p>
+                }
+            })
+        })
+    };
+
     view! {
         <section class="card">
-            <div class="chart-head">
+            <div class="chart-head chart-head--figure">
                 <div>
                     <h2>{tr("Vermögensentwicklung", "Wealth over time")}</h2>
                     <p class="muted">{tr("Jahresendbestand pro Anlage, gestapelt (nominal)", "Balance per investment at the end of each year, stacked (nominal)")}</p>
                 </div>
+                {end}
             </div>
-            <p class="chart-case" aria-live="polite">
-                {move || {
-                    let scenario = Scenario::CASES[active.get()];
-                    view! { <strong>{name(scenario)}</strong> ": " {description(scenario)} }
-                }}
-            </p>
             <ul class="legend">{legend}</ul>
             <div class="chart" node_ref=container>
                 <div class="slides" node_ref=slides on:scroll=on_scroll>
@@ -384,22 +392,5 @@ pub fn WealthChart(
                 {tooltip}
             </div>
         </section>
-    }
-}
-
-/// The cases to choose from, once above the charts of the projection: the choice holds for all.
-#[component]
-pub fn CaseTabs(active: RwSignal<usize>) -> impl IntoView {
-    let row = NodeRef::<Div>::new();
-    slide_marker(move || row.get().map(Into::into), move || active.track());
-    view! {
-        <div class="tabs tabs--case" role="group" aria-label=tr("Szenario der Diagramme", "Scenario of the charts") node_ref=row>
-            {Scenario::CASES.into_iter().enumerate().map(|(i, scenario)| view! {
-                <button type="button" class="tab" class:tab--active=move || active.get() == i
-                    aria-pressed=move || (active.get() == i).to_string() on:click=move |_| active.set(i)>
-                    {name(scenario).trim_end_matches(tr(" Case", " case"))}
-                </button>
-            }).collect_view()}
-        </div>
     }
 }

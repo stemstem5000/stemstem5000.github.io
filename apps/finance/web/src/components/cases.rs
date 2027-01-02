@@ -16,7 +16,6 @@ use super::likelihood::ChancesCard;
 use super::overview::{KpiTiles, pension_class, pension_status};
 use super::retirement::{DrawdownKpis, drawdown_class, drawdown_status};
 use super::scenarios::{AssumptionsButton, description, is_comparable, name, short_name};
-use super::wealth_chart::BASE;
 use crate::browser::{format_percent, today};
 
 /// The result of a case in as few characters as fit in a quarter of a phone's width.
@@ -30,27 +29,45 @@ fn short_result(outcome: Outcome) -> String {
     }
 }
 
-/// The four cases with their results; the chosen one is explained below. `saving_rate` is the
-/// withdrawal rate of saving only and until which age it lasts, if it is not the one of the plan.
+/// The case to look at, above all it holds for: under «Übersicht» and «Projektion» alike. Each
+/// shows its result, unless there is nothing to compare; the chosen one is explained below.
+/// `note` says what follows the choice on this page.
 #[component]
-fn CaseChoice(
-    outcomes: [Outcome; 4],
+pub fn CaseChoice(
+    #[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluation)>,
     active: RwSignal<usize>,
-    #[prop(into)] saving_rate: Signal<Option<(String, i32)>>,
+    note: &'static str,
 ) -> impl IntoView {
     let row = NodeRef::<Div>::new();
     slide_marker(move || row.get().map(Into::into), move || active.track());
+    let outcomes = Memo::new(move |_| {
+        evaluated.with(|(plan, evaluation)| {
+            is_comparable(evaluation).then(|| Scenario::CASES.map(|s| run_scenario(plan, s, today())))
+        })
+    });
+    // The withdrawal rate of saving only and until which age it lasts, if it is not the one of the plan.
+    let saving_rate = Memo::new(move |_| {
+        evaluated.with(|(plan, _)| {
+            saving_withdrawal_rate(plan).map(|rate| (format_percent(rate), plan.assumptions.plan_until_age()))
+        })
+    });
+    let result = move |i: usize| {
+        outcomes.with(|outcomes| {
+            outcomes.as_ref().map(|outcomes| {
+                let class = if outcomes[i].is_enough() { "case__result" } else { "case__result case__result--short" };
+                view! { <span class=class>{short_result(outcomes[i])}</span> }
+            })
+        })
+    };
     let buttons = Scenario::CASES
         .into_iter()
-        .zip(outcomes)
         .enumerate()
-        .map(|(i, (scenario, outcome))| {
-            let result = if outcome.is_enough() { "case__result" } else { "case__result case__result--short" };
+        .map(|(i, scenario)| {
             view! {
                 <button type="button" class="tab" class:tab--active=move || active.get() == i
                     aria-pressed=move || (active.get() == i).to_string() on:click=move |_| active.set(i)>
                     <span class="case__name">{short_name(scenario)}</span>
-                    <span class=result>{short_result(outcome)}</span>
+                    {move || result(i)}
                 </button>
             }
         })
@@ -59,12 +76,12 @@ fn CaseChoice(
     view! {
         <div class="cases">
             <div class="tabs tabs--case tabs--wide" role="group" aria-label=tr("Szenario", "Scenario") node_ref=row>{buttons}</div>
-            <p class="muted cases__text">
+            <p class="muted cases__text" aria-live="polite">
                 <strong>{move || name(chosen())}</strong> ": " {move || description(chosen())} ". "
                 {move || saving_rate.get().filter(|_| chosen() == Scenario::SavingOnly).map(|(rate, age)| trf!("Entnahme {rate} pro Jahr, damit es bis {age} reicht. ", "Withdrawal {rate} per year, so that it lasts until {age}. "))}
                 <Info about=tr("Szenarien", "Scenarios")>
                     {tr("Was, wenn deine Anlagen über all die Jahre schlechter oder besser laufen als erwartet? Und was, wenn du gar nicht anlegst? ", "What if your investments do worse or better than expected over all these years? And what if you do not invest at all? ")}
-                    {tr("Alle Zahlen dieser Karte und das Vermögen darunter gelten für den gewählten Fall, in heutiger Kaufkraft. Das sind Beispiele, keine Vorhersagen.", "All figures of this card and the wealth below are for the chosen case, in today's purchasing power. These are examples, not predictions.")}
+                    {note}
                 </Info>
             </p>
         </div>
@@ -100,21 +117,14 @@ impl Shown {
 
 /// How the plan ends in the chosen case, and the key figures that go with it.
 #[component]
-pub fn CaseStatus(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluation)>) -> impl IntoView {
-    let active = RwSignal::new(BASE);
+pub fn CaseStatus(
+    #[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluation)>,
+    active: RwSignal<usize>,
+) -> impl IntoView {
     let show_assumptions = RwSignal::new(false);
-    // None without anything to compare: then it is the plan as entered.
-    let outcomes = Memo::new(move |_| {
-        evaluated.with(|(plan, evaluation)| {
-            is_comparable(evaluation).then(|| Scenario::CASES.map(|s| run_scenario(plan, s, today())))
-        })
-    });
-    let saving_rate = Memo::new(move |_| {
-        evaluated.with(|(plan, _)| {
-            saving_withdrawal_rate(plan).map(|rate| (format_percent(rate), plan.assumptions.plan_until_age()))
-        })
-    });
-    let case = move || if outcomes.with(Option::is_some) { Scenario::CASES[active.get()] } else { Scenario::Base };
+    // Without anything to compare there is no choice: then it is the plan as entered.
+    let comparable = Memo::new(move |_| evaluated.with(|(_, evaluation)| is_comparable(evaluation)));
+    let case = move || if comparable.get() { Scenario::CASES[active.get()] } else { Scenario::Base };
     let shown = Memo::new(move |_| evaluated.with(|(plan, evaluation)| Shown::of(plan, evaluation, case())));
     let frame = move || {
         shown.with(|shown| match shown {
@@ -135,14 +145,16 @@ pub fn CaseStatus(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluation
         Shown::Retired { drawdown, wealth } => view! { <DrawdownKpis drawdown wealth /> }.into_any(),
     };
     view! {
+        {move || comparable.get().then(|| view! {
+            <CaseChoice evaluated active note=tr("Die Vorsorge und das Vermögen darunter gelten für den gewählten Fall, in heutiger Kaufkraft. Das sind Beispiele, keine Vorhersagen.", "The retirement provision and the wealth below are for the chosen case, in today's purchasing power. These are examples, not predictions.") />
+        })}
         <section class=frame aria-label=tr("Vorsorge", "Retirement")>
-            {move || outcomes.get().map(|outcomes| view! { <CaseChoice outcomes active saving_rate /> })}
             {status}
-            {move || outcomes.with(Option::is_some).then(|| evaluated.with(|(plan, _)| view! {
+            {move || comparable.get().then(|| evaluated.with(|(plan, _)| view! {
                 <AssumptionsButton plan=plan.clone() shown=show_assumptions />
             }))}
         </section>
-        <ChancesCard evaluated />
         {figures}
+        <ChancesCard evaluated />
     }
 }

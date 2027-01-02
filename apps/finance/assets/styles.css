@@ -281,7 +281,15 @@ input:disabled { opacity: 0.5; }
 .chart { position: relative; }
 /* Bear, base and bull case side by side: swiping or the buttons move from one to the next. */
 .chart-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0 16px; }
-.chart-case { margin: 0 0 12px; font-size: 0.9rem; }
+.chart-head h2 { font-size: 1.2rem; }
+.chart-case { margin: 0 0 12px; font-size: 0.95rem; }
+/* The case a card shows, like the rating on the overview. */
+.case-name { flex: none; margin: 0 0 8px; padding: 4px 12px; border-radius: 999px; background: var(--page); font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
+/* The figure of a chart, like the coverage on the overview. */
+.chart-head--figure { flex-wrap: nowrap; }
+.headline { flex: none; margin: 0 0 12px; display: flex; flex-direction: column; align-items: flex-end; }
+.headline__value { font-size: 1.6rem; font-weight: 700; line-height: 1.1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.headline__label { font-size: 0.8rem; color: var(--text-secondary); }
 .chart__svg { display: block; width: 100%; overflow: visible; }
 .chart__grid { stroke: var(--grid); stroke-width: 1; }
 .chart__axis { stroke: var(--axis); stroke-width: 1; }
@@ -362,9 +370,9 @@ p.pension__next { padding: 10px 14px; }
 .coverage__marker--end .coverage__marker-label { transform: translateX(-100%); margin-left: -4px; }
 .legend__swatch.coverage__part--gap { opacity: 0.8; }
 
-/* The choice of the case at the top of the overview, each with its result. */
+/* The choice of the case above all it holds for, under «Übersicht» and «Projektion»: each with its result. */
 .cases { display: flex; flex-direction: column; gap: 10px; }
-.cases__text { margin: 0; }
+.cases__text { margin: 0; padding-inline: 4px; }
 .pension > .scenarios__assumptions { align-self: flex-start; margin-top: 0; }
 .pension > .pension__detail { margin-top: 0; }
 .cases__text strong { color: var(--text-primary); }
@@ -402,7 +410,7 @@ p.pension__next { padding: 10px 14px; }
 .card--gain { border: 2px solid var(--good); }
 .card--loss { border: 2px solid var(--critical); }
 /* When the loss comes, as wide as the card. */
-.card .tabs--wide { display: flex; width: 100%; margin: 0; }
+.card .tabs--wide, .cases .tabs--wide { display: flex; width: 100%; margin: 0; }
 .tabs--wide .tab { flex: 1 1 0; min-width: 0; padding-inline: 4px; font-variant-numeric: tabular-nums; }
 .events__when { margin: 8px 0 14px; font-size: 0.85rem; }
 .scenario-table td:first-child { white-space: normal; }
