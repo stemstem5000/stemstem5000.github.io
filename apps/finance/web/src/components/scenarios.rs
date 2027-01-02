@@ -781,7 +781,7 @@ fn AssumptionsDialog(
                 {assets.with_value(|assets| crash_explained(assets)).map(|text| view! { <p class="muted">{text}</p> })}
                 <p class="muted">
                     {tr("Bei «Nur sparen» liegt alles, was du frei angelegt hast, auf einem Konto mit dem Zins deines Notgroschens. ", "With “Saving only”, everything you have invested freely is in an account with the interest of your emergency fund. ")}
-                    {tr("Die Säule 3a bleibt, bringt aber nur denselben Zins. ", "The pillar 3a stays, but only brings the same interest. ")}
+                    {tr("Die Säule 3a ist ein einfaches 3a-Konto mit demselben Zins. ", "The pillar 3a is a simple 3a account with the same interest. ")}
                     {tr("Kosten sind bei allen Renditen schon abgezogen. Je stärker eine Anlage schwankt, desto weiter liegen Bear und Bull Case auseinander. Rendite und ", "Costs are deducted from all returns already. The more an investment goes up and down, the further apart are the bear and bull case. You change the return and ")}
                     {tr("Einstufung änderst du unter «Plan».", "the type under “Plan”.")}
                 </p>

@@ -91,7 +91,7 @@ impl Pick {
     /// An account of the pillar 3a with interest.
     pub fn pillar3a_account() -> Self {
         Self {
-            name: tr("3a-Konto", "3a account").to_owned(),
+            name: crate::scenarios::pillar3a_account_name().to_owned(),
             category: AssetCategory::Pillar3a,
             costs: None,
             risk: Some(Risk::Account),

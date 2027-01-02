@@ -350,26 +350,28 @@ fn the_figures_of_a_case_follow_its_returns() {
 }
 
 #[test]
-fn without_investing_the_free_assets_are_one_account() {
+fn without_investing_there_is_one_account_and_one_for_the_pillar_3a() {
     let mut plan = worker(2029.0);
     plan.assets[0].monthly_contribution = 100.0;
     plan.assets[0].contribution_day = Some(1.0);
     plan.assets[0].unit_price = Some(100.0);
     plan.assets.push(asset("3a", "Säule 3a", AssetCategory::Pillar3a, 50_000.0, 0.0, 0.04));
+    plan.assets.push(asset("3a-2", "finpension Global 100", AssetCategory::Pillar3a, 5_000.0, 100.0, 0.06));
     plan.assets.push(asset("btc", "Bitcoin", AssetCategory::Free, 10_000.0, 50.0, 0.1));
     plan.assets.push(asset("notgroschen", "Notgroschen", AssetCategory::Cash, 20_000.0, 0.0, 0.01));
     plan.history = vec![common::snapshot(2025, &[("etf", 200_000.0), ("btc", 5_000.0)], &[])];
 
     let assets = case_assets(&plan, Scenario::SavingOnly);
     let shown: Vec<_> = assets.iter().map(|a| (a.name.as_str(), a.balance, a.monthly_contribution)).collect();
-    assert_eq!(shown, [("Konto", 310_000.0, 150.0), ("Säule 3a", 50_000.0, 0.0), ("Notgroschen", 20_000.0, 0.0)]);
+    assert_eq!(shown, [("Konto", 310_000.0, 150.0), ("3a-Konto", 55_000.0, 100.0), ("Notgroschen", 20_000.0, 0.0)]);
     assert!(assets.iter().all(|a| a.expected_return == 0.01));
-    assert_eq!(case_assets(&plan, Scenario::Base).len(), 4);
+    assert_eq!(case_assets(&plan, Scenario::Base).len(), 5);
 
     let summary = case_summary(&plan, Scenario::SavingOnly, JANUARY);
+    assert_close(summary.assets[1].current_balance, 55_000.0, 6);
     assert_eq!(
         summary.assets.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(),
-        ["Konto", "Säule 3a", "Notgroschen"]
+        ["Konto", "3a-Konto", "Notgroschen"]
     );
     assert_close(summary.assets[0].current_balance, 310_000.0, 6);
     assert_close(summary.assets[0].annual_contribution, 1_800.0, 6);
@@ -383,7 +385,7 @@ fn without_investing_the_free_assets_are_one_account() {
     };
     assert_close(projection.rows[0].balances["etf"], 205_000.0, 6);
     for row in &projection.rows {
-        assert!(!row.balances.contains_key("btc"));
+        assert!(!row.balances.contains_key("btc") && !row.balances.contains_key("3a-2"));
         assert_close(row.balances.values().sum(), row.total, 6);
     }
 

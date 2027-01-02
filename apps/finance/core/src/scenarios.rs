@@ -24,13 +24,18 @@ pub fn savings_account_name() -> &'static str {
     tr("Konto", "Account")
 }
 
+/// What an account of the pillar 3a with interest is called.
+pub(crate) fn pillar3a_account_name() -> &'static str {
+    tr("3a-Konto", "3a account")
+}
+
 /// Percentage points the inflation is higher.
 pub const HIGHER_INFLATION: f64 = 0.015;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scenario {
     /// Saved but not invested: everything free is in one account with the return of the
-    /// emergency fund, and the pillar 3a, which cannot be moved, brings the same. Cash stays as it is.
+    /// emergency fund, and the pillar 3a in one 3a account with the same. Cash stays as it is.
     SavingOnly,
     /// Returns below the expected ones, year after year.
     Bear,
@@ -187,23 +192,31 @@ pub fn saving_withdrawal_rate(plan: &FinancialPlan) -> Option<f64> {
     (!plan.assumptions.is_retired() && rate < plan.assumptions.withdrawal_rate).then_some(rate)
 }
 
-/// The free assets that are one account when nothing is invested. It is shown under the id of
-/// the first one, so it keeps a colour and never meets the id of another asset.
+/// Assets that are one account when nothing is invested: the free ones, or those of the pillar
+/// 3a. It is shown under the id of the first one, so it keeps a colour and never meets the id of
+/// another asset.
 ///
 /// Only what is shown is put together: calculated one by one, contributions keep their day of
 /// the month, and at the same return the sum is the same.
 struct SavingsAccount {
     id: String,
+    name: &'static str,
     others: Vec<String>,
 }
 
 impl SavingsAccount {
-    fn of(plan: &FinancialPlan, case: Scenario) -> Option<Self> {
+    /// The accounts of a case; none if it is invested.
+    fn all(plan: &FinancialPlan, case: Scenario) -> Vec<Self> {
         if case != Scenario::SavingOnly {
-            return None;
+            return Vec::new();
         }
-        let mut free = plan.assets.iter().filter(|a| a.category == AssetCategory::Free).map(|a| a.id.clone());
-        Some(Self { id: free.next()?, others: free.collect() })
+        [(AssetCategory::Free, savings_account_name()), (AssetCategory::Pillar3a, pillar3a_account_name())]
+            .into_iter()
+            .filter_map(|(category, name)| {
+                let mut ids = plan.assets.iter().filter(|a| a.category == category).map(|a| a.id.clone());
+                Some(Self { id: ids.next()?, name, others: ids.collect() })
+            })
+            .collect()
     }
 
     fn put_together(&self, amounts: &mut Amounts) {
@@ -215,13 +228,13 @@ impl SavingsAccount {
 }
 
 /// The assets as they are in one of [`Scenario::CASES`], with its returns: those of the plan,
-/// or without investing a single account in place of the free ones.
+/// or without investing one account for the free ones and one for the pillar 3a.
 pub fn case_assets(plan: &FinancialPlan, case: Scenario) -> Vec<Asset> {
     let mut assets = plan_under(plan, case).assets;
-    if let Some(account) = SavingsAccount::of(plan, case) {
+    for account in SavingsAccount::all(plan, case) {
         let moved: Vec<Asset> = assets.extract_if(.., |a| account.others.contains(&a.id)).collect();
         if let Some(asset) = assets.iter_mut().find(|a| a.id == account.id) {
-            asset.name = savings_account_name().to_owned();
+            asset.name = account.name.to_owned();
             asset.balance += moved.iter().map(|a| a.balance).sum::<f64>();
             asset.monthly_contribution += moved.iter().map(|a| a.monthly_contribution).sum::<f64>();
             asset.contribution_day = None;
@@ -301,7 +314,7 @@ fn course_of(plan: &FinancialPlan, scenario: Scenario, as_of: CalendarDate) -> C
 /// The years of a (validated) plan under a scenario, with the assets of [`case_assets`].
 pub fn scenario_course(plan: &FinancialPlan, scenario: Scenario, as_of: CalendarDate) -> Course {
     let mut course = course_of(&plan_under(plan, scenario), scenario, as_of);
-    if let Some(account) = SavingsAccount::of(plan, scenario) {
+    for account in SavingsAccount::all(plan, scenario) {
         match &mut course {
             Course::Working(projection) => {
                 for row in &mut projection.rows {
@@ -320,13 +333,13 @@ pub fn scenario_course(plan: &FinancialPlan, scenario: Scenario, as_of: Calendar
 /// The key figures of a (validated) plan of working life in one of [`Scenario::CASES`], with
 /// the assets of [`case_assets`].
 pub fn case_summary(plan: &FinancialPlan, case: Scenario, as_of: CalendarDate) -> PlanSummary {
-    let account = SavingsAccount::of(plan, case);
+    let accounts = SavingsAccount::all(plan, case);
     let plan = plan_under(plan, case);
     let mut summary = summarize_plan(&plan, &project_wealth_with(&plan, as_of, &|_, _| None));
-    if let Some(account) = account {
+    for account in accounts {
         let moved: Vec<_> = summary.assets.extract_if(.., |a| account.others.contains(&a.asset_id)).collect();
         if let Some(asset) = summary.assets.iter_mut().find(|a| a.asset_id == account.id) {
-            asset.name = savings_account_name().to_owned();
+            asset.name = account.name.to_owned();
             asset.unit_price_at_retirement = None;
             for other in moved {
                 asset.current_balance += other.current_balance;
