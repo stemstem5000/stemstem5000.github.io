@@ -1,16 +1,23 @@
-//! «Die Fälle pro Anlage» under «Risiko»: what each asset is worth at retirement in every case.
+//! «Die Fälle pro Anlage» under «Projektion»: what each asset is worth at retirement in every case,
+//! and how much more that is than with saving only.
 
-use finanzapp_core::{AssetCases, FinancialPlan, PlanEvaluation, Scenario, asset_cases, shown_name};
+use finanzapp_core::{
+    AssetCases, AssetCategory, FinancialPlan, PlanEvaluation, Scenario, asset_cases, more_than_saving, shown_name,
+};
 use leptos::prelude::*;
 use spaces_core::lang::tr;
 use spaces_core::trf;
 
 use super::info::Info;
 use super::scenarios::short_name;
-use crate::browser::{format_amount, format_percent, format_whole_percent, today};
+use crate::browser::{format_amount, format_percent, today};
 
 #[component]
-pub fn AssetCasesCard(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluation)>) -> impl IntoView {
+pub fn AssetCasesCard(
+    #[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvaluation)>,
+    /// The case chosen above the page: its column stands out.
+    active: RwSignal<usize>,
+) -> impl IntoView {
     move || {
         let (assets, year) =
             evaluated.with(|(plan, _)| (asset_cases(plan, today()), plan.assumptions.retirement_year()));
@@ -18,46 +25,55 @@ pub fn AssetCasesCard(#[prop(into)] evaluated: Signal<(FinancialPlan, PlanEvalua
             return None;
         }
         let title = tr("Die Fälle pro Anlage", "The cases by investment");
-        let cells = |amounts: [f64; Scenario::CASES.len()]| {
-            let cell = |(case, amount): (Scenario, f64)| {
-                let amount = format_amount((amount / 1000.0).round());
-                view! { <td class="num">{if case == Scenario::Base { view! { <strong>{amount}</strong> }.into_any() } else { amount.into_any() }}</td> }
-            };
-            Scenario::CASES.into_iter().zip(amounts).map(cell).collect_view()
+        let cells = move |amounts: [f64; Scenario::CASES.len()], compared: bool| {
+            amounts
+                .into_iter()
+                .zip(more_than_saving(amounts))
+                .enumerate()
+                .map(|(case, (amount, more))| {
+                    // Nothing to say about the same amount.
+                    let more = more.map(|more| (more * 100.0).round()).filter(|more| compared && *more != 0.0);
+                    view! {
+                        <td class="num" class:strong=move || active.get() == case>
+                            {format_amount((amount / 1000.0).round())}
+                            {more.map(|more| view! {
+                                <span class="cell-detail" class:shift--enough={more > 0.0} class:shift--short={more < 0.0}>
+                                    {if more > 0.0 { "+" } else { "−" }} {format_amount(more.abs())} "%"
+                                </span>
+                            })}
+                        </td>
+                    }
+                })
+                .collect_view()
         };
         let total = (assets.len() > 1).then(|| {
             let sums = std::array::from_fn(|case| assets.iter().map(|asset| asset.at_retirement[case]).sum());
-            view! { <tfoot><tr><td>{tr("Zusammen", "Together")}</td> {cells(sums)}</tr></tfoot> }
+            view! { <tfoot><tr><td>{tr("Zusammen", "Together")}</td> {cells(sums, true)}</tr></tfoot> }
         });
         let rows = assets
             .into_iter()
-            .map(|AssetCases { name, risk, net_return, at_retirement }| {
-                let (expected, volatility) = (format_percent(net_return), risk.volatility());
-                let detail = if volatility > 0.0 {
-                    format!("{expected}, ±{}", format_whole_percent(volatility))
-                } else {
-                    expected
-                };
+            .map(|AssetCases { name, category, net_return, at_retirement }| {
                 view! {
                     <tr>
-                        <td>{shown_name(&name).to_owned()} <span class="cell-detail">{detail}</span></td>
-                        {cells(at_retirement)}
+                        <td>{shown_name(&name).to_owned()} <span class="cell-detail">{format_percent(net_return)}</span></td>
+                        // The emergency fund is saved already.
+                        {cells(at_retirement, category != AssetCategory::Cash)}
                     </tr>
                 }
             })
             .collect_view();
         Some(view! {
             <section class="card">
-                <h2>{title} <Info about=title>
-                    {tr("Dieselben vier Fälle wie auf der Übersicht, mit jedes Jahr gleicher Rendite. Base: deine erwartete Rendite nach Kosten, zum Beispiel aus Prognosen von Banken. ", "The same four cases as on the overview, with the same return every year. Base: your expected return after costs, for example from forecasts of banks. ")}
-                    {tr("Unter dem Namen stehen diese Rendite und wie stark die Anlage pro Jahr schwankt. Die Schwankung steckt in der Kurve oben, nicht in dieser Tabelle. ", "Below the name are this return and how much the investment goes up and down per year. The ups and downs are in the curve above, not in this table. ")}
-                    {tr("Deine monatlichen Sparbeträge sind dabei. Vor der Steuer auf die Säule 3a. Das ist eine Modellrechnung, keine Vorhersage.", "Your monthly savings are included. Before the tax on the Säule 3a. This is a model calculation, not a prediction.")}
-                </Info></h2>
+                <div class="chart-head"><h2>{title} <Info about=title>
+                    {tr("Dieselben vier Fälle wie im Umschalter oben, mit jedes Jahr gleicher Rendite. Unter dem Namen steht deine erwartete Rendite pro Jahr nach Kosten, sie gilt für Base. ", "The same four cases as in the switch above, with the same return every year. Below the name is your expected return per year after costs, it applies to base. ")}
+                    {tr("Die Prozente unter den Beträgen sagen, wie viel mehr oder weniger du am Schluss hast, als wenn du dasselbe Geld nur sparst: +50% heisst anderthalbmal so viel. Das gilt über die ganze Zeit, nicht pro Jahr. ", "The percentages below the amounts say how much more or less you have at the end than if you only save the same money: +50% means one and a half times as much. This is over the whole time, not per year. ")}
+                    {tr("Deine monatlichen Sparbeträge sind dabei. Vor der Steuer auf die Säule 3a. Das ist eine Modellrechnung, keine Vorhersage.", "Your monthly savings are included. Before the tax on the pillar 3a. This is a model calculation, not a prediction.")}
+                </Info></h2></div>
                 <p class="likely__text">
-                    {trf!("Was jede Anlage bei der Pensionierung {year} wert ist, in 1000 Franken und heutiger Kaufkraft:", "What each investment is worth at retirement in {year}, in 1000 francs and today's purchasing power:")}
+                    {trf!("Was jede Anlage Ende {} wert ist, in 1000 Franken (nominal), und wie viel mehr das ist als mit Sparen:", "What each investment is worth at the end of {}, in 1000 francs (nominal), and how much more that is than with saving:", year - 1)}
                 </p>
                 <div class="table-scroll">
-                    <table class="table shift-table">
+                    <table class="table shift-table asset-cases">
                         <thead>
                             <tr>
                                 <th>{tr("Anlage", "Investment")}</th>

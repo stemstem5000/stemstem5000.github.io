@@ -104,8 +104,8 @@ Online needs an access link from the admin; it is valid for all apps. Encryption
     at 7 % (`WORLD_ETF_RETURN`; bear 5 %, bull 9 %).
   - «Womit gerechnet wird» shows returns and losses per investment in a window. Without a choice the app recognises crypto by name (Bitcoin, BTC, ETH …) and
     estimates the rest from category and return; single shares you choose yourself.
-- **The cases by investment** (`core/src/asset_cases.rs`, under «Risiko», while working): what each investment is worth at retirement in the four cases.
-  They add up to the wealth at retirement on the overview.
+- **The cases by investment** (`core/src/asset_cases.rs`, under «Projektion», while working): what each investment is worth at retirement in the four cases,
+  nominal, and how much more in per cent than with saving only. They add up to the nominal wealth at retirement on the overview.
 - **Covering the gap** (`core/src/gap_coverage.rs`, on the overview while working): how many times the own wealth closes the gap that AHV and PK leave, since
   they are paid anyway. At most «more than 5 times», as a small gap makes the figure huge. With it the share of the courses under «Likelihood» in which
   the money lasts for the whole gap, and for that many times the gap.

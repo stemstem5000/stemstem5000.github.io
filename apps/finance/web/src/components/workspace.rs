@@ -98,7 +98,6 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
             <ChecksPanel checks issues on_show_issue year_over on_close_year />
             <LikelihoodCard evaluated=plan.evaluated />
             <SaferCard evaluated=plan.evaluated />
-            <AssetCasesCard evaluated=plan.evaluated />
             <EventsCard evaluated=plan.evaluated />
             <FundCards evaluated=plan.evaluated />
         }
@@ -138,6 +137,7 @@ pub fn plan_view(plan: PlanDraft, view: PlanView) -> AnyView {
                 });
                 view! { <AssetsCard active=case table /> }
             }}
+            <AssetCasesCard evaluated=plan.evaluated active=case />
             {move || match drawdown.get() {
                 Some(drawdown) => view! {
                     <NeedCard drawdown=drawdown.clone() />

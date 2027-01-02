@@ -405,6 +405,7 @@ p.pension__next { padding: 10px 14px; }
 .card__head .tabs--case { flex: none; }
 .shift-table th, .shift-table td:first-child, .shift-table .cell-detail { white-space: normal; }
 .shift-table th { vertical-align: bottom; }
+.asset-cases td { vertical-align: top; }
 .shift--enough { color: var(--good); }
 .shift--short { color: var(--critical); }
 .card--gain { border: 2px solid var(--good); }

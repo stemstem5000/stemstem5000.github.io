@@ -30,7 +30,7 @@ pub mod wealth_tax;
 pub mod wizard;
 pub mod yearly_limits;
 
-pub use asset_cases::{AssetCases, asset_cases};
+pub use asset_cases::{AssetCases, asset_cases, more_than_saving};
 pub use checks::{CheckKind, CheckResult, run_checks, run_drawdown_checks};
 pub use drawdown::{Drawdown, DrawdownRow, OLDEST_AGE, Trend, YearFlows, draw_down, need_monthly, withdrawal_monthly};
 pub use emergency_fund::{
